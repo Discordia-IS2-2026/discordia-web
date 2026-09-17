@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 
-import { AppLayout } from '../components/AppLayout';
+import { AppShell } from '../components/AppShell';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { useAuth } from '../hooks/useAuth';
 import { AppPage } from '../pages/AppPage';
@@ -24,7 +24,7 @@ export function AppRoutes() {
       <Route path="register" element={<RegisterPage />} />
       <Route path="invite/:code" element={<InvitePage />} />
       <Route element={<ProtectedRoute />}>
-        <Route element={<AppLayout />}>
+        <Route element={<AppShell />}>
           <Route path="app" element={<AppPage />} />
           <Route path="servers/:serverId" element={<ServerPage />} />
         </Route>

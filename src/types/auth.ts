@@ -1,6 +1,10 @@
+export interface DemoUser {
+  id: string;
+}
+
 export interface AuthContextValue {
-  token: string | null;
+  user: DemoUser | null;
   isAuthenticated: boolean;
-  login: (token: string) => void;
+  login: (userId: string) => void;
   logout: () => void;
 }

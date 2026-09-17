@@ -1,53 +1,69 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 
 import { PageShell } from '../components/PageShell';
+import { isValidDemoUserId } from '../contexts/authStorage';
 import { useAuth } from '../hooks/useAuth';
 
-interface LocationState {
-  from?: {
-    pathname: string;
-  };
-}
-
 export function LoginPage() {
-  const [token, setToken] = useState('');
+  const [userId, setUserId] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const destination = (location.state as LocationState | null)?.from?.pathname ?? '/app';
 
   if (isAuthenticated) {
     return <Navigate to="/app" replace />;
   }
 
   return (
-    <PageShell title="Log in" description="Authentication UI will be implemented here.">
+    <PageShell
+      title="Demo login"
+      description="Enter a user UUID to start a temporary development session."
+    >
+      <p className="auth-note">
+        Development only — this will be replaced by Users, JWT, and API Gateway authentication.
+      </p>
       <form
         className="stack"
         onSubmit={(event) => {
           event.preventDefault();
-          const nextToken = token.trim();
+          const normalizedUserId = userId.trim();
 
-          if (nextToken) {
-            login(nextToken);
-            navigate(destination, { replace: true });
+          if (!isValidDemoUserId(normalizedUserId)) {
+            setError('Enter a valid UUID in 8-4-4-4-12 format.');
+            return;
           }
+
+          login(normalizedUserId);
+          navigate('/app', { replace: true });
         }}
       >
-        <label htmlFor="token">Development token</label>
+        <label htmlFor="user-id">User UUID</label>
         <input
-          id="token"
-          onChange={(event) => setToken(event.target.value)}
-          placeholder="Paste an access token"
+          aria-describedby={error ? 'user-id-help user-id-error' : 'user-id-help'}
+          aria-invalid={error ? true : undefined}
+          autoCapitalize="none"
+          autoComplete="off"
+          id="user-id"
+          onChange={(event) => {
+            setUserId(event.target.value);
+            setError(null);
+          }}
+          placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+          spellCheck={false}
           type="text"
-          value={token}
+          value={userId}
         />
-        <button type="submit">Continue</button>
+        <span className="field-help" id="user-id-help">
+          Use a different UUID in each browser session to test multiple users.
+        </span>
+        {error && (
+          <span className="form-error" id="user-id-error" role="alert">
+            {error}
+          </span>
+        )}
+        <button type="submit">Enter Discordia</button>
       </form>
-      <p>
-        Need an account? <Link to="/register">Register</Link>
-      </p>
     </PageShell>
   );
 }

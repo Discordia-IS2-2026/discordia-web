@@ -1,11 +1,17 @@
-import { getStoredToken } from '../contexts/authStorage';
 import type { ApiErrorBody } from '../types/api';
 
-const baseUrl = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
+const configuredBaseUrl = import.meta.env.VITE_API_URL;
+
+if (!configuredBaseUrl) {
+  throw new Error(
+    'VITE_API_URL is not configured. Copy .env.example to .env and restart the Vite server.',
+  );
+}
+
+const baseUrl = import.meta.env.DEV ? '/api' : configuredBaseUrl.replace(/\/$/, '');
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
-  token?: string | null;
 }
 
 export class ApiError extends Error {
@@ -26,7 +32,7 @@ async function parseResponse(response: Response): Promise<unknown> {
 
   const contentType = response.headers.get('content-type');
 
-  if (contentType?.includes('application/json')) {
+  if (contentType?.includes('json')) {
     return response.json();
   }
 
@@ -34,17 +40,13 @@ async function parseResponse(response: Response): Promise<unknown> {
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { body, token = getStoredToken(), headers: customHeaders, ...requestInit } = options;
+  const { body, headers: customHeaders, ...requestInit } = options;
   const headers = new Headers(customHeaders);
 
   headers.set('Accept', 'application/json');
 
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json');
-  }
-
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
   }
 
   const response = await fetch(`${baseUrl}${path}`, {
@@ -59,7 +61,8 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       responseBody !== null && typeof responseBody === 'object'
         ? (responseBody as ApiErrorBody)
         : null;
-    const message = errorBody?.message ?? `Request failed with status ${response.status}`;
+    const message =
+      errorBody?.detail ?? errorBody?.message ?? `Request failed with status ${response.status}`;
 
     throw new ApiError(message, response.status, errorBody);
   }

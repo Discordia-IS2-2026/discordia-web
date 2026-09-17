@@ -1,26 +1,34 @@
 import { useMemo, useState } from 'react';
 
 import { AuthContext } from './AuthContext';
-import { getStoredToken, removeStoredToken, storeToken } from './authStorage';
+import { getStoredUser, isValidDemoUserId, removeStoredUser, storeUser } from './authStorage';
 import type { PropsWithChildren } from 'react';
+import type { DemoUser } from '../types/auth';
 
 export function AuthProvider({ children }: PropsWithChildren) {
-  const [token, setToken] = useState<string | null>(getStoredToken);
+  const [user, setUser] = useState<DemoUser | null>(getStoredUser);
 
   const value = useMemo(
     () => ({
-      token,
-      isAuthenticated: token !== null,
-      login: (nextToken: string) => {
-        storeToken(nextToken);
-        setToken(nextToken);
+      user,
+      isAuthenticated: user !== null,
+      login: (userId: string) => {
+        const normalizedUserId = userId.trim().toLowerCase();
+
+        if (!isValidDemoUserId(normalizedUserId)) {
+          throw new Error('A valid user UUID is required.');
+        }
+
+        const nextUser = { id: normalizedUserId };
+        storeUser(nextUser);
+        setUser(nextUser);
       },
       logout: () => {
-        removeStoredToken();
-        setToken(null);
+        removeStoredUser();
+        setUser(null);
       },
     }),
-    [token],
+    [user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -38,4 +38,9 @@ export const serversApi = {
       input,
       { headers: getDemoAuthHeaders() },
     ),
+  deleteChannel: (serverId: string, channelId: string) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
+      { headers: getDemoAuthHeaders(), body: { confirm: true } },
+    ),
 };

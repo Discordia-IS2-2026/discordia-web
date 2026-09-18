@@ -299,7 +299,8 @@ a {
 }
 
 .modal.edit-channel-modal,
-.modal.channel-topic-modal {
+.modal.channel-topic-modal,
+.modal.delete-channel-modal {
   width: min(460px, calc(100% - 32px));
   max-height: calc(100% - 32px);
   overflow-y: auto;
@@ -308,7 +309,8 @@ a {
 }
 
 .edit-channel-modal::backdrop,
-.channel-topic-modal::backdrop {
+.channel-topic-modal::backdrop,
+.delete-channel-modal::backdrop {
   background: rgb(0 0 0 / 70%);
 }
 
@@ -706,7 +708,8 @@ a {
 }
 
 .primary-button,
-.secondary-button {
+.secondary-button,
+.danger-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -737,6 +740,25 @@ a {
 
 .secondary-button:hover:not(:disabled) {
   background: #333842;
+}
+
+.danger-button {
+  color: #fff;
+  background: #b52d3c;
+}
+
+.danger-button:hover:not(:disabled) {
+  background: #cc3546;
+}
+
+.channel-danger-zone {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #393d49;
+}
+
+.delete-channel-modal > p {
+  overflow-wrap: anywhere;
 }
 
 .create-overview-button span {

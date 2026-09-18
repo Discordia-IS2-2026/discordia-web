@@ -7,9 +7,16 @@ interface EditChannelModalProps {
   onClose: () => void;
   onSave: (input: UpdateChannelInput) => Promise<Channel>;
   onSaved: (channel: Channel) => void;
+  onDelete: () => void;
 }
 
-export function EditChannelModal({ channel, onClose, onSave, onSaved }: EditChannelModalProps) {
+export function EditChannelModal({
+  channel,
+  onClose,
+  onSave,
+  onSaved,
+  onDelete,
+}: EditChannelModalProps) {
   const [name, setName] = useState(channel.name);
   const [topic, setTopic] = useState(channel.topic ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -106,6 +113,11 @@ export function EditChannelModal({ channel, onClose, onSave, onSaved }: EditChan
           </button>
         </div>
       </form>
+      <div className="channel-danger-zone">
+        <button className="danger-button" disabled={isSaving} onClick={onDelete} type="button">
+          Delete channel
+        </button>
+      </div>
     </dialog>
   );
 }

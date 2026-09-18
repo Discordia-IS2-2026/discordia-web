@@ -9,6 +9,7 @@ import type { Channel, ChannelType, ServerSummary } from '../types/server';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
 import { CreateServerModal } from './CreateServerModal';
+import { DeleteChannelModal } from './DeleteChannelModal';
 import { EditChannelModal } from './EditChannelModal';
 import { JoinServerModal } from './JoinServerModal';
 import { ServerRail } from './ServerRail';
@@ -18,6 +19,7 @@ import { TopNavigation } from './TopNavigation';
 export function AppShell() {
   const { user } = useAuth();
   const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
+  const [deletingChannel, setDeletingChannel] = useState<Channel | null>(null);
   const [servers, setServers] = useState<ServerSummary[]>([]);
   const [isServersLoading, setIsServersLoading] = useState(true);
   const [serversError, setServersError] = useState<string | null>(null);
@@ -74,6 +76,7 @@ export function AppShell() {
 
   useEffect(() => {
     setEditingChannel(null);
+    setDeletingChannel(null);
     setInviteTarget(null);
     if (!serverId) {
       setChannels([]);
@@ -148,6 +151,10 @@ export function AppShell() {
           key={editingChannel.id}
           channel={editingChannel}
           onClose={() => setEditingChannel(null)}
+          onDelete={() => {
+            setDeletingChannel(editingChannel);
+            setEditingChannel(null);
+          }}
           onSave={(input) =>
             serversApi.updateChannel(editingChannel.serverId, editingChannel.id, input)
           }
@@ -160,6 +167,36 @@ export function AppShell() {
               ),
             );
             setEditingChannel((current) => (current?.id === updatedChannel.id ? null : current));
+          }}
+        />
+      )}
+
+      {deletingChannel && deletingChannel.serverId === serverId && (
+        <DeleteChannelModal
+          key={deletingChannel.id}
+          channel={deletingChannel}
+          onClose={() => {
+            setEditingChannel(deletingChannel);
+            setDeletingChannel(null);
+          }}
+          onDelete={() => serversApi.deleteChannel(deletingChannel.serverId, deletingChannel.id)}
+          onDeleted={() => {
+            setChannels((currentChannels) =>
+              currentChannels
+                .filter(
+                  (channel) =>
+                    channel.id !== deletingChannel.id ||
+                    channel.serverId !== deletingChannel.serverId,
+                )
+                .map((channel) =>
+                  channel.serverId === deletingChannel.serverId &&
+                  channel.categoryId === deletingChannel.categoryId &&
+                  channel.position > deletingChannel.position
+                    ? { ...channel, position: channel.position - 1 }
+                    : channel,
+                ),
+            );
+            setDeletingChannel((current) => (current?.id === deletingChannel.id ? null : current));
           }}
         />
       )}

@@ -2,15 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
 import { serversApi } from '../api/servers';
+import { useAuth } from '../hooks/useAuth';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type { Channel, ChannelType, ServerSummary } from '../types/server';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateServerModal } from './CreateServerModal';
+import { EditChannelModal } from './EditChannelModal';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { TopNavigation } from './TopNavigation';
 
 export function AppShell() {
+  const { user } = useAuth();
+  const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
   const [servers, setServers] = useState<ServerSummary[]>([]);
   const [isServersLoading, setIsServersLoading] = useState(true);
   const [serversError, setServersError] = useState<string | null>(null);
@@ -64,6 +68,7 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
+    setEditingChannel(null);
     if (!serverId) {
       setChannels([]);
       setChannelsError(null);
@@ -98,6 +103,7 @@ export function AppShell() {
         error={channelsError}
         isLoading={isChannelsLoading}
         onCreateChannel={setCreateChannelType}
+        onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
         onRetry={() => serverId && void loadChannels(serverId)}
         server={displayedServer}
       />
@@ -117,6 +123,27 @@ export function AppShell() {
             ]);
             setIsCreateModalOpen(false);
             navigate(`/servers/${server.id}`);
+          }}
+        />
+      )}
+
+      {editingChannel && editingChannel.serverId === serverId && (
+        <EditChannelModal
+          key={editingChannel.id}
+          channel={editingChannel}
+          onClose={() => setEditingChannel(null)}
+          onSave={(input) =>
+            serversApi.updateChannel(editingChannel.serverId, editingChannel.id, input)
+          }
+          onSaved={(updatedChannel) => {
+            setChannels((currentChannels) =>
+              currentChannels.map((channel) =>
+                channel.id === updatedChannel.id && channel.serverId === updatedChannel.serverId
+                  ? updatedChannel
+                  : channel,
+              ),
+            );
+            setEditingChannel((current) => (current?.id === updatedChannel.id ? null : current));
           }}
         />
       )}

@@ -7,6 +7,7 @@ import type {
   Server,
   ServerListResponse,
   ServerSummary,
+  UpdateChannelInput,
 } from '../types/server';
 
 function getDemoAuthHeaders(): HeadersInit {
@@ -44,4 +45,10 @@ export const serversApi = {
     apiClient.post<Channel>(`/servers/${encodeURIComponent(serverId)}/channels`, input, {
       headers: getDemoAuthHeaders(),
     }),
+  updateChannel: (serverId: string, channelId: string, input: UpdateChannelInput) =>
+    apiClient.patch<Channel>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
+      input,
+      { headers: getDemoAuthHeaders() },
+    ),
 };

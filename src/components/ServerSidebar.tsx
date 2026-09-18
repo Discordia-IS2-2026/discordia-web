@@ -8,6 +8,7 @@ interface ServerSidebarProps {
   error: string | null;
   onRetry: () => void;
   onCreateChannel: (type: ChannelType) => void;
+  onEditChannel?: (channel: Channel) => void;
 }
 
 export function ServerSidebar({
@@ -17,6 +18,7 @@ export function ServerSidebar({
   error,
   onRetry,
   onCreateChannel,
+  onEditChannel,
 }: ServerSidebarProps) {
   const { logout, user } = useAuth();
   const textChannels = channels.filter((channel) => channel.type === 'TEXT');
@@ -69,6 +71,7 @@ export function ServerSidebar({
               channels={textChannels}
               isLoading={isLoading}
               label="Text channels"
+              onEdit={onEditChannel}
               onCreate={() => onCreateChannel('TEXT')}
               type="TEXT"
             />
@@ -76,6 +79,7 @@ export function ServerSidebar({
               channels={voiceChannels}
               isLoading={isLoading}
               label="Voice channels"
+              onEdit={onEditChannel}
               onCreate={() => onCreateChannel('VOICE')}
               type="VOICE"
             />
@@ -110,9 +114,10 @@ interface ChannelGroupProps {
   type: Channel['type'];
   isLoading: boolean;
   onCreate: () => void;
+  onEdit?: (channel: Channel) => void;
 }
 
-function ChannelGroup({ channels, label, type, isLoading, onCreate }: ChannelGroupProps) {
+function ChannelGroup({ channels, label, type, isLoading, onCreate, onEdit }: ChannelGroupProps) {
   return (
     <div className="channel-group">
       <div className="channel-group-heading">
@@ -129,20 +134,33 @@ function ChannelGroup({ channels, label, type, isLoading, onCreate }: ChannelGro
         </button>
       </div>
       {channels.map((channel, index) => (
-        <button
-          className={`channel-item${type === 'TEXT' && index === 0 ? ' selected' : ''}`}
-          key={channel.id}
-          title={channel.topic ?? undefined}
-          type="button"
-        >
-          <span
-            className={`channel-symbol${type === 'VOICE' ? ' voice-symbol' : ''}`}
-            aria-hidden="true"
+        <div className="channel-row" key={channel.id}>
+          <button
+            className={`channel-item${type === 'TEXT' && index === 0 ? ' selected' : ''}`}
+            key={channel.id}
+            title={channel.topic ?? undefined}
+            type="button"
           >
-            {type === 'VOICE' ? '◖' : '#'}
-          </span>
-          {channel.name}
-        </button>
+            <span
+              className={`channel-symbol${type === 'VOICE' ? ' voice-symbol' : ''}`}
+              aria-hidden="true"
+            >
+              {type === 'VOICE' ? '◖' : '#'}
+            </span>
+            {channel.name}
+          </button>
+          {onEdit && (
+            <button
+              aria-label={`Edit ${channel.name}`}
+              className="channel-edit-button"
+              onClick={() => onEdit(channel)}
+              title={`Edit ${channel.name}`}
+              type="button"
+            >
+              <span aria-hidden="true">✎</span>
+            </button>
+          )}
+        </div>
       ))}
     </div>
   );

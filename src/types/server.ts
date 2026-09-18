@@ -36,3 +36,8 @@ export interface Channel {
   position: number;
   createdAt: string;
 }
+
+export interface UpdateChannelInput {
+  name?: string;
+  topic?: string | null;
+}

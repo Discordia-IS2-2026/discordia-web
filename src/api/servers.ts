@@ -1,20 +1,47 @@
 import { apiClient } from './client';
 import { getStoredUser } from '../contexts/authStorage';
-import type { CreateServerInput, Server } from '../types/server';
+import type {
+  Channel,
+  CreateChannelInput,
+  CreateServerInput,
+  Server,
+  ServerListResponse,
+  ServerSummary,
+} from '../types/server';
+
+function getDemoAuthHeaders(): HeadersInit {
+  const user = getStoredUser();
+
+  if (!user) {
+    throw new Error('Your demo session has expired. Log in again to continue.');
+  }
+
+  return {
+    // Temporary direct-service identity until Users, JWT, and API Gateway are available.
+    'X-User-Id': user.id,
+  };
+}
 
 export const serversApi = {
-  create: (input: CreateServerInput) => {
-    const user = getStoredUser();
-
-    if (!user) {
-      throw new Error('Your demo session has expired. Log in again to create a server.');
-    }
-
-    return apiClient.post<Server>('/servers', input, {
-      headers: {
-        // Temporary direct-service identity until Users, JWT, and API Gateway are available.
-        'X-User-Id': user.id,
-      },
+  list: async (signal?: AbortSignal): Promise<ServerSummary[]> => {
+    const response = await apiClient.get<ServerListResponse>('/servers/me', {
+      headers: getDemoAuthHeaders(),
+      signal,
     });
+
+    return response.data;
   },
+  create: (input: CreateServerInput) =>
+    apiClient.post<Server>('/servers', input, {
+      headers: getDemoAuthHeaders(),
+    }),
+  listChannels: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<Channel[]>(`/servers/${encodeURIComponent(serverId)}/channels`, {
+      headers: getDemoAuthHeaders(),
+      signal,
+    }),
+  createChannel: (serverId: string, input: CreateChannelInput) =>
+    apiClient.post<Channel>(`/servers/${encodeURIComponent(serverId)}/channels`, input, {
+      headers: getDemoAuthHeaders(),
+    }),
 };

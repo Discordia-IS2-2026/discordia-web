@@ -1,12 +1,38 @@
-export interface Server {
+export interface ServerSummary {
   id: string;
   name: string;
   iconUrl: string | null;
   ownerId: string;
+}
+
+export interface Server extends ServerSummary {
   createdAt: string;
   updatedAt: string;
 }
 
+export interface ServerListResponse {
+  data: ServerSummary[];
+}
+
 export interface CreateServerInput {
   name: string;
+}
+
+export type ChannelType = 'TEXT' | 'VOICE';
+
+export interface CreateChannelInput {
+  name: string;
+  type: ChannelType;
+  categoryId: null;
+}
+
+export interface Channel {
+  id: string;
+  serverId: string;
+  name: string;
+  type: ChannelType;
+  topic: string | null;
+  categoryId: string | null;
+  position: number;
+  createdAt: string;
 }

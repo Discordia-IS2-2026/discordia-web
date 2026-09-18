@@ -12,7 +12,8 @@ function getInitials(name: string) {
 }
 
 export function AppPage() {
-  const { servers, openCreateServer } = useAppShell();
+  const { servers, isServersLoading, serversError, openCreateServer, reloadServers } =
+    useAppShell();
 
   return (
     <div className="servers-overview">
@@ -31,7 +32,24 @@ export function AppPage() {
         </button>
       </div>
 
-      {servers.length > 0 ? (
+      {serversError && (
+        <div className="content-error" role="alert">
+          <div>
+            <strong>We could not load your servers</strong>
+            <span>{serversError}</span>
+          </div>
+          <button className="secondary-button" onClick={reloadServers} type="button">
+            Try again
+          </button>
+        </div>
+      )}
+
+      {isServersLoading && servers.length === 0 ? (
+        <div className="content-loading" role="status">
+          <span className="spinner" aria-hidden="true" />
+          Loading your servers...
+        </div>
+      ) : servers.length > 0 ? (
         <div className="server-card-grid">
           {servers.map((server) => (
             <NavLink className="server-card" key={server.id} to={`/servers/${server.id}`}>
@@ -39,12 +57,12 @@ export function AppPage() {
               <div className="server-card-avatar">{getInitials(server.name)}</div>
               <div className="server-card-content">
                 <h2>{server.name}</h2>
-                <p>2 channels · Ready to explore</p>
+                <p>Open server · Ready to explore</p>
               </div>
             </NavLink>
           ))}
         </div>
-      ) : (
+      ) : !serversError ? (
         <section className="empty-servers">
           <div className="empty-servers-art" aria-hidden="true">
             <span>#</span>
@@ -57,7 +75,7 @@ export function AppPage() {
             Create a server
           </button>
         </section>
-      )}
+      ) : null}
     </div>
   );
 }

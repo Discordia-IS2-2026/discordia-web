@@ -1,14 +1,26 @@
 import { useAuth } from '../hooks/useAuth';
-import type { Server } from '../types/server';
+import type { Channel, ChannelType, ServerSummary } from '../types/server';
 
 interface ServerSidebarProps {
-  server?: Pick<Server, 'name'>;
+  server?: Pick<ServerSummary, 'name'>;
+  channels: Channel[];
+  isLoading: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onCreateChannel: (type: ChannelType) => void;
 }
 
-const textChannels = ['general', 'announcements'];
-
-export function ServerSidebar({ server }: ServerSidebarProps) {
+export function ServerSidebar({
+  server,
+  channels,
+  isLoading,
+  error,
+  onRetry,
+  onCreateChannel,
+}: ServerSidebarProps) {
   const { logout, user } = useAuth();
+  const textChannels = channels.filter((channel) => channel.type === 'TEXT');
+  const voiceChannels = channels.filter((channel) => channel.type === 'VOICE');
 
   return (
     <aside className="server-sidebar">
@@ -21,47 +33,58 @@ export function ServerSidebar({ server }: ServerSidebarProps) {
       </div>
 
       <div className="sidebar-scroll">
-        <button className="sidebar-action" type="button">
-          <span aria-hidden="true">◉</span>
-          Server Guide
-        </button>
-        <button className="sidebar-action" type="button">
-          <span aria-hidden="true">☷</span>
-          Channels &amp; Roles
-        </button>
-
-        <div className="channel-group">
-          <div className="channel-group-heading">
-            <span>Text channels</span>
-            <span aria-hidden="true">+</span>
-          </div>
-          {textChannels.map((channel, index) => (
-            <button
-              className={`channel-item${index === 0 ? ' selected' : ''}`}
-              key={channel}
-              type="button"
-            >
-              <span className="channel-symbol" aria-hidden="true">
-                #
-              </span>
-              {channel}
-              {channel === 'announcements' && <span className="channel-dot" aria-hidden="true" />}
+        {server ? (
+          <>
+            <button className="sidebar-action" type="button">
+              <span aria-hidden="true">◉</span>
+              Server Guide
             </button>
-          ))}
-        </div>
+            <button className="sidebar-action" type="button">
+              <span aria-hidden="true">☷</span>
+              Channels &amp; Roles
+            </button>
 
-        <div className="channel-group">
-          <div className="channel-group-heading">
-            <span>Voice channels</span>
-            <span aria-hidden="true">+</span>
+            {isLoading && channels.length === 0 && (
+              <div className="sidebar-load-state" role="status">
+                <span className="spinner" aria-hidden="true" />
+                Loading channels...
+              </div>
+            )}
+
+            {error && (
+              <div className="sidebar-error" role="alert">
+                <strong>Channels unavailable</strong>
+                <span>{error}</span>
+                <button onClick={onRetry} type="button">
+                  Try again
+                </button>
+              </div>
+            )}
+
+            {!isLoading && !error && channels.length === 0 && (
+              <div className="sidebar-empty-state">This server does not have any channels yet.</div>
+            )}
+
+            <ChannelGroup
+              channels={textChannels}
+              isLoading={isLoading}
+              label="Text channels"
+              onCreate={() => onCreateChannel('TEXT')}
+              type="TEXT"
+            />
+            <ChannelGroup
+              channels={voiceChannels}
+              isLoading={isLoading}
+              label="Voice channels"
+              onCreate={() => onCreateChannel('VOICE')}
+              type="VOICE"
+            />
+          </>
+        ) : (
+          <div className="sidebar-empty-state sidebar-home-state">
+            Select a server from the rail or create a new one to see its channels.
           </div>
-          <button className="channel-item" type="button">
-            <span className="channel-symbol voice-symbol" aria-hidden="true">
-              ◖
-            </span>
-            Lounge
-          </button>
-        </div>
+        )}
       </div>
 
       <div className="user-panel">
@@ -78,5 +101,49 @@ export function ServerSidebar({ server }: ServerSidebarProps) {
         </button>
       </div>
     </aside>
+  );
+}
+
+interface ChannelGroupProps {
+  channels: Channel[];
+  label: string;
+  type: Channel['type'];
+  isLoading: boolean;
+  onCreate: () => void;
+}
+
+function ChannelGroup({ channels, label, type, isLoading, onCreate }: ChannelGroupProps) {
+  return (
+    <div className="channel-group">
+      <div className="channel-group-heading">
+        <span>{label}</span>
+        <button
+          aria-label={`Create ${type === 'TEXT' ? 'text' : 'voice'} channel`}
+          className="channel-add-button"
+          disabled={isLoading}
+          onClick={onCreate}
+          title={`Create ${type === 'TEXT' ? 'text' : 'voice'} channel`}
+          type="button"
+        >
+          +
+        </button>
+      </div>
+      {channels.map((channel, index) => (
+        <button
+          className={`channel-item${type === 'TEXT' && index === 0 ? ' selected' : ''}`}
+          key={channel.id}
+          title={channel.topic ?? undefined}
+          type="button"
+        >
+          <span
+            className={`channel-symbol${type === 'VOICE' ? ' voice-symbol' : ''}`}
+            aria-hidden="true"
+          >
+            {type === 'VOICE' ? '◖' : '#'}
+          </span>
+          {channel.name}
+        </button>
+      ))}
+    </div>
   );
 }

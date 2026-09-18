@@ -1,10 +1,13 @@
 import { NavLink } from 'react-router-dom';
 
-import type { Server } from '../types/server';
+import type { ServerSummary } from '../types/server';
 
 interface ServerRailProps {
-  servers: Server[];
+  servers: ServerSummary[];
+  isLoading: boolean;
+  error: string | null;
   onCreateServer: () => void;
+  onRetry: () => void;
 }
 
 function getServerInitials(name: string) {
@@ -16,7 +19,13 @@ function getServerInitials(name: string) {
     .toUpperCase();
 }
 
-export function ServerRail({ servers, onCreateServer }: ServerRailProps) {
+export function ServerRail({
+  servers,
+  isLoading,
+  error,
+  onCreateServer,
+  onRetry,
+}: ServerRailProps) {
   return (
     <aside className="server-rail" aria-label="Servers">
       <NavLink className="rail-home" to="/app" aria-label="Discordia home">
@@ -24,6 +33,20 @@ export function ServerRail({ servers, onCreateServer }: ServerRailProps) {
       </NavLink>
       <div className="rail-divider" />
       <nav className="server-list" aria-label="Your servers">
+        {isLoading && servers.length === 0 && (
+          <span aria-label="Loading servers" className="rail-status rail-spinner" role="status" />
+        )}
+        {error && servers.length === 0 && (
+          <button
+            aria-label={`Could not load servers: ${error}. Retry`}
+            className="rail-status rail-error"
+            onClick={onRetry}
+            title={`${error} Click to retry.`}
+            type="button"
+          >
+            !
+          </button>
+        )}
         {servers.map((server) => (
           <NavLink
             className={({ isActive }) => `server-button${isActive ? ' active' : ''}`}

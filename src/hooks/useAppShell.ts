@@ -1,10 +1,13 @@
 import { useOutletContext } from 'react-router-dom';
 
-import type { Server } from '../types/server';
+import type { ServerSummary } from '../types/server';
 
 export interface AppShellContextValue {
-  servers: Server[];
+  servers: ServerSummary[];
+  isServersLoading: boolean;
+  serversError: string | null;
   openCreateServer: () => void;
+  reloadServers: () => void;
 }
 
 export function useAppShell() {

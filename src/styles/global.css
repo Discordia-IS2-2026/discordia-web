@@ -151,6 +151,33 @@ a {
   scrollbar-width: none;
 }
 
+.rail-status {
+  display: grid;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  margin: 6px auto;
+  border-radius: 12px;
+}
+
+.rail-spinner {
+  border: 2px solid #2d3038;
+  border-top-color: #8f92ef;
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
+.rail-error {
+  color: #ffb6b8;
+  background: #3a2429;
+  font-weight: 800;
+}
+
+.rail-error:hover {
+  background: #512e34;
+}
+
 .create-server-rail-button {
   color: #57d09a;
   font-size: 1.75rem;
@@ -236,6 +263,59 @@ a {
   margin-top: 19px;
 }
 
+.sidebar-load-state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 18px 8px 4px;
+  color: #898e99;
+  font-size: 0.72rem;
+}
+
+.sidebar-load-state .spinner {
+  width: 13px;
+  height: 13px;
+}
+
+.sidebar-empty-state,
+.sidebar-error {
+  margin: 18px 8px;
+  border: 1px solid #2d313a;
+  border-radius: 7px;
+  padding: 11px;
+  color: #858a96;
+  background: #13161b;
+  font-size: 0.7rem;
+  line-height: 1.45;
+}
+
+.sidebar-home-state {
+  margin-top: 8px;
+}
+
+.sidebar-error {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-color: #58383d;
+  color: #b9a2a5;
+  background: #24191d;
+}
+
+.sidebar-error strong {
+  color: #f0c2c5;
+  font-size: 0.72rem;
+}
+
+.sidebar-error button {
+  align-self: flex-start;
+  margin-top: 3px;
+  padding: 0;
+  color: #c0c2ff;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
 .channel-group-heading {
   display: flex;
   align-items: center;
@@ -246,6 +326,22 @@ a {
   font-weight: 800;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.channel-add-button {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 5px;
+  color: #9297a2;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.channel-add-button:hover:not(:disabled) {
+  color: #fff;
+  background: #2b2f38;
 }
 
 .channel-symbol {
@@ -482,6 +578,52 @@ a {
   font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
+}
+
+.content-loading {
+  display: flex;
+  min-height: 360px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #8d929d;
+  font-size: 0.82rem;
+}
+
+.content-loading .spinner {
+  width: 17px;
+  height: 17px;
+}
+
+.content-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 24px;
+  border: 1px solid #593a40;
+  border-radius: 9px;
+  padding: 14px 16px;
+  background: #251a1e;
+}
+
+.content-error > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.content-error strong {
+  color: #f1c9cc;
+  font-size: 0.82rem;
+}
+
+.content-error span {
+  overflow: hidden;
+  color: #a88e92;
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
 }
 
 .primary-button,
@@ -795,6 +937,11 @@ a {
   font-weight: 300;
 }
 
+.channel-modal-icon {
+  color: #bff2dc;
+  background: #244a3a;
+}
+
 .modal h2 {
   margin: 0 0 8px;
   font-size: 1.35rem;
@@ -808,6 +955,43 @@ a {
   line-height: 1.5;
 }
 
+.channel-type-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 22px;
+  border: 1px solid #333742;
+  border-radius: 8px;
+  padding: 11px 12px;
+  background: #171a20;
+}
+
+.channel-type-summary > span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 9px;
+  color: #b9bbff;
+  background: #2c2f48;
+  font-size: 1.1rem;
+}
+
+.channel-type-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.channel-type-summary strong {
+  font-size: 0.78rem;
+}
+
+.channel-type-summary small {
+  color: #858a95;
+  font-size: 0.68rem;
+}
+
 .modal form label {
   display: block;
   margin-bottom: 8px;
@@ -818,18 +1002,59 @@ a {
   text-transform: uppercase;
 }
 
-.modal form input {
+.modal form input,
+.modal form select {
   width: 100%;
   border: 1px solid #3b3f49;
   border-radius: 7px;
   outline: 0;
   padding: 11px 12px;
+  color: #f2f3f5;
   background: #101318;
 }
 
-.modal form input:focus {
+.modal form select {
+  margin-bottom: 18px;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #8c919c 50%),
+    linear-gradient(135deg, #8c919c 50%, transparent 50%);
+  background-repeat: no-repeat;
+  background-position:
+    calc(100% - 16px) calc(50% - 2px),
+    calc(100% - 11px) calc(50% - 2px);
+  background-size: 5px 5px;
+}
+
+.modal form input:focus,
+.modal form select:focus {
   border-color: #777bf0;
   box-shadow: 0 0 0 3px rgb(101 105 232 / 16%);
+}
+
+.channel-name-field {
+  display: flex;
+  align-items: center;
+  margin-bottom: 18px;
+  border: 1px solid #3b3f49;
+  border-radius: 7px;
+  color: #777d89;
+  background: #101318;
+}
+
+.channel-name-field:focus-within {
+  border-color: #777bf0;
+  box-shadow: 0 0 0 3px rgb(101 105 232 / 16%);
+}
+
+.channel-name-field > span {
+  padding-left: 12px;
+  font-size: 1.05rem;
+}
+
+.modal form .channel-name-field input {
+  border: 0;
+  box-shadow: none;
 }
 
 .form-error {

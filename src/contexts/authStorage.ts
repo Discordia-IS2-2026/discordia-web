@@ -1,43 +1,41 @@
-import type { DemoUser } from '../types/auth';
+import type { AuthSession, RegisteredUser } from '../types/auth';
 
-const AUTH_USER_ID_KEY = 'discordia.demo-auth.user-id';
+const AUTH_SESSION_KEY = 'discordia.auth.session';
+const LEGACY_DEMO_USER_ID_KEY = 'discordia.demo-auth.user-id';
 const LEGACY_AUTH_TOKEN_KEY = 'discordia.auth.token';
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function isValidDemoUserId(value: string): boolean {
-  return UUID_PATTERN.test(value.trim());
-}
-
-export function getStoredUser(): DemoUser | null {
+export function getStoredSession(): AuthSession | null {
   try {
+    localStorage.removeItem(LEGACY_DEMO_USER_ID_KEY);
     localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
-    const storedUserId = localStorage.getItem(AUTH_USER_ID_KEY);
 
-    if (!storedUserId || !isValidDemoUserId(storedUserId)) {
-      localStorage.removeItem(AUTH_USER_ID_KEY);
+    const raw = localStorage.getItem(AUTH_SESSION_KEY);
+    if (!raw) {
       return null;
     }
 
-    return { id: storedUserId };
+    return JSON.parse(raw) as AuthSession;
   } catch {
     return null;
   }
 }
 
-export function storeUser(user: DemoUser): void {
+export function getStoredUser(): RegisteredUser | null {
+  return getStoredSession()?.user ?? null;
+}
+
+export function storeSession(session: AuthSession): void {
   try {
-    localStorage.setItem(AUTH_USER_ID_KEY, user.id);
-    localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+    localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
   } catch {
-    // Authentication still works for the current session if storage is unavailable.
+    // La sesion sigue funcionando en memoria para la pestana actual.
   }
 }
 
-export function removeStoredUser(): void {
+export function removeStoredSession(): void {
   try {
-    localStorage.removeItem(AUTH_USER_ID_KEY);
-    localStorage.removeItem(LEGACY_AUTH_TOKEN_KEY);
+    localStorage.removeItem(AUTH_SESSION_KEY);
   } catch {
-    // The in-memory user is still cleared by the provider.
+    // El usuario en memoria se limpia igual desde el provider.
   }
 }

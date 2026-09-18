@@ -1,13 +1,18 @@
 import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
+import type { FormEvent } from 'react';
 
 import { PageShell } from '../components/PageShell';
-import { isValidDemoUserId } from '../contexts/authStorage';
+import { authApi } from '../api/auth';
+import { ApiError } from '../api/client';
 import { useAuth } from '../hooks/useAuth';
 
 export function LoginPage() {
-  const [userId, setUserId] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
 
@@ -15,55 +20,84 @@ export function LoginPage() {
     return <Navigate to="/app" replace />;
   }
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
+
+    try {
+      const session = await authApi.login({ email: email.trim(), password });
+      login(session);
+      navigate('/app', { replace: true });
+    } catch (caughtError) {
+      if (caughtError instanceof ApiError) {
+        setError(caughtError.message);
+      } else {
+        setError('No pudimos iniciar sesion. Intenta de nuevo en unos minutos.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <PageShell
-      title="Demo login"
-      description="Enter a user UUID to start a temporary development session."
+      title="Te damos la bienvenida de nuevo"
+      description="Nos alegra mucho volver a verte."
     >
-      <p className="auth-note">
-        Development only — this will be replaced by Users, JWT, and API Gateway authentication.
-      </p>
-      <form
-        className="stack"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const normalizedUserId = userId.trim();
-
-          if (!isValidDemoUserId(normalizedUserId)) {
-            setError('Enter a valid UUID in 8-4-4-4-12 format.');
-            return;
-          }
-
-          login(normalizedUserId);
-          navigate('/app', { replace: true });
-        }}
-      >
-        <label htmlFor="user-id">User UUID</label>
+      <form aria-describedby={error ? 'login-error' : undefined} className="stack" onSubmit={handleSubmit}>
+        <label htmlFor="email">Correo electronico</label>
         <input
-          aria-describedby={error ? 'user-id-help user-id-error' : 'user-id-help'}
-          aria-invalid={error ? true : undefined}
-          autoCapitalize="none"
-          autoComplete="off"
-          id="user-id"
-          onChange={(event) => {
-            setUserId(event.target.value);
-            setError(null);
-          }}
-          placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-          spellCheck={false}
-          type="text"
-          value={userId}
+          autoComplete="email"
+          id="email"
+          onChange={(event) => setEmail(event.target.value)}
+          placeholder="ejemplo@correo.com"
+          required
+          type="email"
+          value={email}
         />
-        <span className="field-help" id="user-id-help">
-          Use a different UUID in each browser session to test multiple users.
-        </span>
+
+        <label htmlFor="password">Contrasena</label>
+        <div className="password-field">
+          <input
+            autoComplete="current-password"
+            id="password"
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="••••••••••••"
+            required
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+          />
+          <button
+            aria-label={showPassword ? 'Ocultar contrasena' : 'Mostrar contrasena'}
+            className="password-toggle"
+            onClick={() => setShowPassword((current) => !current)}
+            type="button"
+          >
+            {showPassword ? 'Ocultar' : 'Mostrar'}
+          </button>
+        </div>
+
+        {/*tOdavia no implemente /auth/password/forgot en discordia-users, asi
+            que este link queda decorativo */}
+        <a className="field-help" href="#" onClick={(event) => event.preventDefault()}>
+          Has olvidado tu contrasena?
+        </a>
+
         {error && (
-          <span className="form-error" id="user-id-error" role="alert">
+          <span className="form-error" id="login-error" role="alert">
             {error}
           </span>
         )}
-        <button type="submit">Enter Discordia</button>
+
+        <button disabled={isSubmitting} type="submit">
+          {isSubmitting ? 'Iniciando sesion...' : 'Iniciar sesion'}
+        </button>
       </form>
+
+      <p className="field-help">
+        Necesitas una cuenta? <Link to="/register">Registrarse</Link>
+      </p>
     </PageShell>
   );
 }

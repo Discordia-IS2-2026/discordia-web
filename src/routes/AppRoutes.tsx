@@ -22,10 +22,10 @@ export function AppRoutes() {
       <Route index element={<HomeRedirect />} />
       <Route path="login" element={<LoginPage />} />
       <Route path="register" element={<RegisterPage />} />
-      <Route path="invite/:code" element={<InvitePage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="app" element={<AppPage />} />
+          <Route path="invite/:code" element={<InvitePage />} />
           <Route path="servers/:serverId" element={<ServerPage />} />
         </Route>
       </Route>

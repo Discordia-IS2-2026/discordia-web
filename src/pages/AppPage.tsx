@@ -12,8 +12,14 @@ function getInitials(name: string) {
 }
 
 export function AppPage() {
-  const { servers, isServersLoading, serversError, openCreateServer, reloadServers } =
-    useAppShell();
+  const {
+    servers,
+    isServersLoading,
+    serversError,
+    openCreateServer,
+    openJoinServer,
+    reloadServers,
+  } = useAppShell();
 
   return (
     <div className="servers-overview">
@@ -23,13 +29,18 @@ export function AppPage() {
           <h1>Your servers</h1>
           <p>Create a space for every group, project, or community you belong to.</p>
         </div>
-        <button
-          className="primary-button create-overview-button"
-          onClick={openCreateServer}
-          type="button"
-        >
-          <span aria-hidden="true">+</span> Create server
-        </button>
+        <div className="overview-actions">
+          <button className="secondary-button" onClick={openJoinServer} type="button">
+            Join server
+          </button>
+          <button
+            className="primary-button create-overview-button"
+            onClick={openCreateServer}
+            type="button"
+          >
+            <span aria-hidden="true">+</span> Create server
+          </button>
+        </div>
       </div>
 
       {serversError && (
@@ -38,7 +49,7 @@ export function AppPage() {
             <strong>We could not load your servers</strong>
             <span>{serversError}</span>
           </div>
-          <button className="secondary-button" onClick={reloadServers} type="button">
+          <button className="secondary-button" onClick={() => void reloadServers()} type="button">
             Try again
           </button>
         </div>
@@ -71,9 +82,14 @@ export function AppPage() {
           </div>
           <h2>Build your first community</h2>
           <p>Your servers will appear here. Create one to get conversations started.</p>
-          <button className="primary-button" onClick={openCreateServer} type="button">
-            Create a server
-          </button>
+          <div className="empty-server-actions">
+            <button className="secondary-button" onClick={openJoinServer} type="button">
+              Join a server
+            </button>
+            <button className="primary-button" onClick={openCreateServer} type="button">
+              Create a server
+            </button>
+          </div>
         </section>
       ) : null}
     </div>

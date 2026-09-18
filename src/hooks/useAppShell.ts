@@ -7,7 +7,8 @@ export interface AppShellContextValue {
   isServersLoading: boolean;
   serversError: string | null;
   openCreateServer: () => void;
-  reloadServers: () => void;
+  openJoinServer: () => void;
+  reloadServers: () => Promise<void>;
 }
 
 export function useAppShell() {

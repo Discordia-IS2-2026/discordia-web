@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { getStoredUser } from '../contexts/authStorage';
+import { getDemoAuthHeaders } from './demoAuth';
 import type {
   Channel,
   CreateChannelInput,
@@ -9,19 +9,6 @@ import type {
   ServerSummary,
   UpdateChannelInput,
 } from '../types/server';
-
-function getDemoAuthHeaders(): HeadersInit {
-  const user = getStoredUser();
-
-  if (!user) {
-    throw new Error('Your demo session has expired. Log in again to continue.');
-  }
-
-  return {
-    // Temporary direct-service identity until Users, JWT, and API Gateway are available.
-    'X-User-Id': user.id,
-  };
-}
 
 export const serversApi = {
   list: async (signal?: AbortSignal): Promise<ServerSummary[]> => {

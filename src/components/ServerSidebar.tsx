@@ -9,6 +9,7 @@ interface ServerSidebarProps {
   onRetry: () => void;
   onCreateChannel: (type: ChannelType) => void;
   onEditChannel?: (channel: Channel) => void;
+  onInvitePeople?: () => void;
 }
 
 export function ServerSidebar({
@@ -19,6 +20,7 @@ export function ServerSidebar({
   onRetry,
   onCreateChannel,
   onEditChannel,
+  onInvitePeople,
 }: ServerSidebarProps) {
   const { logout, user } = useAuth();
   const textChannels = channels.filter((channel) => channel.type === 'TEXT');
@@ -45,6 +47,16 @@ export function ServerSidebar({
               <span aria-hidden="true">☷</span>
               Channels &amp; Roles
             </button>
+            {onInvitePeople && (
+              <button
+                className="sidebar-action invite-people-action"
+                onClick={onInvitePeople}
+                type="button"
+              >
+                <span aria-hidden="true">＋</span>
+                Invite People
+              </button>
+            )}
 
             {isLoading && channels.length === 0 && (
               <div className="sidebar-load-state" role="status">

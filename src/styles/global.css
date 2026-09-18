@@ -259,6 +259,15 @@ a {
   background: #252931;
 }
 
+.invite-people-action {
+  color: #b9bbff;
+}
+
+.invite-people-action > span {
+  color: #69d39f;
+  font-size: 1rem;
+}
+
 .channel-group {
   margin-top: 19px;
 }
@@ -600,6 +609,13 @@ a {
   border-bottom: 1px solid #242831;
 }
 
+.overview-actions,
+.empty-server-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .overview-heading h1,
 .channel-welcome h1 {
   margin: 4px 0 8px;
@@ -697,6 +713,7 @@ a {
 .secondary-button {
   color: #d5d7dc;
   background: #282c34;
+  text-decoration: none;
 }
 
 .secondary-button:hover:not(:disabled) {
@@ -986,6 +1003,16 @@ a {
   background: #244a3a;
 }
 
+.join-modal-icon {
+  color: #c6c8ff;
+  background: #30345a;
+}
+
+.invite-modal-icon {
+  color: #d6d8ff;
+  background: #44488a;
+}
+
 .modal h2 {
   margin: 0 0 8px;
   font-size: 1.35rem;
@@ -997,6 +1024,10 @@ a {
   color: #9297a2;
   font-size: 0.82rem;
   line-height: 1.5;
+}
+
+.modal > p strong {
+  color: #dfe0e5;
 }
 
 .channel-type-summary {
@@ -1116,6 +1147,184 @@ a {
   justify-content: flex-end;
   gap: 10px;
   margin-top: 28px;
+}
+
+.invite-create-error {
+  margin-top: 20px;
+  border: 1px solid #573a40;
+  border-radius: 7px;
+  padding: 10px 12px;
+  background: #251a1e;
+}
+
+.invite-result {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.invite-result-label {
+  margin-top: 7px;
+  color: #8e939e;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.invite-result code {
+  overflow-wrap: anywhere;
+  border: 1px solid #333743;
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: #c5c7ff;
+  background: #111419;
+  font-size: 0.78rem;
+}
+
+.invite-link-row {
+  display: flex;
+  gap: 8px;
+}
+
+.invite-link-row input {
+  min-width: 0;
+  flex: 1;
+}
+
+.copy-invite-button {
+  flex: 0 0 88px;
+  padding-inline: 12px;
+}
+
+.invite-result .form-error {
+  margin-top: 2px;
+}
+
+.invite-result-actions {
+  margin-top: 22px;
+}
+
+.invite-view {
+  display: grid;
+  min-height: 100%;
+  place-items: center;
+  padding: clamp(24px, 5vw, 56px);
+}
+
+.invite-card,
+.invite-state-card {
+  width: min(100%, 480px);
+  border: 1px solid #30343e;
+  border-radius: 15px;
+  padding: clamp(26px, 5vw, 42px);
+  background:
+    radial-gradient(circle at 50% -10%, rgb(105 109 234 / 20%), transparent 14rem), #191c22;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 28%);
+  text-align: center;
+}
+
+.invite-card h1,
+.invite-state-card h1 {
+  margin: 9px 0 10px;
+  color: #f7f7fa;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  letter-spacing: -0.035em;
+}
+
+.invite-server-icon {
+  display: grid;
+  width: 86px;
+  height: 86px;
+  margin: 24px auto 18px;
+  place-items: center;
+  overflow: hidden;
+  border: 5px solid #2d3040;
+  border-radius: 27px;
+  color: #f0f0ff;
+  background: #5f63dc;
+  box-shadow: 0 14px 30px rgb(52 56 165 / 28%);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+.invite-server-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.invite-description,
+.invite-state-card > p:not(.section-kicker) {
+  max-width: 360px;
+  margin: 0 auto;
+  color: #9196a1;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.invite-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 28px;
+}
+
+.invite-actions .primary-button,
+.invite-actions .secondary-button {
+  min-width: 120px;
+}
+
+.invite-join-error {
+  display: flex;
+  margin-top: 22px;
+  flex-direction: column;
+  gap: 4px;
+  border: 1px solid #573a40;
+  border-radius: 8px;
+  padding: 11px 13px;
+  color: #ab9296;
+  background: #251a1e;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.invite-join-error strong {
+  color: #f0c4c7;
+  font-size: 0.76rem;
+}
+
+.invite-state-card {
+  display: flex;
+  min-height: 380px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.invite-state-card.invalid {
+  background: radial-gradient(circle at 50% -10%, rgb(151 68 78 / 16%), transparent 14rem), #191c22;
+}
+
+.invite-state-icon {
+  display: grid;
+  width: 66px;
+  height: 66px;
+  margin-bottom: 15px;
+  place-items: center;
+  border-radius: 21px;
+  color: #f3c3c7;
+  background: #3c252b;
+  font-size: 1.75rem;
+}
+
+.invite-spinner {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 18px;
+  border-width: 3px;
 }
 
 .spinner {
@@ -1267,6 +1476,14 @@ code {
     flex-direction: column;
   }
 
+  .overview-actions {
+    width: 100%;
+  }
+
+  .overview-actions > button {
+    flex: 1;
+  }
+
   .starter-cards {
     grid-template-columns: 1fr;
   }
@@ -1289,8 +1506,29 @@ code {
     width: 100%;
   }
 
+  .overview-actions,
+  .empty-server-actions,
+  .invite-actions {
+    width: 100%;
+    flex-direction: column-reverse;
+  }
+
+  .overview-actions > button,
+  .empty-server-actions > button,
+  .invite-actions > * {
+    width: 100%;
+  }
+
   .modal {
     padding: 22px;
+  }
+
+  .invite-link-row {
+    flex-direction: column;
+  }
+
+  .copy-invite-button {
+    flex-basis: 40px;
   }
 }
 

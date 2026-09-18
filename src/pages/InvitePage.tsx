@@ -1,16 +1,190 @@
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { PageShell } from '../components/PageShell';
+import { ApiError } from '../api/client';
+import { invitesApi } from '../api/invites';
+import { useAppShell } from '../hooks/useAppShell';
+import type { InvitePreview } from '../types/invite';
+
+type InviteErrorKind = 'invalid' | 'banned' | 'generic';
+
+interface InviteErrorState {
+  kind: InviteErrorKind;
+  message: string;
+}
+
+function getInviteError(error: unknown): InviteErrorState {
+  if (error instanceof ApiError && error.status === 404) {
+    return {
+      kind: 'invalid',
+      message: 'This invite is invalid, expired, revoked, or no longer available.',
+    };
+  }
+
+  if (error instanceof ApiError && error.status === 403) {
+    return {
+      kind: 'banned',
+      message: 'You cannot join this server because this user is banned.',
+    };
+  }
+
+  return {
+    kind: 'generic',
+    message: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+  };
+}
+
+function getInitials(name: string) {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join('')
+    .toUpperCase();
+}
 
 export function InvitePage() {
   const { code } = useParams();
+  const { reloadServers } = useAppShell();
+  const navigate = useNavigate();
+  const [preview, setPreview] = useState<InvitePreview | null>(null);
+  const [previewError, setPreviewError] = useState<InviteErrorState | null>(null);
+  const [joinError, setJoinError] = useState<InviteErrorState | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isJoining, setIsJoining] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadPreview() {
+      setIsLoading(true);
+      setPreview(null);
+      setPreviewError(null);
+      setJoinError(null);
+
+      if (!code) {
+        setPreviewError(getInviteError(new ApiError('Invite code is missing.', 404, null)));
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        setPreview(await invitesApi.preview(code, controller.signal));
+      } catch (error) {
+        if (!controller.signal.aborted) setPreviewError(getInviteError(error));
+      } finally {
+        if (!controller.signal.aborted) setIsLoading(false);
+      }
+    }
+
+    void loadPreview();
+    return () => controller.abort();
+  }, [code, reloadKey]);
 
   return (
-    <PageShell title="Server invitation" description="Invitation details will be loaded here.">
-      <p>
-        Invite code: <code>{code}</code>
-      </p>
-      <Link to="/app">Open Discordia</Link>
-    </PageShell>
+    <div className="invite-view">
+      {isLoading && (
+        <div className="invite-state-card" role="status">
+          <span className="spinner invite-spinner" aria-hidden="true" />
+          <h1>Checking your invite...</h1>
+          <p>We’re finding the server this invitation belongs to.</p>
+        </div>
+      )}
+
+      {!isLoading && previewError && (
+        <div className={`invite-state-card ${previewError.kind}`} role="alert">
+          <div className="invite-state-icon" aria-hidden="true">
+            {previewError.kind === 'invalid' ? '×' : '!'}
+          </div>
+          <p className="section-kicker">
+            {previewError.kind === 'invalid' ? 'Invite unavailable' : 'Connection issue'}
+          </p>
+          <h1>
+            {previewError.kind === 'invalid'
+              ? 'This invitation cannot be used'
+              : 'Invite not loaded'}
+          </h1>
+          <p>{previewError.message}</p>
+          <div className="invite-actions">
+            <Link className="secondary-button" to="/app">
+              Back to servers
+            </Link>
+            {previewError.kind === 'generic' && (
+              <button
+                className="primary-button"
+                onClick={() => setReloadKey((key) => key + 1)}
+                type="button"
+              >
+                Try again
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {!isLoading && preview && (
+        <section className="invite-card">
+          <p className="section-kicker">You’ve been invited to join</p>
+          <div className="invite-server-icon">
+            {preview.serverIconUrl ? (
+              <img alt={`${preview.serverName} server icon`} src={preview.serverIconUrl} />
+            ) : (
+              <span aria-hidden="true">{getInitials(preview.serverName)}</span>
+            )}
+          </div>
+          <h1>{preview.serverName}</h1>
+          <p className="invite-description">
+            Join this server to see its channels and connect with its community.
+          </p>
+
+          {joinError && (
+            <div className={`invite-join-error ${joinError.kind}`} role="alert">
+              <strong>
+                {joinError.kind === 'banned'
+                  ? 'Unable to join'
+                  : joinError.kind === 'invalid'
+                    ? 'Invite unavailable'
+                    : 'Could not join server'}
+              </strong>
+              <span>{joinError.message}</span>
+            </div>
+          )}
+
+          <div className="invite-actions">
+            <Link className="secondary-button" to="/app">
+              Not now
+            </Link>
+            <button
+              className="primary-button"
+              disabled={isJoining}
+              onClick={async () => {
+                if (!code) return;
+                setJoinError(null);
+                setIsJoining(true);
+
+                try {
+                  const result = await invitesApi.join(code);
+                  await reloadServers();
+                  navigate(`/servers/${result.serverId}`, { replace: true });
+                } catch (error) {
+                  setJoinError(getInviteError(error));
+                  setIsJoining(false);
+                }
+              }}
+              type="button"
+            >
+              {isJoining ? (
+                <>
+                  <span className="spinner" aria-hidden="true" /> Joining...
+                </>
+              ) : (
+                'Join Server'
+              )}
+            </button>
+          </div>
+        </section>
+      )}
+    </div>
   );
 }

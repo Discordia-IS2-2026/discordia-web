@@ -1,5 +1,8 @@
+import { useState } from 'react';
+
 import { useAuth } from '../hooks/useAuth';
 import type { Channel, ChannelType, ServerSummary } from '../types/server';
+import { ChannelTopicModal } from './ChannelTopicModal';
 
 interface ServerSidebarProps {
   server?: Pick<ServerSummary, 'name'>;
@@ -23,6 +26,8 @@ export function ServerSidebar({
   onInvitePeople,
 }: ServerSidebarProps) {
   const { logout, user } = useAuth();
+  const [topicChannelId, setTopicChannelId] = useState<string | null>(null);
+  const topicChannel = channels.find((channel) => channel.id === topicChannelId);
   const textChannels = channels.filter((channel) => channel.type === 'TEXT');
   const voiceChannels = channels.filter((channel) => channel.type === 'VOICE');
 
@@ -84,6 +89,7 @@ export function ServerSidebar({
               isLoading={isLoading}
               label="Text channels"
               onEdit={onEditChannel}
+              onViewTopic={(channel) => setTopicChannelId(channel.id)}
               onCreate={() => onCreateChannel('TEXT')}
               type="TEXT"
             />
@@ -92,6 +98,7 @@ export function ServerSidebar({
               isLoading={isLoading}
               label="Voice channels"
               onEdit={onEditChannel}
+              onViewTopic={(channel) => setTopicChannelId(channel.id)}
               onCreate={() => onCreateChannel('VOICE')}
               type="VOICE"
             />
@@ -116,6 +123,9 @@ export function ServerSidebar({
           ↪<span className="visually-hidden">Log out</span>
         </button>
       </div>
+      {topicChannel && (
+        <ChannelTopicModal channel={topicChannel} onClose={() => setTopicChannelId(null)} />
+      )}
     </aside>
   );
 }
@@ -127,9 +137,18 @@ interface ChannelGroupProps {
   isLoading: boolean;
   onCreate: () => void;
   onEdit?: (channel: Channel) => void;
+  onViewTopic: (channel: Channel) => void;
 }
 
-function ChannelGroup({ channels, label, type, isLoading, onCreate, onEdit }: ChannelGroupProps) {
+function ChannelGroup({
+  channels,
+  label,
+  type,
+  isLoading,
+  onCreate,
+  onEdit,
+  onViewTopic,
+}: ChannelGroupProps) {
   return (
     <div className="channel-group">
       <div className="channel-group-heading">
@@ -160,6 +179,15 @@ function ChannelGroup({ channels, label, type, isLoading, onCreate, onEdit }: Ch
               {type === 'VOICE' ? '◖' : '#'}
             </span>
             {channel.name}
+          </button>
+          <button
+            aria-label={`View topic for ${channel.name}`}
+            className="channel-topic-button"
+            onClick={() => onViewTopic(channel)}
+            title="View channel topic"
+            type="button"
+          >
+            <span aria-hidden="true">ⓘ</span>
           </button>
           {onEdit && (
             <button

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 
-import type { Channel, UpdateChannelInput } from '../types/server';
+import type { Category, Channel, UpdateChannelInput } from '../types/server';
 
 interface EditChannelModalProps {
   channel: Channel;
+  categories: Category[];
   onClose: () => void;
   onSave: (input: UpdateChannelInput) => Promise<Channel>;
   onSaved: (channel: Channel) => void;
@@ -12,6 +13,7 @@ interface EditChannelModalProps {
 
 export function EditChannelModal({
   channel,
+  categories,
   onClose,
   onSave,
   onSaved,
@@ -19,11 +21,15 @@ export function EditChannelModal({
 }: EditChannelModalProps) {
   const [name, setName] = useState(channel.name);
   const [topic, setTopic] = useState(channel.topic ?? '');
+  const [categoryId, setCategoryId] = useState(channel.categoryId ?? '');
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const savingRef = useRef(false);
-  const hasChanges = name.trim() !== channel.name || topic !== (channel.topic ?? '');
+  const hasChanges =
+    name.trim() !== channel.name ||
+    topic !== (channel.topic ?? '') ||
+    categoryId !== (channel.categoryId ?? '');
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -46,7 +52,7 @@ export function EditChannelModal({
       ref={dialogRef}
     >
       <h2 id="edit-channel-title">Edit Channel</h2>
-      <p>Update the channel name and topic.</p>
+      <p>Update the channel name, topic and category.</p>
       <form
         onSubmit={async (event) => {
           event.preventDefault();
@@ -59,6 +65,7 @@ export function EditChannelModal({
           const input: UpdateChannelInput = {};
           if (trimmedName !== channel.name) input.name = trimmedName;
           if (topic !== (channel.topic ?? '')) input.topic = topic || null;
+          if (categoryId !== (channel.categoryId ?? '')) input.categoryId = categoryId || null;
           savingRef.current = true;
           setIsSaving(true);
           setError(null);
@@ -95,6 +102,20 @@ export function EditChannelModal({
           value={topic}
         />
         <p id="edit-channel-topic-hint">Leave empty to remove the topic. {topic.length}/1024</p>
+        <label htmlFor="edit-channel-category">Category</label>
+        <select
+          id="edit-channel-category"
+          disabled={isSaving}
+          value={categoryId}
+          onChange={(event) => setCategoryId(event.target.value)}
+        >
+          <option value="">No category</option>
+          {categories.map((category) => (
+            <option key={category.id} value={category.id}>
+              {category.name}
+            </option>
+          ))}
+        </select>
         {error && (
           <p className="form-error" role="alert">
             {error}

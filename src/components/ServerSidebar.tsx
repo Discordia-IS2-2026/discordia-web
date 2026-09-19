@@ -1,16 +1,18 @@
 import { useState } from 'react';
 
 import { useAuth } from '../hooks/useAuth';
-import type { Channel, ChannelType, ServerSummary } from '../types/server';
+import type { Category, Channel, ChannelType, ServerSummary } from '../types/server';
 import { ChannelTopicModal } from './ChannelTopicModal';
 
 interface ServerSidebarProps {
   server?: Pick<ServerSummary, 'name'>;
   channels: Channel[];
+  categories: Category[];
   isLoading: boolean;
   error: string | null;
   onRetry: () => void;
-  onCreateChannel: (type: ChannelType) => void;
+  onCreateChannel: (type: ChannelType, categoryId: string | null) => void;
+  onCreateCategory?: () => void;
   onEditChannel?: (channel: Channel) => void;
   onInvitePeople?: () => void;
 }
@@ -18,18 +20,34 @@ interface ServerSidebarProps {
 export function ServerSidebar({
   server,
   channels,
+  categories,
   isLoading,
   error,
   onRetry,
   onCreateChannel,
+  onCreateCategory,
   onEditChannel,
   onInvitePeople,
 }: ServerSidebarProps) {
   const { logout, user } = useAuth();
   const [topicChannelId, setTopicChannelId] = useState<string | null>(null);
   const topicChannel = channels.find((channel) => channel.id === topicChannelId);
-  const textChannels = channels.filter((channel) => channel.type === 'TEXT');
-  const voiceChannels = channels.filter((channel) => channel.type === 'VOICE');
+  const [collapsedCategories, setCollapsedCategories] = useState<Set<string | null>>(new Set());
+  const groups = [
+    { id: null, name: 'No category' },
+    ...[...categories].sort(
+      (first, second) => first.position - second.position || first.id.localeCompare(second.id),
+    ),
+  ];
+  const renderChannels = (categoryId: string | null) => (
+    <ChannelGroup
+      channels={channels
+        .filter((channel) => channel.categoryId === categoryId)
+        .sort((first, second) => first.position - second.position || first.id.localeCompare(second.id))}
+      onEdit={onEditChannel}
+      onViewTopic={(channel) => setTopicChannelId(channel.id)}
+    />
+  );
 
   return (
     <aside className="server-sidebar">
@@ -63,16 +81,26 @@ export function ServerSidebar({
               </button>
             )}
 
+            {onCreateCategory && (
+              <button
+                className="sidebar-action"
+                disabled={isLoading || !!error}
+                onClick={onCreateCategory}
+                type="button"
+              >
+                <span aria-hidden="true">+</span> Create category
+              </button>
+            )}
             {isLoading && channels.length === 0 && (
               <div className="sidebar-load-state" role="status">
                 <span className="spinner" aria-hidden="true" />
-                Loading channels...
+                Loading channels and categories...
               </div>
             )}
 
             {error && (
               <div className="sidebar-error" role="alert">
-                <strong>Channels unavailable</strong>
+                <strong>Channels and categories unavailable</strong>
                 <span>{error}</span>
                 <button onClick={onRetry} type="button">
                   Try again
@@ -84,24 +112,48 @@ export function ServerSidebar({
               <div className="sidebar-empty-state">This server does not have any channels yet.</div>
             )}
 
-            <ChannelGroup
-              channels={textChannels}
-              isLoading={isLoading}
-              label="Text channels"
-              onEdit={onEditChannel}
-              onViewTopic={(channel) => setTopicChannelId(channel.id)}
-              onCreate={() => onCreateChannel('TEXT')}
-              type="TEXT"
-            />
-            <ChannelGroup
-              channels={voiceChannels}
-              isLoading={isLoading}
-              label="Voice channels"
-              onEdit={onEditChannel}
-              onViewTopic={(channel) => setTopicChannelId(channel.id)}
-              onCreate={() => onCreateChannel('VOICE')}
-              type="VOICE"
-            />
+            {!isLoading &&
+              !error &&
+              groups.map((group) => (
+                <section className="sidebar-category" key={group.id ?? 'uncategorized'}>
+                  <div className="category-heading">
+                    <button
+                      className="category-toggle"
+                      aria-expanded={!collapsedCategories.has(group.id)}
+                      aria-controls={`category-${group.id}`}
+                      onClick={() =>
+                        setCollapsedCategories((current) => {
+                          const next = new Set(current);
+                          if (next.has(group.id)) next.delete(group.id);
+                          else next.add(group.id);
+                          return next;
+                        })
+                      }
+                      type="button"
+                    >
+                      <span aria-hidden="true">{collapsedCategories.has(group.id) ? '▸' : '▾'}</span>
+                      {group.name}
+                    </button>
+                    {onEditChannel && (
+                      <button
+                        className="channel-add-button"
+                        aria-label={`Create channel in ${group.name}`}
+                        title={`Create channel in ${group.name}`}
+                        onClick={() => onCreateChannel('TEXT', group.id)}
+                        type="button"
+                      >
+                        +
+                      </button>
+                    )}
+                  </div>
+                  <div id={`category-${group.id}`} hidden={collapsedCategories.has(group.id)}>
+                    {renderChannels(group.id)}
+                    {!channels.some((channel) => channel.categoryId === group.id) && (
+                      <p className="category-empty-state">No channels yet.</p>
+                    )}
+                  </div>
+                </section>
+              ))}
           </>
         ) : (
           <div className="sidebar-empty-state sidebar-home-state">
@@ -132,51 +184,26 @@ export function ServerSidebar({
 
 interface ChannelGroupProps {
   channels: Channel[];
-  label: string;
-  type: Channel['type'];
-  isLoading: boolean;
-  onCreate: () => void;
   onEdit?: (channel: Channel) => void;
   onViewTopic: (channel: Channel) => void;
 }
 
-function ChannelGroup({
-  channels,
-  label,
-  type,
-  isLoading,
-  onCreate,
-  onEdit,
-  onViewTopic,
-}: ChannelGroupProps) {
+function ChannelGroup({ channels, onEdit, onViewTopic }: ChannelGroupProps) {
   return (
     <div className="channel-group">
-      <div className="channel-group-heading">
-        <span>{label}</span>
-        <button
-          aria-label={`Create ${type === 'TEXT' ? 'text' : 'voice'} channel`}
-          className="channel-add-button"
-          disabled={isLoading}
-          onClick={onCreate}
-          title={`Create ${type === 'TEXT' ? 'text' : 'voice'} channel`}
-          type="button"
-        >
-          +
-        </button>
-      </div>
-      {channels.map((channel, index) => (
+      {channels.map((channel) => (
         <div className="channel-row" key={channel.id}>
           <button
-            className={`channel-item${type === 'TEXT' && index === 0 ? ' selected' : ''}`}
+            className="channel-item"
             key={channel.id}
             title={channel.topic ?? undefined}
             type="button"
           >
             <span
-              className={`channel-symbol${type === 'VOICE' ? ' voice-symbol' : ''}`}
+              className={`channel-symbol${channel.type === 'VOICE' ? ' voice-symbol' : ''}`}
               aria-hidden="true"
             >
-              {type === 'VOICE' ? '◖' : '#'}
+              {channel.type === 'VOICE' ? '◖' : '#'}
             </span>
             {channel.name}
           </button>

@@ -1,6 +1,8 @@
 import { apiClient } from './client';
 import { getDemoAuthHeaders } from './demoAuth';
 import type {
+  Category,
+  CreateCategoryInput,
   Channel,
   CreateChannelInput,
   CreateServerInput,
@@ -11,6 +13,15 @@ import type {
 } from '../types/server';
 
 export const serversApi = {
+  listCategories: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<Category[]>(`/servers/${encodeURIComponent(serverId)}/categories`, {
+      headers: getDemoAuthHeaders(),
+      signal,
+    }),
+  createCategory: (serverId: string, input: CreateCategoryInput) =>
+    apiClient.post<Category>(`/servers/${encodeURIComponent(serverId)}/categories`, input, {
+      headers: getDemoAuthHeaders(),
+    }),
   list: async (signal?: AbortSignal): Promise<ServerSummary[]> => {
     const response = await apiClient.get<ServerListResponse>('/servers/me', {
       headers: getDemoAuthHeaders(),

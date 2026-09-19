@@ -4,18 +4,21 @@ import type { Channel, ChannelType, CreateChannelInput } from '../types/server';
 
 interface CreateChannelModalProps {
   type: ChannelType;
+  categoryId: string | null;
   onClose: () => void;
   onCreate: (input: CreateChannelInput) => Promise<Channel>;
   onCreated: (channel: Channel) => void;
 }
 
 export function CreateChannelModal({
-  type,
+  type: initialType,
+  categoryId,
   onClose,
   onCreate,
   onCreated,
 }: CreateChannelModalProps) {
   const [name, setName] = useState('');
+  const [type, setType] = useState<ChannelType>(initialType);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -77,7 +80,11 @@ export function CreateChannelModal({
             setIsLoading(true);
 
             try {
-              const channel = await onCreate({ name: trimmedName, type, categoryId: null });
+              const channel = await onCreate({
+                name: trimmedName,
+                type,
+                categoryId,
+              });
               onCreated(channel);
             } catch (caughtError) {
               setError(
@@ -89,6 +96,16 @@ export function CreateChannelModal({
             }
           }}
         >
+          <label htmlFor="channel-type">Channel type</label>
+          <select
+            id="channel-type"
+            value={type}
+            disabled={isLoading}
+            onChange={(event) => setType(event.target.value as ChannelType)}
+          >
+            <option value="TEXT">Text channel</option>
+            <option value="VOICE">Voice channel</option>
+          </select>
           <label htmlFor="channel-name">Channel name</label>
           <div className="channel-name-field">
             <span aria-hidden="true">{type === 'TEXT' ? '#' : '◖'}</span>
@@ -106,11 +123,6 @@ export function CreateChannelModal({
               value={name}
             />
           </div>
-
-          <label htmlFor="channel-category">Category</label>
-          <select defaultValue="" disabled={isLoading} id="channel-category">
-            <option value="">No category</option>
-          </select>
 
           {error && (
             <p className="form-error" role="alert">

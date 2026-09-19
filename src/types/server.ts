@@ -23,7 +23,7 @@ export type ChannelType = 'TEXT' | 'VOICE';
 export interface CreateChannelInput {
   name: string;
   type: ChannelType;
-  categoryId: null;
+  categoryId: string | null;
 }
 
 export interface Channel {
@@ -40,4 +40,17 @@ export interface Channel {
 export interface UpdateChannelInput {
   name?: string;
   topic?: string | null;
+  categoryId?: string | null;
+}
+
+export interface Category {
+  id: string;
+  serverId: string;
+  name: string;
+  position: number;
+  createdAt: string;
+}
+
+export interface CreateCategoryInput {
+  name: string;
 }

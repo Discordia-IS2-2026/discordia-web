@@ -5,7 +5,8 @@ import { invitesApi } from '../api/invites';
 import { serversApi } from '../api/servers';
 import { useAuth } from '../hooks/useAuth';
 import type { AppShellContextValue } from '../hooks/useAppShell';
-import type { Channel, ChannelType, ServerSummary } from '../types/server';
+import type { Category, Channel, ChannelType, ServerSummary } from '../types/server';
+import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
 import { CreateServerModal } from './CreateServerModal';
@@ -24,6 +25,9 @@ export function AppShell() {
   const [isServersLoading, setIsServersLoading] = useState(true);
   const [serversError, setServersError] = useState<string | null>(null);
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
+  const [createChannelCategoryId, setCreateChannelCategoryId] = useState<string | null>(null);
   const [isChannelsLoading, setIsChannelsLoading] = useState(false);
   const [channelsError, setChannelsError] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -62,13 +66,22 @@ export function AppShell() {
     setIsChannelsLoading(true);
     setChannelsError(null);
     setChannels([]);
+    setCategories([]);
 
     try {
-      setChannels(await serversApi.listChannels(selectedServerId, signal));
+      const [loadedChannels, loadedCategories] = await Promise.all([
+        serversApi.listChannels(selectedServerId, signal),
+        serversApi.listCategories(selectedServerId, signal),
+      ]);
+      if (signal?.aborted) return;
+      setChannels(loadedChannels);
+      setCategories(loadedCategories);
     } catch (error) {
       if (signal?.aborted) return;
       setChannels([]);
-      setChannelsError(error instanceof Error ? error.message : 'Could not load server channels.');
+      setChannelsError(
+        error instanceof Error ? error.message : 'Could not load channels and categories.',
+      );
     } finally {
       if (!signal?.aborted) setIsChannelsLoading(false);
     }
@@ -78,8 +91,12 @@ export function AppShell() {
     setEditingChannel(null);
     setDeletingChannel(null);
     setInviteTarget(null);
+    setIsCreateCategoryOpen(false);
+    setCreateChannelType(null);
+    setCreateChannelCategoryId(null);
     if (!serverId) {
       setChannels([]);
+      setCategories([]);
       setChannelsError(null);
       setIsChannelsLoading(false);
       return;
@@ -109,10 +126,18 @@ export function AppShell() {
         servers={servers}
       />
       <ServerSidebar
+        key={serverId ?? 'home'}
+        categories={categories}
         channels={channels}
         error={channelsError}
         isLoading={isChannelsLoading}
-        onCreateChannel={setCreateChannelType}
+        onCreateChannel={(type, categoryId) => {
+          setCreateChannelType(type);
+          setCreateChannelCategoryId(categoryId);
+        }}
+        onCreateCategory={
+          currentServer?.ownerId === user?.id ? () => setIsCreateCategoryOpen(true) : undefined
+        }
         onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
         onInvitePeople={
           serverId
@@ -150,6 +175,7 @@ export function AppShell() {
         <EditChannelModal
           key={editingChannel.id}
           channel={editingChannel}
+          categories={categories}
           onClose={() => setEditingChannel(null)}
           onDelete={() => {
             setDeletingChannel(editingChannel);
@@ -160,11 +186,18 @@ export function AppShell() {
           }
           onSaved={(updatedChannel) => {
             setChannels((currentChannels) =>
-              currentChannels.map((channel) =>
-                channel.id === updatedChannel.id && channel.serverId === updatedChannel.serverId
-                  ? updatedChannel
-                  : channel,
-              ),
+              currentChannels.map((channel) => {
+                if (channel.serverId !== updatedChannel.serverId) return channel;
+                if (channel.id === updatedChannel.id) return updatedChannel;
+                if (
+                  editingChannel.categoryId !== updatedChannel.categoryId &&
+                  channel.categoryId === editingChannel.categoryId &&
+                  channel.position > editingChannel.position
+                ) {
+                  return { ...channel, position: channel.position - 1 };
+                }
+                return channel;
+              }),
             );
             setEditingChannel((current) => (current?.id === updatedChannel.id ? null : current));
           }}
@@ -219,8 +252,25 @@ export function AppShell() {
         />
       )}
 
+      {isCreateCategoryOpen && serverId && (
+        <CreateCategoryModal
+          onClose={() => setIsCreateCategoryOpen(false)}
+          onCreate={(input) => serversApi.createCategory(serverId, input)}
+          onCreated={(category) => {
+            setCategories((current) =>
+              [...current, category].sort(
+                (first, second) =>
+                  first.position - second.position || first.id.localeCompare(second.id),
+              ),
+            );
+            setIsCreateCategoryOpen(false);
+          }}
+        />
+      )}
+
       {createChannelType && serverId && (
         <CreateChannelModal
+          categoryId={createChannelCategoryId}
           onClose={() => setCreateChannelType(null)}
           onCreate={(input) => serversApi.createChannel(serverId, input)}
           onCreated={(channel) => {

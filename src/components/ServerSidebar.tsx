@@ -1,5 +1,6 @@
 import { useAuth } from '../hooks/useAuth';
 import type { Channel, ChannelType, ServerSummary } from '../types/server';
+import { UserProfileMenu } from './UserProfileMenu';
 
 interface ServerSidebarProps {
   server?: Pick<ServerSummary, 'name'>;
@@ -22,7 +23,7 @@ export function ServerSidebar({
   onEditChannel,
   onInvitePeople,
 }: ServerSidebarProps) {
-  const { logout, user } = useAuth();
+  const { logout } = useAuth();
   const textChannels = channels.filter((channel) => channel.type === 'TEXT');
   const voiceChannels = channels.filter((channel) => channel.type === 'VOICE');
 
@@ -104,14 +105,7 @@ export function ServerSidebar({
       </div>
 
       <div className="user-panel">
-        <div className="user-avatar" aria-hidden="true">
-          Y
-          <span />
-        </div>
-        <div className="user-details">
-            <strong>{user?.name}</strong>
-            <span title={user?.email}>{user?.email}</span>
-        </div>
+        <UserProfileMenu />
         <button className="logout-button" onClick={logout} title="Log out" type="button">
           ↪<span className="visually-hidden">Log out</span>
         </button>

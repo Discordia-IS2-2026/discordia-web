@@ -1568,3 +1568,215 @@ code {
   color: #fff;
   background: #252931;
 }
+/* Menu de perfil, ubicado abajo a la izquierda (igual que Discord real) */
+.user-profile-menu {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.user-profile-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border-radius: 6px;
+  color: #dcddde;
+  text-align: left;
+}
+
+.user-profile-trigger:hover {
+  background: #232730;
+}
+
+.user-profile-avatar,
+.user-profile-avatar-img {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #5865f2;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+
+.user-profile-avatar-lg,
+.user-profile-avatar-lg-img {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  font-size: 1.3rem;
+}
+
+.user-profile-trigger-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.user-profile-trigger-text strong {
+  font-size: 0.78rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-profile-trigger-email {
+  font-size: 0.65rem;
+  color: #8c919c;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-profile-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  width: 320px;
+  padding: 16px;
+  border-radius: 10px;
+  background: #18191c;
+  border: 1px solid #232730;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  z-index: 30;
+}
+
+.user-profile-popover-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.user-profile-popover-name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.user-profile-popover-email {
+  margin: 3px 0 0;
+  font-size: 0.75rem;
+  color: #8c919c;
+}
+
+.user-profile-popover-bio {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  color: #b5b8c0;
+}
+
+.user-profile-edit-button {
+  width: 100%;
+  padding: 8px 0;
+  border-radius: 5px;
+  background: #232730;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.user-profile-edit-button:hover {
+  background: #2b2f3a;
+}
+
+.user-profile-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.75rem;
+}
+
+.user-profile-edit-form label {
+  color: #8c919c;
+  margin-top: 4px;
+}
+
+.user-profile-edit-form input,
+.user-profile-edit-form textarea {
+  padding: 7px 9px;
+  border-radius: 5px;
+  border: 1px solid #232730;
+  background: #0f1217;
+  color: #f2f3f5;
+  font-size: 0.8rem;
+}
+
+/* El editor de avatar: sin el input nativo visible -- se clickea el
+   circulo del avatar (con un icono de camara superpuesto) en vez del
+   cuadro "Examinar" default del navegador. */
+.user-profile-avatar-editor {
+  position: relative;
+  align-self: center;
+  width: 72px;
+  margin-bottom: 4px;
+}
+
+.user-profile-avatar-button {
+  position: relative;
+  display: block;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.user-profile-avatar-camera {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 55%);
+  opacity: 0;
+  font-size: 1.1rem;
+  border-radius: 50%;
+  transition: opacity 0.15s ease;
+}
+
+.user-profile-avatar-button:hover .user-profile-avatar-camera {
+  opacity: 1;
+}
+
+.user-profile-avatar-remove {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #ed4245;
+  color: #fff;
+  font-size: 0.85rem;
+  line-height: 1;
+  border: 2px solid #18191c;
+}
+
+.user-profile-avatar-remove:hover {
+  background: #c53337;
+}
+
+.user-profile-edit-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.user-profile-edit-actions button {
+  flex: 1;
+  padding: 7px 0;
+  border-radius: 5px;
+  font-size: 0.75rem;
+  background: #232730;
+}
+
+.user-profile-edit-actions button[type='submit'] {
+  background: #5865f2;
+  color: #fff;
+}

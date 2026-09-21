@@ -37,6 +37,7 @@ export type ConversationAction =
   | { type: 'load/start' }
   | { type: 'load/success'; items: Message[]; nextCursor: string | null }
   | { type: 'load/error'; error: string }
+  | { type: 'resume/success'; items: Message[] }
   | { type: 'older/start' }
   | { type: 'older/success'; items: Message[]; nextCursor: string | null }
   | { type: 'older/error'; error: string }
@@ -127,13 +128,16 @@ export const conversationReducer = (
         ...state,
         status: 'ready',
         error: null,
-        messages: mergeMessages([], action.items),
+        messages: mergeMessages(state.messages, action.items),
         nextCursor: action.nextCursor,
         hasMore: action.nextCursor !== null,
       };
 
     case 'load/error':
       return { ...state, status: 'error', error: action.error };
+
+    case 'resume/success':
+      return { ...state, messages: mergeMessages(state.messages, action.items) };
 
     case 'older/start':
       return { ...state, isLoadingOlder: true, olderError: null };

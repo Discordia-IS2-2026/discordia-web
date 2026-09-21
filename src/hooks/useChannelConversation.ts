@@ -30,6 +30,8 @@ export interface UseChannelConversationResult {
   toggleReaction: (messageId: string, emoji: string) => Promise<void>;
   loadOlder: () => Promise<void>;
   loadReactions: (messageId: string) => Promise<void>;
+  /** Resume de reconexión: trae lo posterior a `lastMessageId` (US16 CA2). */
+  catchUp: () => Promise<void>;
   /** Estado de tiempo real (Fase 3): alimenta eventos del WebSocket. */
   applyMessageEvent: (event: MessageEvent) => void;
   applyReactionEvent: (event: ReactionEvent) => void;
@@ -203,6 +205,23 @@ export function useChannelConversation(
     dispatch({ type: 'reactions/loaded', messageId, reactions: result.reactions });
   }, []);
 
+  const catchUp = useCallback(async () => {
+    const targetChannel = activeChannelRef.current;
+    const known = stateRef.current.messages;
+    const cursor = known.length > 0 ? known[known.length - 1].messageId : null;
+    if (!targetChannel || !cursor) return;
+
+    try {
+      const page = await messagesApi.getHistory(targetChannel, { direction: 'after', cursor });
+      if (activeChannelRef.current !== targetChannel) return;
+      if (page.items.length > 0) {
+        dispatch({ type: 'resume/success', items: page.items });
+      }
+    } catch {
+      // El resume no debe romper la UI: el próximo reconnect lo reintenta.
+    }
+  }, []);
+
   const applyMessageEvent = useCallback((event: MessageEvent) => {
     if (event.channelId !== activeChannelRef.current) return;
     dispatch({ type: 'message/event', event });
@@ -235,6 +254,7 @@ export function useChannelConversation(
     toggleReaction,
     loadOlder,
     loadReactions,
+    catchUp,
     applyMessageEvent,
     applyReactionEvent,
   };

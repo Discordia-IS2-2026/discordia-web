@@ -1,6 +1,6 @@
 import type { AuthSession, RegisteredUser } from '../types/auth';
 
-const AUTH_SESSION_KEY = 'discordia.auth.session';
+export const AUTH_SESSION_KEY = 'discordia.auth.session';
 const LEGACY_DEMO_USER_ID_KEY = 'discordia.demo-auth.user-id';
 const LEGACY_AUTH_TOKEN_KEY = 'discordia.auth.token';
 

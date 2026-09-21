@@ -25,6 +25,14 @@ export class ApiError extends Error {
   }
 }
 
+type UnauthorizedHandler = () => void;
+
+let unauthorizedHandler: UnauthorizedHandler | null = null;
+
+export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): void {
+  unauthorizedHandler = handler;
+}
+
 async function parseResponse(response: Response): Promise<unknown> {
   if (response.status === 204) {
     return undefined;
@@ -63,6 +71,14 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         : null;
     const message =
       errorBody?.detail ?? errorBody?.message ?? `Request failed with status ${response.status}`;
+
+    // Authorization significa que el access token ya no es valido 
+    // (expiro, o se revoco por un reset de contraseña) 
+    // distinto de un 401 de /auth/login por credenciales
+    // incorrectas, que no lleva ese header.
+    if (response.status === 401 && headers.has('Authorization')) {
+      unauthorizedHandler?.();
+    }
 
     throw new ApiError(message, response.status, errorBody);
   }

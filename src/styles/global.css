@@ -1568,3 +1568,42 @@ code {
   color: #fff;
   background: #252931;
 }
+
+.password-requirements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  margin-top: -0.2rem;
+  border: 1px solid #343843;
+  border-radius: 0.4rem;
+  padding: 0.55rem 0.75rem;
+  background: #171a20;
+}
+
+.password-requirement {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #858a96;
+  font-size: 0.72rem;
+}
+
+.password-requirement[data-met='true'] {
+  color: #c7c9ff;
+}
+
+.password-requirement-dot {
+  display: grid;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid #4e5058;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.password-requirement[data-met='true'] .password-requirement-dot {
+  border-color: #6266e8;
+  background: #6266e8;
+}

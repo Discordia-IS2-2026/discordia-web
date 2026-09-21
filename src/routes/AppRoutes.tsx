@@ -4,10 +4,12 @@ import { AppShell } from '../components/AppShell';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { useAuth } from '../hooks/useAuth';
 import { AppPage } from '../pages/AppPage';
+import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { InvitePage } from '../pages/InvitePage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
 import { RegisterPage } from '../pages/RegisterPage';
+import { ResetPasswordPage } from '../pages/ResetPasswordPage';
 import { ServerPage } from '../pages/ServerPage';
 
 function HomeRedirect() {
@@ -22,6 +24,8 @@ export function AppRoutes() {
       <Route index element={<HomeRedirect />} />
       <Route path="login" element={<LoginPage />} />
       <Route path="register" element={<RegisterPage />} />
+      <Route path="forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="reset-password" element={<ResetPasswordPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="app" element={<AppPage />} />

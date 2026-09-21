@@ -129,33 +129,6 @@ export function MessageItem({
           <span className="message-author">{authorLabel(message.authorId, currentUserId)}</span>
           <span className="message-time">{formatTime(message.createdAt)}</span>
           {message.edited && !message.deleted && <span className="message-edited">(editado)</span>}
-          {!message.deleted && (
-            <span className="message-reactions-wrap">
-              <button
-                aria-label="Agregar reacción"
-                className="reaction-add"
-                onClick={() => setIsPickerOpen((open) => !open)}
-                type="button"
-              >
-                ☺+
-              </button>
-              {isPickerOpen && (
-                <span className="reaction-picker" ref={pickerRef} role="menu">
-                  {QUICK_EMOJIS.map((emoji) => (
-                    <button
-                      aria-label={`Reaccionar con ${emoji}`}
-                      autoFocus={emoji === QUICK_EMOJIS[0]}
-                      key={emoji}
-                      onClick={() => handleToggleReaction(emoji)}
-                      type="button"
-                    >
-                      {emoji}
-                    </button>
-                  ))}
-                </span>
-              )}
-            </span>
-          )}
         </div>
 
         {message.deleted ? (
@@ -188,7 +161,7 @@ export function MessageItem({
           <p className="message-content">{message.content}</p>
         )}
 
-        {!message.deleted && (detailEntries.length > 0 || hasUnloadedReactions) && (
+        {!message.deleted && (
           <div className="message-reactions">
             {detailEntries.map(([emoji, users]) => {
               const mine = Boolean(currentUserId && users.includes(currentUserId));
@@ -214,6 +187,34 @@ export function MessageItem({
                 Ver reacciones ({message.reactionsCount})
               </button>
             )}
+            <span className="reaction-add-wrap" ref={pickerRef}>
+              <button
+                aria-label="Agregar reacción"
+                className="reaction-add"
+                onClick={() => setIsPickerOpen((open) => !open)}
+                type="button"
+              >
+                <span aria-hidden="true">🙂</span>
+                <span className="reaction-add-plus" aria-hidden="true">
+                  +
+                </span>
+              </button>
+              {isPickerOpen && (
+                <span className="reaction-picker" role="menu">
+                  {QUICK_EMOJIS.map((emoji) => (
+                    <button
+                      aria-label={`Reaccionar con ${emoji}`}
+                      autoFocus={emoji === QUICK_EMOJIS[0]}
+                      key={emoji}
+                      onClick={() => handleToggleReaction(emoji)}
+                      type="button"
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </span>
+              )}
+            </span>
           </div>
         )}
 

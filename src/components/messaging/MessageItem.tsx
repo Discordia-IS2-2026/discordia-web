@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 
 import type { Message } from '../../types/message';
 
@@ -37,17 +38,60 @@ export function MessageItem({
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [reactionsError, setReactionsError] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const pickerRef = useRef<HTMLSpanElement>(null);
+  const editRef = useRef<HTMLTextAreaElement>(null);
 
   const isOwn = Boolean(currentUserId && message.authorId === currentUserId);
   const detailEntries = Object.entries(reactionDetail).filter(([, users]) => users.length > 0);
   const hasUnloadedReactions = message.reactionsCount > 0 && detailEntries.length === 0;
+
+  useEffect(() => {
+    if (isEditing) editRef.current?.focus();
+  }, [isEditing]);
+
+  useEffect(() => {
+    if (!isPickerOpen) return;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (pickerRef.current && !pickerRef.current.contains(event.target as Node)) {
+        setIsPickerOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsPickerOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isPickerOpen]);
 
   const handleToggleReaction = (emoji: string) => {
     setIsPickerOpen(false);
     void onToggleReaction(message.messageId, emoji).catch((error: unknown) => {
       setActionError(error instanceof Error ? error.message : 'No se pudo reaccionar.');
     });
+  };
+
+  const handleLoadReactions = async () => {
+    setReactionsError(null);
+    try {
+      await onLoadReactions(message.messageId);
+    } catch (error) {
+      setReactionsError(
+        error instanceof Error ? error.message : 'No se pudieron cargar las reacciones.',
+      );
+    }
+  };
+
+  const handleEditKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Escape') {
+      setIsEditing(false);
+      setDraft(message.content);
+    }
   };
 
   const handleSave = async () => {
@@ -96,10 +140,11 @@ export function MessageItem({
                 ☺+
               </button>
               {isPickerOpen && (
-                <span className="reaction-picker" role="menu">
+                <span className="reaction-picker" ref={pickerRef} role="menu">
                   {QUICK_EMOJIS.map((emoji) => (
                     <button
                       aria-label={`Reaccionar con ${emoji}`}
+                      autoFocus={emoji === QUICK_EMOJIS[0]}
                       key={emoji}
                       onClick={() => handleToggleReaction(emoji)}
                       type="button"
@@ -121,6 +166,8 @@ export function MessageItem({
               aria-label="Editar mensaje"
               maxLength={2000}
               onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={handleEditKeyDown}
+              ref={editRef}
               rows={2}
               value={draft}
             />
@@ -161,13 +208,26 @@ export function MessageItem({
             {hasUnloadedReactions && (
               <button
                 className="reaction-load"
-                onClick={() => void onLoadReactions(message.messageId).catch(() => {})}
+                onClick={() => void handleLoadReactions()}
                 type="button"
               >
                 Ver reacciones ({message.reactionsCount})
               </button>
             )}
           </div>
+        )}
+
+        {reactionsError && (
+          <p className="message-error">
+            {reactionsError}
+            <button
+              className="message-action-button"
+              onClick={() => void handleLoadReactions()}
+              type="button"
+            >
+              Reintentar
+            </button>
+          </p>
         )}
 
         {isOwn && !message.deleted && !isEditing && (

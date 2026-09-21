@@ -7,6 +7,8 @@ import type { PendingMessage } from './conversationReducer';
 import type { Message, MessageEvent, ReactionEvent } from '../types/message';
 
 const MAX_CONTENT_LENGTH = 2000;
+const HISTORY_PAGE_SIZE = 50;
+const MAX_CATCH_UP_PAGES = 10;
 
 const toMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Ocurrió un error inesperado.';
@@ -30,6 +32,8 @@ export interface UseChannelConversationResult {
   toggleReaction: (messageId: string, emoji: string) => Promise<void>;
   loadOlder: () => Promise<void>;
   loadReactions: (messageId: string) => Promise<void>;
+  /** Reintenta la carga inicial del canal activo (p. ej. tras un error de red). */
+  reload: () => Promise<void>;
   /** Resume de reconexión: trae lo posterior a `lastMessageId` (US16 CA2). */
   catchUp: () => Promise<void>;
   /** Estado de tiempo real (Fase 3): alimenta eventos del WebSocket. */
@@ -61,7 +65,7 @@ export function useChannelConversation(
 
     dispatch({ type: 'load/start' });
     messagesApi
-      .getHistory(channelId, { direction: 'before' }, controller.signal)
+      .getHistory(channelId, { limit: HISTORY_PAGE_SIZE, direction: 'before' }, controller.signal)
       .then((page) => {
         if (cancelled) return;
         dispatch({ type: 'load/success', items: page.items, nextCursor: page.nextCursor });
@@ -76,6 +80,24 @@ export function useChannelConversation(
       controller.abort();
     };
   }, [channelId]);
+
+  const reload = useCallback(async () => {
+    const targetChannel = activeChannelRef.current;
+    if (!targetChannel) return;
+
+    dispatch({ type: 'load/start' });
+    try {
+      const page = await messagesApi.getHistory(targetChannel, {
+        limit: HISTORY_PAGE_SIZE,
+        direction: 'before',
+      });
+      if (activeChannelRef.current !== targetChannel) return;
+      dispatch({ type: 'load/success', items: page.items, nextCursor: page.nextCursor });
+    } catch (error) {
+      if (activeChannelRef.current !== targetChannel) return;
+      dispatch({ type: 'load/error', error: toMessage(error) });
+    }
+  }, []);
 
   const submit = useCallback(async (clientMsgId: string, content: string) => {
     const targetChannel = activeChannelRef.current;
@@ -189,6 +211,7 @@ export function useChannelConversation(
     dispatch({ type: 'older/start' });
     try {
       const page = await messagesApi.getHistory(targetChannel, {
+        limit: HISTORY_PAGE_SIZE,
         direction: 'before',
         cursor: nextCursor,
       });
@@ -208,14 +231,23 @@ export function useChannelConversation(
   const catchUp = useCallback(async () => {
     const targetChannel = activeChannelRef.current;
     const known = stateRef.current.messages;
-    const cursor = known.length > 0 ? known[known.length - 1].messageId : null;
-    if (!targetChannel || !cursor) return;
+    const latest = known.length > 0 ? known[known.length - 1].messageId : null;
+    if (!targetChannel || !latest) return;
 
+    let cursor = latest;
     try {
-      const page = await messagesApi.getHistory(targetChannel, { direction: 'after', cursor });
-      if (activeChannelRef.current !== targetChannel) return;
-      if (page.items.length > 0) {
-        dispatch({ type: 'resume/success', items: page.items });
+      for (let page = 0; page < MAX_CATCH_UP_PAGES; page += 1) {
+        const result = await messagesApi.getHistory(targetChannel, {
+          limit: HISTORY_PAGE_SIZE,
+          direction: 'after',
+          cursor,
+        });
+        if (activeChannelRef.current !== targetChannel) return;
+        if (result.items.length === 0) return;
+
+        dispatch({ type: 'resume/success', items: result.items });
+        cursor = result.items[result.items.length - 1].messageId;
+        if (result.items.length < HISTORY_PAGE_SIZE) return;
       }
     } catch {
       // El resume no debe romper la UI: el próximo reconnect lo reintenta.
@@ -254,6 +286,7 @@ export function useChannelConversation(
     toggleReaction,
     loadOlder,
     loadReactions,
+    reload,
     catchUp,
     applyMessageEvent,
     applyReactionEvent,

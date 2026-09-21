@@ -17,6 +17,20 @@ npm run dev
 
 Set `VITE_API_URL` in `.env` to the base URL of the Discordia API.
 
+## Messaging
+
+The channel view talks to the Discordia Messaging service. Set `VITE_MESSAGING_URL` in `.env` to its
+base URL (for example `http://localhost:4030`).
+
+In development, Vite proxies the browser traffic so no CORS setup is needed:
+
+- `/messaging/*` is rewritten to the Messaging REST API (`VITE_MESSAGING_URL`).
+- `/socket.io/*` (WebSocket upgrade included) is forwarded to the same service for realtime events.
+
+Realtime uses one Socket.IO connection per channel. If the connection drops, the UI shows a
+"reconnecting" banner while REST sending keeps working, and catches up missed messages once the
+socket is back.
+
 ## Temporary demo authentication
 
 Until the Users service, JWT authentication, and API Gateway are available, the login screen

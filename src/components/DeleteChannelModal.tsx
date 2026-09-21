@@ -44,7 +44,8 @@ export function DeleteChannelModal({
     >
       <h2 id="delete-channel-title">Delete channel</h2>
       <p id="delete-channel-description">
-        Are you sure you want to delete <strong>{channel.name}</strong>? This action cannot be undone.
+        Are you sure you want to delete <strong>{channel.name}</strong>? This action cannot be
+        undone.
       </p>
       {error && (
         <p className="form-error" role="alert">
@@ -68,7 +69,9 @@ export function DeleteChannelModal({
               onDeleted();
             } catch (caughtError) {
               setError(
-                caughtError instanceof Error ? caughtError.message : 'Could not delete the channel.',
+                caughtError instanceof Error
+                  ? caughtError.message
+                  : 'Could not delete the channel.',
               );
             } finally {
               deletingRef.current = false;

@@ -33,6 +33,15 @@ export function ChannelView({ channelId, channel }: ChannelViewProps) {
         </span>
       </header>
 
+      {!conversation.isConnected && (
+        <div className="connection-banner" role="status">
+          <span className="spinner" aria-hidden="true" />
+          {conversation.connectionError
+            ? `Sin conexión en vivo: ${conversation.connectionError}`
+            : 'Reconectando el canal en vivo…'}
+        </div>
+      )}
+
       <MessageList conversation={conversation} currentUserId={currentUserId} />
 
       <MessageComposer

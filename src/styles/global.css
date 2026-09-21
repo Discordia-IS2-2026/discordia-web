@@ -1663,6 +1663,21 @@ code {
   background: #4ea675;
 }
 
+.connection-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #3a2f24;
+  padding: 7px clamp(16px, 3vw, 26px);
+  color: #e6b980;
+  background: #2a2419;
+  font-size: 0.72rem;
+}
+
+.message-empty .secondary-button {
+  margin-top: 12px;
+}
+
 .message-list {
   display: flex;
   min-height: 0;

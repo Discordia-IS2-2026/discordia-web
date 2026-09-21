@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 import { MessageItem } from './MessageItem';
 import type { UseChannelRealtimeResult } from '../../hooks/useChannelRealtime';
@@ -19,6 +19,7 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
     hasMore,
     reactionDetails,
     loadOlder,
+    reload,
     retry,
     edit,
     remove,
@@ -29,26 +30,46 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const lastRenderedIdRef = useRef<string | null>(null);
   const isAtBottomRef = useRef(true);
+  const anchorRef = useRef<{ height: number; top: number } | null>(null);
+
+  const loadOlderAnchored = () => {
+    const element = containerRef.current;
+    if (element) {
+      anchorRef.current = { height: element.scrollHeight, top: element.scrollTop };
+    }
+    void loadOlder();
+  };
 
   const handleScroll = () => {
     const element = containerRef.current;
     if (!element) return;
     isAtBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
     if (element.scrollTop < 60 && hasMore && !isLoadingOlder) {
-      void loadOlder();
+      loadOlderAnchored();
     }
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = containerRef.current;
     if (!element) return;
-    const newestId = messages.length > 0 ? messages[messages.length - 1].messageId : null;
-    const isFirstRender = lastRenderedIdRef.current === null && newestId !== null;
-    if (isFirstRender || isAtBottomRef.current) {
-      element.scrollTop = element.scrollHeight;
+    const anchor = anchorRef.current;
+    if (anchor) {
+      element.scrollTop = anchor.top + (element.scrollHeight - anchor.height);
+      anchorRef.current = null;
+    } else {
+      const newestId = messages.length > 0 ? messages[messages.length - 1].messageId : null;
+      const isFirstRender = lastRenderedIdRef.current === null && newestId !== null;
+      if (isFirstRender || isAtBottomRef.current) {
+        element.scrollTop = element.scrollHeight;
+      }
     }
-    lastRenderedIdRef.current = newestId;
+    lastRenderedIdRef.current =
+      messages.length > 0 ? messages[messages.length - 1].messageId : null;
   }, [messages, pending.length]);
+
+  useLayoutEffect(() => {
+    if (!isLoadingOlder) anchorRef.current = null;
+  }, [isLoadingOlder]);
 
   if (isLoading) {
     return (
@@ -60,10 +81,14 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
 
   if (error) {
     return (
-      <div className="message-list" ref={containerRef}>
-        <p className="message-list-status error" role="alert">
-          {error}
-        </p>
+      <div className="message-list">
+        <div className="message-empty" role="alert">
+          <p>No se pudieron cargar los mensajes.</p>
+          <span>{error}</span>
+          <button className="secondary-button" onClick={() => void reload()} type="button">
+            Reintentar
+          </button>
+        </div>
       </div>
     );
   }
@@ -71,13 +96,20 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
   const isEmpty = messages.length === 0 && pending.length === 0;
 
   return (
-    <div className="message-list" onScroll={handleScroll} ref={containerRef}>
+    <div
+      aria-live="polite"
+      aria-relevant="additions"
+      className="message-list"
+      onScroll={handleScroll}
+      ref={containerRef}
+      role="log"
+    >
       {hasMore && (
         <div className="message-load-older">
           <button
             className="secondary-button"
             disabled={isLoadingOlder}
-            onClick={() => void loadOlder()}
+            onClick={loadOlderAnchored}
             type="button"
           >
             {isLoadingOlder ? 'Cargando…' : 'Cargar mensajes anteriores'}

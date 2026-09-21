@@ -1809,17 +1809,68 @@ code {
   font-size: 0.68rem;
 }
 
-.message-actions {
-  display: flex;
-  gap: 6px;
-  margin-top: 6px;
+.message-actions-wrap {
+  position: relative;
+  display: inline-flex;
+  margin-left: auto;
+}
+
+.message-actions-toggle {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 5px;
+  color: #858a95;
+  font-size: 1rem;
   opacity: 0;
   transition: opacity 0.12s ease;
 }
 
-.message-row:hover .message-actions,
-.message-row:focus-within .message-actions {
+.message-row:hover .message-actions-toggle,
+.message-row:focus-within .message-actions-toggle {
   opacity: 1;
+}
+
+.message-actions-toggle:hover {
+  color: #f4f5f7;
+  background: #2b303a;
+}
+
+.message-actions-menu {
+  position: fixed;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  width: 150px;
+  border: 1px solid #2f333d;
+  border-radius: 10px;
+  padding: 4px;
+  background: #191c22;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 45%);
+}
+
+.message-actions-menu button {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: #dfe0e5;
+  text-align: left;
+  font-size: 0.78rem;
+}
+
+.message-actions-menu button:hover {
+  background: #2b303a;
+}
+
+.message-actions-menu button.danger {
+  color: #f08d91;
+}
+
+.message-actions-menu button.danger:hover {
+  background: #3a2427;
+  color: #f6c4c6;
 }
 
 .message-action-button {
@@ -1925,18 +1976,10 @@ code {
   line-height: 1;
 }
 
-.reaction-load {
-  border-radius: 999px;
-  padding: 2px 9px;
-  color: #b9bbff;
-  background: #24273a;
-  font-size: 0.68rem;
-}
-
 .reaction-picker {
   position: absolute;
   top: calc(100% + 6px);
-  right: 0;
+  left: 0;
   z-index: 20;
   display: flex;
   gap: 2px;
@@ -2019,7 +2062,7 @@ code {
     height: 32px;
   }
 
-  .message-actions {
+  .message-actions-toggle {
     opacity: 1;
   }
 }

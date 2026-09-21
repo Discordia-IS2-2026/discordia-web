@@ -7,6 +7,11 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../hooks/useAuth';
 import type { UserProfile } from '../types/profile';
 
+function formatJoinDate(isoDate: string): string {
+  const date = new Date(isoDate);
+  return date.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+}
+
 export function UserProfileMenu() {
   const { user, updateUser } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
@@ -174,6 +179,9 @@ export function UserProfileMenu() {
                 <div>
                   <p className="user-profile-popover-name">{user.name}</p>
                   <p className="user-profile-popover-email">{user.email}</p>
+                  <p className="user-profile-popover-joined">
+                    Registrado en {formatJoinDate(profile?.created_at ?? user.created_at)}
+                  </p>
                   {profile?.bio && <p className="user-profile-popover-bio">{profile.bio}</p>}
                 </div>
               </div>

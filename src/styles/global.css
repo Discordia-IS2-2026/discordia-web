@@ -1667,6 +1667,12 @@ code {
   color: #8c919c;
 }
 
+.user-profile-popover-joined {
+  margin: 2px 0 0;
+  font-size: 0.68rem;
+  color: #6f7480;
+}
+
 .user-profile-popover-bio {
   margin: 6px 0 0;
   font-size: 0.75rem;

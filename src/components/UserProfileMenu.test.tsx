@@ -146,6 +146,18 @@ describe('UserProfileMenu', () => {
     expect(screen.getAllByText('Ana Perez').length).toBeGreaterThan(0);
   });
 
+  it('muestra la fecha de registro ("Discordia desde...")', async () => {
+    const user = userEvent.setup();
+    mockFetch(() =>
+      jsonResponse({ ...fakeUser, bio: null, avatar_url: null, created_at: '2026-01-15T00:00:00Z' }),
+    );
+
+    render(<UserProfileMenu />);
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+
+    expect(await screen.findByText(/discordia desde/i)).toBeInTheDocument();
+  });
+
   it('el modo vista tiene acceso directo a la edicion (boton "Editar perfil")', async () => {
     const user = userEvent.setup();
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));

@@ -34,7 +34,7 @@ export function AppShell() {
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [createChannelType, setCreateChannelType] = useState<ChannelType | null>(null);
   const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
-  const serverRoute = useMatch('/servers/:serverId');
+  const serverRoute = useMatch('/servers/:serverId/*');
   const serverId = serverRoute?.params.serverId;
   const navigate = useNavigate();
   const currentServer = servers.find((server) => server.id === serverId);
@@ -109,6 +109,7 @@ export function AppShell() {
 
   const shellContext: AppShellContextValue = {
     servers,
+    channels,
     isServersLoading,
     serversError,
     openCreateServer: () => setIsCreateModalOpen(true),
@@ -150,6 +151,7 @@ export function AppShell() {
         }
         onRetry={() => serverId && void loadChannels(serverId)}
         server={displayedServer}
+        serverId={serverId}
       />
       <TopNavigation serverName={displayedServer?.name} />
       <main className="app-content">

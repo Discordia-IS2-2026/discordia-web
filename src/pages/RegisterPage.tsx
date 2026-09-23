@@ -3,39 +3,20 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import type { FormEvent } from 'react';
 
 import { PageShell } from '../components/PageShell';
+import { PasswordRequirements } from '../components/PasswordRequirements';
 import { authApi } from '../api/auth';
 import { ApiError } from '../api/client';
 import { useAuth } from '../hooks/useAuth';
-
-type PasswordStrengthLabel = 'Muy debil' | 'Debil' | 'Media' | 'Fuerte';
-
-function getPasswordStrengthLabel(password: string): PasswordStrengthLabel | null {
-  if (password.length === 0) {
-    return null;
-  }
-
-  let score = 0;
-  if (password.length >= 8) score += 1;
-  if (password.length >= 12) score += 1;
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) score += 1;
-  if (/[0-9]/.test(password)) score += 1;
-
-  if (score <= 1) return 'Muy debil';
-  if (score === 2) return 'Debil';
-  if (score === 3) return 'Media';
-  return 'Fuerte';
-}
 
 export function RegisterPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
-
-  const strengthLabel = getPasswordStrengthLabel(password);
 
   if (isAuthenticated) {
     return <Navigate to="/app" replace />;
@@ -52,9 +33,13 @@ export function RegisterPage() {
         email: email.trim(),
         password,
       });
+
+      // CA1: el registro deja al usuario logueado de una.
       login(session);
       navigate('/app', { replace: true });
     } catch (caughtError) {
+      // ApiError ya trae el `detail` del Problem+json del backend
+      // (CA2: email ya registrado; CA3/CA4: formato/fuerza invalidos).
       if (caughtError instanceof ApiError) {
         setError(caughtError.message);
       } else {
@@ -95,19 +80,27 @@ export function RegisterPage() {
         />
 
         <label htmlFor="password">Contrasena</label>
-        <input
-          autoComplete="new-password"
-          id="password"
-          onChange={(event) => setPassword(event.target.value)}
-          placeholder="Minimo 8 caracteres"
-          required
-          type="password"
-          value={password}
-        />
-        <span className="field-help">
-          {strengthLabel ? `Seguridad: ${strengthLabel}. ` : ''}
-          Minimo 8 caracteres, con mayuscula, minuscula y numero.
-        </span>
+        <div className="password-field">
+          <input
+            autoComplete="new-password"
+            id="password"
+            onChange={(event) => setPassword(event.target.value)}
+            placeholder="Crea una contrasena segura"
+            required
+            type={showPassword ? 'text' : 'password'}
+            value={password}
+          />
+          <button
+            aria-label={showPassword ? 'Ocultar contrasena' : 'Mostrar contrasena'}
+            className="password-toggle"
+            onClick={() => setShowPassword((current) => !current)}
+            type="button"
+          >
+            {showPassword ? 'Ocultar' : 'Mostrar'}
+          </button>
+        </div>
+
+        <PasswordRequirements password={password} />
 
         {error && (
           <span className="form-error" id="register-error" role="alert">
@@ -122,6 +115,20 @@ export function RegisterPage() {
 
       <p className="field-help">
         Ya tenes una cuenta? <Link to="/login">Iniciar sesion</Link>
+      </p>
+
+      {/* Decorativo, igual que el link de "olvidaste tu contrasena" en
+          login: no hay paginas de Terminos/Privacidad todavia. */}
+      <p className="field-help">
+        Al crear una cuenta, aceptas nuestros{' '}
+        <a href="#" onClick={(event) => event.preventDefault()}>
+          Terminos
+        </a>{' '}
+        y{' '}
+        <a href="#" onClick={(event) => event.preventDefault()}>
+          Politica de Privacidad
+        </a>
+        .
       </p>
     </PageShell>
   );

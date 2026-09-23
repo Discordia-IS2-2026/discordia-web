@@ -78,11 +78,9 @@ export function LoginPage() {
           </button>
         </div>
 
-        {/*tOdavia no implemente /auth/password/forgot en discordia-users, asi
-            que este link queda decorativo */}
-        <a className="field-help" href="#" onClick={(event) => event.preventDefault()}>
+        <Link className="field-help" to="/forgot-password">
           Has olvidado tu contrasena?
-        </a>
+        </Link>
 
         {error && (
           <span className="form-error" id="login-error" role="alert">

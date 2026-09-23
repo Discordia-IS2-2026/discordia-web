@@ -33,3 +33,17 @@ export interface AuthSession {
   refresh_token: string;
   expires_in: number;
 }
+
+export interface MessageResponse {
+  message: string;
+}
+
+export interface ForgotPasswordInput {
+  email: string;
+}
+
+export interface ResetPasswordInput {
+  token: string;
+  new_password: string;
+  new_password_confirmation: string;
+}

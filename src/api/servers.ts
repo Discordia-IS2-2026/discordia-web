@@ -13,6 +13,11 @@ import type {
 } from '../types/server';
 
 export const serversApi = {
+  delete: (serverId: string, confirmationName: string) =>
+    apiClient.delete<void>(`/servers/${encodeURIComponent(serverId)}`, {
+      headers: getDemoAuthHeaders(),
+      body: { confirmationName },
+    }),
   listCategories: (serverId: string, signal?: AbortSignal) =>
     apiClient.get<Category[]>(`/servers/${encodeURIComponent(serverId)}/categories`, {
       headers: getDemoAuthHeaders(),

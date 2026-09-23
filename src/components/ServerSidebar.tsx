@@ -18,6 +18,7 @@ interface ServerSidebarProps {
   onEditChannel?: (channel: Channel) => void;
   onMoveChannel?: (channel: Channel, categoryId: string | null) => Promise<void>;
   onInvitePeople?: () => void;
+  onOpenSettings?: () => void;
 }
 
 export function ServerSidebar({
@@ -32,6 +33,7 @@ export function ServerSidebar({
   onEditChannel,
   onMoveChannel,
   onInvitePeople,
+  onOpenSettings,
 }: ServerSidebarProps) {
   const { logout, user } = useAuth();
   const [draggedChannel, setDraggedChannel] = useState<Channel | null>(null);
@@ -78,6 +80,11 @@ export function ServerSidebar({
       </div>
 
       <div className="sidebar-scroll">
+        {server && onOpenSettings && (
+          <button className="sidebar-action" onClick={onOpenSettings} type="button">
+            <span aria-hidden="true">⚙</span> Server settings
+          </button>
+        )}
         {server ? (
           <>
             <button className="sidebar-action" type="button">

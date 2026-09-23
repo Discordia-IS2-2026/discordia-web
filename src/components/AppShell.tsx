@@ -13,14 +13,18 @@ import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
 import { CreateServerModal } from './CreateServerModal';
 import { DeleteChannelModal } from './DeleteChannelModal';
+import { DeleteServerModal } from './DeleteServerModal';
 import { EditChannelModal } from './EditChannelModal';
 import { JoinServerModal } from './JoinServerModal';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
+import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
 
 export function AppShell() {
   const { user } = useAuth();
+  const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+  const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
   const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
   const [deletingChannel, setDeletingChannel] = useState<Channel | null>(null);
   const [servers, setServers] = useState<ServerSummary[]>([]);
@@ -91,6 +95,8 @@ export function AppShell() {
 
   useEffect(() => {
     setEditingChannel(null);
+    setIsServerSettingsOpen(false);
+    setDeletingServer(null);
     setDeletingChannel(null);
     setInviteTarget(null);
     setIsCreateCategoryOpen(false);
@@ -184,11 +190,40 @@ export function AppShell() {
         }
         onRetry={() => serverId && void loadChannels(serverId)}
         server={displayedServer}
+        onOpenSettings={
+          currentServer && currentServer.ownerId === user?.id
+            ? () => setIsServerSettingsOpen(true)
+            : undefined
+        }
       />
       <TopNavigation serverName={displayedServer?.name} />
       <main className="app-content">
         <Outlet context={shellContext} />
       </main>
+
+      {isServerSettingsOpen && currentServer && currentServer.ownerId === user?.id && (
+        <ServerSettingsModal
+          server={currentServer}
+          onClose={() => setIsServerSettingsOpen(false)}
+          onDelete={() => setDeletingServer(currentServer)}
+        />
+      )}
+
+      {deletingServer && deletingServer.id === serverId && deletingServer.ownerId === user?.id && (
+        <DeleteServerModal
+          server={deletingServer}
+          onClose={() => setDeletingServer(null)}
+          onDelete={(name) => serversApi.delete(deletingServer.id, name)}
+          onDeleted={() => {
+            setServers((current) => current.filter((server) => server.id !== deletingServer.id));
+            setChannels([]);
+            setCategories([]);
+            setDeletingServer(null);
+            setIsServerSettingsOpen(false);
+            navigate('/app', { replace: true });
+          }}
+        />
+      )}
 
       {isCreateModalOpen && (
         <CreateServerModal

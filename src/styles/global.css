@@ -349,6 +349,7 @@ a {
 }
 
 .modal.edit-channel-modal,
+.modal.server-settings-modal,
 .modal.channel-topic-modal,
 .modal.delete-channel-modal,
 .modal.create-category-modal {
@@ -360,6 +361,7 @@ a {
 }
 
 .edit-channel-modal::backdrop,
+.server-settings-modal::backdrop,
 .channel-topic-modal::backdrop,
 .delete-channel-modal::backdrop,
 .create-category-modal::backdrop {

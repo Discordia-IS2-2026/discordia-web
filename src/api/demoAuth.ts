@@ -1,10 +1,11 @@
 import { getStoredUser } from '../contexts/authStorage';
+import { ApiError } from './client';
 
 export function getDemoAuthHeaders(): HeadersInit {
   const user = getStoredUser();
 
   if (!user) {
-    throw new Error('Your demo session has expired. Log in again to continue.');
+    throw new ApiError('Session expired.', 401, null);
   }
 
   return {

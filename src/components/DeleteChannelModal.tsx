@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { getUserErrorMessage } from '../api/userError';
+
 import type { Channel } from '../types/server';
 
 interface DeleteChannelModalProps {
@@ -68,7 +70,7 @@ export function DeleteChannelModal({
               onDeleted();
             } catch (caughtError) {
               setError(
-                caughtError instanceof Error ? caughtError.message : 'Could not delete the channel.',
+                getUserErrorMessage(caughtError, 'Could not delete the channel.'),
               );
             } finally {
               deletingRef.current = false;

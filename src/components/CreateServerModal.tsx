@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { getUserErrorMessage } from '../api/userError';
+
 import type { Server } from '../types/server';
 
 interface CreateServerModalProps {
@@ -68,9 +70,7 @@ export function CreateServerModal({ onClose, onCreate, onCreated }: CreateServer
               onCreated(server);
             } catch (caughtError) {
               setError(
-                caughtError instanceof Error
-                  ? caughtError.message
-                  : 'Something went wrong while creating the server.',
+                getUserErrorMessage(caughtError, 'Something went wrong while creating the server.'),
               );
               setIsLoading(false);
             }

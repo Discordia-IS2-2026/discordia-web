@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
+import { getUserErrorMessage } from '../api/userError';
+
 import { invitesApi } from '../api/invites';
 import { serversApi } from '../api/servers';
 import { useAuth } from '../hooks/useAuth';
@@ -50,7 +52,7 @@ export function AppShell() {
       setServers(await serversApi.list(signal));
     } catch (error) {
       if (signal?.aborted) return;
-      setServersError(error instanceof Error ? error.message : 'Could not load your servers.');
+      setServersError(getUserErrorMessage(error, 'Could not load your servers.'));
     } finally {
       if (!signal?.aborted) setIsServersLoading(false);
     }
@@ -80,7 +82,7 @@ export function AppShell() {
       if (signal?.aborted) return;
       setChannels([]);
       setChannelsError(
-        error instanceof Error ? error.message : 'Could not load channels and categories.',
+        getUserErrorMessage(error, 'Could not load channels and categories.'),
       );
     } finally {
       if (!signal?.aborted) setIsChannelsLoading(false);

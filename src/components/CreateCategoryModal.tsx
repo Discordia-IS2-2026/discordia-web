@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { getUserErrorMessage } from '../api/userError';
+
 import type { Category, CreateCategoryInput } from '../types/server';
 
 interface CreateCategoryModalProps {
@@ -53,7 +55,7 @@ export function CreateCategoryModal({ onClose, onCreate, onCreated }: CreateCate
             onCreated(await onCreate({ name: trimmedName }));
           } catch (caughtError) {
             setError(
-              caughtError instanceof Error ? caughtError.message : 'Could not create the category.',
+              getUserErrorMessage(caughtError, 'Could not create the category.'),
             );
           } finally {
             savingRef.current = false;

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { getUserErrorMessage } from '../api/userError';
+
 import type { Category, Channel, UpdateChannelInput } from '../types/server';
 
 interface EditChannelModalProps {
@@ -73,7 +75,7 @@ export function EditChannelModal({
             onSaved(await onSave(input));
           } catch (caughtError) {
             setError(
-              caughtError instanceof Error ? caughtError.message : 'Could not update the channel.',
+              getUserErrorMessage(caughtError, 'Could not update the channel.'),
             );
           } finally {
             savingRef.current = false;

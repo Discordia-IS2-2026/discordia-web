@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
+import { getUserErrorMessage } from '../api/userError';
+
 import { ApiError } from '../api/client';
 import { invitesApi } from '../api/invites';
 import { useAppShell } from '../hooks/useAppShell';
@@ -30,7 +32,7 @@ function getInviteError(error: unknown): InviteErrorState {
 
   return {
     kind: 'generic',
-    message: error instanceof Error ? error.message : 'Something went wrong. Please try again.',
+    message: getUserErrorMessage(error, 'Something went wrong. Please try again.'),
   };
 }
 

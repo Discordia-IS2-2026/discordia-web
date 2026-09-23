@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { getUserErrorMessage } from '../api/userError';
+
 import type { Channel, ChannelType, CreateChannelInput } from '../types/server';
 
 interface CreateChannelModalProps {
@@ -88,9 +90,7 @@ export function CreateChannelModal({
               onCreated(channel);
             } catch (caughtError) {
               setError(
-                caughtError instanceof Error
-                  ? caughtError.message
-                  : 'Something went wrong while creating the channel.',
+                getUserErrorMessage(caughtError, 'Something went wrong while creating the channel.'),
               );
               setIsLoading(false);
             }

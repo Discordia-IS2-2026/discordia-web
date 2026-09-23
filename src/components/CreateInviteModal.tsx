@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { getUserErrorMessage } from '../api/userError';
+
 import type { CreatedInvite } from '../types/invite';
 
 interface CreateInviteModalProps {
@@ -118,9 +120,7 @@ export function CreateInviteModal({ serverName, onClose, onCreate }: CreateInvit
                     setInvite(await onCreate());
                   } catch (caughtError) {
                     setError(
-                      caughtError instanceof Error
-                        ? caughtError.message
-                        : 'Something went wrong while creating the invite.',
+                      getUserErrorMessage(caughtError, 'Something went wrong while creating the invite.'),
                     );
                   } finally {
                     setIsLoading(false);

@@ -249,8 +249,8 @@ export function ServerSidebar({
           <span />
         </div>
         <div className="user-details">
-          <strong>Demo user</strong>
-          <span title={user?.id}>{user?.id.slice(0, 8)}</span>
+            <strong>{user?.name}</strong>
+            <span title={user?.email}>{user?.email}</span>
         </div>
         <button className="logout-button" onClick={logout} title="Log out" type="button">
           ↪<span className="visually-hidden">Log out</span>

@@ -1204,6 +1204,8 @@ a {
   box-shadow: 0 0 0 3px rgb(101 105 232 / 16%);
 }
 
+
+
 .channel-name-field {
   display: flex;
   align-items: center;
@@ -2082,4 +2084,29 @@ code {
   .message-actions-toggle {
     opacity: 1;
   }
+}
+
+.password-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.password-field input {
+  flex: 1;
+}
+
+.password-toggle {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 5px;
+  color: #9297a2;
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.password-toggle:hover {
+  color: #fff;
+  background: #252931;
 }

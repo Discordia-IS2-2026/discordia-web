@@ -1,7 +1,16 @@
 import { useParams } from 'react-router-dom';
 
+import { ChannelView } from '../components/messaging/ChannelView';
+import { useAppShell } from '../hooks/useAppShell';
+
 export function ServerPage() {
-  const { serverId } = useParams();
+  const { serverId, channelId } = useParams();
+  const { channels } = useAppShell();
+  const channel = channelId ? channels.find((item) => item.id === channelId) : undefined;
+
+  if (channelId) {
+    return <ChannelView channel={channel} channelId={channelId} key={channelId} />;
+  }
 
   return (
     <div className="channel-view">
@@ -9,18 +18,18 @@ export function ServerPage() {
         <div className="channel-welcome-icon" aria-hidden="true">
           #
         </div>
-        <h1>Welcome to #general!</h1>
-        <p>This is the beginning of the general channel.</p>
+        <h1>Elige un canal</h1>
+        <p>Selecciona un canal de la barra lateral para ver y enviar mensajes.</p>
       </div>
 
-      <div className="starter-cards" aria-label="Server setup suggestions">
+      <div className="starter-cards" aria-label="Sugerencias">
         <article>
           <span className="starter-icon" aria-hidden="true">
             ✦
           </span>
           <div>
-            <h2>Make this space yours</h2>
-            <p>Choose channels that help your community stay organized.</p>
+            <h2>Haz tuyo este espacio</h2>
+            <p>Organiza los canales que ayuden a tu comunidad.</p>
           </div>
           <span aria-hidden="true">›</span>
         </article>
@@ -29,29 +38,14 @@ export function ServerPage() {
             #
           </span>
           <div>
-            <h2>Start a conversation</h2>
-            <p>Select a channel from the sidebar to get everyone talking.</p>
+            <h2>Inicia una conversación</h2>
+            <p>Selecciona un canal para que todos empiecen a hablar.</p>
           </div>
           <span aria-hidden="true">›</span>
         </article>
       </div>
 
       <div className="channel-spacer" />
-
-      <div className="message-composer">
-        <button aria-label="Add attachment" type="button">
-          +
-        </button>
-        <span>Message #general</span>
-        <div>
-          <button aria-label="Send a gift" type="button">
-            ◫
-          </button>
-          <button aria-label="Choose emoji" type="button">
-            ☺
-          </button>
-        </div>
-      </div>
       <span className="server-id-hint">Server {serverId}</span>
     </div>
   );

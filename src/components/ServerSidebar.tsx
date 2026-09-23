@@ -1,13 +1,13 @@
-import { useRef, useState } from 'react';
-
 import { getUserErrorMessage } from '../api/userError';
-
+import { useRef, useState } from 'react';
+import { NavLink } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import type { Category, Channel, ChannelType, ServerSummary } from '../types/server';
 import { ChannelTopicModal } from './ChannelTopicModal';
 
 interface ServerSidebarProps {
   server?: Pick<ServerSummary, 'name'>;
+  serverId?: string;
   channels: Channel[];
   categories: Category[];
   isLoading: boolean;
@@ -23,6 +23,7 @@ interface ServerSidebarProps {
 
 export function ServerSidebar({
   server,
+  serverId,
   channels,
   categories,
   isLoading,
@@ -59,13 +60,16 @@ export function ServerSidebar({
     <ChannelGroup
       channels={channels
         .filter((channel) => channel.categoryId === categoryId)
-        .sort((first, second) => first.position - second.position || first.id.localeCompare(second.id))}
+        .sort(
+          (first, second) => first.position - second.position || first.id.localeCompare(second.id),
+        )}
       onEdit={onEditChannel}
       canDrag={canMove}
       draggedChannelId={draggedChannel?.id}
       onDragStart={setDraggedChannel}
       onDragEnd={endDrag}
       onViewTopic={(channel) => setTopicChannelId(channel.id)}
+      serverId={serverId}
     />
   );
 
@@ -206,7 +210,9 @@ export function ServerSidebar({
                       }
                       type="button"
                     >
-                      <span aria-hidden="true">{collapsedCategories.has(group.id) ? '▸' : '▾'}</span>
+                      <span aria-hidden="true">
+                        {collapsedCategories.has(group.id) ? '▸' : '▾'}
+                      </span>
                       {group.name}
                     </button>
                     {onEditChannel && (
@@ -263,6 +269,7 @@ interface ChannelGroupProps {
   draggedChannelId?: string;
   onDragStart: (channel: Channel) => void;
   onDragEnd: () => void;
+  serverId?: string;
   onEdit?: (channel: Channel) => void;
   onViewTopic: (channel: Channel) => void;
 }
@@ -275,31 +282,13 @@ function ChannelGroup({
   draggedChannelId,
   onDragStart,
   onDragEnd,
+  serverId,
 }: ChannelGroupProps) {
   return (
     <div className="channel-group">
-      {channels.map((channel) => (
-        <div
-          className={`channel-row${draggedChannelId === channel.id ? ' channel-dragging' : ''}`}
-          key={channel.id}
-        >
-          <button
-            className="channel-item"
-            draggable={canDrag}
-            onDragStart={(event) => {
-              if (!canDrag) {
-                event.preventDefault();
-                return;
-              }
-              event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData('text/plain', channel.id);
-              onDragStart(channel);
-            }}
-            onDragEnd={onDragEnd}
-            key={channel.id}
-            title={channel.topic ?? undefined}
-            type="button"
-          >
+      {channels.map((channel) => {
+        const content = (
+          <>
             <span
               className={`channel-symbol${channel.type === 'VOICE' ? ' voice-symbol' : ''}`}
               aria-hidden="true"
@@ -307,29 +296,72 @@ function ChannelGroup({
               {channel.type === 'VOICE' ? '◖' : '#'}
             </span>
             {channel.name}
-          </button>
-          <button
-            aria-label={`View topic for ${channel.name}`}
-            className="channel-topic-button"
-            onClick={() => onViewTopic(channel)}
-            title="View channel topic"
-            type="button"
+          </>
+        );
+
+        const handleDragStart = (event: React.DragEvent) => {
+          if (!canDrag) {
+            event.preventDefault();
+            return;
+          }
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', channel.id);
+          onDragStart(channel);
+        };
+
+        return (
+          <div
+            className={`channel-row${draggedChannelId === channel.id ? ' channel-dragging' : ''}`}
+            key={channel.id}
           >
-            <span aria-hidden="true">ⓘ</span>
-          </button>
-          {onEdit && (
+            {serverId ? (
+              <NavLink
+                className={({ isActive }) => `channel-item${isActive ? ' selected' : ''}`}
+                draggable={canDrag}
+                onDragStart={handleDragStart}
+                onDragEnd={onDragEnd}
+                title={channel.topic ?? undefined}
+                to={`/servers/${serverId}/channels/${channel.id}`}
+              >
+                {content}
+              </NavLink>
+            ) : (
+              <button
+                className="channel-item"
+                draggable={canDrag}
+                onDragStart={handleDragStart}
+                onDragEnd={onDragEnd}
+                title={channel.topic ?? undefined}
+                type="button"
+              >
+                {content}
+              </button>
+            )}
+
             <button
-              aria-label={`Edit ${channel.name}`}
-              className="channel-edit-button"
-              onClick={() => onEdit(channel)}
-              title={`Edit ${channel.name}`}
+              aria-label={`View topic for ${channel.name}`}
+              className="channel-topic-button"
+              onClick={() => onViewTopic(channel)}
+              title="View channel topic"
               type="button"
             >
-              <span aria-hidden="true">✎</span>
+              <span aria-hidden="true">ⓘ</span>
             </button>
-          )}
-        </div>
-      ))}
+
+            {onEdit && (
+              <button
+                aria-label={`Edit ${channel.name}`}
+                className="channel-edit-button"
+                onClick={() => onEdit(channel)}
+                title={`Edit ${channel.name}`}
+                type="button"
+              >
+                <span aria-hidden="true">✎</span>
+              </button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

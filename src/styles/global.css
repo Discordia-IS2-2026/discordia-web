@@ -281,6 +281,21 @@ a {
   margin-top: 20px;
 }
 
+.channel-item[draggable='true'] {
+  cursor: grab;
+}
+
+.channel-dragging {
+  opacity: 0.45;
+}
+
+.channel-drop-target {
+  background: #252931;
+  border-radius: 6px;
+  outline: 2px solid #9d9ff5;
+  outline-offset: 2px;
+}
+
 .category-heading {
   display: flex;
   align-items: center;

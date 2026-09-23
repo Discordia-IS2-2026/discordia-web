@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+
+import { getUserErrorMessage } from '../api/userError';
 
 import { useAuth } from '../hooks/useAuth';
 import type { Category, Channel, ChannelType, ServerSummary } from '../types/server';
@@ -14,6 +16,7 @@ interface ServerSidebarProps {
   onCreateChannel: (type: ChannelType, categoryId: string | null) => void;
   onCreateCategory?: () => void;
   onEditChannel?: (channel: Channel) => void;
+  onMoveChannel?: (channel: Channel, categoryId: string | null) => Promise<void>;
   onInvitePeople?: () => void;
 }
 
@@ -27,9 +30,20 @@ export function ServerSidebar({
   onCreateChannel,
   onCreateCategory,
   onEditChannel,
+  onMoveChannel,
   onInvitePeople,
 }: ServerSidebarProps) {
   const { logout, user } = useAuth();
+  const [draggedChannel, setDraggedChannel] = useState<Channel | null>(null);
+  const [dropCategoryId, setDropCategoryId] = useState<string | null | undefined>(undefined);
+  const [isMoving, setIsMoving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const movingRef = useRef(false);
+  const canMove = !!onMoveChannel && !isMoving && !isLoading && !error;
+  const endDrag = () => {
+    setDraggedChannel(null);
+    setDropCategoryId(undefined);
+  };
   const [topicChannelId, setTopicChannelId] = useState<string | null>(null);
   const topicChannel = channels.find((channel) => channel.id === topicChannelId);
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string | null>>(new Set());
@@ -45,6 +59,10 @@ export function ServerSidebar({
         .filter((channel) => channel.categoryId === categoryId)
         .sort((first, second) => first.position - second.position || first.id.localeCompare(second.id))}
       onEdit={onEditChannel}
+      canDrag={canMove}
+      draggedChannelId={draggedChannel?.id}
+      onDragStart={setDraggedChannel}
+      onDragEnd={endDrag}
       onViewTopic={(channel) => setTopicChannelId(channel.id)}
     />
   );
@@ -111,11 +129,61 @@ export function ServerSidebar({
             {!isLoading && !error && channels.length === 0 && (
               <div className="sidebar-empty-state">This server does not have any channels yet.</div>
             )}
+            {isMoving && <p role="status">Moving channel...</p>}
+            {moveError && (
+              <p className="form-error" role="alert">
+                {moveError}
+              </p>
+            )}
 
             {!isLoading &&
               !error &&
               groups.map((group) => (
-                <section className="sidebar-category" key={group.id ?? 'uncategorized'}>
+                <section
+                  className={`sidebar-category${dropCategoryId === group.id ? ' channel-drop-target' : ''}`}
+                  key={group.id ?? 'uncategorized'}
+                  onDragOver={(event) => {
+                    if (!canMove || !draggedChannel || draggedChannel.categoryId === group.id) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = 'move';
+                    setDropCategoryId(group.id);
+                  }}
+                  onDragLeave={(event) => {
+                    if (
+                      !(event.relatedTarget instanceof Node) ||
+                      !event.currentTarget.contains(event.relatedTarget)
+                    ) {
+                      setDropCategoryId(undefined);
+                    }
+                  }}
+                  onDrop={async (event) => {
+                    if (
+                      !canMove ||
+                      !draggedChannel ||
+                      draggedChannel.categoryId === group.id ||
+                      movingRef.current
+                    ) return;
+                    event.preventDefault();
+                    const channel = draggedChannel;
+                    endDrag();
+                    movingRef.current = true;
+                    setIsMoving(true);
+                    setMoveError(null);
+                    try {
+                      await onMoveChannel?.(channel, group.id);
+                      setCollapsedCategories((current) => {
+                        const next = new Set(current);
+                        next.delete(group.id);
+                        return next;
+                      });
+                    } catch (error) {
+                      setMoveError(getUserErrorMessage(error, 'Could not move the channel.'));
+                    } finally {
+                      movingRef.current = false;
+                      setIsMoving(false);
+                    }
+                  }}
+                >
                   <div className="category-heading">
                     <button
                       className="category-toggle"
@@ -184,17 +252,43 @@ export function ServerSidebar({
 
 interface ChannelGroupProps {
   channels: Channel[];
+  canDrag: boolean;
+  draggedChannelId?: string;
+  onDragStart: (channel: Channel) => void;
+  onDragEnd: () => void;
   onEdit?: (channel: Channel) => void;
   onViewTopic: (channel: Channel) => void;
 }
 
-function ChannelGroup({ channels, onEdit, onViewTopic }: ChannelGroupProps) {
+function ChannelGroup({
+  channels,
+  onEdit,
+  onViewTopic,
+  canDrag,
+  draggedChannelId,
+  onDragStart,
+  onDragEnd,
+}: ChannelGroupProps) {
   return (
     <div className="channel-group">
       {channels.map((channel) => (
-        <div className="channel-row" key={channel.id}>
+        <div
+          className={`channel-row${draggedChannelId === channel.id ? ' channel-dragging' : ''}`}
+          key={channel.id}
+        >
           <button
             className="channel-item"
+            draggable={canDrag}
+            onDragStart={(event) => {
+              if (!canDrag) {
+                event.preventDefault();
+                return;
+              }
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', channel.id);
+              onDragStart(channel);
+            }}
+            onDragEnd={onDragEnd}
             key={channel.id}
             title={channel.topic ?? undefined}
             type="button"

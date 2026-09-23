@@ -141,6 +141,38 @@ export function AppShell() {
           currentServer?.ownerId === user?.id ? () => setIsCreateCategoryOpen(true) : undefined
         }
         onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
+        onMoveChannel={
+          currentServer?.ownerId === user?.id
+            ? async (movedChannel, categoryId) => {
+                if (movedChannel.serverId !== serverId || movedChannel.categoryId === categoryId)
+                  return;
+                const updatedChannel = await serversApi.updateChannel(
+                  movedChannel.serverId,
+                  movedChannel.id,
+                  { categoryId },
+                );
+                setChannels((current) =>
+                  current.map((channel) => {
+                    if (channel.serverId !== updatedChannel.serverId) return channel;
+                    if (channel.id === updatedChannel.id) return updatedChannel;
+                    if (
+                      channel.categoryId === movedChannel.categoryId &&
+                      channel.position > movedChannel.position
+                    ) {
+                      return { ...channel, position: channel.position - 1 };
+                    }
+                    if (
+                      channel.categoryId === updatedChannel.categoryId &&
+                      channel.position >= updatedChannel.position
+                    ) {
+                      return { ...channel, position: channel.position + 1 };
+                    }
+                    return channel;
+                  }),
+                );
+              }
+            : undefined
+        }
         onInvitePeople={
           serverId
             ? () =>

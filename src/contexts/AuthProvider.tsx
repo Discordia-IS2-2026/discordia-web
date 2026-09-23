@@ -28,6 +28,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
           authApi.logout(session).catch(() => {}); //SI el server no nos contesta  dejamos la sesion cerrada igual.
         }
       },
+      updateUser: (patch: Partial<RegisteredUser>) => {
+        setUser((current) => {
+          if (!current) return current;
+          const updated = { ...current, ...patch };
+
+          const session = getStoredSession();
+          if (session) {
+            storeSession({ ...session, user: updated });
+          }
+
+          return updated;
+        });
+      },
     }),
     [user],
   );

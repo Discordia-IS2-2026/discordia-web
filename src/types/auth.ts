@@ -13,6 +13,7 @@ export interface AuthContextValue {
   isAuthenticated: boolean;
   login: (session: AuthSession) => void;
   logout: () => void;
+  updateUser: (patch: Partial<RegisteredUser>) => void;
 }
 
 export interface RegisterInput {

@@ -34,5 +34,10 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: Object.keys(proxy).length > 0 ? { proxy } : undefined,
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['./src/test/setup.ts'],
+      globals: true,
+    },
   };
 });

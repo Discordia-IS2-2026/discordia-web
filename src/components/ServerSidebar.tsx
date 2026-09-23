@@ -4,6 +4,7 @@ import { NavLink } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import type { Category, Channel, ChannelType, ServerSummary } from '../types/server';
 import { ChannelTopicModal } from './ChannelTopicModal';
+import { UserProfileMenu } from './UserProfileMenu';
 
 interface ServerSidebarProps {
   server?: Pick<ServerSummary, 'name'>;
@@ -36,7 +37,7 @@ export function ServerSidebar({
   onInvitePeople,
   onOpenSettings,
 }: ServerSidebarProps) {
-  const { logout, user } = useAuth();
+  const { logout } = useAuth();
   const [draggedChannel, setDraggedChannel] = useState<Channel | null>(null);
   const [dropCategoryId, setDropCategoryId] = useState<string | null | undefined>(undefined);
   const [isMoving, setIsMoving] = useState(false);
@@ -244,14 +245,7 @@ export function ServerSidebar({
       </div>
 
       <div className="user-panel">
-        <div className="user-avatar" aria-hidden="true">
-          Y
-          <span />
-        </div>
-        <div className="user-details">
-            <strong>{user?.name}</strong>
-            <span title={user?.email}>{user?.email}</span>
-        </div>
+        <UserProfileMenu />
         <button className="logout-button" onClick={logout} title="Log out" type="button">
           ↪<span className="visually-hidden">Log out</span>
         </button>

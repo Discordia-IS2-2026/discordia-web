@@ -1286,6 +1286,7 @@ a {
 .invite-link-row input {
   min-width: 0;
   flex: 1;
+  color: #8a8cf0;
 }
 
 .copy-invite-button {

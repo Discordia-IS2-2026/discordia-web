@@ -6,8 +6,23 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
   const apiTarget = env.VITE_API_URL;
   const messagingTarget = env.VITE_MESSAGING_URL;
+  const serversTarget = env.VITE_SERVERS_URL;
 
   const proxy: Record<string, ProxyOptions> = {};
+
+  if (serversTarget) {
+    proxy['/api/servers'] = {
+      target: serversTarget,
+      changeOrigin: true,
+      rewrite: (path: string) => path.replace(/^\/api/, ''),
+    };
+
+    proxy['/api/invites'] = {
+      target: serversTarget,
+      changeOrigin: true,
+      rewrite: (path: string) => path.replace(/^\/api/, ''),
+    };
+  }
 
   if (apiTarget) {
     proxy['/api'] = {

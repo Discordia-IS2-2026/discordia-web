@@ -22,7 +22,9 @@ export function ForgotPasswordPage() {
       const response = await authApi.forgotPassword({ email: email.trim() });
       setSuccessMessage(response.message);
     } catch (caughtError) {
-      if (caughtError instanceof ApiError) {
+      if (caughtError instanceof ApiError && caughtError.status === 429) {
+        setError('Demasiadas solicitudes de recupero. Esperá una hora antes de volver a intentar.');
+      } else if (caughtError instanceof ApiError) {
         setError(caughtError.message);
       } else {
         setError('No pudimos procesar tu solicitud. Intenta de nuevo en unos minutos.');

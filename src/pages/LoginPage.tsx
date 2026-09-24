@@ -30,7 +30,9 @@ export function LoginPage() {
       login(session);
       navigate('/app', { replace: true });
     } catch (caughtError) {
-      if (caughtError instanceof ApiError) {
+      if (caughtError instanceof ApiError && caughtError.status === 429) {
+      setError('Demasiados intentos. Esperá unos minutos antes de volver a intentar.');
+    } else if (caughtError instanceof ApiError) {
         setError(caughtError.message);
       } else {
         setError('No pudimos iniciar sesion. Intenta de nuevo en unos minutos.');

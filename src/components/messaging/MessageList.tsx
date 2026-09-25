@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 
 import { MessageItem } from './MessageItem';
 import type { UseChannelRealtimeResult } from '../../hooks/useChannelRealtime';
+import { useUserProfiles } from '../../hooks/useUserProfiles';
 
 interface MessageListProps {
   conversation: UseChannelRealtimeResult;
@@ -71,6 +72,16 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
     if (!isLoadingOlder) anchorRef.current = null;
   }, [isLoadingOlder]);
 
+  const authorIds = useMemo(() => {
+    const ids = messages.map((message) => message.authorId).filter(Boolean);
+    if (currentUserId) ids.push(currentUserId);
+    return ids;
+  }, [messages, currentUserId]);
+  const profiles = useUserProfiles(authorIds);
+  const ownInitial = currentUserId
+    ? (profiles[currentUserId]?.name ?? currentUserId).slice(0, 1).toUpperCase()
+    : '·';
+
   if (isLoading) {
     return (
       <div className="message-list" ref={containerRef}>
@@ -127,6 +138,7 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
         <div className="message-list-items">
           {messages.map((message) => (
             <MessageItem
+              author={profiles[message.authorId]}
               currentUserId={currentUserId}
               key={message.messageId}
               message={message}
@@ -144,7 +156,7 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
               key={item.clientMsgId}
             >
               <div className="message-avatar" aria-hidden="true">
-                {currentUserId ? currentUserId.slice(0, 1).toUpperCase() : '·'}
+                {ownInitial}
               </div>
               <div className="message-body">
                 <div className="message-meta">

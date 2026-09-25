@@ -1,4 +1,6 @@
+import { getStoredSession, storeSession } from '../contexts/authStorage';
 import type { ApiErrorBody } from '../types/api';
+import type { AuthSession } from '../types/auth';
 
 const configuredBaseUrl = import.meta.env.VITE_API_URL;
 
@@ -33,6 +35,49 @@ export function setUnauthorizedHandler(handler: UnauthorizedHandler | null): voi
   unauthorizedHandler = handler;
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+async function requestNewAccessToken(): Promise<string | null> {
+  const session = getStoredSession();
+
+  if (!session) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(`${baseUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: session.refresh_token }),
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const renewed = (await response.json()) as Pick<
+      AuthSession,
+      'access_token' | 'refresh_token' | 'expires_in'
+    >;
+    storeSession({ ...session, ...renewed });
+
+    return renewed.access_token;
+  } catch {
+    return null;
+  }
+}
+
+// Un solo refresh a la vez: si varias llamadas reciben 401 juntas, comparten el resultado.
+function refreshAccessToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = requestNewAccessToken().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+
+  return refreshInFlight;
+}
+
 async function parseResponse(response: Response): Promise<unknown> {
   if (response.status === 204) {
     return undefined;
@@ -47,7 +92,11 @@ async function parseResponse(response: Response): Promise<unknown> {
   return response.text();
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestOptions = {},
+  hasRetried = false,
+): Promise<T> {
   const { body, headers: customHeaders, ...requestInit } = options;
   const headers = new Headers(customHeaders);
 
@@ -72,11 +121,22 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     const message =
       errorBody?.detail ?? errorBody?.message ?? `Request failed with status ${response.status}`;
 
-    // Authorization significa que el access token ya no es valido 
-    // (expiro, o se revoco por un reset de contraseña) 
-    // distinto de un 401 de /auth/login por credenciales
-    // incorrectas, que no lleva ese header.
+    // Un 401 en un request que llevaba Authorization significa que el access token ya no sirve
+    // diferente de un 401 de /auth/login por credenciales incorrectas, que no
+    // lleva ese header. Primero intentamos renovarlo con el refresh token, si
+    // tampoco sirve, cerramos la sesion local.
     if (response.status === 401 && headers.has('Authorization')) {
+      if (!hasRetried) {
+        const newAccessToken = await refreshAccessToken();
+
+        if (newAccessToken) {
+          const retryHeaders = new Headers(customHeaders);
+          retryHeaders.set('Authorization', `Bearer ${newAccessToken}`);
+
+          return request<T>(path, { ...options, headers: retryHeaders }, true);
+        }
+      }
+
       unauthorizedHandler?.();
     }
 

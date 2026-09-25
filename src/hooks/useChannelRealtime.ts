@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 
 import { getMessagingSocketUrl } from '../api/messagingClient';
+import { getStoredSession } from '../contexts/authStorage';
 import { useAuth } from './useAuth';
 import { useChannelConversation } from './useChannelConversation';
 import type { UseChannelConversationResult } from './useChannelConversation';
@@ -37,9 +38,31 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
       return;
     }
 
+    const accessToken = getStoredSession()?.access_token;
+    if (!accessToken) {
+      setConnectionError('No hay una sesion activa.');
+      return;
+    }
+
+    // El mismo access token viaja en dos lugares, cada uno lo lee un servicio distinto:
+    // - query.token: el Gateway lo valida en el upgrade del WebSocket (el navegador no
+    //   puede mandar headers ahi) y chequea que no haya sido revocado.
+    // - auth.token: discordia-messaging lo verifica con JWT_SECRET para saber quien es
+    //   el usuario, sin confiar en ningun id que mande el cliente.
+    // Solo WebSocket: el long-polling de Socket.IO son requests HTTP normales que el
+    // Gateway no rutea.
     const socket = io(getMessagingSocketUrl(), {
-      auth: { userId },
-      query: { channelId },
+      transports: ['websocket'],
+      query: { channelId, token: accessToken },
+      auth: { token: accessToken },
+    });
+
+    // Al reconectar usamos el token mas nuevo: el de arriba pudo vencer o haberse
+    // renovado mientras el socket estaba caido.
+    socket.io.on('reconnect_attempt', () => {
+      const latestToken = getStoredSession()?.access_token ?? accessToken;
+      socket.io.opts.query = { channelId, token: latestToken };
+      socket.auth = { token: latestToken };
     });
 
     const handleConnect = () => {

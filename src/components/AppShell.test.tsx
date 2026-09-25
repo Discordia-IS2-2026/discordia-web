@@ -175,7 +175,7 @@ describe('server leave flow', () => {
       );
     expect(leaveCall).toBeDefined();
     expect(leaveCall?.[0].toString()).toBe(`/api/servers/${server.id}/members/me`);
-    expect(new Headers(leaveCall?.[1]?.headers).get('X-User-Id')).toBe(auth.user.id);
+    expect(new Headers(leaveCall?.[1]?.headers).get('Authorization')).toBe('Bearer access-token');
   });
 
   it('does not show the members panel outside a server', async () => {

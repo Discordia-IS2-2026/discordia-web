@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { getUserErrorMessage } from '../api/userError';
+import { getUserErrorMessage } from '@discordia/core';
 
-import type { Server } from '../types/server';
+import type { Server } from '@discordia/core';
 
 interface CreateServerModalProps {
   onClose: () => void;

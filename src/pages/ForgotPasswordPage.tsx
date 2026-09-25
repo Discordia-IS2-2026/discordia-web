@@ -3,8 +3,8 @@ import { Link } from 'react-router-dom';
 import type { FormEvent } from 'react';
 
 import { PageShell } from '../components/PageShell';
-import { authApi } from '../api/auth';
-import { ApiError } from '../api/client';
+import { authApi } from '@discordia/core';
+import { ApiError } from '@discordia/core';
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');

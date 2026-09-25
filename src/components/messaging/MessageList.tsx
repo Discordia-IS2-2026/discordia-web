@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react';
 
 import { MessageItem } from './MessageItem';
-import type { UseChannelRealtimeResult } from '../../hooks/useChannelRealtime';
+import type { UseChannelRealtimeResult } from '@discordia/core';
 
 interface MessageListProps {
   conversation: UseChannelRealtimeResult;

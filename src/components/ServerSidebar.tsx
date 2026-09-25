@@ -1,8 +1,8 @@
-import { getUserErrorMessage } from '../api/userError';
+import { getUserErrorMessage } from '@discordia/core';
 import { useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
-import type { Category, Channel, ChannelType, ServerSummary } from '../types/server';
+import { useAuth } from '@discordia/core';
+import type { Category, Channel, ChannelType, ServerSummary } from '@discordia/core';
 import { ChannelTopicModal } from './ChannelTopicModal';
 import { UserProfileMenu } from './UserProfileMenu';
 

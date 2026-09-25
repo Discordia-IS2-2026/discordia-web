@@ -3,9 +3,9 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import type { FormEvent } from 'react';
 
 import { PageShell } from '../components/PageShell';
-import { authApi } from '../api/auth';
-import { ApiError } from '../api/client';
-import { useAuth } from '../hooks/useAuth';
+import { authApi } from '@discordia/core';
+import { ApiError } from '@discordia/core';
+import { useAuth } from '@discordia/core';
 
 export function LoginPage() {
   const [email, setEmail] = useState('');

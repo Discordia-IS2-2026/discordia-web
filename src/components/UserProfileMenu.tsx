@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { mediaApi } from '../api/media';
-import { profileApi } from '../api/profile';
-import { ApiError } from '../api/client';
-import { useAuth } from '../hooks/useAuth';
-import type { UserProfile } from '../types/profile';
+import { mediaApi } from '@discordia/core';
+import { profileApi } from '@discordia/core';
+import { ApiError } from '@discordia/core';
+import { useAuth } from '@discordia/core';
+import type { UserProfile } from '@discordia/core';
 
 function formatJoinDate(isoDate: string): string {
   const date = new Date(isoDate);
@@ -105,8 +105,11 @@ export function UserProfileMenu() {
       let avatar_url: string | null | undefined = undefined; // undefined = no tocar
 
       if (avatarFile) {
-        const presign = await mediaApi.presignAvatar(avatarFile);
-        await mediaApi.uploadToPresignedUrl(presign, avatarFile);
+        const presign = await mediaApi.presignAvatar({
+          contentType: avatarFile.type,
+          sizeBytes: avatarFile.size,
+        });
+        await mediaApi.uploadToPresignedUrl(presign, avatarFile, avatarFile.type);
         avatar_url = presign.public_url;
       } else if (avatarRemoved) {
         avatar_url = null;

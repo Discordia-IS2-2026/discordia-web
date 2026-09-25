@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
-import { getUserErrorMessage } from '../api/userError';
+import { getUserErrorMessage } from '@discordia/core';
 
-import { invitesApi } from '../api/invites';
-import { serversApi } from '../api/servers';
-import { useAuth } from '../hooks/useAuth';
+import { invitesApi } from '@discordia/core';
+import { serversApi } from '@discordia/core';
+import { useAuth } from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
-import type { Category, Channel, ChannelType, ServerSummary } from '../types/server';
+import type { Category, Channel, ChannelType, ServerSummary } from '@discordia/core';
 import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';

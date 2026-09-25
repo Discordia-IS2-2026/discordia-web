@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { getUserErrorMessage } from '../api/userError';
+import { getUserErrorMessage } from '@discordia/core';
 
-import type { Category, Channel, UpdateChannelInput } from '../types/server';
+import type { Category, Channel, UpdateChannelInput } from '@discordia/core';
 
 interface EditChannelModalProps {
   channel: Channel;

@@ -22,6 +22,12 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       rewrite: (path: string) => path.replace(/^\/api/, ''),
     };
+
+    proxy['/api/ownership-transfers'] = {
+      target: serversTarget,
+      changeOrigin: true,
+      rewrite: (path: string) => path.replace(/^\/api/, ''),
+    };
   }
 
   if (apiTarget) {

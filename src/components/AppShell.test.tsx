@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,11 +73,15 @@ function renderApp(initialEntry = `/servers/${server.id}`) {
 
 describe('server leave flow', () => {
   let leaveStatus: number;
+  let listedMembers: Array<{ membershipId: string; userId: string; joinedAt: string }>;
+  let pendingTransfers: unknown[];
 
   beforeEach(() => {
     auth.user.id = 'member-id';
     server.ownerId = 'owner-id';
     leaveStatus = 200;
+    listedMembers = [];
+    pendingTransfers = [];
     storeSession({
       user: auth.user,
       access_token: 'access-token',
@@ -98,7 +102,26 @@ describe('server leave flow', () => {
       if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse([channel]);
       if (url.endsWith(`/servers/${server.id}/categories`)) return jsonResponse([]);
       if (url.endsWith(`/servers/${server.id}/members?limit=50`)) {
-        return jsonResponse({ data: [], nextCursor: null });
+        return jsonResponse({ data: listedMembers, nextCursor: null });
+      }
+      if (url.endsWith('/ownership-transfers/me')) {
+        return jsonResponse({ data: pendingTransfers });
+      }
+      if (url.endsWith(`/servers/${server.id}/ownership-transfers`) && init?.method === 'POST') {
+        const requestBody = JSON.parse(init.body as string) as { recipientId: string };
+        const transfer = {
+          id: 'transfer-1',
+          serverId: server.id,
+          serverName: server.name,
+          serverIconUrl: null,
+          fromOwnerId: auth.user.id,
+          toUserId: requestBody.recipientId,
+          status: 'PENDING',
+          createdAt: '2026-09-25T00:00:00.000Z',
+          resolvedAt: null,
+        };
+        pendingTransfers = [transfer];
+        return jsonResponse(transfer, 201);
       }
       if (url.endsWith(`/servers/${server.id}/members/me`) && init?.method === 'DELETE') {
         return leaveStatus === 200
@@ -174,6 +197,55 @@ describe('server leave flow', () => {
     expect(
       within(settings).queryByRole('button', { name: 'Abandonar servidor' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('requests ownership transfer for the selected member without changing owner early', async () => {
+    const user = userEvent.setup();
+    const recipientId = 'recipient-id';
+    auth.user.id = 'owner-id';
+    server.ownerId = auth.user.id;
+    listedMembers = [
+      {
+        membershipId: 'membership-owner',
+        userId: auth.user.id,
+        joinedAt: '2026-09-25T00:00:00.000Z',
+      },
+      {
+        membershipId: 'membership-recipient',
+        userId: recipientId,
+        joinedAt: '2026-09-25T00:00:01.000Z',
+      },
+    ];
+    renderApp();
+
+    const recipientRow = (await screen.findByText(recipientId.slice(0, 8))).closest('li')!;
+    fireEvent.contextMenu(recipientRow, { clientX: 100, clientY: 100 });
+    await user.click(screen.getByRole('menuitem', { name: 'Transferir propiedad' }));
+    const requestDialog = screen.getByRole('dialog', { name: 'Transferir propiedad' });
+    expect(within(requestDialog).getByText(recipientId)).toBeVisible();
+    await user.click(
+      within(requestDialog).getByRole('button', { name: 'Solicitar transferencia' }),
+    );
+
+    const pendingDialog = await screen.findByRole('dialog', {
+      name: 'Transferencias del servidor',
+    });
+    const requestCall = vi
+      .mocked(global.fetch)
+      .mock.calls.find(
+        ([input, init]) =>
+          input.toString().endsWith(`/servers/${server.id}/ownership-transfers`) &&
+          init?.method === 'POST',
+      );
+    expect(JSON.parse(requestCall?.[1]?.body as string)).toEqual({ recipientId });
+
+    await user.click(within(pendingDialog).getByRole('button', { name: 'Cerrar' }));
+    await user.click(screen.getByRole('button', { name: /server settings/i }));
+    expect(
+      within(screen.getByRole('dialog', { name: /server settings/i })).getByRole('button', {
+        name: /delete server/i,
+      }),
+    ).toBeVisible();
   });
 
   it('keeps the server and current route when the backend rejects the leave', async () => {

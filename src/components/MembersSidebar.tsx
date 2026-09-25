@@ -6,8 +6,11 @@ import type { ServerMember, ServerSummary } from '../types/server';
 
 interface MembersSidebarProps {
   server: ServerSummary;
+  currentUserId?: string;
   isOpen: boolean;
   onClose: () => void;
+  onTransferOwnership?: (member: ServerMember) => void;
+  refreshKey?: number;
 }
 
 function mergeMembers(current: ServerMember[], incoming: ServerMember[]): ServerMember[] {
@@ -15,14 +18,28 @@ function mergeMembers(current: ServerMember[], incoming: ServerMember[]): Server
   return [...current, ...incoming.filter((member) => !membershipIds.has(member.membershipId))];
 }
 
-export function MembersSidebar({ server, isOpen, onClose }: MembersSidebarProps) {
+export function MembersSidebar({
+  server,
+  currentUserId,
+  isOpen,
+  onClose,
+  onTransferOwnership,
+  refreshKey = 0,
+}: MembersSidebarProps) {
   const [members, setMembers] = useState<ServerMember[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [contextMenu, setContextMenu] = useState<{
+    member: ServerMember;
+    x: number;
+    y: number;
+  } | null>(null);
   const loadMoreController = useRef<AbortController | null>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+  const contextActionRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,7 +69,34 @@ export function MembersSidebar({ server, isOpen, onClose }: MembersSidebarProps)
       controller.abort();
       loadMoreController.current?.abort();
     };
-  }, [reloadKey, server.id]);
+  }, [refreshKey, reloadKey, server.id]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+
+    const focusFrame = window.requestAnimationFrame(() => contextActionRef.current?.focus());
+    const closeOnPointer = (event: MouseEvent) => {
+      if (!contextMenuRef.current?.contains(event.target as Node)) setContextMenu(null);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setContextMenu(null);
+    };
+    document.addEventListener('mousedown', closeOnPointer);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('mousedown', closeOnPointer);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [contextMenu]);
+
+  const openTransferMenu = (member: ServerMember, x: number, y: number) => {
+    setContextMenu({
+      member,
+      x: Math.max(8, Math.min(x, window.innerWidth - 196)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 56)),
+    });
+  };
 
   const loadMore = async () => {
     if (!nextCursor || isLoadingMore) return;
@@ -128,8 +172,40 @@ export function MembersSidebar({ server, isOpen, onClose }: MembersSidebarProps)
             <ul className="members-list">
               {members.map((member) => {
                 const isOwner = member.userId === server.ownerId;
+                const canTransfer =
+                  currentUserId === server.ownerId &&
+                  member.userId !== server.ownerId &&
+                  !!onTransferOwnership;
                 return (
-                  <li className="member-row" key={member.membershipId} title={member.userId}>
+                  <li
+                    aria-haspopup={canTransfer ? 'menu' : undefined}
+                    className={`member-row${canTransfer ? ' member-row-actionable' : ''}`}
+                    key={member.membershipId}
+                    onContextMenu={
+                      canTransfer
+                        ? (event) => {
+                            event.preventDefault();
+                            openTransferMenu(member, event.clientX, event.clientY);
+                          }
+                        : undefined
+                    }
+                    onKeyDown={
+                      canTransfer
+                        ? (event) => {
+                            if (
+                              event.key !== 'ContextMenu' &&
+                              !(event.shiftKey && event.key === 'F10')
+                            )
+                              return;
+                            event.preventDefault();
+                            const bounds = event.currentTarget.getBoundingClientRect();
+                            openTransferMenu(member, bounds.left + 16, bounds.bottom);
+                          }
+                        : undefined
+                    }
+                    tabIndex={canTransfer ? 0 : undefined}
+                    title={member.userId}
+                  >
                     <span aria-hidden="true" className="member-avatar">
                       ◉
                     </span>
@@ -164,6 +240,27 @@ export function MembersSidebar({ server, isOpen, onClose }: MembersSidebarProps)
           )}
         </div>
       </aside>
+      {contextMenu && (
+        <div
+          aria-label={`Acciones para ${contextMenu.member.userId}`}
+          className="member-context-menu"
+          ref={contextMenuRef}
+          role="menu"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+        >
+          <button
+            onClick={() => {
+              onTransferOwnership?.(contextMenu.member);
+              setContextMenu(null);
+            }}
+            ref={contextActionRef}
+            role="menuitem"
+            type="button"
+          >
+            Transferir propiedad
+          </button>
+        </div>
+      )}
     </>
   );
 }

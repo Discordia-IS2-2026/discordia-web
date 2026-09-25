@@ -8,6 +8,7 @@ interface ServerSettingsModalProps {
   onClose: () => void;
   onDelete?: () => void;
   onLeave?: () => void;
+  onOpenOwnershipTransfers: () => void;
 }
 
 export function ServerSettingsModal({
@@ -16,6 +17,7 @@ export function ServerSettingsModal({
   onClose,
   onDelete,
   onLeave,
+  onOpenOwnershipTransfers,
 }: ServerSettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -41,6 +43,13 @@ export function ServerSettingsModal({
     >
       <h2 id="server-settings-title">Server settings</h2>
       <p>{server.name}</p>
+      <section className="ownership-settings-zone" aria-labelledby="ownership-settings-title">
+        <h3 id="ownership-settings-title">Transferencias de propiedad</h3>
+        <p>Revisá las solicitudes pendientes enviadas o recibidas para este servidor.</p>
+        <button className="secondary-button" onClick={onOpenOwnershipTransfers} type="button">
+          Ver transferencias pendientes
+        </button>
+      </section>
       {isOwner ? (
         <section className="channel-danger-zone" aria-labelledby="server-deletion-title">
           <h3 id="server-deletion-title">Delete server</h3>

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -47,6 +47,47 @@ describe('MembersSidebar', () => {
     expect(within(ownerRow as HTMLElement).getByText('Owner')).toBeVisible();
     expect(screen.getByText(memberId.slice(0, 8))).toBeVisible();
     expect(screen.getByLabelText('2 miembros cargados')).toBeVisible();
+  });
+
+  it('offers transfer only when the current owner opens another member actions', async () => {
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-owner', ownerId), member('membership-member', memberId)],
+      nextCursor: null,
+    });
+    const onTransferOwnership = vi.fn();
+    const user = userEvent.setup();
+
+    const view = render(
+      <MembersSidebar
+        currentUserId={ownerId}
+        isOpen
+        onClose={vi.fn()}
+        onTransferOwnership={onTransferOwnership}
+        server={server}
+      />,
+    );
+    const ownerRow = (await screen.findByText(ownerId.slice(0, 8))).closest('li')!;
+    const memberRow = screen.getByText(memberId.slice(0, 8)).closest('li')!;
+
+    fireEvent.contextMenu(ownerRow);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    memberRow.focus();
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    await user.click(await screen.findByRole('menuitem', { name: 'Transferir propiedad' }));
+    expect(onTransferOwnership).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
+
+    view.rerender(
+      <MembersSidebar
+        currentUserId={memberId}
+        isOpen
+        onClose={vi.fn()}
+        onTransferOwnership={onTransferOwnership}
+        server={server}
+      />,
+    );
+    fireEvent.contextMenu(memberRow);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
   it('discards a late response when the selected server changes', async () => {

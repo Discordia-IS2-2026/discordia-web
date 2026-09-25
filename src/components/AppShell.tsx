@@ -4,10 +4,11 @@ import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 import { getUserErrorMessage } from '../api/userError';
 
 import { invitesApi } from '../api/invites';
+import { ownershipTransfersApi } from '../api/ownershipTransfers';
 import { serversApi } from '../api/servers';
 import { useAuth } from '../hooks/useAuth';
 import type { AppShellContextValue } from '../hooks/useAppShell';
-import type { Category, Channel, ChannelType, ServerSummary } from '../types/server';
+import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '../types/server';
 import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
@@ -18,6 +19,8 @@ import { EditChannelModal } from './EditChannelModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MembersSidebar } from './MembersSidebar';
+import { OwnershipTransfersModal } from './OwnershipTransfersModal';
+import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
@@ -42,8 +45,13 @@ export function AppShell() {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [isMembersSidebarOpen, setIsMembersSidebarOpen] = useState(true);
+  const [membersRefreshKey, setMembersRefreshKey] = useState(0);
   const [createChannelType, setCreateChannelType] = useState<ChannelType | null>(null);
   const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [transferRecipient, setTransferRecipient] = useState<ServerMember | null>(null);
+  const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
+    serverId?: string;
+  } | null>(null);
   const serverRoute = useMatch('/servers/:serverId/*');
   const serverId = serverRoute?.params.serverId;
   const navigate = useNavigate();
@@ -102,6 +110,8 @@ export function AppShell() {
     setLeavingServer(null);
     setDeletingChannel(null);
     setInviteTarget(null);
+    setTransferRecipient(null);
+    setOwnershipTransfersScope(null);
     setIsCreateCategoryOpen(false);
     setCreateChannelType(null);
     setCreateChannelCategoryId(null);
@@ -211,6 +221,7 @@ export function AppShell() {
       />
       <TopNavigation
         isMembersOpen={isMembersSidebarOpen}
+        onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}
         onToggleMembers={
           currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined
         }
@@ -222,8 +233,13 @@ export function AppShell() {
       {currentServer && (
         <MembersSidebar
           key={currentServer.id}
+          currentUserId={user?.id}
           isOpen={isMembersSidebarOpen}
           onClose={() => setIsMembersSidebarOpen(false)}
+          onTransferOwnership={
+            currentServer.ownerId === user?.id ? setTransferRecipient : undefined
+          }
+          refreshKey={membersRefreshKey}
           server={currentServer}
         />
       )}
@@ -239,6 +255,37 @@ export function AppShell() {
           onLeave={
             currentServer.ownerId !== user?.id ? () => setLeavingServer(currentServer) : undefined
           }
+          onOpenOwnershipTransfers={() => {
+            setIsServerSettingsOpen(false);
+            setOwnershipTransfersScope({ serverId: currentServer.id });
+          }}
+        />
+      )}
+
+      {transferRecipient && currentServer && currentServer.ownerId === user?.id && (
+        <RequestOwnershipTransferModal
+          recipient={transferRecipient}
+          server={currentServer}
+          onClose={() => setTransferRecipient(null)}
+          onRequest={() => ownershipTransfersApi.create(currentServer.id, transferRecipient.userId)}
+          onRefreshMembers={() => {
+            setTransferRecipient(null);
+            setMembersRefreshKey((current) => current + 1);
+          }}
+          onRequested={() => {
+            setTransferRecipient(null);
+            setOwnershipTransfersScope({ serverId: currentServer.id });
+          }}
+        />
+      )}
+
+      {ownershipTransfersScope && user && (
+        <OwnershipTransfersModal
+          currentUserId={user.id}
+          serverId={ownershipTransfersScope.serverId}
+          servers={servers}
+          onClose={() => setOwnershipTransfersScope(null)}
+          onOwnershipChanged={() => loadServers()}
         />
       )}
 

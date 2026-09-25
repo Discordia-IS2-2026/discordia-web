@@ -359,6 +359,8 @@ a {
 .modal.edit-channel-modal,
 .modal.server-settings-modal,
 .modal.leave-server-modal,
+.modal.ownership-transfer-modal,
+.modal.ownership-transfers-modal,
 .modal.channel-topic-modal,
 .modal.delete-channel-modal,
 .modal.create-category-modal {
@@ -372,6 +374,8 @@ a {
 .edit-channel-modal::backdrop,
 .server-settings-modal::backdrop,
 .leave-server-modal::backdrop,
+.ownership-transfer-modal::backdrop,
+.ownership-transfers-modal::backdrop,
 .channel-topic-modal::backdrop,
 .delete-channel-modal::backdrop,
 .create-category-modal::backdrop {
@@ -812,6 +816,16 @@ a {
   background: #1d2128;
 }
 
+.member-row-actionable {
+  cursor: context-menu;
+}
+
+.member-row-actionable:focus-visible {
+  background: #242832;
+  outline: 2px solid #777bf0;
+  outline-offset: -2px;
+}
+
 .member-avatar {
   display: grid;
   flex: 0 0 34px;
@@ -904,6 +918,34 @@ a {
 
 .members-sidebar-backdrop {
   display: none;
+}
+
+.member-context-menu {
+  position: fixed;
+  z-index: 30;
+  width: 188px;
+  border: 1px solid #3a3e49;
+  border-radius: 8px;
+  padding: 5px;
+  background: #171a20;
+  box-shadow: 0 14px 36px rgb(0 0 0 / 48%);
+}
+
+.member-context-menu button {
+  width: 100%;
+  border-radius: 5px;
+  padding: 9px 10px;
+  color: #d9daff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.member-context-menu button:hover,
+.member-context-menu button:focus-visible {
+  color: #fff;
+  background: #4d50ac;
+  outline: 0;
 }
 
 .servers-overview {
@@ -1047,6 +1089,194 @@ a {
   margin-top: 24px;
   padding-top: 20px;
   border-top: 1px solid #393d49;
+}
+
+.ownership-settings-zone {
+  margin-top: 24px;
+  border: 1px solid #393d49;
+  border-radius: 9px;
+  padding: 16px;
+  background: #171a20;
+}
+
+.ownership-settings-zone h3 {
+  margin: 0 0 8px;
+  color: #d9daff;
+  font-size: 0.9rem;
+}
+
+.ownership-settings-zone p {
+  margin: 0 0 14px;
+  color: #9297a2;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.transfer-recipient-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid #363a45;
+  border-radius: 9px;
+  padding: 12px;
+  background: #15181e;
+}
+
+.transfer-recipient-summary > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.transfer-recipient-summary > div > span {
+  color: #8f949f;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.transfer-recipient-summary code {
+  overflow-wrap: anywhere;
+  color: #d9daff;
+  font-size: 0.72rem;
+}
+
+.refresh-members-button {
+  display: block;
+  margin: 12px 0 0 auto;
+  border-radius: 6px;
+  padding: 7px 10px;
+  color: #d9daff;
+  background: #34375b;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.refresh-members-button:hover {
+  background: #414574;
+}
+
+.modal.ownership-transfers-modal {
+  width: min(560px, calc(100% - 32px));
+}
+
+.transfer-list-state,
+.transfer-list-empty,
+.transfer-list-error {
+  display: flex;
+  min-height: 100px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid #30343e;
+  border-radius: 9px;
+  padding: 16px;
+  color: #9297a2;
+  background: #171a20;
+  font-size: 0.76rem;
+  text-align: center;
+}
+
+.transfer-list-empty {
+  margin: 0;
+}
+
+.transfer-list-error {
+  flex-direction: column;
+  color: #efaaad;
+  background: #251a1e;
+}
+
+.transfer-list-error button {
+  border-radius: 6px;
+  padding: 7px 10px;
+  color: #f2f3f5;
+  background: #583239;
+  font-weight: 700;
+}
+
+.ownership-transfer-list {
+  display: flex;
+  max-height: min(50vh, 420px);
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.ownership-transfer-list > li {
+  border: 1px solid #343842;
+  border-radius: 9px;
+  padding: 14px;
+  background: #171a20;
+}
+
+.ownership-transfer-heading,
+.ownership-transfer-actions,
+.ownership-transfer-list dl,
+.ownership-transfer-list dl > div {
+  display: flex;
+  align-items: center;
+}
+
+.ownership-transfer-heading {
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ownership-transfer-heading strong {
+  overflow: hidden;
+  font-size: 0.86rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ownership-transfer-heading span {
+  border-radius: 999px;
+  padding: 3px 7px;
+  color: #c8caff;
+  background: #30345a;
+  font-size: 0.6rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.ownership-transfer-list dl {
+  gap: 18px;
+  margin: 12px 0;
+}
+
+.ownership-transfer-list dl > div {
+  min-width: 0;
+  gap: 6px;
+}
+
+.ownership-transfer-list dt {
+  color: #777d89;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+
+.ownership-transfer-list dd {
+  margin: 0;
+  color: #b8bcc7;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.68rem;
+}
+
+.ownership-transfer-actions {
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.ownership-transfer-actions button {
+  min-height: 34px;
+  padding-inline: 12px;
+  font-size: 0.72rem;
 }
 
 .delete-channel-modal > p {
@@ -1815,6 +2045,10 @@ code {
     display: grid;
   }
 
+  .top-tools .ownership-transfers-toggle {
+    display: grid;
+  }
+
   .members-sidebar {
     position: fixed;
     z-index: 5;
@@ -1867,8 +2101,13 @@ code {
   }
 
   .top-tools .search-field,
-  .top-tools .icon-button:not(.members-toggle) {
+  .top-tools .icon-button:not(.members-toggle, .ownership-transfers-toggle) {
     display: none;
+  }
+
+  .ownership-transfer-actions {
+    align-items: stretch;
+    flex-direction: column-reverse;
   }
 
   .servers-overview {

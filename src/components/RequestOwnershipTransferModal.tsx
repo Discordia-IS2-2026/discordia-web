@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '../api/client';
 import { getUserErrorMessage } from '../api/userError';
+import { useUserProfiles } from '../hooks/useUserProfiles';
 import type { OwnershipTransfer } from '../types/ownershipTransfer';
 import type { ServerMember, ServerSummary } from '../types/server';
 
@@ -25,6 +26,7 @@ export function RequestOwnershipTransferModal({
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConflict, setIsConflict] = useState(false);
+  const recipientProfile = useUserProfiles([recipient.userId])[recipient.userId];
   const submittingRef = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -58,10 +60,11 @@ export function RequestOwnershipTransferModal({
 
       <div className="transfer-recipient-summary">
         <span aria-hidden="true" className="member-avatar">
-          ◉
+          {recipientProfile ? recipientProfile.name.slice(0, 1).toUpperCase() : '◉'}
         </span>
         <div>
           <span>Destinatario</span>
+          {recipientProfile && <strong>{recipientProfile.name}</strong>}
           <code>{recipient.userId}</code>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { ownershipTransfersApi } from '../api/ownershipTransfers';
 import { getUserErrorMessage } from '../api/userError';
+import { useUserProfiles } from '../hooks/useUserProfiles';
 import type { UserOwnershipTransfer } from '../types/ownershipTransfer';
 import type { ServerSummary } from '../types/server';
 
@@ -87,6 +88,9 @@ export function OwnershipTransfersModal({
 
   const visibleTransfers = transfers.filter(
     (transfer) => transfer.status === 'PENDING' && (!serverId || transfer.serverId === serverId),
+  );
+  const profiles = useUserProfiles(
+    visibleTransfers.flatMap((transfer) => [transfer.fromOwnerId, transfer.toUserId]),
   );
 
   const resolveTransfer = async () => {
@@ -206,11 +210,15 @@ export function OwnershipTransfersModal({
                     <dl>
                       <div>
                         <dt>De</dt>
-                        <dd title={transfer.fromOwnerId}>{transfer.fromOwnerId.slice(0, 8)}</dd>
+                        <dd title={transfer.fromOwnerId}>
+                          {profiles[transfer.fromOwnerId]?.name ?? transfer.fromOwnerId.slice(0, 8)}
+                        </dd>
                       </div>
                       <div>
                         <dt>Para</dt>
-                        <dd title={transfer.toUserId}>{transfer.toUserId.slice(0, 8)}</dd>
+                        <dd title={transfer.toUserId}>
+                          {profiles[transfer.toUserId]?.name ?? transfer.toUserId.slice(0, 8)}
+                        </dd>
                       </div>
                     </dl>
                     <div className="ownership-transfer-actions">

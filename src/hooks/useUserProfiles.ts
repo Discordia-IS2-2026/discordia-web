@@ -24,9 +24,12 @@ function fetchMissing(ids: string[]): void {
 
   for (let i = 0; i < missing.length; i += MAX_USER_IDS_PER_REQUEST) {
     const chunk = missing.slice(i, i + MAX_USER_IDS_PER_REQUEST);
-    usersApi
-      .getByIds(chunk)
+    // Promise.resolve().then(...) convierte tambien los errores sincronicos (p. ej.
+    // sin sesion) en rechazos, para que nunca rompan el render.
+    Promise.resolve()
+      .then(() => usersApi.getByIds(chunk))
       .then((users) => {
+        if (!Array.isArray(users)) throw new Error('Respuesta inesperada de /users');
         users.forEach((user) => profiles.set(user.id, user));
         notify();
       })

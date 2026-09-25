@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { serversApi } from '../api/servers';
 import { getUserErrorMessage } from '../api/userError';
+import { useUserProfiles } from '../hooks/useUserProfiles';
 import type { ServerMember, ServerSummary } from '../types/server';
 
 interface MembersSidebarProps {
@@ -40,6 +41,8 @@ export function MembersSidebar({
   const loadMoreController = useRef<AbortController | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const contextActionRef = useRef<HTMLButtonElement>(null);
+  const memberIds = useMemo(() => members.map((member) => member.userId), [members]);
+  const profiles = useUserProfiles(memberIds);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -172,6 +175,7 @@ export function MembersSidebar({
             <ul className="members-list">
               {members.map((member) => {
                 const isOwner = member.userId === server.ownerId;
+                const profile = profiles[member.userId];
                 const canTransfer =
                   currentUserId === server.ownerId &&
                   member.userId !== server.ownerId &&
@@ -207,10 +211,20 @@ export function MembersSidebar({
                     title={member.userId}
                   >
                     <span aria-hidden="true" className="member-avatar">
-                      ◉
+                      {profile?.avatar_url ? (
+                        <img alt="" src={profile.avatar_url} />
+                      ) : profile ? (
+                        profile.name.slice(0, 1).toUpperCase()
+                      ) : (
+                        '◉'
+                      )}
                     </span>
                     <span className="member-identity">
-                      <span className="member-short-id">{member.userId.slice(0, 8)}</span>
+                      {profile ? (
+                        <span className="member-name">{profile.name}</span>
+                      ) : (
+                        <span className="member-short-id">{member.userId.slice(0, 8)}</span>
+                      )}
                       <span className="visually-hidden">
                         Identificador completo: {member.userId}
                       </span>
@@ -242,7 +256,7 @@ export function MembersSidebar({
       </aside>
       {contextMenu && (
         <div
-          aria-label={`Acciones para ${contextMenu.member.userId}`}
+          aria-label={`Acciones para ${profiles[contextMenu.member.userId]?.name ?? contextMenu.member.userId}`}
           className="member-context-menu"
           ref={contextMenuRef}
           role="menu"

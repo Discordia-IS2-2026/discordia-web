@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { usersApi } from '../api/users';
+import { clearUserProfilesCache } from '../hooks/useUserProfiles';
 import type { ServerMembersPage, ServerSummary } from '../types/server';
 import { MembersSidebar } from './MembersSidebar';
 
@@ -34,6 +36,28 @@ afterEach(() => {
 });
 
 describe('MembersSidebar', () => {
+  it('muestra el nombre de cada miembro cuando se resuelve su perfil', async () => {
+    clearUserProfilesCache();
+    const getByIds = vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
+      { id: ownerId, name: 'Ana Perez', avatar_url: null },
+      { id: memberId, name: 'Beto Gomez', avatar_url: null },
+    ]);
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-owner', ownerId), member('membership-member', memberId)],
+      nextCursor: null,
+    });
+
+    render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
+
+    const ownerRow = (await screen.findByText('Ana Perez')).closest('li');
+    expect(within(ownerRow as HTMLElement).getByText('Owner')).toBeVisible();
+    expect(screen.getByText('Beto Gomez')).toBeVisible();
+    expect(screen.queryByText(memberId.slice(0, 8))).not.toBeInTheDocument();
+
+    getByIds.mockRestore();
+    clearUserProfilesCache();
+  });
+
   it('shows loaded members, their full identifiers and the actual owner', async () => {
     mocks.listMembers.mockResolvedValue({
       data: [member('membership-owner', ownerId), member('membership-member', memberId)],

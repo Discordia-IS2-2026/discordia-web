@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { Message } from '../../types/message';
+import type { PublicUser } from '../../types/user';
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉', '😮', '😢', '🔥', '✅'];
 const ACTIONS_MENU_WIDTH = 150;
@@ -15,14 +16,21 @@ const formatTime = (iso: string): string => {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 };
 
-const authorLabel = (authorId: string, currentUserId: string | null): string => {
+const authorLabel = (
+  authorId: string,
+  currentUserId: string | null,
+  author: PublicUser | undefined,
+): string => {
   if (currentUserId && authorId === currentUserId) return 'Tú';
-  return authorId.slice(0, 8);
+  // Mientras no llega el perfil (o si el usuario no existe) se muestra el id corto.
+  return author?.name ?? authorId.slice(0, 8);
 };
 
 interface MessageItemProps {
   message: Message;
   currentUserId: string | null;
+  /** Perfil publico del autor; si todavia no se resolvio se usa el id. */
+  author?: PublicUser;
   reactionDetail: Record<string, string[]>;
   onEdit: (messageId: string, content: string) => Promise<void>;
   onRemove: (messageId: string) => Promise<void>;
@@ -33,6 +41,7 @@ interface MessageItemProps {
 export function MessageItem({
   message,
   currentUserId,
+  author,
   reactionDetail,
   onEdit,
   onRemove,
@@ -45,6 +54,7 @@ export function MessageItem({
   const [reactionsError, setReactionsError] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isActionsOpen, setIsActionsOpen] = useState(false);
+  const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const [actionsMenuPos, setActionsMenuPos] = useState<{ top: number; left: number } | null>(null);
   const pickerRef = useRef<HTMLSpanElement>(null);
   const actionsRef = useRef<HTMLSpanElement>(null);
@@ -182,11 +192,17 @@ export function MessageItem({
   return (
     <article className="message-row">
       <div className="message-avatar" aria-hidden="true">
-        {message.authorId.slice(0, 1).toUpperCase()}
+        {author?.avatar_url && !avatarLoadFailed ? (
+          <img alt="" onError={() => setAvatarLoadFailed(true)} src={author.avatar_url} />
+        ) : (
+          (author?.name ?? message.authorId).slice(0, 1).toUpperCase()
+        )}
       </div>
       <div className="message-body">
         <div className="message-meta">
-          <span className="message-author">{authorLabel(message.authorId, currentUserId)}</span>
+          <span className="message-author">
+            {authorLabel(message.authorId, currentUserId, author)}
+          </span>
           <span className="message-time">{formatTime(message.createdAt)}</span>
           {message.edited && !message.deleted && <span className="message-edited">(editado)</span>}
           {isOwn && !message.deleted && (

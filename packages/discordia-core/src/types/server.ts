@@ -14,6 +14,22 @@ export interface ServerListResponse {
   data: ServerSummary[];
 }
 
+export interface LeaveServerResponse {
+  serverId: string;
+  leftNow: boolean;
+}
+
+export interface ServerMember {
+  membershipId: string;
+  userId: string;
+  joinedAt: string;
+}
+
+export interface ServerMembersPage {
+  data: ServerMember[];
+  nextCursor: string | null;
+}
+
 export interface CreateServerInput {
   name: string;
 }

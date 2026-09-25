@@ -15,8 +15,10 @@ export * from './types/auth';
 export * from './types/invite';
 export * from './types/media';
 export * from './types/message';
+export * from './types/ownershipTransfer';
 export * from './types/profile';
 export * from './types/server';
+export * from './types/user';
 
 // Sesión persistida de auth.
 export {
@@ -35,6 +37,9 @@ export { useAuth } from './auth/useAuth';
 // Cliente HTTP + APIs.
 export { apiClient, ApiError, setUnauthorizedHandler } from './api/client';
 export { authApi } from './api/auth';
+export { getAuthHeaders } from './api/authHeaders';
+export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
+export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';

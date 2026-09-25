@@ -1,5 +1,5 @@
-import { getDemoAuthHeaders } from './demoAuth';
-import { messagingClient } from './messagingClient';
+import { apiClient } from './client';
+import { getAuthHeaders } from './authHeaders';
 import type {
   GetHistoryParams,
   Message,
@@ -32,47 +32,47 @@ const buildHistoryQuery = ({ limit, cursor, direction }: GetHistoryParams): stri
 
 export const messagesApi = {
   getHistory: (channelId: string, params: GetHistoryParams = {}, signal?: AbortSignal) =>
-    messagingClient.get<MessagePage>(
+    apiClient.get<MessagePage>(
       `${channelMessagesPath(channelId)}${buildHistoryQuery(params)}`,
       {
-        headers: getDemoAuthHeaders(),
+        headers: getAuthHeaders(),
         signal,
       },
     ),
 
   send: (channelId: string, input: SendMessageInput) =>
-    messagingClient.post<Message>(channelMessagesPath(channelId), input, {
-      headers: getDemoAuthHeaders(),
+    apiClient.post<Message>(channelMessagesPath(channelId), input, {
+      headers: getAuthHeaders(),
     }),
 
   edit: (channelId: string, messageId: string, content: string) =>
-    messagingClient.patch<Message>(
+    apiClient.patch<Message>(
       messagePath(channelId, messageId),
       { content },
-      { headers: getDemoAuthHeaders() },
+      { headers: getAuthHeaders() },
     ),
 
   remove: (channelId: string, messageId: string) =>
-    messagingClient.delete<void>(messagePath(channelId, messageId), {
-      headers: getDemoAuthHeaders(),
+    apiClient.delete<void>(messagePath(channelId, messageId), {
+      headers: getAuthHeaders(),
     }),
 
   addReaction: (channelId: string, messageId: string, emoji: string) =>
-    messagingClient.put<void>(
+    apiClient.put<void>(
       `${messagePath(channelId, messageId)}/reactions/${encodeURIComponent(emoji)}`,
       undefined,
-      { headers: getDemoAuthHeaders() },
+      { headers: getAuthHeaders() },
     ),
 
   removeReaction: (channelId: string, messageId: string, emoji: string) =>
-    messagingClient.delete<void>(
+    apiClient.delete<void>(
       `${messagePath(channelId, messageId)}/reactions/${encodeURIComponent(emoji)}`,
-      { headers: getDemoAuthHeaders() },
+      { headers: getAuthHeaders() },
     ),
 
   getReactions: (messageId: string, signal?: AbortSignal) =>
-    messagingClient.get<MessageReactions>(`/messages/${encodeURIComponent(messageId)}/reactions`, {
-      headers: getDemoAuthHeaders(),
+    apiClient.get<MessageReactions>(`/messages/${encodeURIComponent(messageId)}/reactions`, {
+      headers: getAuthHeaders(),
       signal,
     }),
 };

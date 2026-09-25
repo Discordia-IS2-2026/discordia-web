@@ -40,7 +40,8 @@ describe('useUserProfiles', () => {
 
   it('actualiza cuando llega un perfil pedido antes de que cambie la lista de ids', async () => {
     let resolveAna: (users: (typeof ana)[]) => void = () => undefined;
-    vi.spyOn(usersApi, 'getByIds')
+    const getByIds = vi
+      .spyOn(usersApi, 'getByIds')
       .mockImplementationOnce(() => new Promise((resolve) => (resolveAna = resolve)))
       .mockResolvedValueOnce([beto]);
 
@@ -48,6 +49,7 @@ describe('useUserProfiles', () => {
       initialProps: { ids: ['id-ana'] },
     });
     rerender({ ids: ['id-ana', 'id-beto'] });
+    await waitFor(() => expect(getByIds).toHaveBeenCalledTimes(2));
     resolveAna([ana]);
 
     await waitFor(() => expect(result.current['id-ana']?.name).toBe('Ana Perez'));

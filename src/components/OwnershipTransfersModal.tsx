@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ApiError, getUserErrorMessage, ownershipTransfersApi } from '@discordia/core';
+import {
+  ApiError,
+  getUserErrorMessage,
+  ownershipTransfersApi,
+  useUserProfiles,
+} from '@discordia/core';
 import type { ServerSummary, UserOwnershipTransfer } from '@discordia/core';
 
 type TransferAction = 'accept' | 'reject' | 'cancel';
@@ -84,6 +89,9 @@ export function OwnershipTransfersModal({
 
   const visibleTransfers = transfers.filter(
     (transfer) => transfer.status === 'PENDING' && (!serverId || transfer.serverId === serverId),
+  );
+  const profiles = useUserProfiles(
+    visibleTransfers.flatMap((transfer) => [transfer.fromOwnerId, transfer.toUserId]),
   );
 
   const resolveTransfer = async () => {
@@ -203,11 +211,15 @@ export function OwnershipTransfersModal({
                     <dl>
                       <div>
                         <dt>De</dt>
-                        <dd title={transfer.fromOwnerId}>{transfer.fromOwnerId.slice(0, 8)}</dd>
+                        <dd title={transfer.fromOwnerId}>
+                          {profiles[transfer.fromOwnerId]?.name ?? transfer.fromOwnerId.slice(0, 8)}
+                        </dd>
                       </div>
                       <div>
                         <dt>Para</dt>
-                        <dd title={transfer.toUserId}>{transfer.toUserId.slice(0, 8)}</dd>
+                        <dd title={transfer.toUserId}>
+                          {profiles[transfer.toUserId]?.name ?? transfer.toUserId.slice(0, 8)}
+                        </dd>
                       </div>
                     </dl>
                     <div className="ownership-transfer-actions">

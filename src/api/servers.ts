@@ -6,13 +6,31 @@ import type {
   Channel,
   CreateChannelInput,
   CreateServerInput,
+  LeaveServerResponse,
   Server,
   ServerListResponse,
+  ServerMembersPage,
   ServerSummary,
   UpdateChannelInput,
 } from '../types/server';
 
 export const serversApi = {
+  listMembers: (serverId: string, cursor?: string, signal?: AbortSignal) => {
+    const searchParams = new URLSearchParams({ limit: '50' });
+    if (cursor) searchParams.set('cursor', cursor);
+
+    return apiClient.get<ServerMembersPage>(
+      `/servers/${encodeURIComponent(serverId)}/members?${searchParams.toString()}`,
+      {
+        headers: getAuthHeaders(),
+        signal,
+      },
+    );
+  },
+  leave: (serverId: string) =>
+    apiClient.delete<LeaveServerResponse>(`/servers/${encodeURIComponent(serverId)}/members/me`, {
+      headers: getAuthHeaders(),
+    }),
   delete: (serverId: string, confirmationName: string) =>
     apiClient.delete<void>(`/servers/${encodeURIComponent(serverId)}`, {
       headers: getAuthHeaders(),

@@ -1,8 +1,16 @@
 interface TopNavigationProps {
   serverName?: string;
+  isMembersOpen?: boolean;
+  onToggleMembers?: () => void;
+  onOpenOwnershipTransfers: () => void;
 }
 
-export function TopNavigation({ serverName }: TopNavigationProps) {
+export function TopNavigation({
+  serverName,
+  isMembersOpen,
+  onToggleMembers,
+  onOpenOwnershipTransfers,
+}: TopNavigationProps) {
   return (
     <header className="top-navigation">
       <div className="channel-heading">
@@ -28,6 +36,28 @@ export function TopNavigation({ serverName }: TopNavigationProps) {
           <input placeholder="Search channels..." type="search" />
           <span aria-hidden="true">⌕</span>
         </label>
+        {onToggleMembers && (
+          <button
+            aria-controls="server-members-sidebar"
+            aria-expanded={isMembersOpen}
+            aria-label={isMembersOpen ? 'Ocultar miembros' : 'Mostrar miembros'}
+            className="icon-button members-toggle"
+            onClick={onToggleMembers}
+            title={isMembersOpen ? 'Ocultar miembros' : 'Mostrar miembros'}
+            type="button"
+          >
+            <span aria-hidden="true">♟</span>
+          </button>
+        )}
+        <button
+          aria-label="Transferencias pendientes"
+          className="icon-button ownership-transfers-toggle"
+          onClick={onOpenOwnershipTransfers}
+          title="Transferencias pendientes"
+          type="button"
+        >
+          <span aria-hidden="true">⇄</span>
+        </button>
         <button aria-label="Notifications" className="icon-button" type="button">
           ♢
         </button>

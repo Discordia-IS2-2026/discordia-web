@@ -1,8 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { usersApi } from '@discordia/core';
-import { clearUserProfilesCache, useUserProfiles } from './useUserProfiles';
+import { clearUserProfilesCache, usersApi, useUserProfiles } from '@discordia/core';
 
 const ana = { id: 'id-ana', name: 'Ana Perez', avatar_url: null };
 const beto = { id: 'id-beto', name: 'Beto Gomez', avatar_url: null };

@@ -1,0 +1,72 @@
+export interface ServerSummary {
+  id: string;
+  name: string;
+  iconUrl: string | null;
+  ownerId: string;
+}
+
+export interface Server extends ServerSummary {
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServerListResponse {
+  data: ServerSummary[];
+}
+
+export interface LeaveServerResponse {
+  serverId: string;
+  leftNow: boolean;
+}
+
+export interface ServerMember {
+  membershipId: string;
+  userId: string;
+  joinedAt: string;
+}
+
+export interface ServerMembersPage {
+  data: ServerMember[];
+  nextCursor: string | null;
+}
+
+export interface CreateServerInput {
+  name: string;
+}
+
+export type ChannelType = 'TEXT' | 'VOICE';
+
+export interface CreateChannelInput {
+  name: string;
+  type: ChannelType;
+  categoryId: string | null;
+}
+
+export interface Channel {
+  id: string;
+  serverId: string;
+  name: string;
+  type: ChannelType;
+  topic: string | null;
+  categoryId: string | null;
+  position: number;
+  createdAt: string;
+}
+
+export interface UpdateChannelInput {
+  name?: string;
+  topic?: string | null;
+  categoryId?: string | null;
+}
+
+export interface Category {
+  id: string;
+  serverId: string;
+  name: string;
+  position: number;
+  createdAt: string;
+}
+
+export interface CreateCategoryInput {
+  name: string;
+}

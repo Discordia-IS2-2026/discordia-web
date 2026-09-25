@@ -44,11 +44,25 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
       return;
     }
 
-    //discordia-messaging verifica este token con JWT_SECRET (el mismo
-    //secreto compartido con discordia-gateway y discordia-users)
+    // El mismo access token viaja en dos lugares, cada uno lo lee un servicio distinto:
+    // - query.token: el Gateway lo valida en el upgrade del WebSocket (el navegador no
+    //   puede mandar headers ahi) y chequea que no haya sido revocado.
+    // - auth.token: discordia-messaging lo verifica con JWT_SECRET para saber quien es
+    //   el usuario, sin confiar en ningun id que mande el cliente.
+    // Solo WebSocket: el long-polling de Socket.IO son requests HTTP normales que el
+    // Gateway no rutea.
     const socket = io(getMessagingSocketUrl(), {
+      transports: ['websocket'],
+      query: { channelId, token: accessToken },
       auth: { token: accessToken },
-      query: { channelId },
+    });
+
+    // Al reconectar usamos el token mas nuevo: el de arriba pudo vencer o haberse
+    // renovado mientras el socket estaba caido.
+    socket.io.on('reconnect_attempt', () => {
+      const latestToken = getStoredSession()?.access_token ?? accessToken;
+      socket.io.opts.query = { channelId, token: latestToken };
+      socket.auth = { token: latestToken };
     });
 
     const handleConnect = () => {

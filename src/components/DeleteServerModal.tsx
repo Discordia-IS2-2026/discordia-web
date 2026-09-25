@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ServerSummary } from '../types/server';
+import type { ServerSummary } from '@discordia/core';
 
-import { getUserErrorMessage } from '../api/userError';
+import { getUserErrorMessage } from '@discordia/core';
 
 interface DeleteServerModalProps {
   server: ServerSummary;

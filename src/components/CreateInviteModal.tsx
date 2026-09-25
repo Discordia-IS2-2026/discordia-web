@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { getUserErrorMessage } from '../api/userError';
+import { getUserErrorMessage } from '@discordia/core';
 
-import type { CreatedInvite } from '../types/invite';
+import type { CreatedInvite } from '@discordia/core';
 
 interface CreateInviteModalProps {
   serverName: string;

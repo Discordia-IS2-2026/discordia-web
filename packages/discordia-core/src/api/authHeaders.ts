@@ -1,4 +1,4 @@
-import { getStoredSession } from '../contexts/authStorage';
+import { getStoredSession } from '../auth/authStorage';
 import { ApiError } from './client';
 
 export function getAuthHeaders(): HeadersInit {

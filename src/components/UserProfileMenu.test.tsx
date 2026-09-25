@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UserProfileMenu } from './UserProfileMenu';
-import { storeSession, removeStoredSession } from '../contexts/authStorage';
-import type { RegisteredUser } from '../types/auth';
+import { storeSession, removeStoredSession } from '@discordia/core';
+import type * as CoreNamespace from '@discordia/core';
+import type { RegisteredUser } from '@discordia/core';
 
 const fakeUser: RegisteredUser = {
   id: 'user-1',
@@ -14,15 +15,19 @@ const fakeUser: RegisteredUser = {
   created_at: '2026-01-01T00:00:00Z',
 };
 
-vi.mock('../hooks/useAuth', () => ({
-  useAuth: () => ({
-    user: fakeUser,
-    isAuthenticated: true,
-    login: vi.fn(),
-    logout: vi.fn(),
-    updateUser: vi.fn(),
-  }),
-}));
+vi.mock('@discordia/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof CoreNamespace>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      user: fakeUser,
+      isAuthenticated: true,
+      login: vi.fn(),
+      logout: vi.fn(),
+      updateUser: vi.fn(),
+    }),
+  };
+});
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -217,7 +222,8 @@ describe('UserProfileMenu', () => {
 
   it('BUG: guardar el nombre nuevo actualiza el AuthContext (updateUser), para que se refleje sin necesitar logout/login', async () => {
     const updateUserMock = vi.fn();
-    vi.doMock('../hooks/useAuth', () => ({
+    vi.doMock('@discordia/core', async (importOriginal) => ({
+      ...(await importOriginal<typeof CoreNamespace>()),
       useAuth: () => ({
         user: fakeUser,
         isAuthenticated: true,
@@ -227,6 +233,18 @@ describe('UserProfileMenu', () => {
       }),
     }));
     vi.resetModules();
+    const core = await import('@discordia/core');
+    core.configureDiscordia({
+      apiUrl: 'http://localhost:3000',
+      messagingUrl: 'http://localhost:4030',
+      storage: core.createMemoryStorage(),
+    });
+    core.storeSession({
+      user: fakeUser,
+      access_token: 'fake-access-token',
+      refresh_token: 'fake-refresh-token',
+      expires_in: 3600,
+    });
     const { UserProfileMenu: FreshMenu } = await import('./UserProfileMenu');
 
     const testUser = userEvent.setup();

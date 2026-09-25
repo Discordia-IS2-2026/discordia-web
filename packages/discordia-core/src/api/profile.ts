@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import { getStoredSession } from '../contexts/authStorage';
+import { getStoredSession } from '../auth/authStorage';
 import type { UpdateProfileInput, UserProfile } from '../types/profile';
 
 function authHeaders(): HeadersInit {

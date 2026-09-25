@@ -2,9 +2,9 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '../api/client';
-import type { UserOwnershipTransfer } from '../types/ownershipTransfer';
-import type { ServerMember, ServerSummary } from '../types/server';
+import { ApiError } from '@discordia/core';
+import type { ServerMember, ServerSummary, UserOwnershipTransfer } from '@discordia/core';
+import type * as CoreNamespace from '@discordia/core';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
 
@@ -15,9 +15,10 @@ const mocks = vi.hoisted(() => ({
   cancel: vi.fn(),
 }));
 
-vi.mock('../api/ownershipTransfers', () => ({
-  ownershipTransfersApi: mocks,
-}));
+vi.mock('@discordia/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof CoreNamespace>();
+  return { ...actual, ownershipTransfersApi: mocks };
+});
 
 const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const recipientId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { storeSession, removeStoredSession } from '../contexts/authStorage';
+import { storeSession, removeStoredSession } from '@discordia/core';
+import type * as CoreNamespace from '@discordia/core';
 import { AppShell } from './AppShell';
 
 const auth = vi.hoisted(() => ({
@@ -25,6 +26,20 @@ vi.mock('../hooks/useAuth', () => ({
     updateUser: vi.fn(),
   }),
 }));
+
+vi.mock('@discordia/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof CoreNamespace>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      user: auth.user,
+      isAuthenticated: true,
+      login: vi.fn(),
+      logout: vi.fn(),
+      updateUser: vi.fn(),
+    }),
+  };
+});
 
 vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
 
@@ -174,7 +189,7 @@ describe('server leave flow', () => {
           init?.method === 'DELETE',
       );
     expect(leaveCall).toBeDefined();
-    expect(leaveCall?.[0].toString()).toBe(`/api/servers/${server.id}/members/me`);
+    expect(leaveCall?.[0].toString()).toBe(`http://localhost:3000/servers/${server.id}/members/me`);
     expect(new Headers(leaveCall?.[1]?.headers).get('Authorization')).toBe('Bearer access-token');
   });
 

@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ApiError } from '../api/client';
-import { getUserErrorMessage } from '../api/userError';
-import { useUserProfiles } from '../hooks/useUserProfiles';
-import type { OwnershipTransfer } from '../types/ownershipTransfer';
-import type { ServerMember, ServerSummary } from '../types/server';
+import { ApiError, getUserErrorMessage, useUserProfiles } from '@discordia/core';
+import type { OwnershipTransfer, ServerMember, ServerSummary } from '@discordia/core';
 
 interface RequestOwnershipTransferModalProps {
   server: ServerSummary;

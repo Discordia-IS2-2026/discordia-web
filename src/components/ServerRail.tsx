@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 
-import type { ServerSummary } from '../types/server';
+import type { ServerSummary } from '@discordia/core';
 
 interface ServerRailProps {
   servers: ServerSummary[];

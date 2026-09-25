@@ -1,9 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { serversApi } from '../api/servers';
-import { getUserErrorMessage } from '../api/userError';
-import { useUserProfiles } from '../hooks/useUserProfiles';
-import type { ServerMember, ServerSummary } from '../types/server';
+import { getUserErrorMessage, serversApi, useUserProfiles } from '@discordia/core';
+import type { ServerMember, ServerSummary } from '@discordia/core';
 
 interface MembersSidebarProps {
   server: ServerSummary;

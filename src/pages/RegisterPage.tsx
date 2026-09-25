@@ -4,9 +4,9 @@ import type { FormEvent } from 'react';
 
 import { PageShell } from '../components/PageShell';
 import { PasswordRequirements } from '../components/PasswordRequirements';
-import { authApi } from '../api/auth';
-import { ApiError } from '../api/client';
-import { useAuth } from '../hooks/useAuth';
+import { authApi } from '@discordia/core';
+import { ApiError } from '@discordia/core';
+import { useAuth } from '@discordia/core';
 
 export function RegisterPage() {
   const [name, setName] = useState('');

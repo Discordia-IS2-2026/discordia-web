@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import type { Channel } from '../types/server';
+import type { Channel } from '@discordia/core';
 
 interface ChannelTopicModalProps {
   channel: Channel;

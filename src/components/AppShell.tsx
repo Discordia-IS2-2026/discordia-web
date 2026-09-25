@@ -1,0 +1,460 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Outlet, useMatch, useNavigate } from 'react-router-dom';
+
+import { getUserErrorMessage } from '../api/userError';
+
+import { invitesApi } from '../api/invites';
+import { ownershipTransfersApi } from '../api/ownershipTransfers';
+import { serversApi } from '../api/servers';
+import { useAuth } from '../hooks/useAuth';
+import type { AppShellContextValue } from '../hooks/useAppShell';
+import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '../types/server';
+import { CreateCategoryModal } from './CreateCategoryModal';
+import { CreateChannelModal } from './CreateChannelModal';
+import { CreateInviteModal } from './CreateInviteModal';
+import { CreateServerModal } from './CreateServerModal';
+import { DeleteChannelModal } from './DeleteChannelModal';
+import { DeleteServerModal } from './DeleteServerModal';
+import { EditChannelModal } from './EditChannelModal';
+import { JoinServerModal } from './JoinServerModal';
+import { LeaveServerModal } from './LeaveServerModal';
+import { MembersSidebar } from './MembersSidebar';
+import { OwnershipTransfersModal } from './OwnershipTransfersModal';
+import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
+import { ServerRail } from './ServerRail';
+import { ServerSidebar } from './ServerSidebar';
+import { ServerSettingsModal } from './ServerSettingsModal';
+import { TopNavigation } from './TopNavigation';
+
+export function AppShell() {
+  const { user } = useAuth();
+  const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+  const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
+  const [leavingServer, setLeavingServer] = useState<ServerSummary | null>(null);
+  const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
+  const [deletingChannel, setDeletingChannel] = useState<Channel | null>(null);
+  const [servers, setServers] = useState<ServerSummary[]>([]);
+  const [isServersLoading, setIsServersLoading] = useState(true);
+  const [serversError, setServersError] = useState<string | null>(null);
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
+  const [createChannelCategoryId, setCreateChannelCategoryId] = useState<string | null>(null);
+  const [isChannelsLoading, setIsChannelsLoading] = useState(false);
+  const [channelsError, setChannelsError] = useState<string | null>(null);
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
+  const [isMembersSidebarOpen, setIsMembersSidebarOpen] = useState(true);
+  const [membersRefreshKey, setMembersRefreshKey] = useState(0);
+  const [createChannelType, setCreateChannelType] = useState<ChannelType | null>(null);
+  const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [transferRecipient, setTransferRecipient] = useState<ServerMember | null>(null);
+  const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
+    serverId?: string;
+  } | null>(null);
+  const serverRoute = useMatch('/servers/:serverId/*');
+  const serverId = serverRoute?.params.serverId;
+  const navigate = useNavigate();
+  const currentServer = servers.find((server) => server.id === serverId);
+  const displayedServer =
+    currentServer ??
+    (serverId ? { name: isServersLoading ? 'Loading server...' : 'Discordia Server' } : undefined);
+
+  const loadServers = useCallback(async (signal?: AbortSignal) => {
+    setIsServersLoading(true);
+    setServersError(null);
+
+    try {
+      setServers(await serversApi.list(signal));
+    } catch (error) {
+      if (signal?.aborted) return;
+      setServersError(getUserErrorMessage(error, 'Could not load your servers.'));
+    } finally {
+      if (!signal?.aborted) setIsServersLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadServers(controller.signal);
+    return () => controller.abort();
+  }, [loadServers]);
+
+  const loadChannels = useCallback(async (selectedServerId: string, signal?: AbortSignal) => {
+    setIsChannelsLoading(true);
+    setChannelsError(null);
+    setChannels([]);
+    setCategories([]);
+
+    try {
+      const [loadedChannels, loadedCategories] = await Promise.all([
+        serversApi.listChannels(selectedServerId, signal),
+        serversApi.listCategories(selectedServerId, signal),
+      ]);
+      if (signal?.aborted) return;
+      setChannels(loadedChannels);
+      setCategories(loadedCategories);
+    } catch (error) {
+      if (signal?.aborted) return;
+      setChannels([]);
+      setChannelsError(getUserErrorMessage(error, 'Could not load channels and categories.'));
+    } finally {
+      if (!signal?.aborted) setIsChannelsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    setEditingChannel(null);
+    setIsServerSettingsOpen(false);
+    setDeletingServer(null);
+    setLeavingServer(null);
+    setDeletingChannel(null);
+    setInviteTarget(null);
+    setTransferRecipient(null);
+    setOwnershipTransfersScope(null);
+    setIsCreateCategoryOpen(false);
+    setCreateChannelType(null);
+    setCreateChannelCategoryId(null);
+    if (!serverId) {
+      setChannels([]);
+      setCategories([]);
+      setChannelsError(null);
+      setIsChannelsLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    void loadChannels(serverId, controller.signal);
+    return () => controller.abort();
+  }, [loadChannels, serverId]);
+
+  useEffect(() => {
+    if (!currentServer || !isMembersSidebarOpen) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMembersSidebarOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [currentServer, isMembersSidebarOpen]);
+
+  const shellContext: AppShellContextValue = {
+    servers,
+    channels,
+    isServersLoading,
+    serversError,
+    openCreateServer: () => setIsCreateModalOpen(true),
+    openJoinServer: () => setIsJoinModalOpen(true),
+    reloadServers: () => loadServers(),
+  };
+
+  return (
+    <div
+      className={`app-shell${currentServer && isMembersSidebarOpen ? ' members-panel-open' : ''}`}
+    >
+      <ServerRail
+        error={serversError}
+        isLoading={isServersLoading}
+        onCreateServer={() => setIsCreateModalOpen(true)}
+        onRetry={() => void loadServers()}
+        servers={servers}
+      />
+      <ServerSidebar
+        key={serverId ?? 'home'}
+        categories={categories}
+        channels={channels}
+        error={channelsError}
+        isLoading={isChannelsLoading}
+        onCreateChannel={(type, categoryId) => {
+          setCreateChannelType(type);
+          setCreateChannelCategoryId(categoryId);
+        }}
+        onCreateCategory={
+          currentServer?.ownerId === user?.id ? () => setIsCreateCategoryOpen(true) : undefined
+        }
+        onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
+        onMoveChannel={
+          currentServer?.ownerId === user?.id
+            ? async (movedChannel, categoryId) => {
+                if (movedChannel.serverId !== serverId || movedChannel.categoryId === categoryId)
+                  return;
+                const updatedChannel = await serversApi.updateChannel(
+                  movedChannel.serverId,
+                  movedChannel.id,
+                  { categoryId },
+                );
+                setChannels((current) =>
+                  current.map((channel) => {
+                    if (channel.serverId !== updatedChannel.serverId) return channel;
+                    if (channel.id === updatedChannel.id) return updatedChannel;
+                    if (
+                      channel.categoryId === movedChannel.categoryId &&
+                      channel.position > movedChannel.position
+                    ) {
+                      return { ...channel, position: channel.position - 1 };
+                    }
+                    if (
+                      channel.categoryId === updatedChannel.categoryId &&
+                      channel.position >= updatedChannel.position
+                    ) {
+                      return { ...channel, position: channel.position + 1 };
+                    }
+                    return channel;
+                  }),
+                );
+              }
+            : undefined
+        }
+        onInvitePeople={
+          serverId
+            ? () =>
+                setInviteTarget({
+                  id: serverId,
+                  name: displayedServer?.name ?? 'Discordia Server',
+                })
+            : undefined
+        }
+        onRetry={() => serverId && void loadChannels(serverId)}
+        server={displayedServer}
+        onOpenSettings={currentServer ? () => setIsServerSettingsOpen(true) : undefined}
+        serverId={serverId}
+      />
+      <TopNavigation
+        isMembersOpen={isMembersSidebarOpen}
+        onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}
+        onToggleMembers={
+          currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined
+        }
+        serverName={displayedServer?.name}
+      />
+      <main className="app-content">
+        <Outlet context={shellContext} />
+      </main>
+      {currentServer && (
+        <MembersSidebar
+          key={currentServer.id}
+          currentUserId={user?.id}
+          isOpen={isMembersSidebarOpen}
+          onClose={() => setIsMembersSidebarOpen(false)}
+          onTransferOwnership={
+            currentServer.ownerId === user?.id ? setTransferRecipient : undefined
+          }
+          refreshKey={membersRefreshKey}
+          server={currentServer}
+        />
+      )}
+
+      {isServerSettingsOpen && currentServer && (
+        <ServerSettingsModal
+          isOwner={currentServer.ownerId === user?.id}
+          server={currentServer}
+          onClose={() => setIsServerSettingsOpen(false)}
+          onDelete={
+            currentServer.ownerId === user?.id ? () => setDeletingServer(currentServer) : undefined
+          }
+          onLeave={
+            currentServer.ownerId !== user?.id ? () => setLeavingServer(currentServer) : undefined
+          }
+          onOpenOwnershipTransfers={() => {
+            setIsServerSettingsOpen(false);
+            setOwnershipTransfersScope({ serverId: currentServer.id });
+          }}
+        />
+      )}
+
+      {transferRecipient && currentServer && currentServer.ownerId === user?.id && (
+        <RequestOwnershipTransferModal
+          recipient={transferRecipient}
+          server={currentServer}
+          onClose={() => setTransferRecipient(null)}
+          onRequest={() => ownershipTransfersApi.create(currentServer.id, transferRecipient.userId)}
+          onRefreshMembers={() => {
+            setTransferRecipient(null);
+            setMembersRefreshKey((current) => current + 1);
+          }}
+          onRequested={() => {
+            setTransferRecipient(null);
+            setOwnershipTransfersScope({ serverId: currentServer.id });
+          }}
+        />
+      )}
+
+      {ownershipTransfersScope && user && (
+        <OwnershipTransfersModal
+          currentUserId={user.id}
+          serverId={ownershipTransfersScope.serverId}
+          servers={servers}
+          onClose={() => setOwnershipTransfersScope(null)}
+          onOwnershipChanged={() => loadServers()}
+        />
+      )}
+
+      {leavingServer && leavingServer.id === serverId && leavingServer.ownerId !== user?.id && (
+        <LeaveServerModal
+          server={leavingServer}
+          onClose={() => setLeavingServer(null)}
+          onLeave={() => serversApi.leave(leavingServer.id)}
+          onLeft={() => {
+            setServers((current) => current.filter((server) => server.id !== leavingServer.id));
+            setChannels([]);
+            setCategories([]);
+            setInviteTarget(null);
+            setLeavingServer(null);
+            setIsServerSettingsOpen(false);
+            navigate('/app', { replace: true });
+          }}
+        />
+      )}
+
+      {deletingServer && deletingServer.id === serverId && deletingServer.ownerId === user?.id && (
+        <DeleteServerModal
+          server={deletingServer}
+          onClose={() => setDeletingServer(null)}
+          onDelete={(name) => serversApi.delete(deletingServer.id, name)}
+          onDeleted={() => {
+            setServers((current) => current.filter((server) => server.id !== deletingServer.id));
+            setChannels([]);
+            setCategories([]);
+            setDeletingServer(null);
+            setIsServerSettingsOpen(false);
+            navigate('/app', { replace: true });
+          }}
+        />
+      )}
+
+      {isCreateModalOpen && (
+        <CreateServerModal
+          onClose={() => setIsCreateModalOpen(false)}
+          onCreate={(name) => serversApi.create({ name })}
+          onCreated={(server) => {
+            setServers((currentServers) => [
+              ...currentServers.filter((currentServer) => currentServer.id !== server.id),
+              server,
+            ]);
+            setIsCreateModalOpen(false);
+            navigate(`/servers/${server.id}`);
+          }}
+        />
+      )}
+
+      {editingChannel && editingChannel.serverId === serverId && (
+        <EditChannelModal
+          key={editingChannel.id}
+          channel={editingChannel}
+          categories={categories}
+          onClose={() => setEditingChannel(null)}
+          onDelete={() => {
+            setDeletingChannel(editingChannel);
+            setEditingChannel(null);
+          }}
+          onSave={(input) =>
+            serversApi.updateChannel(editingChannel.serverId, editingChannel.id, input)
+          }
+          onSaved={(updatedChannel) => {
+            setChannels((currentChannels) =>
+              currentChannels.map((channel) => {
+                if (channel.serverId !== updatedChannel.serverId) return channel;
+                if (channel.id === updatedChannel.id) return updatedChannel;
+                if (
+                  editingChannel.categoryId !== updatedChannel.categoryId &&
+                  channel.categoryId === editingChannel.categoryId &&
+                  channel.position > editingChannel.position
+                ) {
+                  return { ...channel, position: channel.position - 1 };
+                }
+                return channel;
+              }),
+            );
+            setEditingChannel((current) => (current?.id === updatedChannel.id ? null : current));
+          }}
+        />
+      )}
+
+      {deletingChannel && deletingChannel.serverId === serverId && (
+        <DeleteChannelModal
+          key={deletingChannel.id}
+          channel={deletingChannel}
+          onClose={() => {
+            setEditingChannel(deletingChannel);
+            setDeletingChannel(null);
+          }}
+          onDelete={() => serversApi.deleteChannel(deletingChannel.serverId, deletingChannel.id)}
+          onDeleted={() => {
+            setChannels((currentChannels) =>
+              currentChannels
+                .filter(
+                  (channel) =>
+                    channel.id !== deletingChannel.id ||
+                    channel.serverId !== deletingChannel.serverId,
+                )
+                .map((channel) =>
+                  channel.serverId === deletingChannel.serverId &&
+                  channel.categoryId === deletingChannel.categoryId &&
+                  channel.position > deletingChannel.position
+                    ? { ...channel, position: channel.position - 1 }
+                    : channel,
+                ),
+            );
+            setDeletingChannel((current) => (current?.id === deletingChannel.id ? null : current));
+          }}
+        />
+      )}
+
+      {inviteTarget && inviteTarget.id === serverId && (
+        <CreateInviteModal
+          onClose={() => setInviteTarget(null)}
+          onCreate={() => invitesApi.create(inviteTarget.id)}
+          serverName={inviteTarget.name}
+        />
+      )}
+
+      {isJoinModalOpen && (
+        <JoinServerModal
+          onClose={() => setIsJoinModalOpen(false)}
+          onContinue={(code) => {
+            setIsJoinModalOpen(false);
+            navigate(`/invite/${encodeURIComponent(code)}`);
+          }}
+        />
+      )}
+
+      {isCreateCategoryOpen && serverId && (
+        <CreateCategoryModal
+          onClose={() => setIsCreateCategoryOpen(false)}
+          onCreate={(input) => serversApi.createCategory(serverId, input)}
+          onCreated={(category) => {
+            setCategories((current) =>
+              [...current, category].sort(
+                (first, second) =>
+                  first.position - second.position || first.id.localeCompare(second.id),
+              ),
+            );
+            setIsCreateCategoryOpen(false);
+          }}
+        />
+      )}
+
+      {createChannelType && serverId && (
+        <CreateChannelModal
+          categoryId={createChannelCategoryId}
+          onClose={() => setCreateChannelType(null)}
+          onCreate={(input) => serversApi.createChannel(serverId, input)}
+          onCreated={(channel) => {
+            setChannels((currentChannels) =>
+              [
+                ...currentChannels.filter((currentChannel) => currentChannel.id !== channel.id),
+                channel,
+              ].sort(
+                (first, second) =>
+                  first.position - second.position || first.id.localeCompare(second.id),
+              ),
+            );
+            setChannelsError(null);
+            setCreateChannelType(null);
+          }}
+          type={createChannelType}
+        />
+      )}
+    </div>
+  );
+}

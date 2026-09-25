@@ -1,0 +1,141 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiError } from '../api/client';
+import type { UserOwnershipTransfer } from '../types/ownershipTransfer';
+import type { ServerMember, ServerSummary } from '../types/server';
+import { OwnershipTransfersModal } from './OwnershipTransfersModal';
+import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
+
+const mocks = vi.hoisted(() => ({
+  listMine: vi.fn(),
+  accept: vi.fn(),
+  reject: vi.fn(),
+  cancel: vi.fn(),
+}));
+
+vi.mock('../api/ownershipTransfers', () => ({
+  ownershipTransfersApi: mocks,
+}));
+
+const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const recipientId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const server: ServerSummary = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Discordia',
+  iconUrl: null,
+  ownerId,
+};
+const recipient: ServerMember = {
+  membershipId: '22222222-2222-4222-8222-222222222222',
+  userId: recipientId,
+  joinedAt: '2026-09-25T00:00:00.000Z',
+};
+
+const transfer: UserOwnershipTransfer = {
+  id: '33333333-3333-4333-8333-333333333333',
+  serverId: server.id,
+  serverName: server.name,
+  serverIconUrl: null,
+  fromOwnerId: ownerId,
+  toUserId: recipientId,
+  status: 'PENDING',
+  createdAt: '2026-09-25T00:00:00.000Z',
+  resolvedAt: null,
+};
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  });
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  });
+  mocks.listMine.mockResolvedValue({ data: [transfer] });
+  mocks.accept.mockResolvedValue({ ...transfer, status: 'ACCEPTED' });
+  mocks.reject.mockResolvedValue({ ...transfer, status: 'REJECTED' });
+  mocks.cancel.mockResolvedValue({ ...transfer, status: 'CANCELLED' });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('ownership transfer modals', () => {
+  it('allows recipients to accept or reject and the current owner to cancel', async () => {
+    const scenarios = [
+      {
+        currentUserId: recipientId,
+        openButton: 'Aceptar',
+        confirmButton: 'Aceptar transferencia',
+        api: mocks.accept,
+      },
+      {
+        currentUserId: recipientId,
+        openButton: 'Rechazar',
+        confirmButton: 'Rechazar',
+        api: mocks.reject,
+      },
+      {
+        currentUserId: ownerId,
+        openButton: 'Cancelar solicitud',
+        confirmButton: 'Cancelar solicitud',
+        api: mocks.cancel,
+      },
+    ];
+
+    for (const scenario of scenarios) {
+      const onOwnershipChanged = vi.fn().mockResolvedValue(undefined);
+      const user = userEvent.setup();
+      const view = render(
+        <OwnershipTransfersModal
+          currentUserId={scenario.currentUserId}
+          onClose={vi.fn()}
+          onOwnershipChanged={onOwnershipChanged}
+          servers={[server]}
+        />,
+      );
+      const dialog = await screen.findByRole('dialog', { name: 'Transferencias pendientes' });
+
+      await user.click(within(dialog).getByRole('button', { name: scenario.openButton }));
+      await user.click(within(dialog).getByRole('button', { name: scenario.confirmButton }));
+
+      await waitFor(() => expect(scenario.api).toHaveBeenCalledWith(server.id, transfer.id));
+      expect(onOwnershipChanged).toHaveBeenCalledOnce();
+      view.unmount();
+      vi.clearAllMocks();
+      mocks.listMine.mockResolvedValue({ data: [transfer] });
+      mocks.accept.mockResolvedValue({ ...transfer, status: 'ACCEPTED' });
+      mocks.reject.mockResolvedValue({ ...transfer, status: 'REJECTED' });
+      mocks.cancel.mockResolvedValue({ ...transfer, status: 'CANCELLED' });
+    }
+  });
+
+  it('keeps request errors in the modal and never reports success', async () => {
+    const user = userEvent.setup();
+    const onRequested = vi.fn();
+    const onRequest = vi
+      .fn()
+      .mockRejectedValue(new ApiError('another ownership transfer is already pending', 409, null));
+
+    render(
+      <RequestOwnershipTransferModal
+        onClose={vi.fn()}
+        onRefreshMembers={vi.fn()}
+        onRequest={onRequest}
+        onRequested={onRequested}
+        recipient={recipient}
+        server={server}
+      />,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Transferir propiedad' });
+    await user.click(within(dialog).getByRole('button', { name: 'Solicitar transferencia' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'another ownership transfer is already pending',
+    );
+    expect(onRequested).not.toHaveBeenCalled();
+    expect(dialog).toBeVisible();
+  });
+});

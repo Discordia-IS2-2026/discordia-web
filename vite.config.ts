@@ -46,6 +46,14 @@ export default defineConfig(({ mode }) => {
     };
   }
 
+  if (apiTarget) {
+    proxy['/socket.io'] = {
+      target: apiTarget,
+      changeOrigin: true,
+      ws: true,
+    };
+  }
+
   return {
     plugins: [react()],
     server: Object.keys(proxy).length > 0 ? { proxy } : undefined,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 
 import { getMessagingSocketUrl } from '../api/messagingClient';
+import { getStoredSession } from '../contexts/authStorage';
 import { useAuth } from './useAuth';
 import { useChannelConversation } from './useChannelConversation';
 import type { UseChannelConversationResult } from './useChannelConversation';
@@ -37,8 +38,16 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
       return;
     }
 
+    const accessToken = getStoredSession()?.access_token;
+    if (!accessToken) {
+      setConnectionError('No hay una sesion activa.');
+      return;
+    }
+
+    //discordia-messaging verifica este token con JWT_SECRET (el mismo
+    //secreto compartido con discordia-gateway y discordia-users)
     const socket = io(getMessagingSocketUrl(), {
-      auth: { userId },
+      auth: { token: accessToken },
       query: { channelId },
     });
 

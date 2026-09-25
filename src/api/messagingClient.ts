@@ -76,8 +76,10 @@ export const messagingClient = {
 
 /**
  * URL para conectar el cliente de Socket.IO.
- * En desarrollo usamos el mismo origen: el proxy de Vite reenvía /socket.io a :4030.
- * En producción apuntamos directo al servicio de mensajería.
+ * a través del Gateway:
+ * en desarrollo, el proxy de Vite reenvía /socket.io al Gateway, que a
+ * su vez lo reenvía a discordia-messaging -- en producción, apuntamos
+ * directo a la URL pública del Gateway, por el mismo motivo.
  */
 export const getMessagingSocketUrl = (): string | undefined =>
-  import.meta.env.DEV ? undefined : configuredMessagingBaseUrl.replace(/\/$/, '');
+  import.meta.env.DEV ? undefined : import.meta.env.VITE_API_URL?.replace(/\/$/, '');

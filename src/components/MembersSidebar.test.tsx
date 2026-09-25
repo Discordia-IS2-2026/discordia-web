@@ -1,0 +1,114 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { ServerMembersPage, ServerSummary } from '../types/server';
+import { MembersSidebar } from './MembersSidebar';
+
+const mocks = vi.hoisted(() => ({
+  listMembers: vi.fn(),
+}));
+
+vi.mock('../api/servers', () => ({
+  serversApi: { listMembers: mocks.listMembers },
+}));
+
+const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const memberId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const secondMemberId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const server: ServerSummary = {
+  id: '11111111-1111-4111-8111-111111111111',
+  name: 'Discordia',
+  iconUrl: null,
+  ownerId,
+};
+
+const member = (membershipId: string, userId: string) => ({
+  membershipId,
+  userId,
+  joinedAt: '2026-09-25T00:00:00.000Z',
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+describe('MembersSidebar', () => {
+  it('shows loaded members, their full identifiers and the actual owner', async () => {
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-owner', ownerId), member('membership-member', memberId)],
+      nextCursor: null,
+    });
+
+    render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
+
+    const ownerRow = (await screen.findByText(ownerId.slice(0, 8))).closest('li');
+    expect(ownerRow).toHaveAttribute('title', ownerId);
+    expect(within(ownerRow as HTMLElement).getByText('Owner')).toBeVisible();
+    expect(screen.getByText(memberId.slice(0, 8))).toBeVisible();
+    expect(screen.getByLabelText('2 miembros cargados')).toBeVisible();
+  });
+
+  it('discards a late response when the selected server changes', async () => {
+    let resolveOldPage: ((page: ServerMembersPage) => void) | undefined;
+    const oldPage = new Promise<ServerMembersPage>((resolve) => {
+      resolveOldPage = resolve;
+    });
+    const newServer = { ...server, id: '22222222-2222-4222-8222-222222222222' };
+
+    mocks.listMembers.mockReturnValueOnce(oldPage).mockResolvedValueOnce({
+      data: [member('membership-new', secondMemberId)],
+      nextCursor: null,
+    });
+
+    const view = render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
+    view.rerender(
+      <MembersSidebar key={newServer.id} isOpen onClose={vi.fn()} server={newServer} />,
+    );
+
+    expect(await screen.findByText(secondMemberId.slice(0, 8))).toBeVisible();
+    resolveOldPage?.({ data: [member('membership-old', memberId)], nextCursor: null });
+    await waitFor(() => expect(screen.queryByText(memberId.slice(0, 8))).not.toBeInTheDocument());
+  });
+
+  it('appends a second page without duplicating memberships', async () => {
+    mocks.listMembers
+      .mockResolvedValueOnce({
+        data: [member('membership-member', memberId)],
+        nextCursor: 'opaque-cursor',
+      })
+      .mockResolvedValueOnce({
+        data: [member('membership-member', memberId), member('membership-second', secondMemberId)],
+        nextCursor: null,
+      });
+    const user = userEvent.setup();
+
+    render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
+    await user.click(await screen.findByRole('button', { name: 'Cargar más' }));
+
+    expect(await screen.findByText(secondMemberId.slice(0, 8))).toBeVisible();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(mocks.listMembers).toHaveBeenNthCalledWith(
+      2,
+      server.id,
+      'opaque-cursor',
+      expect.any(AbortSignal),
+    );
+  });
+
+  it('shows an error without replacing the main content', async () => {
+    mocks.listMembers.mockRejectedValue(new Error('network failure'));
+
+    render(
+      <>
+        <main>Contenido del canal</main>
+        <MembersSidebar isOpen onClose={vi.fn()} server={server} />
+      </>,
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudieron cargar los miembros.',
+    );
+    expect(screen.getByRole('main')).toHaveTextContent('Contenido del canal');
+  });
+});

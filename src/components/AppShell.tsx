@@ -17,6 +17,7 @@ import { DeleteServerModal } from './DeleteServerModal';
 import { EditChannelModal } from './EditChannelModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
+import { MembersSidebar } from './MembersSidebar';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
@@ -40,6 +41,7 @@ export function AppShell() {
   const [channelsError, setChannelsError] = useState<string | null>(null);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
+  const [isMembersSidebarOpen, setIsMembersSidebarOpen] = useState(true);
   const [createChannelType, setCreateChannelType] = useState<ChannelType | null>(null);
   const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
   const serverRoute = useMatch('/servers/:serverId/*');
@@ -116,6 +118,16 @@ export function AppShell() {
     return () => controller.abort();
   }, [loadChannels, serverId]);
 
+  useEffect(() => {
+    if (!currentServer || !isMembersSidebarOpen) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsMembersSidebarOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [currentServer, isMembersSidebarOpen]);
+
   const shellContext: AppShellContextValue = {
     servers,
     channels,
@@ -127,7 +139,9 @@ export function AppShell() {
   };
 
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell${currentServer && isMembersSidebarOpen ? ' members-panel-open' : ''}`}
+    >
       <ServerRail
         error={serversError}
         isLoading={isServersLoading}
@@ -195,10 +209,24 @@ export function AppShell() {
         onOpenSettings={currentServer ? () => setIsServerSettingsOpen(true) : undefined}
         serverId={serverId}
       />
-      <TopNavigation serverName={displayedServer?.name} />
+      <TopNavigation
+        isMembersOpen={isMembersSidebarOpen}
+        onToggleMembers={
+          currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined
+        }
+        serverName={displayedServer?.name}
+      />
       <main className="app-content">
         <Outlet context={shellContext} />
       </main>
+      {currentServer && (
+        <MembersSidebar
+          key={currentServer.id}
+          isOpen={isMembersSidebarOpen}
+          onClose={() => setIsMembersSidebarOpen(false)}
+          server={currentServer}
+        />
+      )}
 
       {isServerSettingsOpen && currentServer && (
         <ServerSettingsModal

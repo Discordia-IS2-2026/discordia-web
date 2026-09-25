@@ -19,6 +19,17 @@ export interface LeaveServerResponse {
   leftNow: boolean;
 }
 
+export interface ServerMember {
+  membershipId: string;
+  userId: string;
+  joinedAt: string;
+}
+
+export interface ServerMembersPage {
+  data: ServerMember[];
+  nextCursor: string | null;
+}
+
 export interface CreateServerInput {
   name: string;
 }

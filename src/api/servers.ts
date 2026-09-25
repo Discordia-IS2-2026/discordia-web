@@ -9,11 +9,24 @@ import type {
   LeaveServerResponse,
   Server,
   ServerListResponse,
+  ServerMembersPage,
   ServerSummary,
   UpdateChannelInput,
 } from '../types/server';
 
 export const serversApi = {
+  listMembers: (serverId: string, cursor?: string, signal?: AbortSignal) => {
+    const searchParams = new URLSearchParams({ limit: '50' });
+    if (cursor) searchParams.set('cursor', cursor);
+
+    return apiClient.get<ServerMembersPage>(
+      `/servers/${encodeURIComponent(serverId)}/members?${searchParams.toString()}`,
+      {
+        headers: getDemoAuthHeaders(),
+        signal,
+      },
+    );
+  },
   leave: (serverId: string) =>
     apiClient.delete<LeaveServerResponse>(`/servers/${encodeURIComponent(serverId)}/members/me`, {
       headers: getDemoAuthHeaders(),

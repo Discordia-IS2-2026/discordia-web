@@ -58,9 +58,9 @@ function LocationProbe() {
   return <span data-testid="location">{location.pathname}</span>;
 }
 
-function renderApp() {
+function renderApp(initialEntry = `/servers/${server.id}`) {
   return render(
-    <MemoryRouter initialEntries={[`/servers/${server.id}`]}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route element={<AppShell />}>
           <Route path="servers/:serverId" element={<LocationProbe />} />
@@ -97,6 +97,9 @@ describe('server leave flow', () => {
       if (url.endsWith('/servers/me')) return jsonResponse({ data: [server] });
       if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse([channel]);
       if (url.endsWith(`/servers/${server.id}/categories`)) return jsonResponse([]);
+      if (url.endsWith(`/servers/${server.id}/members?limit=50`)) {
+        return jsonResponse({ data: [], nextCursor: null });
+      }
       if (url.endsWith(`/servers/${server.id}/members/me`) && init?.method === 'DELETE') {
         return leaveStatus === 200
           ? jsonResponse({ serverId: server.id, leftNow: true })
@@ -150,6 +153,14 @@ describe('server leave flow', () => {
     expect(leaveCall).toBeDefined();
     expect(leaveCall?.[0].toString()).toBe(`/api/servers/${server.id}/members/me`);
     expect(new Headers(leaveCall?.[1]?.headers).get('X-User-Id')).toBe(auth.user.id);
+  });
+
+  it('does not show the members panel outside a server', async () => {
+    renderApp('/app');
+
+    await screen.findByRole('link', { name: server.name });
+    expect(screen.queryByRole('complementary', { name: /miembros de/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /mostrar miembros/i })).not.toBeInTheDocument();
   });
 
   it('does not offer leave to the owner', async () => {

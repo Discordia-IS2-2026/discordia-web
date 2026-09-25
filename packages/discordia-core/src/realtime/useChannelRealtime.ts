@@ -24,7 +24,7 @@ const REACTION_EVENTS = ['reaction.added', 'reaction.removed'] as const;
  * a `catchUp()` para traer lo posterior a `lastMessageId` y cerrar el hueco.
  */
 export function useChannelRealtime(channelId: string | undefined): UseChannelRealtimeResult {
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
   const userId = user?.id ?? null;
   const conversation = useChannelConversation(channelId);
   const { applyMessageEvent, applyReactionEvent, catchUp, isLoading } = conversation;
@@ -33,14 +33,16 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!channelId || !userId) {
+    if (!channelId || !userId || !accessToken) {
       setIsConnected(false);
       return;
     }
 
     const socket = io(getMessagingSocketUrl(), {
-      auth: { userId },
-      query: { channelId },
+      auth: { token: accessToken },
+      // El gateway autentica el upgrade del WebSocket leyendo el token del
+      // query (?token=...) porque un browser no puede mandar headers en un WS.
+      query: { channelId, token: accessToken },
       ...getDiscordiaConfig().socketOptions,
     });
 
@@ -69,7 +71,7 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
       socket.disconnect();
       setIsConnected(false);
     };
-  }, [channelId, userId, applyMessageEvent, applyReactionEvent]);
+  }, [channelId, userId, accessToken, applyMessageEvent, applyReactionEvent]);
 
   useEffect(() => {
     if (isConnected && !isLoading) {

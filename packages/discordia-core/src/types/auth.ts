@@ -10,6 +10,7 @@ export interface RegisteredUser {
 
 export interface AuthContextValue {
   user: RegisteredUser | null;
+  accessToken: string | null;
   isAuthenticated: boolean;
   login: (session: AuthSession) => void;
   logout: () => void;

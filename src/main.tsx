@@ -10,6 +10,9 @@ import './styles/global.css';
 configureDiscordia({
   apiUrl: import.meta.env.DEV ? '/api' : import.meta.env.VITE_API_URL,
   messagingUrl: import.meta.env.DEV ? '/messaging' : import.meta.env.VITE_MESSAGING_URL,
+  // El gateway solo autentica el upgrade del WebSocket (routes/upgrade.ts), no
+  // proxya el polling HTTP de /socket.io: forzamos WebSocket para el socket.
+  socketOptions: { transports: ['websocket'] },
   storage: createWebStorage(),
 });
 

@@ -14,6 +14,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [user, setUser] = useState<RegisteredUser | null>(
     () => getStoredSession()?.user ?? null,
   );
+  const [accessToken, setAccessToken] = useState<string | null>(
+    () => getStoredSession()?.access_token ?? null,
+  );
 
   // Sincroniza instancias del mismo dispositivo (web: otras pestañas del
   // navegador via el evento `storage`). El adaptador decide si notifica.
@@ -23,7 +26,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
 
     return storage.subscribe(AUTH_SESSION_KEY, () => {
-      setUser(getStoredSession()?.user ?? null);
+      const session = getStoredSession();
+      setUser(session?.user ?? null);
+      setAccessToken(session?.access_token ?? null);
     });
   }, [storage]);
 
@@ -36,6 +41,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setUnauthorizedHandler(() => {
       removeStoredSession();
       setUser(null);
+      setAccessToken(null);
     });
 
     return () => setUnauthorizedHandler(null);
@@ -44,15 +50,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const value = useMemo(
     () => ({
       user,
+      accessToken,
       isAuthenticated: user !== null,
       login: (session: AuthSession) => {
         storeSession(session);
         setUser(session.user);
+        setAccessToken(session.access_token);
       },
       logout: () => {
         const session = getStoredSession();
         removeStoredSession();
         setUser(null);
+        setAccessToken(null);
 
         if (session) {
           authApi.logout(session).catch(() => {}); //SI el server no nos contesta  dejamos la sesion cerrada igual.
@@ -72,7 +81,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         });
       },
     }),
-    [user],
+    [user, accessToken],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

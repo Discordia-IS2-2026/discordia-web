@@ -350,6 +350,7 @@ a {
 
 .modal.edit-channel-modal,
 .modal.server-settings-modal,
+.modal.leave-server-modal,
 .modal.channel-topic-modal,
 .modal.delete-channel-modal,
 .modal.create-category-modal {
@@ -362,6 +363,7 @@ a {
 
 .edit-channel-modal::backdrop,
 .server-settings-modal::backdrop,
+.leave-server-modal::backdrop,
 .channel-topic-modal::backdrop,
 .delete-channel-modal::backdrop,
 .create-category-modal::backdrop {
@@ -389,6 +391,45 @@ a {
 .edit-channel-modal textarea {
   resize: vertical;
   font: inherit;
+}
+
+.leave-server-zone {
+  margin-top: 24px;
+  border: 1px solid #6b5133;
+  border-radius: 9px;
+  padding: 16px;
+  background: #261f17;
+}
+
+.leave-server-zone h3 {
+  margin: 0 0 8px;
+  color: #f0c58d;
+  font-size: 0.9rem;
+}
+
+.leave-server-zone p {
+  margin: 0 0 14px;
+  color: #b8a58d;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.leave-server-button {
+  border-radius: 6px;
+  padding: 9px 14px;
+  color: #1b130a;
+  background: #d99a52;
+  font-weight: 700;
+}
+
+.leave-server-button:hover:not(:disabled),
+.leave-server-button:focus-visible:not(:disabled) {
+  background: #e8ad68;
+}
+
+.leave-server-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .sidebar-load-state {
@@ -1203,8 +1244,6 @@ a {
   border-color: #777bf0;
   box-shadow: 0 0 0 3px rgb(101 105 232 / 16%);
 }
-
-
 
 .channel-name-field {
   display: flex;

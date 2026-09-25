@@ -16,6 +16,7 @@ import { DeleteChannelModal } from './DeleteChannelModal';
 import { DeleteServerModal } from './DeleteServerModal';
 import { EditChannelModal } from './EditChannelModal';
 import { JoinServerModal } from './JoinServerModal';
+import { LeaveServerModal } from './LeaveServerModal';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
@@ -25,6 +26,7 @@ export function AppShell() {
   const { user } = useAuth();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
   const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
+  const [leavingServer, setLeavingServer] = useState<ServerSummary | null>(null);
   const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
   const [deletingChannel, setDeletingChannel] = useState<Channel | null>(null);
   const [servers, setServers] = useState<ServerSummary[]>([]);
@@ -85,9 +87,7 @@ export function AppShell() {
     } catch (error) {
       if (signal?.aborted) return;
       setChannels([]);
-      setChannelsError(
-        getUserErrorMessage(error, 'Could not load channels and categories.'),
-      );
+      setChannelsError(getUserErrorMessage(error, 'Could not load channels and categories.'));
     } finally {
       if (!signal?.aborted) setIsChannelsLoading(false);
     }
@@ -97,6 +97,7 @@ export function AppShell() {
     setEditingChannel(null);
     setIsServerSettingsOpen(false);
     setDeletingServer(null);
+    setLeavingServer(null);
     setDeletingChannel(null);
     setInviteTarget(null);
     setIsCreateCategoryOpen(false);
@@ -191,11 +192,7 @@ export function AppShell() {
         }
         onRetry={() => serverId && void loadChannels(serverId)}
         server={displayedServer}
-        onOpenSettings={
-          currentServer && currentServer.ownerId === user?.id
-            ? () => setIsServerSettingsOpen(true)
-            : undefined
-        }
+        onOpenSettings={currentServer ? () => setIsServerSettingsOpen(true) : undefined}
         serverId={serverId}
       />
       <TopNavigation serverName={displayedServer?.name} />
@@ -203,11 +200,34 @@ export function AppShell() {
         <Outlet context={shellContext} />
       </main>
 
-      {isServerSettingsOpen && currentServer && currentServer.ownerId === user?.id && (
+      {isServerSettingsOpen && currentServer && (
         <ServerSettingsModal
+          isOwner={currentServer.ownerId === user?.id}
           server={currentServer}
           onClose={() => setIsServerSettingsOpen(false)}
-          onDelete={() => setDeletingServer(currentServer)}
+          onDelete={
+            currentServer.ownerId === user?.id ? () => setDeletingServer(currentServer) : undefined
+          }
+          onLeave={
+            currentServer.ownerId !== user?.id ? () => setLeavingServer(currentServer) : undefined
+          }
+        />
+      )}
+
+      {leavingServer && leavingServer.id === serverId && leavingServer.ownerId !== user?.id && (
+        <LeaveServerModal
+          server={leavingServer}
+          onClose={() => setLeavingServer(null)}
+          onLeave={() => serversApi.leave(leavingServer.id)}
+          onLeft={() => {
+            setServers((current) => current.filter((server) => server.id !== leavingServer.id));
+            setChannels([]);
+            setCategories([]);
+            setInviteTarget(null);
+            setLeavingServer(null);
+            setIsServerSettingsOpen(false);
+            navigate('/app', { replace: true });
+          }}
         />
       )}
 

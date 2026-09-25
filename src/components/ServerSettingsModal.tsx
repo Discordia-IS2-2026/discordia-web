@@ -4,11 +4,19 @@ import type { ServerSummary } from '../types/server';
 
 interface ServerSettingsModalProps {
   server: ServerSummary;
+  isOwner: boolean;
   onClose: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
+  onLeave?: () => void;
 }
 
-export function ServerSettingsModal({ server, onClose, onDelete }: ServerSettingsModalProps) {
+export function ServerSettingsModal({
+  server,
+  isOwner,
+  onClose,
+  onDelete,
+  onLeave,
+}: ServerSettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -33,13 +41,26 @@ export function ServerSettingsModal({ server, onClose, onDelete }: ServerSetting
     >
       <h2 id="server-settings-title">Server settings</h2>
       <p>{server.name}</p>
-      <section className="channel-danger-zone" aria-labelledby="server-deletion-title">
-        <h3 id="server-deletion-title">Delete server</h3>
-        <p>Permanently delete this server and its channels. This action cannot be undone.</p>
-        <button className="danger-button" onClick={onDelete} type="button">
-          Delete server
-        </button>
-      </section>
+      {isOwner ? (
+        <section className="channel-danger-zone" aria-labelledby="server-deletion-title">
+          <h3 id="server-deletion-title">Delete server</h3>
+          <p>Permanently delete this server and its channels. This action cannot be undone.</p>
+          <button className="danger-button" onClick={onDelete} type="button">
+            Delete server
+          </button>
+        </section>
+      ) : (
+        <section className="leave-server-zone" aria-labelledby="leave-server-section-title">
+          <h3 id="leave-server-section-title">Abandonar servidor</h3>
+          <p>
+            Dejarás de tener acceso a sus canales, pero el servidor seguirá disponible para sus
+            miembros.
+          </p>
+          <button className="leave-server-button" onClick={onLeave} type="button">
+            Abandonar servidor
+          </button>
+        </section>
+      )}
       <div className="modal-actions">
         <button autoFocus className="secondary-button" onClick={onClose} type="button">
           Close

@@ -6,6 +6,7 @@ import type {
   Channel,
   CreateChannelInput,
   CreateServerInput,
+  LeaveServerResponse,
   Server,
   ServerListResponse,
   ServerSummary,
@@ -13,6 +14,10 @@ import type {
 } from '../types/server';
 
 export const serversApi = {
+  leave: (serverId: string) =>
+    apiClient.delete<LeaveServerResponse>(`/servers/${encodeURIComponent(serverId)}/members/me`, {
+      headers: getDemoAuthHeaders(),
+    }),
   delete: (serverId: string, confirmationName: string) =>
     apiClient.delete<void>(`/servers/${encodeURIComponent(serverId)}`, {
       headers: getDemoAuthHeaders(),

@@ -6,6 +6,16 @@ import type { Category, Channel, ChannelType, ServerSummary } from '@discordia/c
 import { ChannelTopicModal } from './ChannelTopicModal';
 import { UserProfileMenu } from './UserProfileMenu';
 
+function setDragPreview(event: React.DragEvent, label: string) {
+  if (!event.dataTransfer.setDragImage) return;
+  const preview = document.createElement('div');
+  preview.className = 'sidebar-drag-preview';
+  preview.textContent = label;
+  document.body.appendChild(preview);
+  event.dataTransfer.setDragImage(preview, 12, 16);
+  setTimeout(() => preview.remove(), 0);
+}
+
 interface ServerSidebarProps {
   server?: Pick<ServerSummary, 'name'>;
   serverId?: string;
@@ -17,7 +27,8 @@ interface ServerSidebarProps {
   onCreateChannel: (type: ChannelType, categoryId: string | null) => void;
   onCreateCategory?: () => void;
   onEditChannel?: (channel: Channel) => void;
-  onMoveChannel?: (channel: Channel, categoryId: string | null) => Promise<void>;
+  onMoveChannel?: (channel: Channel, categoryId: string | null, position?: number) => Promise<void>;
+  onMoveCategory?: (category: Category, position: number) => Promise<void>;
   onInvitePeople?: () => void;
   onOpenSettings?: () => void;
 }
@@ -34,19 +45,50 @@ export function ServerSidebar({
   onCreateCategory,
   onEditChannel,
   onMoveChannel,
+  onMoveCategory,
   onInvitePeople,
   onOpenSettings,
 }: ServerSidebarProps) {
   const { logout } = useAuth();
   const [draggedChannel, setDraggedChannel] = useState<Channel | null>(null);
+  const [draggedCategory, setDraggedCategory] = useState<Category | null>(null);
   const [dropCategoryId, setDropCategoryId] = useState<string | null | undefined>(undefined);
+  const [dropHint, setDropHint] = useState<{
+    kind: 'channel' | 'category' | 'append';
+    id: string | null;
+    edge: 'before' | 'after';
+    label: string;
+  } | null>(null);
   const [isMoving, setIsMoving] = useState(false);
   const [moveError, setMoveError] = useState<string | null>(null);
   const movingRef = useRef(false);
   const canMove = !!onMoveChannel && !isMoving && !isLoading && !error;
   const endDrag = () => {
     setDraggedChannel(null);
+    setDraggedCategory(null);
     setDropCategoryId(undefined);
+    setDropHint(null);
+  };
+  const commitMove = async (operation: () => Promise<void>, categoryId?: string | null) => {
+    if (movingRef.current) return;
+    endDrag();
+    movingRef.current = true;
+    setIsMoving(true);
+    setMoveError(null);
+    try {
+      await operation();
+      if (categoryId !== undefined)
+        setCollapsedCategories((current) => {
+          const next = new Set(current);
+          next.delete(categoryId);
+          return next;
+        });
+    } catch (error) {
+      setMoveError(getUserErrorMessage(error, 'Could not save the new order.'));
+    } finally {
+      movingRef.current = false;
+      setIsMoving(false);
+    }
   };
   const [topicChannelId, setTopicChannelId] = useState<string | null>(null);
   const topicChannel = channels.find((channel) => channel.id === topicChannelId);
@@ -69,13 +111,63 @@ export function ServerSidebar({
       draggedChannelId={draggedChannel?.id}
       onDragStart={setDraggedChannel}
       onDragEnd={endDrag}
+      dropTarget={dropHint?.kind === 'channel' ? dropHint : null}
+      onDragOverChannel={(event, channel) => {
+        if (!canMove || !draggedChannel) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setDropCategoryId(undefined);
+        if (draggedChannel.id === channel.id) {
+          setDropHint(null);
+          return;
+        }
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const edge = event.clientY >= bounds.top + bounds.height / 2 ? 'after' : 'before';
+        setDropHint({
+          kind: 'channel',
+          id: channel.id,
+          edge,
+          label: `${edge === 'before' ? 'Before' : 'After'} #${channel.name}`,
+        });
+      }}
+      onDropChannel={async (event, target) => {
+        if (!canMove || !draggedChannel) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (draggedChannel.id === target.id) {
+          endDrag();
+          return;
+        }
+        const source = draggedChannel;
+        const bounds = event.currentTarget.getBoundingClientRect();
+        const after = event.clientY >= bounds.top + bounds.height / 2;
+        const position =
+          target.position +
+          (after ? 1 : 0) -
+          (source.categoryId === target.categoryId && source.position < target.position ? 1 : 0);
+        await commitMove(
+          () => onMoveChannel!(source, target.categoryId, position),
+          target.categoryId,
+        );
+      }}
       onViewTopic={(channel) => setTopicChannelId(channel.id)}
       serverId={serverId}
     />
   );
 
   return (
-    <aside className="server-sidebar">
+    <aside
+      className={`server-sidebar${draggedChannel || draggedCategory ? ' sidebar-reordering' : ''}`}
+      onDragLeave={(event) => {
+        if (
+          !(event.relatedTarget instanceof Node) ||
+          !event.currentTarget.contains(event.relatedTarget)
+        ) {
+          setDropHint(null);
+          setDropCategoryId(undefined);
+        }
+      }}
+    >
       <div className="sidebar-title">
         <div>
           <span className="sidebar-kicker">Server</span>
@@ -141,7 +233,15 @@ export function ServerSidebar({
             {!isLoading && !error && channels.length === 0 && (
               <div className="sidebar-empty-state">This server does not have any channels yet.</div>
             )}
-            {isMoving && <p role="status">Moving channel...</p>}
+            {(draggedChannel || draggedCategory) && (
+              <div className="reorder-preview" role="status" aria-live="polite">
+                <strong>
+                  Moving {draggedChannel ? `#${draggedChannel.name}` : draggedCategory?.name}
+                </strong>
+                <span>{dropHint?.label ?? 'Drag to a new position'}</span>
+              </div>
+            )}
+            {isMoving && <p role="status">Saving order...</p>}
             {moveError && (
               <p className="form-error" role="alert">
                 {moveError}
@@ -152,13 +252,38 @@ export function ServerSidebar({
               !error &&
               groups.map((group) => (
                 <section
-                  className={`sidebar-category${dropCategoryId === group.id ? ' channel-drop-target' : ''}`}
+                  className={`sidebar-category${dropCategoryId === group.id ? ' channel-drop-target' : ''}${draggedCategory?.id === group.id ? ' category-dragging' : ''}${dropHint?.kind === 'category' && dropHint.id === group.id ? ` reorder-drop-${dropHint.edge}` : ''}${dropHint?.kind === 'append' && dropHint.id === group.id ? ' reorder-drop-after' : ''}`}
                   key={group.id ?? 'uncategorized'}
                   onDragOver={(event) => {
-                    if (!canMove || !draggedChannel || draggedChannel.categoryId === group.id) return;
+                    if (
+                      !canMove ||
+                      (!draggedChannel && !(draggedCategory && group.id && onMoveCategory))
+                    )
+                      return;
                     event.preventDefault();
                     event.dataTransfer.dropEffect = 'move';
                     setDropCategoryId(group.id);
+                    if (draggedCategory) {
+                      const target = categories.find((category) => category.id === group.id);
+                      if (!target || target.id === draggedCategory.id) {
+                        setDropHint(null);
+                        return;
+                      }
+                      const edge = draggedCategory.position < target.position ? 'after' : 'before';
+                      setDropHint({
+                        kind: 'category',
+                        id: target.id,
+                        edge,
+                        label: `${edge === 'before' ? 'Before' : 'After'} ${target.name}`,
+                      });
+                    } else {
+                      setDropHint({
+                        kind: 'append',
+                        id: group.id,
+                        edge: 'after',
+                        label: `At the end of ${group.name}`,
+                      });
+                    }
                   }}
                   onDragLeave={(event) => {
                     if (
@@ -166,39 +291,52 @@ export function ServerSidebar({
                       !event.currentTarget.contains(event.relatedTarget)
                     ) {
                       setDropCategoryId(undefined);
+                      setDropHint(null);
                     }
                   }}
                   onDrop={async (event) => {
-                    if (
-                      !canMove ||
-                      !draggedChannel ||
-                      draggedChannel.categoryId === group.id ||
-                      movingRef.current
-                    ) return;
+                    if (canMove && draggedCategory && group.id && onMoveCategory) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      const target = categories.find((category) => category.id === group.id)!;
+                      const source = draggedCategory;
+                      if (source.id !== target.id)
+                        await commitMove(() => onMoveCategory(source, target.position));
+                      return;
+                    }
+                    if (!canMove || !draggedChannel || movingRef.current) return;
                     event.preventDefault();
                     const channel = draggedChannel;
-                    endDrag();
-                    movingRef.current = true;
-                    setIsMoving(true);
-                    setMoveError(null);
-                    try {
-                      await onMoveChannel?.(channel, group.id);
-                      setCollapsedCategories((current) => {
-                        const next = new Set(current);
-                        next.delete(group.id);
-                        return next;
-                      });
-                    } catch (error) {
-                      setMoveError(getUserErrorMessage(error, 'Could not move the channel.'));
-                    } finally {
-                      movingRef.current = false;
-                      setIsMoving(false);
-                    }
+                    const position = channels.filter(
+                      (item) => item.categoryId === group.id && item.id !== channel.id,
+                    ).length;
+                    await commitMove(() => onMoveChannel!(channel, group.id, position), group.id);
                   }}
                 >
                   <div className="category-heading">
                     <button
                       className="category-toggle"
+                      draggable={!!group.id && !!onMoveCategory && canMove}
+                      title={
+                        group.id && onMoveCategory
+                          ? 'Drag to reorder category; click to collapse'
+                          : undefined
+                      }
+                      onDragStart={(event) => {
+                        if (!group.id || !onMoveCategory || !canMove) {
+                          event.preventDefault();
+                          return;
+                        }
+                        event.stopPropagation();
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', group.id);
+                        setDragPreview(event, group.name);
+                        setDraggedChannel(null);
+                        setDraggedCategory(
+                          categories.find((category) => category.id === group.id)!,
+                        );
+                      }}
+                      onDragEnd={endDrag}
                       aria-expanded={!collapsedCategories.has(group.id)}
                       aria-controls={`category-${group.id}`}
                       onClick={() =>
@@ -278,6 +416,9 @@ interface ChannelGroupProps {
   draggedChannelId?: string;
   onDragStart: (channel: Channel) => void;
   onDragEnd: () => void;
+  dropTarget: { id: string | null; edge: 'before' | 'after' } | null;
+  onDragOverChannel: (event: React.DragEvent<HTMLDivElement>, channel: Channel) => void;
+  onDropChannel: (event: React.DragEvent<HTMLDivElement>, channel: Channel) => Promise<void>;
   serverId?: string;
   onEdit?: (channel: Channel) => void;
   onViewTopic: (channel: Channel) => void;
@@ -291,6 +432,9 @@ function ChannelGroup({
   draggedChannelId,
   onDragStart,
   onDragEnd,
+  dropTarget,
+  onDragOverChannel,
+  onDropChannel,
   serverId,
 }: ChannelGroupProps) {
   return (
@@ -315,13 +459,22 @@ function ChannelGroup({
           }
           event.dataTransfer.effectAllowed = 'move';
           event.dataTransfer.setData('text/plain', channel.id);
+          setDragPreview(event, `#${channel.name}`);
           onDragStart(channel);
         };
 
         return (
           <div
-            className={`channel-row${draggedChannelId === channel.id ? ' channel-dragging' : ''}`}
+            className={`channel-row${draggedChannelId === channel.id ? ' channel-dragging' : ''}${dropTarget?.id === channel.id ? ` reorder-drop-${dropTarget.edge}` : ''}`}
             key={channel.id}
+            onDragOver={(event) => {
+              if (!canDrag || !draggedChannelId) return;
+              event.preventDefault();
+              event.stopPropagation();
+              event.dataTransfer.dropEffect = 'move';
+              onDragOverChannel(event, channel);
+            }}
+            onDrop={(event) => void onDropChannel(event, channel)}
           >
             {serverId ? (
               <NavLink

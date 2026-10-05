@@ -39,7 +39,8 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
     }
 
     const socket = io(getMessagingSocketUrl(), {
-      auth: { token: accessToken },
+      // Messaging todavía requiere userId en el handshake de Socket.IO.
+      auth: { token: accessToken, userId },
       // El gateway autentica el upgrade del WebSocket leyendo el token del
       // query (?token=...) porque un browser no puede mandar headers en un WS.
       query: { channelId, token: accessToken },

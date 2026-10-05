@@ -70,3 +70,17 @@ export interface Category {
 export interface CreateCategoryInput {
   name: string;
 }
+
+export interface ServerBansPage {
+  data: ServerBan[];
+  nextCursor: string | null;
+}
+
+export interface ServerBan {
+  id: string;
+  serverId: string;
+  userId: string;
+  bannedBy: string;
+  reason: string | null;
+  createdAt: string;
+}

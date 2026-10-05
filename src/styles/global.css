@@ -360,6 +360,7 @@ a {
 .modal.server-settings-modal,
 .modal.leave-server-modal,
 .modal.ownership-transfer-modal,
+.modal.ban-member-modal,
 .modal.ownership-transfers-modal,
 .modal.channel-topic-modal,
 .modal.delete-channel-modal,
@@ -375,6 +376,7 @@ a {
 .server-settings-modal::backdrop,
 .leave-server-modal::backdrop,
 .ownership-transfer-modal::backdrop,
+.ban-member-modal::backdrop,
 .ownership-transfers-modal::backdrop,
 .channel-topic-modal::backdrop,
 .delete-channel-modal::backdrop,
@@ -400,9 +402,19 @@ a {
   white-space: pre-wrap;
 }
 
-.edit-channel-modal textarea {
+.edit-channel-modal textarea,
+.ban-member-modal textarea {
   resize: vertical;
   font: inherit;
+}
+
+.ban-member-modal label {
+  display: block;
+  margin: 18px 0 6px;
+}
+
+.ban-member-modal textarea {
+  width: 100%;
 }
 
 .leave-server-zone {
@@ -982,6 +994,16 @@ a {
   outline: 0;
 }
 
+.member-context-menu button.member-context-danger {
+  color: #ff9ca6;
+}
+
+.member-context-menu button.member-context-danger:hover,
+.member-context-menu button.member-context-danger:focus-visible {
+  color: #fff;
+  background: #b52d3c;
+}
+
 .servers-overview {
   width: min(100%, 1080px);
   min-height: 100%;
@@ -1311,6 +1333,25 @@ a {
   min-height: 34px;
   padding-inline: 12px;
   font-size: 0.72rem;
+}
+
+.server-bans-modal dd {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.server-bans-notice {
+  border: 1px solid #2f5a45;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #a8e6c4;
+  background: #16261e;
+  font-size: 0.74rem;
+}
+
+.server-bans-modal .members-load-more {
+  width: 100%;
+  margin: 12px 0 0;
 }
 
 .delete-channel-modal > p {

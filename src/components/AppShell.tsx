@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
-import { getUserErrorMessage } from '@discordia/core';
+import { getUserErrorMessage, useServerOrderRealtime } from '@discordia/core';
 
 import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
@@ -27,6 +27,7 @@ import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
 
 export function AppShell() {
+  const orderRefresh = useRef<() => void>(() => {});
   const { user } = useAuth();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
   const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
@@ -54,6 +55,7 @@ export function AppShell() {
   } | null>(null);
   const serverRoute = useMatch('/servers/:serverId/*');
   const serverId = serverRoute?.params.serverId;
+  useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
   const currentServer = servers.find((server) => server.id === serverId);
   const displayedServer =
@@ -127,6 +129,44 @@ export function AppShell() {
     void loadChannels(serverId, controller.signal);
     return () => controller.abort();
   }, [loadChannels, serverId]);
+
+  // Observe order changes made by another member, including Mobile clients.
+  // Keep the existing list visible and abort requests when switching servers.
+  useEffect(() => {
+    if (!serverId) return;
+    const controller = new AbortController();
+    let refreshing = false;
+    let pending = false;
+    const refresh = async () => {
+      if (controller.signal.aborted || document.visibilityState !== 'visible') return;
+      if (refreshing) { pending = true; return; }
+      pending = false;
+      refreshing = true;
+      try {
+        const [loadedChannels, loadedCategories] = await Promise.all([
+          serversApi.listChannels(serverId, controller.signal),
+          serversApi.listCategories(serverId, controller.signal),
+        ]);
+        if (controller.signal.aborted) return;
+        setChannels(loadedChannels);
+        setCategories(loadedCategories);
+      } catch {
+        // Background refresh failures preserve the last successfully loaded list.
+      } finally {
+        refreshing = false;
+        if (pending) void refresh();
+      }
+    };
+    orderRefresh.current = refresh;
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      orderRefresh.current = () => {};
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [serverId]);
 
   useEffect(() => {
     if (!currentServer || !isMembersSidebarOpen) return;

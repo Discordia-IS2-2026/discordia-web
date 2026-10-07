@@ -53,6 +53,7 @@ export { getUserErrorMessage } from './api/userError';
 export { useChannelConversation } from './realtime/useChannelConversation';
 export type { UseChannelConversationResult } from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
+export { useServerOrderRealtime } from './realtime/useServerOrderRealtime';
 export type { UseChannelRealtimeResult } from './realtime/useChannelRealtime';
 export { conversationReducer, initialConversationState, mergeMessages } from './realtime/conversationReducer';
 export type { ConversationAction, ConversationState, PendingMessage } from './realtime/conversationReducer';

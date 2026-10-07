@@ -21,6 +21,8 @@ export interface DiscordiaConfig {
    * (comportamiento del proxy de Vite en desarrollo de la web).
    */
   messagingSocketUrl?: string;
+  /** Gateway URL used for server/channel list notifications. */
+  serversSocketUrl?: string;
   /** Opciones extra para el socket de mensajería (ej: transports: ['websocket'] en React Native). */
   socketOptions?: Partial<ManagerOptions & SocketOptions>;
 }

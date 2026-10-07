@@ -21,6 +21,11 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       ws: true,
     };
+    proxy['/servers/socket.io'] = {
+      target: apiTarget,
+      changeOrigin: true,
+      ws: true,
+    };
   }
 
   return {

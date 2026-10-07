@@ -8,6 +8,7 @@ import type * as CoreNamespace from '@discordia/core';
 import { AppShell } from './AppShell';
 
 const auth = vi.hoisted(() => ({
+  refreshOrder: null as (() => void) | null,
   user: {
     id: 'member-id',
     name: 'Member',
@@ -31,6 +32,7 @@ vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
   return {
     ...actual,
+    useServerOrderRealtime: (_serverId: string, refresh: () => void) => { auth.refreshOrder = refresh; },
     useAuth: () => ({
       user: auth.user,
       isAuthenticated: true,
@@ -90,6 +92,7 @@ describe('server leave flow', () => {
   let leaveStatus: number;
   let listedMembers: Array<{ membershipId: string; userId: string; joinedAt: string }>;
   let pendingTransfers: unknown[];
+  let listedChannels: Array<typeof channel>;
 
   beforeEach(() => {
     auth.user.id = 'member-id';
@@ -97,6 +100,7 @@ describe('server leave flow', () => {
     leaveStatus = 200;
     listedMembers = [];
     pendingTransfers = [];
+    listedChannels = [channel];
     storeSession({
       user: auth.user,
       access_token: 'access-token',
@@ -114,7 +118,7 @@ describe('server leave flow', () => {
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
       if (url.endsWith('/servers/me')) return jsonResponse({ data: [server] });
-      if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse([channel]);
+      if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse(listedChannels);
       if (url.endsWith(`/servers/${server.id}/categories`)) return jsonResponse([]);
       if (url.endsWith(`/servers/${server.id}/members?limit=50`)) {
         return jsonResponse({ data: listedMembers, nextCursor: null });
@@ -159,6 +163,27 @@ describe('server leave flow', () => {
   afterEach(() => {
     removeStoredSession();
     vi.restoreAllMocks();
+  });
+
+  it('refreshes shared channel order on focus and realtime notifications without polling', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const timers = vi.spyOn(window, 'setInterval');
+    listedChannels = [channel, { ...channel, id: 'channel-2', name: 'second', position: 1 }];
+    renderApp();
+    await screen.findByRole('link', { name: 'second' });
+    const order = () => screen.getAllByRole('link', { name: /^(general|second)$/ })
+      .map((link) => link.getAttribute('href')?.split('/').pop());
+    expect(order()).toEqual(['channel-1', 'channel-2']);
+    listedChannels = [
+      { ...channel, id: 'channel-2', name: 'second', position: 0 },
+      { ...channel, position: 1 },
+    ];
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(order()).toEqual(['channel-2', 'channel-1']));
+    listedChannels = [channel, { ...channel, id: 'channel-2', name: 'second', position: 1 }];
+    expect(timers.mock.calls.some(([, delay]) => delay === 15000)).toBe(false);
+    auth.refreshOrder?.();
+    await waitFor(() => expect(order()).toEqual(['channel-1', 'channel-2']));
   });
 
   it('shows leave only to members and completes the request, state cleanup and navigation', async () => {

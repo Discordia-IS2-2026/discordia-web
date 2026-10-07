@@ -17,6 +17,17 @@ npm run dev
 
 Set `VITE_API_URL` in `.env` to the base URL of the Discordia API.
 
+## Server order events
+
+Set `VITE_RABBITMQ_WS_URL=ws://localhost:15674/ws` for direct Web STOMP subscriptions.
+The frontend obtains its subscription through `GET /servers/:serverId/realtime`
+with its access JWT, then connects directly to RabbitMQ. Every tab has an exclusive
+temporary queue bound to `server.<serverId>.order.updated` on `discordia.realtime`.
+RabbitMQ authorizes the exact server and queue through Servers' private callback
+port. The broker sends a copy to each client of that server; other servers do not
+receive it. The client refreshes by REST once the binding is confirmed and on every
+notification or reconnection. List updates do not use periodic polling.
+
 ## Messaging
 
 The channel view talks to the Discordia Messaging service. Set `VITE_MESSAGING_URL` in `.env` to its

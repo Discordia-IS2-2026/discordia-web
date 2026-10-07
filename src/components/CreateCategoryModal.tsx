@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { getUserErrorMessage } from '../api/userError';
+import { getUserErrorMessage } from '@discordia/core';
 
-import type { Category, CreateCategoryInput } from '../types/server';
+import type { Category, CreateCategoryInput } from '@discordia/core';
 
 interface CreateCategoryModalProps {
   onClose: () => void;

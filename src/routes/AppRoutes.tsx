@@ -2,7 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 
 import { AppShell } from '../components/AppShell';
 import { ProtectedRoute } from '../components/ProtectedRoute';
-import { useAuth } from '../hooks/useAuth';
+import { useAuth } from '@discordia/core';
 import { AppPage } from '../pages/AppPage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { InvitePage } from '../pages/InvitePage';

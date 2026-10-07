@@ -1,8 +1,8 @@
 import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
-import { useAuth } from '../../hooks/useAuth';
-import { useChannelRealtime } from '../../hooks/useChannelRealtime';
-import type { Channel } from '../../types/server';
+import { useAuth } from '@discordia/core';
+import { useChannelRealtime } from '@discordia/core';
+import type { Channel } from '@discordia/core';
 
 interface ChannelViewProps {
   channelId: string;

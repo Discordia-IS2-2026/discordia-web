@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MessageItem } from './MessageItem';
-import type { Message } from '../../types/message';
+import type { Message } from '@discordia/core';
 
 const AUTHOR_ID = '95bba880-1111-2222-3333-444444444444';
 

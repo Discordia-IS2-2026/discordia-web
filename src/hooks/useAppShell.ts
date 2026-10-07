@@ -1,6 +1,6 @@
 import { useOutletContext } from 'react-router-dom';
 
-import type { Channel, ServerSummary } from '../types/server';
+import type { Channel, ServerSummary } from '@discordia/core';
 
 export interface AppShellContextValue {
   servers: ServerSummary[];

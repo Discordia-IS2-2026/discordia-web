@@ -200,6 +200,7 @@ a {
 }
 
 .server-sidebar {
+  position: relative;
   display: flex;
   grid-row: 1 / -1;
   grid-column: 2;
@@ -293,15 +294,104 @@ a {
   cursor: grab;
 }
 
-.channel-dragging {
+.channel-dragging,
+.category-dragging {
   opacity: 0.45;
 }
 
 .channel-drop-target {
-  background: #252931;
+  background: #9d9ff512;
   border-radius: 6px;
-  outline: 2px solid #9d9ff5;
-  outline-offset: 2px;
+  outline: 1px dashed #9d9ff580;
+  outline-offset: 4px;
+}
+
+.channel-row,
+.sidebar-category {
+  position: relative;
+}
+
+.reorder-drop-before::before,
+.reorder-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 3px;
+  border-radius: 3px;
+  background: #b6b8ff;
+  box-shadow:
+    0 0 0 1px #17191e,
+    0 0 10px #9d9ff560;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.reorder-drop-before::before {
+  top: -2px;
+}
+
+.reorder-drop-after::after {
+  bottom: -2px;
+}
+
+.sidebar-category.reorder-drop-before::before {
+  top: -10px;
+}
+
+.sidebar-category.reorder-drop-after::after {
+  bottom: -10px;
+}
+
+.reorder-preview {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  max-width: min(300px, calc(100vw - 40px));
+  z-index: 100;
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid #9d9ff580;
+  border-radius: 8px;
+  background: #252638;
+  box-shadow: 0 4px 12px #0003;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.reorder-preview strong {
+  color: #e5e6ff;
+}
+
+.reorder-preview span {
+  color: #b6b8ff;
+}
+
+.category-toggle[draggable='true'] {
+  cursor: grab;
+  color: #b6b8ff;
+}
+
+.sidebar-reordering .channel-item[draggable='true'],
+.category-toggle[draggable='true']:active {
+  cursor: grabbing;
+}
+
+.sidebar-drag-preview {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10000;
+  max-width: 240px;
+  padding: 8px 12px;
+  border: 1px solid #9d9ff5;
+  border-radius: 6px;
+  background: #252638;
+  color: #e5e6ff;
+  font-size: 13px;
+  pointer-events: none;
 }
 
 .category-heading {

@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
+import { getDiscordiaConfig } from '../config';
+
 import { authApi } from '../api/auth';
 import { setUnauthorizedHandler } from '../api/client';
 import { AuthContext } from './AuthContext';
@@ -8,25 +10,27 @@ import type { PropsWithChildren } from 'react';
 import type { AuthSession, RegisteredUser } from '../types/auth';
 
 export function AuthProvider({ children }: PropsWithChildren) {
+  const storage = getDiscordiaConfig().storage;
   const [user, setUser] = useState<RegisteredUser | null>(
     () => getStoredSession()?.user ?? null,
   );
+  const [accessToken, setAccessToken] = useState<string | null>(
+    () => getStoredSession()?.access_token ?? null,
+  );
 
-  // Sincroniza pestanas del mismo navegador: si otra pestana cierra sesion
-  // (logout manual o un reset de contraseña que invalida la sesion vieja),
-  // esta pestana se entera via el evento `storage` y se desloguea tambien.
+  // Sincroniza instancias del mismo dispositivo (web: otras pestañas del
+  // navegador via el evento `storage`). El adaptador decide si notifica.
   useEffect(() => {
-    function handleStorageChange(event: StorageEvent) {
-      if (event.key !== AUTH_SESSION_KEY) {
-        return;
-      }
-
-      setUser(getStoredSession()?.user ?? null);
+    if (!storage.subscribe) {
+      return;
     }
 
-    window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, []);
+    return storage.subscribe(AUTH_SESSION_KEY, () => {
+      const session = getStoredSession();
+      setUser(session?.user ?? null);
+      setAccessToken(session?.access_token ?? null);
+    });
+  }, [storage]);
 
   // Si cualquier llamada autenticada vuelve con 401 (el access token ya no
   // es valido - expiro o se reviso desde otra pestaña/navegador), limpiamos
@@ -37,6 +41,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setUnauthorizedHandler(() => {
       removeStoredSession();
       setUser(null);
+      setAccessToken(null);
     });
 
     return () => setUnauthorizedHandler(null);
@@ -45,15 +50,18 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const value = useMemo(
     () => ({
       user,
+      accessToken,
       isAuthenticated: user !== null,
       login: (session: AuthSession) => {
         storeSession(session);
         setUser(session.user);
+        setAccessToken(session.access_token);
       },
       logout: () => {
         const session = getStoredSession();
         removeStoredSession();
         setUser(null);
+        setAccessToken(null);
 
         if (session) {
           authApi.logout(session).catch(() => {}); //SI el server no nos contesta  dejamos la sesion cerrada igual.
@@ -73,7 +81,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         });
       },
     }),
-    [user],
+    [user, accessToken],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 
 import { getMessagingSocketUrl } from '../api/messagingClient';
-import { getStoredSession } from '../contexts/authStorage';
-import { useAuth } from './useAuth';
+import { getDiscordiaConfig } from '../config';
+import { useAuth } from '../auth/useAuth';
 import { useChannelConversation } from './useChannelConversation';
 import type { UseChannelConversationResult } from './useChannelConversation';
 
@@ -24,7 +24,7 @@ const REACTION_EVENTS = ['reaction.added', 'reaction.removed'] as const;
  * a `catchUp()` para traer lo posterior a `lastMessageId` y cerrar el hueco.
  */
 export function useChannelRealtime(channelId: string | undefined): UseChannelRealtimeResult {
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
   const userId = user?.id ?? null;
   const conversation = useChannelConversation(channelId);
   const { applyMessageEvent, applyReactionEvent, catchUp, isLoading } = conversation;
@@ -33,36 +33,19 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
   const [connectionError, setConnectionError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!channelId || !userId) {
+    if (!channelId || !userId || !accessToken) {
       setIsConnected(false);
       return;
     }
 
-    const accessToken = getStoredSession()?.access_token;
-    if (!accessToken) {
-      setConnectionError('No hay una sesion activa.');
-      return;
-    }
-
-    // El mismo access token viaja en dos lugares, cada uno lo lee un servicio distinto:
-    // - query.token: el Gateway lo valida en el upgrade del WebSocket (el navegador no
-    //   puede mandar headers ahi) y chequea que no haya sido revocado.
-    // - auth.token: discordia-messaging lo verifica con JWT_SECRET para saber quien es
-    //   el usuario, sin confiar en ningun id que mande el cliente.
-    // Solo WebSocket: el long-polling de Socket.IO son requests HTTP normales que el
-    // Gateway no rutea.
     const socket = io(getMessagingSocketUrl(), {
-      transports: ['websocket'],
+      // Messaging todavía requiere userId en el handshake de Socket.IO.
+      auth: { token: accessToken, userId },
+      // El gateway autentica el upgrade del WebSocket leyendo el token del
+      // query (?token=...) porque un browser no puede mandar headers en un WS.
       query: { channelId, token: accessToken },
-      auth: { token: accessToken },
-    });
-
-    // Al reconectar usamos el token mas nuevo: el de arriba pudo vencer o haberse
-    // renovado mientras el socket estaba caido.
-    socket.io.on('reconnect_attempt', () => {
-      const latestToken = getStoredSession()?.access_token ?? accessToken;
-      socket.io.opts.query = { channelId, token: latestToken };
-      socket.auth = { token: latestToken };
+      ...getDiscordiaConfig().socketOptions,
+      autoConnect: false,
     });
 
     const handleConnect = () => {
@@ -80,8 +63,11 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
     socket.on('connect_error', handleConnectError);
     MESSAGE_EVENTS.forEach((event) => socket.on(event, applyMessageEvent));
     REACTION_EVENTS.forEach((event) => socket.on(event, applyReactionEvent));
+    // Defer the upgrade so StrictMode can discard its initial effect cleanly.
+    const connectTimer = setTimeout(() => socket.connect(), 0);
 
     return () => {
+      clearTimeout(connectTimer);
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
       socket.off('connect_error', handleConnectError);
@@ -90,7 +76,7 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
       socket.disconnect();
       setIsConnected(false);
     };
-  }, [channelId, userId, applyMessageEvent, applyReactionEvent]);
+  }, [channelId, userId, accessToken, applyMessageEvent, applyReactionEvent]);
 
   useEffect(() => {
     if (isConnected && !isLoading) {

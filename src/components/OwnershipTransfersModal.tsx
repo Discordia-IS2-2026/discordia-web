@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ApiError } from '../api/client';
-import { ownershipTransfersApi } from '../api/ownershipTransfers';
-import { getUserErrorMessage } from '../api/userError';
-import { useUserProfiles } from '../hooks/useUserProfiles';
-import type { UserOwnershipTransfer } from '../types/ownershipTransfer';
-import type { ServerSummary } from '../types/server';
+import {
+  ApiError,
+  getUserErrorMessage,
+  ownershipTransfersApi,
+  useUserProfiles,
+} from '@discordia/core';
+import type { ServerSummary, UserOwnershipTransfer } from '@discordia/core';
 
 type TransferAction = 'accept' | 'reject' | 'cancel';
 

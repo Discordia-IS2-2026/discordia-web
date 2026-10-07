@@ -1,16 +1,17 @@
-import { getStoredSession, storeSession } from '../contexts/authStorage';
+import { getDiscordiaConfig } from '../config';
+import { getStoredSession, storeSession } from '../auth/authStorage';
 import type { ApiErrorBody } from '../types/api';
 import type { AuthSession } from '../types/auth';
 
-const configuredBaseUrl = import.meta.env.VITE_API_URL;
-
-if (!configuredBaseUrl) {
-  throw new Error(
-    'VITE_API_URL is not configured. Copy .env.example to .env and restart the Vite server.',
-  );
+function resolveBaseUrl(path: string): string {
+  const config = getDiscordiaConfig();
+  for (const route of config.apiRoutes ?? []) {
+    if (path.startsWith(route.prefix)) {
+      return route.baseUrl.replace(/\/$/, '');
+    }
+  }
+  return config.apiUrl.replace(/\/$/, '');
 }
-
-const baseUrl = import.meta.env.DEV ? '/api' : configuredBaseUrl.replace(/\/$/, '');
 
 interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
@@ -45,7 +46,7 @@ async function requestNewAccessToken(): Promise<string | null> {
   }
 
   try {
-    const response = await fetch(`${baseUrl}/auth/refresh`, {
+    const response = await fetch(`${resolveBaseUrl('/auth/refresh')}/auth/refresh`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ refresh_token: session.refresh_token }),
@@ -106,7 +107,7 @@ async function request<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetch(`${resolveBaseUrl(path)}${path}`, {
     ...requestInit,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),

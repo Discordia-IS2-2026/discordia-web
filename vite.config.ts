@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import type { ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -24,6 +25,14 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    resolve: {
+      alias: {
+        '@discordia/core': fileURLToPath(
+          new URL('./packages/discordia-core/src/index.ts', import.meta.url),
+        ),
+      },
+      dedupe: ['react', 'react-dom'],
+    },
     server: Object.keys(proxy).length > 0 ? { proxy } : undefined,
     test: {
       environment: 'jsdom',

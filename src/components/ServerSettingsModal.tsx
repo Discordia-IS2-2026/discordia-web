@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import type { ServerSummary } from '../types/server';
+import type { ServerSummary } from '@discordia/core';
 
 interface ServerSettingsModalProps {
   server: ServerSummary;

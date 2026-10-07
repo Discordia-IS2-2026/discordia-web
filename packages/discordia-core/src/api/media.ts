@@ -1,9 +1,16 @@
+import { getStoredSession } from '../auth/authStorage';
+
 import { apiClient } from './client';
-import { getStoredSession } from '../contexts/authStorage';
+
 import type { PresignRequest, PresignResponse } from '../types/media';
 
+export interface RemoteFileInput {
+  contentType: string;
+  sizeBytes: number;
+}
+
 export const mediaApi = {
-  presignAvatar: (file: File) => {
+  presignAvatar: (file: RemoteFileInput) => {
     const session = getStoredSession();
     if (!session) {
       throw new Error('No hay una sesion activa.');
@@ -11,8 +18,8 @@ export const mediaApi = {
 
     const payload: PresignRequest = {
       purpose: 'avatar',
-      content_type: file.type,
-      size_bytes: file.size,
+      content_type: file.contentType,
+      size_bytes: file.sizeBytes,
     };
 
     return apiClient.post<PresignResponse>('/media/presign', payload, {
@@ -20,11 +27,19 @@ export const mediaApi = {
     });
   },
 
-  uploadToPresignedUrl: async (presign: PresignResponse, file: File): Promise<void> => {
+  /**
+   * Sube el archivo al URL prefirmado. `body` es específico de cada plataforma:
+   * un `File`/`Blob` en la web, un objeto `{ uri, type, name }` en React Native.
+   */
+  uploadToPresignedUrl: async (
+    presign: PresignResponse,
+    body: unknown,
+    contentType: string,
+  ): Promise<void> => {
     const response = await fetch(presign.upload_url, {
       method: 'PUT',
-      headers: { 'Content-Type': file.type },
-      body: file,
+      headers: { 'Content-Type': contentType },
+      body: body as BodyInit,
     });
 
     if (!response.ok) {

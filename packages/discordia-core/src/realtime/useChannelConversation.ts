@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
 import { messagesApi } from '../api/messages';
+import { useAuth } from '../auth/useAuth';
 import { conversationReducer, initialConversationState } from './conversationReducer';
-import { useAuth } from './useAuth';
+import { newUUID } from '../uuid';
 import type { PendingMessage } from './conversationReducer';
 import type { Message, MessageEvent, ReactionEvent } from '../types/message';
 
@@ -118,7 +119,7 @@ export function useChannelConversation(
     async (content: string) => {
       const trimmed = content.trim();
       if (trimmed.length === 0 || trimmed.length > MAX_CONTENT_LENGTH) return;
-      await submit(crypto.randomUUID(), trimmed);
+      await submit(newUUID(), trimmed);
     },
     [submit],
   );
@@ -170,7 +171,7 @@ export function useChannelConversation(
       const users = stateRef.current.reactionDetails[messageId]?.[emoji] ?? [];
       const alreadyReacted = users.includes(currentUserId);
       const makeEvent = (type: ReactionEvent['type']): ReactionEvent => ({
-        eventId: crypto.randomUUID(),
+        eventId: newUUID(),
         type,
         channelId: targetChannel,
         messageId,

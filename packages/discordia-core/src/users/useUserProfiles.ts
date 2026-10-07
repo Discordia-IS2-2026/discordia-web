@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { MAX_USER_IDS_PER_REQUEST, usersApi } from '../api/users';
+import { usersApi } from '../api/users';
+import { MAX_USER_IDS_PER_REQUEST } from '../api/users';
 import type { PublicUser } from '../types/user';
 
 // Cache compartida entre canales: cada id se pide una sola vez por carga de la

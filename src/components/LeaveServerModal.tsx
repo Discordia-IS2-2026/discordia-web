@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ApiError } from '../api/client';
-import { getUserErrorMessage } from '../api/userError';
-import type { LeaveServerResponse, ServerSummary } from '../types/server';
+import { ApiError, getUserErrorMessage } from '@discordia/core';
+import type { LeaveServerResponse, ServerSummary } from '@discordia/core';
 
 interface LeaveServerModalProps {
   server: ServerSummary;

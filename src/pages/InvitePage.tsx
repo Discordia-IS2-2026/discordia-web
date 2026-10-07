@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
-import { getUserErrorMessage } from '../api/userError';
+import { getUserErrorMessage } from '@discordia/core';
 
-import { ApiError } from '../api/client';
-import { invitesApi } from '../api/invites';
+import { ApiError } from '@discordia/core';
+import { invitesApi } from '@discordia/core';
 import { useAppShell } from '../hooks/useAppShell';
-import type { InvitePreview } from '../types/invite';
+import type { InvitePreview } from '@discordia/core';
 
 type InviteErrorKind = 'invalid' | 'banned' | 'generic';
 

@@ -2,18 +2,19 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { usersApi } from '../api/users';
-import { clearUserProfilesCache } from '../hooks/useUserProfiles';
-import type { ServerMembersPage, ServerSummary } from '../types/server';
+import { clearUserProfilesCache, usersApi } from '@discordia/core';
+import type { ServerMembersPage, ServerSummary } from '@discordia/core';
+import type * as CoreNamespace from '@discordia/core';
 import { MembersSidebar } from './MembersSidebar';
 
 const mocks = vi.hoisted(() => ({
   listMembers: vi.fn(),
 }));
 
-vi.mock('../api/servers', () => ({
-  serversApi: { listMembers: mocks.listMembers },
-}));
+vi.mock('@discordia/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof CoreNamespace>();
+  return { ...actual, serversApi: { listMembers: mocks.listMembers } };
+});
 
 const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const memberId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

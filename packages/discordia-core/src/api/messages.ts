@@ -15,20 +15,19 @@ const messagePath = (channelId: string, messageId: string): string =>
   `${channelMessagesPath(channelId)}/${encodeURIComponent(messageId)}`;
 
 const buildHistoryQuery = ({ limit, cursor, direction }: GetHistoryParams): string => {
-  const params = new URLSearchParams();
+  const params: string[] = [];
 
   if (limit !== undefined) {
-    params.set('limit', String(limit));
+    params.push(`limit=${encodeURIComponent(String(limit))}`);
   }
   if (cursor) {
-    params.set('cursor', cursor);
+    params.push(`cursor=${encodeURIComponent(cursor)}`);
   }
   if (direction) {
-    params.set('direction', direction);
+    params.push(`direction=${encodeURIComponent(direction)}`);
   }
 
-  const query = params.toString();
-  return query ? `?${query}` : '';
+  return params.length > 0 ? `?${params.join('&')}` : '';
 };
 
 export const messagesApi = {

@@ -17,6 +17,45 @@ npm run dev
 
 Set `VITE_API_URL` in `.env` to the base URL of the Discordia API.
 
+## Direct messages
+
+Open **Messages** in the top navigation, or the envelope on the server rail.
+This area lists existing private conversations only. To start a private chat,
+open a server, right-click another user in the members sidebar and select
+**Mandar MD**. The same context menu offers **Transferir propiedad** only when
+you own the server and select another member. Your own account offers neither
+action. Selecting a user resumes their existing conversation, including one on
+a later inbox page. Existing private conversations remain available independently
+of shared servers.
+
+The first send creates the conversation. Replies always use `POST /direct-messages`
+with `recipientId`, `content` and a unique `clientMsgId`. Failed sends stay visible
+and their retry preserves that ID. History, pagination, own-message edit/delete
+and reactions use the private conversation endpoints. All REST calls go through
+the authenticated Gateway configured by `VITE_API_URL`; no new frontend env is needed.
+
+Messages uses one authenticated Socket.IO connection to the `/direct` namespace,
+through the existing Gateway WebSocket route. Messaging publishes private events
+to RabbitMQ; its fanout consumer delivers them exclusively to the two participants'
+user rooms, including their other tabs. New conversations, messages, edits, deletes
+and reactions appear automatically, without update buttons or periodic polling.
+On initial connection, reconnection and return to the tab, REST reconciles the
+inbox and the open chat, including edits and deletes missed while disconnected.
+History responses preserve newer events received while the request was in flight.
+Blocking, read state and the Mobile private-chat screen remain separate steps.
+
+Before manual testing, apply the additive Cassandra schema and rebuild Messaging
+and Gateway from their `feat/direct-messages-between-users` branches. See
+`discordia-messaging/docs/contracts/direct-messages.contract.md` for setup.
+With two Web sessions on Messages, send a first message: the conversation appears
+in the recipient's inbox automatically. Open it and reply, then test live edits,
+deletes and reactions. Disconnect a recipient, send and edit messages, then
+reconnect: the history must reconcile automatically. A third user must neither
+receive private events nor be allowed to open the conversation.
+
+`npm test` includes the new UI tests with mocked HTTP responses; `npm run build`
+and `npm run lint` validate the client and shared core.
+
 ## Server order events
 
 Set `VITE_RABBITMQ_WS_URL=ws://localhost:15674/ws` for direct Web STOMP subscriptions.

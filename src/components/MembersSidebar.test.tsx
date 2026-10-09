@@ -37,6 +37,171 @@ afterEach(() => {
 });
 
 describe('MembersSidebar', () => {
+  it('opens a direct message for another member and does not offer messaging oneself', async () => {
+    clearUserProfilesCache();
+    const getByIds = vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
+      { id: ownerId, name: 'Ana', avatar_url: null },
+      { id: memberId, name: 'Juan', avatar_url: null },
+    ]);
+    mocks.listMembers.mockResolvedValue({
+      data: [member('own-membership', ownerId), member('other-membership', memberId)],
+      nextCursor: null,
+    });
+    const onOpenDirectMessage = vi.fn();
+    render(
+      <MembersSidebar
+        isOpen
+        currentUserId={ownerId}
+        onClose={vi.fn()}
+        server={server}
+        onOpenDirectMessage={onOpenDirectMessage}
+      />,
+    );
+    const otherRow = (await screen.findByText('Juan')).closest('li')!;
+    fireEvent.contextMenu(otherRow, { clientX: 100, clientY: 100 });
+    const menu = screen.getByRole('menu', { name: 'Acciones para Juan' });
+    expect(
+      within(menu).queryByRole('menuitem', { name: 'Transferir propiedad' }),
+    ).not.toBeInTheDocument();
+    await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Mandar MD' }));
+    expect(onOpenDirectMessage).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Enviar mensaje a/ })).not.toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByText('Ana').closest('li')!);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    getByIds.mockRestore();
+    clearUserProfilesCache();
+  });
+
+  it.each([
+    {
+      label: 'owner selecting a member',
+      actor: ownerId,
+      target: memberId,
+      actions: ['Mandar MD', 'Transferir propiedad'],
+    },
+    {
+      label: 'member selecting the owner',
+      actor: memberId,
+      target: ownerId,
+      actions: ['Mandar MD'],
+    },
+    {
+      label: 'member selecting another member',
+      actor: memberId,
+      target: secondMemberId,
+      actions: ['Mandar MD'],
+    },
+    { label: 'owner selecting self', actor: ownerId, target: ownerId, actions: [] },
+    { label: 'member selecting self', actor: memberId, target: memberId, actions: [] },
+    {
+      label: 'self with different UUID casing',
+      actor: memberId.toUpperCase(),
+      target: memberId,
+      actions: [],
+    },
+    {
+      label: 'owner with different UUID casing',
+      actor: ownerId.toUpperCase(),
+      target: memberId,
+      actions: ['Mandar MD', 'Transferir propiedad'],
+    },
+    { label: 'missing authenticated user', actor: undefined, target: memberId, actions: [] },
+  ])('offers appropriate actions for $label', async ({ actor, target, actions }) => {
+    mocks.listMembers.mockResolvedValue({
+      data: [
+        member('owner', ownerId),
+        member('member', memberId),
+        member('second', secondMemberId),
+      ],
+      nextCursor: null,
+    });
+    const onOpenDirectMessage = vi.fn();
+    const onTransferOwnership = vi.fn();
+    render(
+      <MembersSidebar
+        isOpen
+        currentUserId={actor}
+        server={server}
+        onClose={vi.fn()}
+        onOpenDirectMessage={onOpenDirectMessage}
+        onTransferOwnership={onTransferOwnership}
+      />,
+    );
+    const row = (await screen.findByText(target.slice(0, 8))).closest('li')!;
+    fireEvent.contextMenu(row);
+    expect(screen.queryAllByRole('menuitem').map((item) => item.textContent)).toEqual(actions);
+    expect(onOpenDirectMessage).not.toHaveBeenCalled();
+    expect(onTransferOwnership).not.toHaveBeenCalled();
+    if (actions.length) {
+      await userEvent.setup().click(screen.getByRole('menuitem', { name: 'Mandar MD' }));
+      expect(onOpenDirectMessage).toHaveBeenCalledWith(expect.objectContaining({ userId: target }));
+      expect(onTransferOwnership).not.toHaveBeenCalled();
+    } else {
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(row).not.toHaveAttribute('tabindex');
+    }
+  });
+
+  it('supports the keyboard with both actions and dismisses the menu on Escape or outside click', async () => {
+    mocks.listMembers.mockResolvedValue({ data: [member('other', memberId)], nextCursor: null });
+    const onTransferOwnership = vi.fn();
+    const onOpenDirectMessage = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <MembersSidebar
+        isOpen
+        server={server}
+        currentUserId={ownerId}
+        onClose={vi.fn()}
+        onTransferOwnership={onTransferOwnership}
+        onOpenDirectMessage={onOpenDirectMessage}
+      />,
+    );
+    const row = (await screen.findByText(memberId.slice(0, 8))).closest('li')!;
+    row.focus();
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Mandar MD' })).toHaveFocus());
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('menuitem', { name: 'Transferir propiedad' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(onTransferOwnership).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
+    expect(onOpenDirectMessage).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    fireEvent.contextMenu(row);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    fireEvent.contextMenu(row);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('updates an open menu when ownership changes and closes it when the sidebar is hidden', async () => {
+    mocks.listMembers.mockResolvedValue({ data: [member('other', memberId)], nextCursor: null });
+    const props = {
+      server,
+      currentUserId: ownerId,
+      onClose: vi.fn(),
+      onOpenDirectMessage: vi.fn(),
+      onTransferOwnership: vi.fn(),
+    };
+    const view = render(<MembersSidebar {...props} isOpen />);
+    const row = (await screen.findByText(memberId.slice(0, 8))).closest('li')!;
+    fireEvent.contextMenu(row, { clientX: window.innerWidth, clientY: window.innerHeight });
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    const menu = screen.getByRole('menu');
+    expect(parseFloat(menu.style.top)).toBeLessThanOrEqual(window.innerHeight - 92);
+    const newServer = { ...server, ownerId: secondMemberId };
+    view.rerender(<MembersSidebar {...props} server={newServer} isOpen />);
+    expect(screen.getByRole('menuitem', { name: 'Mandar MD' })).toBeVisible();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Transferir propiedad' }),
+    ).not.toBeInTheDocument();
+    view.rerender(<MembersSidebar {...props} server={newServer} isOpen={false} />);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    view.rerender(<MembersSidebar {...props} server={newServer} isOpen />);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
   it('muestra el nombre de cada miembro cuando se resuelve su perfil', async () => {
     clearUserProfilesCache();
     const getByIds = vi.spyOn(usersApi, 'getByIds').mockResolvedValue([

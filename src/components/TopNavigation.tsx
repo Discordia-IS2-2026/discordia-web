@@ -1,3 +1,5 @@
+import { NavLink, useMatch } from 'react-router-dom';
+
 interface TopNavigationProps {
   serverName?: string;
   isMembersOpen?: boolean;
@@ -11,31 +13,40 @@ export function TopNavigation({
   onToggleMembers,
   onOpenOwnershipTransfers,
 }: TopNavigationProps) {
+  const isDirectMessages = Boolean(useMatch('/messages/*'));
   return (
     <header className="top-navigation">
       <div className="channel-heading">
-        <span aria-hidden="true">#</span>
-        <strong>{serverName ? 'general' : 'servers'}</strong>
+        <span aria-hidden="true">{isDirectMessages ? '@' : '#'}</span>
+        <strong>
+          {isDirectMessages ? 'Mensajes directos' : serverName ? 'general' : 'servers'}
+        </strong>
         <span className="channel-topic">
-          {serverName ? `${serverName} · Team-wide conversation` : 'Find your community'}
+          {isDirectMessages
+            ? 'Conversaciones privadas'
+            : serverName
+              ? `${serverName} · Team-wide conversation`
+              : 'Find your community'}
         </span>
       </div>
 
       <nav className="top-tabs" aria-label="Primary">
-        <button className="top-tab active" type="button">
+        <NavLink className={`top-tab${!isDirectMessages ? ' active' : ''}`} to="/app">
           <span aria-hidden="true">▣</span> Servers
-        </button>
-        <button className="top-tab" type="button">
+        </NavLink>
+        <NavLink className={`top-tab${isDirectMessages ? ' active' : ''}`} to="/messages">
           <span aria-hidden="true">▤</span> Messages
-        </button>
+        </NavLink>
       </nav>
 
       <div className="top-tools">
-        <label className="search-field">
-          <span className="visually-hidden">Search channels</span>
-          <input placeholder="Search channels..." type="search" />
-          <span aria-hidden="true">⌕</span>
-        </label>
+        {!isDirectMessages && (
+          <label className="search-field">
+            <span className="visually-hidden">Search channels</span>
+            <input placeholder="Search channels..." type="search" />
+            <span aria-hidden="true">⌕</span>
+          </label>
+        )}
         {onToggleMembers && (
           <button
             aria-controls="server-members-sidebar"

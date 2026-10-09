@@ -32,6 +32,9 @@ export function ServerRail({
         <span aria-hidden="true">D</span>
       </NavLink>
       <div className="rail-divider" />
+      <NavLink className="server-button" to="/messages" aria-label="Mensajes directos" title="Mensajes directos">
+        <span aria-hidden="true">✉</span>
+      </NavLink>
       <nav className="server-list" aria-label="Your servers">
         {isLoading && servers.length === 0 && (
           <span aria-label="Loading servers" className="rail-status rail-spinner" role="status" />

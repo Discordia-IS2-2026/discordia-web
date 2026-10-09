@@ -6,10 +6,16 @@ const MAX_CONTENT_LENGTH = 2000;
 interface MessageComposerProps {
   channelName: string | undefined;
   disabled?: boolean;
+  recipientName?: string;
   onSend: (content: string) => Promise<void>;
 }
 
-export function MessageComposer({ channelName, disabled = false, onSend }: MessageComposerProps) {
+export function MessageComposer({
+  channelName,
+  recipientName,
+  disabled = false,
+  onSend,
+}: MessageComposerProps) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -20,8 +26,11 @@ export function MessageComposer({ channelName, disabled = false, onSend }: Messa
   const resize = () => {
     const element = textareaRef.current;
     if (!element) return;
+    element.style.overflowY = 'hidden';
     element.style.height = 'auto';
-    element.style.height = `${Math.min(element.scrollHeight, 160)}px`;
+    const contentHeight = element.scrollHeight;
+    element.style.height = `${Math.min(contentHeight, 160)}px`;
+    element.style.overflowY = contentHeight > 160 ? 'auto' : 'hidden';
   };
 
   const handleSend = async () => {
@@ -52,7 +61,13 @@ export function MessageComposer({ channelName, disabled = false, onSend }: Messa
         }}
       >
         <textarea
-          aria-label={channelName ? `Mensaje para #${channelName}` : 'Mensaje'}
+          aria-label={
+            recipientName
+              ? `Mensaje para ${recipientName}`
+              : channelName
+                ? `Mensaje para #${channelName}`
+                : 'Mensaje'
+          }
           disabled={disabled}
           maxLength={MAX_CONTENT_LENGTH + 1}
           onChange={(event) => {
@@ -60,7 +75,13 @@ export function MessageComposer({ channelName, disabled = false, onSend }: Messa
             resize();
           }}
           onKeyDown={handleKeyDown}
-          placeholder={channelName ? `Escribe en #${channelName}` : 'Escribe un mensaje'}
+          placeholder={
+            recipientName
+              ? `Escribe a ${recipientName}`
+              : channelName
+                ? `Escribe en #${channelName}`
+                : 'Escribe un mensaje'
+          }
           ref={textareaRef}
           rows={1}
           value={value}

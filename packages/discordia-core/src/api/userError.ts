@@ -5,11 +5,11 @@ export function getUserErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
     switch (error.status) {
       case 401:
-        return 'Your session has expired. Log in again to continue.';
+        return 'Tu sesión expiró. Volvé a iniciar sesión para continuar.';
       case 403:
-        return 'You do not have permission to do this.';
+        return 'No tenés permiso para hacer esto.';
       case 429:
-        return 'Please wait a moment before trying again.';
+        return 'Esperá un momento antes de volver a intentarlo.';
     }
   }
 

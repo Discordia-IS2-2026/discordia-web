@@ -22,6 +22,12 @@ export interface DiscordiaConfig {
    * (comportamiento del proxy de Vite en desarrollo de la web).
    */
   messagingSocketUrl?: string;
+  /**
+   * URL base del socket de notificaciones (path /notifications/socket.io). Si se
+   * omite, usa la misma base que el socket de mensajería (`messagingSocketUrl`,
+   * o el mismo origen).
+   */
+  notificationsSocketUrl?: string;
   /** Direct RabbitMQ Web STOMP endpoint for server list notifications. */
   rabbitmqWsUrl?: string;
   rabbitmqOptions?: Pick<StompConfig, 'forceBinaryWSFrames' | 'appendMissingNULLonIncoming'>;

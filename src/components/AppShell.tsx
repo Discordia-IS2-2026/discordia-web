@@ -6,7 +6,7 @@ import { getUserErrorMessage, useServerOrderRealtime } from '@discordia/core';
 import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
 import { serversApi } from '@discordia/core';
-import { useAuth } from '@discordia/core';
+import { UnreadProvider, useAuth } from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
 import { CreateCategoryModal } from './CreateCategoryModal';
@@ -26,7 +26,16 @@ import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
 
+/** Shell autenticado: todo lo de adentro ve los indicadores de no leídos. */
 export function AppShell() {
+  return (
+    <UnreadProvider>
+      <AppShellContent />
+    </UnreadProvider>
+  );
+}
+
+function AppShellContent() {
   const orderRefresh = useRef<() => void>(() => {});
   const { user } = useAuth();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
@@ -251,12 +260,14 @@ export function AppShell() {
         serverId={serverId}
       />
       <TopNavigation
+        channels={channels}
         isMembersOpen={isMembersSidebarOpen}
         onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}
         onToggleMembers={
           currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined
         }
         serverName={displayedServer?.name}
+        servers={servers}
       />
       <main className="app-content">
         <Outlet context={shellContext} />

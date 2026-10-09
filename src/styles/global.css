@@ -143,6 +143,18 @@ a {
   object-fit: cover;
 }
 
+/* Servidor con mensajes sin leer: punto claro con aro del color del rail. */
+.unread-badge {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #f2f3f5;
+  box-shadow: 0 0 0 2px #0a0c10;
+}
+
 .rail-divider {
   flex: 0 0 2px;
   width: 32px;
@@ -266,6 +278,24 @@ a {
 .channel-item.selected {
   color: #f4f5f7;
   background: #252931;
+}
+
+/* Canal sin leer: en negrita y con una marca a la izquierda, sobre el padding del scroll. */
+.channel-item.unread {
+  position: relative;
+  color: #f4f5f7;
+  font-weight: 700;
+}
+
+.channel-unread-dot {
+  position: absolute;
+  top: 50%;
+  left: -8px;
+  width: 4px;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: #f2f3f5;
+  transform: translateY(-50%);
 }
 
 .invite-people-action {
@@ -820,6 +850,123 @@ a {
 .icon-button:hover {
   color: #fff;
   background: #232730;
+}
+
+.notifications-menu {
+  position: relative;
+}
+
+.notifications-toggle {
+  position: relative;
+}
+
+.notifications-toggle-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f2f3f5;
+  box-shadow: 0 0 0 2px #101319;
+}
+
+.notifications-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(340px, calc(100vw - 32px));
+  max-height: min(480px, 70vh);
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid #232730;
+  border-radius: 10px;
+  background: #18191c;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+}
+
+.notifications-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.9rem;
+}
+
+.notifications-mark-all {
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 5px;
+  color: #d5d7dc;
+  background: #232730;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.notifications-mark-all:hover:not(:disabled) {
+  background: #2b2f3a;
+}
+
+.notifications-empty {
+  margin: 14px 0 2px;
+  color: #9297a2;
+  font-size: 0.8rem;
+}
+
+.notifications-servers,
+.notifications-channels {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notifications-servers {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.notifications-server-name {
+  display: block;
+  margin-bottom: 4px;
+  color: #9297a2;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.notifications-channel-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  color: #f4f5f7;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.notifications-channel-link:hover,
+.notifications-channel-link:focus-visible {
+  background: #252931;
+}
+
+.notifications-channel-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notifications-channel-link time {
+  color: #8c919c;
+  font-size: 0.7rem;
+  font-weight: 500;
 }
 
 .app-content {
@@ -2173,6 +2320,10 @@ code {
     display: grid;
   }
 
+  .top-tools .notifications-toggle {
+    display: grid;
+  }
+
   .members-sidebar {
     position: fixed;
     z-index: 5;
@@ -2225,7 +2376,7 @@ code {
   }
 
   .top-tools .search-field,
-  .top-tools .icon-button:not(.members-toggle, .ownership-transfers-toggle) {
+  .top-tools .icon-button:not(.members-toggle, .ownership-transfers-toggle, .notifications-toggle) {
     display: none;
   }
 

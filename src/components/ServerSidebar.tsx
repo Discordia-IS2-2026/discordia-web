@@ -1,7 +1,7 @@
 import { getUserErrorMessage } from '@discordia/core';
 import { useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { useAuth } from '@discordia/core';
+import { useAuth, useUnread } from '@discordia/core';
 import type { Category, Channel, ChannelType, ServerSummary } from '@discordia/core';
 import { ChannelTopicModal } from './ChannelTopicModal';
 import { UserProfileMenu } from './UserProfileMenu';
@@ -437,11 +437,23 @@ function ChannelGroup({
   onDropChannel,
   serverId,
 }: ChannelGroupProps) {
+  const { isChannelUnread } = useUnread();
+
   return (
     <div className="channel-group">
       {channels.map((channel) => {
-        const content = (
+        // isChannelUnread ya excluye el canal abierto en ChannelView; `selected`
+        // cubre además el instante antes de que la vista lo registre.
+        const unread = isChannelUnread(channel.id);
+        const renderContent = (showUnread: boolean) => (
           <>
+            {showUnread && (
+              <span
+                aria-label="tiene mensajes sin leer"
+                className="channel-unread-dot"
+                role="img"
+              />
+            )}
             <span
               className={`channel-symbol${channel.type === 'VOICE' ? ' voice-symbol' : ''}`}
               aria-hidden="true"
@@ -478,25 +490,27 @@ function ChannelGroup({
           >
             {serverId ? (
               <NavLink
-                className={({ isActive }) => `channel-item${isActive ? ' selected' : ''}`}
+                className={({ isActive }) =>
+                  `channel-item${isActive ? ' selected' : unread ? ' unread' : ''}`
+                }
                 draggable={canDrag}
                 onDragStart={handleDragStart}
                 onDragEnd={onDragEnd}
                 title={channel.topic ?? undefined}
                 to={`/servers/${serverId}/channels/${channel.id}`}
               >
-                {content}
+                {({ isActive }) => renderContent(unread && !isActive)}
               </NavLink>
             ) : (
               <button
-                className="channel-item"
+                className={`channel-item${unread ? ' unread' : ''}`}
                 draggable={canDrag}
                 onDragStart={handleDragStart}
                 onDragEnd={onDragEnd}
                 title={channel.topic ?? undefined}
                 type="button"
               >
-                {content}
+                {renderContent(unread)}
               </button>
             )}
 

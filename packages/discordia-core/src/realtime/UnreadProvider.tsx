@@ -1,0 +1,212 @@
+import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import type { PropsWithChildren } from 'react';
+
+import { readStatesApi } from '../api/readStates';
+import { getStoredSession } from '../auth/authStorage';
+import { AuthContext } from '../auth/AuthContext';
+import { createNotificationsSocket } from './notificationsSocket';
+import type { NotificationsSocket, NotificationsSocketFactory } from './notificationsSocket';
+import { UnreadContext } from './UnreadContext';
+import type { UnreadContextValue } from './UnreadContext';
+import {
+  ackAllWatermark,
+  ackWatermark,
+  groupUnread,
+  initialUnreadState,
+  isUnread,
+  unreadReducer,
+  unreadServerIds,
+} from './unreadReducer';
+import type { ChannelActivityEvent, ReadStateUpdatedEvent } from '../types/readState';
+
+/** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
+const REJECTED_RETRY_MS = 5_000;
+
+const defaultIsVisible = (): boolean =>
+  typeof document === 'undefined' || document.visibilityState === 'visible';
+
+const logError = (message: string, error: unknown): void => {
+  console.warn(`[unread] ${message}`, error);
+};
+
+export interface UnreadProviderProps extends PropsWithChildren {
+  /** Inyectables para tests (o para otra plataforma). */
+  api?: Pick<typeof readStatesApi, 'list' | 'ack' | 'ackAll'>;
+  createSocket?: NotificationsSocketFactory;
+  /** Si la app está a la vista (web: document.visibilityState). */
+  isVisible?: () => boolean;
+}
+
+/**
+ * Indicadores de no leídos: GET /read-states al montar y en cada (re)conexión
+ * del socket de notificaciones, más los eventos en vivo. Si el GET o el socket
+ * fallan, se loguea y la app sigue sin indicadores hasta la próxima conexión.
+ */
+export function UnreadProvider({
+  children,
+  api = readStatesApi,
+  createSocket = createNotificationsSocket,
+  isVisible = defaultIsVisible,
+}: UnreadProviderProps) {
+  // Sin AuthProvider (algunos tests de pantallas) queda inactivo: sin
+  // sesión no hay GET ni socket, y los indicadores quedan vacíos.
+  const auth = useContext(AuthContext);
+  const userId = auth?.user?.id ?? null;
+  const accessToken = auth?.accessToken ?? null;
+
+  const [state, dispatch] = useReducer(unreadReducer, initialUnreadState);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
+  const activeChannelRef = useRef<string | null>(null);
+  const userIdRef = useRef(userId);
+  userIdRef.current = userId;
+  const isVisibleRef = useRef(isVisible);
+  isVisibleRef.current = isVisible;
+  const apiRef = useRef(api);
+  apiRef.current = api;
+
+  const fetchRef = useRef<AbortController | null>(null);
+  /** Último lastMessageId acked por canal: no repetir el mismo ack. */
+  const ackedRef = useRef(new Map<string, string>());
+
+  const refresh = useCallback(() => {
+    fetchRef.current?.abort();
+    const controller = new AbortController();
+    fetchRef.current = controller;
+    const since = stateRef.current.seq;
+
+    apiRef.current
+      .list(controller.signal)
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        dispatch({ type: 'snapshot', servers: response.servers, since });
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) logError('could not load read states', error);
+      });
+  }, []);
+
+  // Otro usuario (o logout): nada del estado anterior sirve.
+  useEffect(() => {
+    dispatch({ type: 'reset' });
+    ackedRef.current.clear();
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || !accessToken) return;
+    const sessionToken = accessToken;
+
+    let socket: NotificationsSocket | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const onConnect = () => refresh();
+    const onActivity = (event: ChannelActivityEvent) =>
+      dispatch({
+        type: 'activity',
+        event,
+        context: {
+          currentUserId: userIdRef.current,
+          activeChannelId: activeChannelRef.current,
+          isVisible: isVisibleRef.current(),
+        },
+      });
+    const onReadState = (event: ReadStateUpdatedEvent) =>
+      dispatch({ type: 'readStateUpdated', event });
+    const onConnectError = (error: Error) => {
+      logError('notifications socket connection failed', error);
+      // Rechazo del servidor (token vencido, membresías no disponibles): Socket.IO
+      // no reintenta solo. Se recrea con el token más nuevo guardado.
+      if (socket && !socket.active) {
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(open, REJECTED_RETRY_MS);
+      }
+    };
+
+    const close = () => {
+      if (!socket) return;
+      socket.off('connect', onConnect);
+      socket.off('connect_error', onConnectError);
+      socket.off('channel.activity', onActivity);
+      socket.off('read_state.updated', onReadState);
+      socket.disconnect();
+      socket = null;
+    };
+
+    function open() {
+      close();
+      try {
+        socket = createSocket(getStoredSession()?.access_token ?? sessionToken);
+      } catch (error) {
+        logError('could not create notifications socket', error);
+        return;
+      }
+      socket.on('connect', onConnect);
+      socket.on('connect_error', onConnectError);
+      socket.on('channel.activity', onActivity);
+      socket.on('read_state.updated', onReadState);
+    }
+
+    refresh();
+    open();
+
+    return () => {
+      clearTimeout(retryTimer);
+      close();
+      fetchRef.current?.abort();
+    };
+  }, [userId, accessToken, createSocket, refresh]);
+
+  const markChannelRead = useCallback(
+    (channelId: string, lastMessageId: string) => {
+      if (ackedRef.current.get(channelId) === lastMessageId) return;
+      ackedRef.current.set(channelId, lastMessageId);
+
+      const previous = stateRef.current.readUpTo.get(channelId);
+      const applied = ackWatermark(stateRef.current, channelId, lastMessageId);
+      dispatch({ type: 'ack', channelId, lastMessageId });
+
+      apiRef.current.ack(channelId, lastMessageId).catch((error: unknown) => {
+        logError('could not mark the channel as read', error);
+        ackedRef.current.delete(channelId);
+        dispatch({ type: 'ackFailed', channelId, applied, previous });
+        refresh();
+      });
+    },
+    [refresh],
+  );
+
+  const markAllRead = useCallback(async () => {
+    const previous = stateRef.current.readAllUpTo;
+    const applied = ackAllWatermark(stateRef.current);
+    dispatch({ type: 'ackAll' });
+    try {
+      await apiRef.current.ackAll();
+    } catch (error) {
+      logError('could not mark everything as read', error);
+      dispatch({ type: 'ackAllFailed', applied, previous });
+      refresh();
+      throw error;
+    }
+  }, [refresh]);
+
+  const setActiveChannel = useCallback((channelId: string | null) => {
+    activeChannelRef.current = channelId;
+    setActiveChannelId(channelId);
+  }, []);
+
+  const value = useMemo<UnreadContextValue>(
+    () => ({
+      isChannelUnread: (channelId) => isUnread(state, channelId, activeChannelId),
+      unreadServerIds: unreadServerIds(state, activeChannelId),
+      unreadByServer: groupUnread(state, activeChannelId),
+      markChannelRead,
+      markAllRead,
+      setActiveChannel,
+    }),
+    [state, activeChannelId, markChannelRead, markAllRead, setActiveChannel],
+  );
+
+  return <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>;
+}

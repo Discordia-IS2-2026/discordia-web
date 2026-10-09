@@ -8,6 +8,8 @@ import {
 } from '@discordia/core';
 import type { ServerSummary, UserOwnershipTransfer } from '@discordia/core';
 
+import { getOwnershipErrorMessage } from './ownershipErrors';
+
 type TransferAction = 'accept' | 'reject' | 'cancel';
 
 interface OwnershipTransfersModalProps {
@@ -109,10 +111,18 @@ export function OwnershipTransfersModal({
       if (caughtError instanceof ApiError && caughtError.status === 409) {
         setConfirmation(null);
         await loadTransfers();
-        setError(`La solicitud ya no puede resolverse en su estado actual. ${caughtError.message}`);
+        setError(
+          getOwnershipErrorMessage(
+            caughtError,
+            'La solicitud ya no puede resolverse en su estado actual.',
+          ),
+        );
       } else {
         setActionError(
-          getUserErrorMessage(caughtError, 'No se pudo resolver la transferencia de propiedad.'),
+          getOwnershipErrorMessage(
+            caughtError,
+            'No se pudo resolver la transferencia de propiedad.',
+          ),
         );
       }
     } finally {

@@ -19,6 +19,7 @@ export * from './types/ownershipTransfer';
 export * from './types/profile';
 export * from './types/server';
 export * from './types/user';
+export * from './types/voice';
 
 // Sesión persistida de auth.
 export {
@@ -48,6 +49,7 @@ export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';
 export { getUserErrorMessage } from './api/userError';
+export { voiceApi } from './api/voice';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';
@@ -56,3 +58,10 @@ export { useChannelRealtime } from './realtime/useChannelRealtime';
 export type { UseChannelRealtimeResult } from './realtime/useChannelRealtime';
 export { conversationReducer, initialConversationState, mergeMessages } from './realtime/conversationReducer';
 export type { ConversationAction, ConversationState, PendingMessage } from './realtime/conversationReducer';
+
+//Voz: presencia en tiempo real. La conexion de audio es especifica de cada
+//plataforma (livekit-client en web, @livekit/react-native en mobile) y vive en cada app
+export { useVoicePresence, VOICE_SOCKET_PATH } from './realtime/useVoicePresence';
+export type { UseVoicePresenceResult } from './realtime/useVoicePresence';
+export { voicePresenceReducer, initialVoicePresence } from './realtime/voicePresenceReducer';
+export type { VoicePresenceAction, VoicePresenceState } from './realtime/voicePresenceReducer';

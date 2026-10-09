@@ -19,6 +19,7 @@ export * from './types/ownershipTransfer';
 export * from './types/profile';
 export * from './types/server';
 export * from './types/user';
+export * from './types/direct';
 
 // Sesión persistida de auth.
 export {
@@ -42,6 +43,7 @@ export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
 export { clearUserProfilesCache, useUserProfiles } from './users/useUserProfiles';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
+export { directMessagesApi } from './api/directMessages';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';
 export { profileApi } from './api/profile';
@@ -51,6 +53,10 @@ export { getUserErrorMessage } from './api/userError';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';
+export { useDirectConversation } from './realtime/useDirectConversation';
+export { useDirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
+export type { DirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
+export type { ConversationView } from './realtime/useDirectConversation';
 export type { UseChannelConversationResult } from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
 export { useServerOrderRealtime } from './realtime/useServerOrderRealtime';

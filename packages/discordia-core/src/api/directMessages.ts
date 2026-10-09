@@ -1,0 +1,68 @@
+import { getAuthHeaders } from './authHeaders';
+import { apiClient } from './client';
+import type {
+  DirectConversation,
+  DirectConversationsPage,
+  DirectMessage,
+  DirectMessagePage,
+  DirectMessageReactions,
+} from '../types/direct';
+import type { GetHistoryParams, SendMessageInput } from '../types/message';
+
+const conversationPath = (id: string) => `/direct-conversations/${encodeURIComponent(id)}`;
+const messagePath = (conversationId: string, messageId: string) =>
+  `${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}`;
+
+export const directMessagesApi = {
+  list: (cursor?: string, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ limit: '50' });
+    if (cursor) query.set('cursor', cursor);
+    return apiClient.get<DirectConversationsPage>(`/direct-conversations?${query}`, {
+      headers: getAuthHeaders(),
+      signal,
+    });
+  },
+  getConversation: (id: string, signal?: AbortSignal) =>
+    apiClient.get<DirectConversation>(conversationPath(id), { headers: getAuthHeaders(), signal }),
+  // All sends use the recipient, including replies in an existing conversation.
+  send: (recipientId: string, input: SendMessageInput) =>
+    apiClient.post<DirectMessage>(
+      '/direct-messages',
+      { recipientId, ...input },
+      { headers: getAuthHeaders() },
+    ),
+  getHistory: (id: string, params: GetHistoryParams = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams({
+      limit: String(params.limit ?? 50),
+      direction: params.direction ?? 'before',
+    });
+    if (params.cursor) query.set('cursor', params.cursor);
+    return apiClient.get<DirectMessagePage>(`${conversationPath(id)}/messages?${query}`, {
+      headers: getAuthHeaders(),
+      signal,
+    });
+  },
+  edit: (conversationId: string, messageId: string, content: string) =>
+    apiClient.patch<DirectMessage>(
+      messagePath(conversationId, messageId),
+      { content },
+      { headers: getAuthHeaders() },
+    ),
+  remove: (conversationId: string, messageId: string) =>
+    apiClient.delete<void>(messagePath(conversationId, messageId), { headers: getAuthHeaders() }),
+  getReactions: (conversationId: string, messageId: string) =>
+    apiClient.get<DirectMessageReactions>(`${messagePath(conversationId, messageId)}/reactions`, {
+      headers: getAuthHeaders(),
+    }),
+  addReaction: (conversationId: string, messageId: string, emoji: string) =>
+    apiClient.put<void>(
+      `${messagePath(conversationId, messageId)}/reactions/${encodeURIComponent(emoji)}`,
+      undefined,
+      { headers: getAuthHeaders() },
+    ),
+  removeReaction: (conversationId: string, messageId: string, emoji: string) =>
+    apiClient.delete<void>(
+      `${messagePath(conversationId, messageId)}/reactions/${encodeURIComponent(emoji)}`,
+      { headers: getAuthHeaders() },
+    ),
+};

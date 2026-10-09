@@ -38,6 +38,8 @@ vi.mock('@discordia/core', async (importOriginal) => {
       logout: vi.fn(),
       updateUser: vi.fn(),
     }),
+    //La presencia de voz abre un socket: este test no la ejercita (tiene los suyos propios).
+    useVoicePresence: () => ({ presence: {}, isConnected: false }),
   };
 });
 

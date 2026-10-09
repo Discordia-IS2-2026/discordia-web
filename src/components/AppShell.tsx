@@ -25,6 +25,7 @@ import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
+import { VoiceProvider } from '../voice/VoiceProvider';
 
 export function AppShell() {
   const { user } = useAuth();
@@ -149,6 +150,8 @@ export function AppShell() {
   };
 
   return (
+    // La voz vive en el AppShell para que el audio siga al navegar entre canales.
+    <VoiceProvider>
     <div
       className={`app-shell${currentServer && isMembersSidebarOpen ? ' members-panel-open' : ''}`}
     >
@@ -456,5 +459,6 @@ export function AppShell() {
         />
       )}
     </div>
+    </VoiceProvider>
   );
 }

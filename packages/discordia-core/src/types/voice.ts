@@ -1,18 +1,20 @@
-//Tipos de voz compartidos por web y mobile
+// Tipos de voz compartidos por web y mobile. Reflejan el contrato de discordia-voice
+// (discordia-docs/contracts/voice-api.md): si cambia alla, cambia aca.
 
-//Alguien conectado a un canal de voz
+/** Alguien conectado a un canal de voz. */
 export interface VoiceParticipant {
   userId: string;
   name: string;
   avatarUrl: string | null;
-  //Microfono silenciado. En el snapshot viene del SFU; en los deltas no viaja
+  /** Microfono silenciado. En el snapshot viene del SFU; en los deltas no viaja. */
   muted: boolean;
   joinedAt: string;
 }
 
-
-//Respuesta de POST /voice/channels/:id/join. Con `url` y `token` el cliente se conecta
-//al SFU por WebRTC: el AUDIO nunca pasa por nuestros servicios
+/**
+ * Respuesta de POST /voice/channels/:id/join. Con `url` y `token` el cliente se conecta
+ * al SFU por WebRTC: el AUDIO nunca pasa por nuestros servicios.
+ */
 export interface VoiceJoinResponse {
   url: string;
   token: string;
@@ -27,7 +29,7 @@ export interface VoiceParticipantsResponse {
   participants: VoiceParticipant[];
 }
 
-//Delta de presencia que llega por el socket (voice:joined / voice:left)
+/** Delta de presencia que llega por el socket (voice:joined / voice:left). */
 export interface VoicePresenceEvent {
   eventId: string;
   occurredAt: string;
@@ -38,7 +40,7 @@ export interface VoicePresenceEvent {
   avatarUrl: string | null;
 }
 
-//Respuesta (ack) de presence:subscribe: el snapshot al que se aplican los deltas
+/** Respuesta (ack) de presence:subscribe: el snapshot al que se aplican los deltas. */
 export interface VoiceSubscribeAck {
   channels: Record<string, VoiceParticipant[]>;
   denied: string[];

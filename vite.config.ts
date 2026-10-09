@@ -20,6 +20,14 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       ws: true,
     };
+
+    // Presencia de voz (SCRUM-24): el gateway rutea /voice-socket hacia discordia-voice.
+    // El REST de voz (/voice/...) ya pasa por el proxy /api.
+    proxy['/voice-socket'] = {
+      target: apiTarget,
+      changeOrigin: true,
+      ws: true,
+    };
   }
 
   return {

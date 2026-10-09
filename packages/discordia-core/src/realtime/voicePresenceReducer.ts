@@ -1,10 +1,10 @@
 import type { VoiceParticipant, VoicePresenceEvent, VoiceSubscribeAck } from '../types/voice';
 
-//Estado de presencia: para cada canal, quien esta conectado.
-//Protocolo "snapshot + deltas": el snapshot reemplaza el estado del canal (es la verdad
-//actual) y los deltas (joined/left) lo van ajustando. Todas las acciones son
-//idempotentes: aplicar dos veces el mismo delta deja el mismo resultado, asi un evento
-//duplicado o fuera de orden no corrompe la lista
+// Estado de presencia: para cada canal, quien esta conectado.
+// Protocolo "snapshot + deltas": el snapshot REEMPLAZA el estado del canal (es la verdad
+// actual) y los deltas (joined/left) lo van ajustando. Todas las acciones son
+// idempotentes: aplicar dos veces el mismo delta deja el mismo resultado, asi un evento
+// duplicado o fuera de orden no corrompe la lista.
 export type VoicePresenceState = Record<string, VoiceParticipant[]>;
 
 export type VoicePresenceAction =
@@ -21,8 +21,8 @@ export function voicePresenceReducer(
 ): VoicePresenceState {
   switch (action.type) {
     case 'snapshot': {
-      //Los canales denegados se quitan (perdio acceso); los no verificables se conservan
-      //tal como estaban para no "vaciar" la lista por un fallo transitorio.
+      // Los canales denegados se quitan (perdio acceso); los no verificables se conservan
+      // tal como estaban para no "vaciar" la lista por un fallo transitorio.
       const next: VoicePresenceState = { ...state };
       for (const id of action.ack.denied) delete next[id];
       for (const [id, participants] of Object.entries(action.ack.channels)) next[id] = participants;
@@ -31,13 +31,13 @@ export function voicePresenceReducer(
     case 'joined': {
       const { event } = action;
       const current = state[event.channelId] ?? [];
-      //Ya estaba (evento duplicado o llego tambien en el snapshot): no se duplica
+      // Ya estaba (evento duplicado o llego tambien en el snapshot): no se duplica.
       if (current.some((p) => p.userId === event.userId)) return state;
       const participant: VoiceParticipant = {
         userId: event.userId,
         name: event.name,
         avatarUrl: event.avatarUrl,
-        //El delta no trae el estado del microfono: se asume activo hasta el proximo snapshot
+        // El delta no trae el estado del microfono: se asume activo hasta el proximo snapshot.
         muted: false,
         joinedAt: event.occurredAt,
       };

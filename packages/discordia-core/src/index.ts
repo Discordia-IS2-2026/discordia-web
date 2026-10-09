@@ -59,8 +59,8 @@ export type { UseChannelRealtimeResult } from './realtime/useChannelRealtime';
 export { conversationReducer, initialConversationState, mergeMessages } from './realtime/conversationReducer';
 export type { ConversationAction, ConversationState, PendingMessage } from './realtime/conversationReducer';
 
-//Voz: presencia en tiempo real. La conexion de audio es especifica de cada
-//plataforma (livekit-client en web, @livekit/react-native en mobile) y vive en cada app
+// Voz: presencia en tiempo real (SCRUM-24). La conexion de AUDIO es especifica de cada
+// plataforma (livekit-client en web, @livekit/react-native en mobile) y vive en cada app.
 export { useVoicePresence, VOICE_SOCKET_PATH } from './realtime/useVoicePresence';
 export type { UseVoicePresenceResult } from './realtime/useVoicePresence';
 export { voicePresenceReducer, initialVoicePresence } from './realtime/voicePresenceReducer';

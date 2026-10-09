@@ -11,26 +11,27 @@ import {
   type VoicePresenceState,
 } from './voicePresenceReducer';
 
-//channelId -> participantes conectados
 export interface UseVoicePresenceResult {
+  /** channelId -> participantes conectados. */
   presence: VoicePresenceState;
   isConnected: boolean;
 }
 
-//Path del Socket.IO de discordia-voice. Distinto de /socket.io (mensajeria) para que el
-//gateway pueda rutear cada upgrade al servicio correcto
+// Path del Socket.IO de discordia-voice. Distinto de /socket.io (mensajeria) para que el
+// gateway pueda rutear cada upgrade al servicio correcto.
 export const VOICE_SOCKET_PATH = '/voice-socket';
 
 /**
-   Mantiene en tiempo real la lista de participantes de los canales de voz
- * que se le pasan (los del servidor que el usuario esta mirando)
- * Reconexion: las "rooms" de Socket.IO se pierden al reconectar, asi que en cada `connect`
+ * SCRUM-24 CA2: mantiene en tiempo real la lista de participantes de los canales de voz
+ * que se le pasan (los del servidor que el usuario esta mirando).
+ *
+ * Reconexion: las "rooms" de Socket.IO se pierden al reconectar, asi que en CADA `connect`
  * se vuelve a suscribir. El ack trae el snapshot actual, que repara cualquier evento
  * perdido mientras estuvo desconectado.
  */
 export function useVoicePresence(
   channelIds: readonly string[],
-  //Inyectable para tests (evita mockear el modulo): por defecto es el `io` real de socket.io-client
+  // Inyectable para tests (evita mockear el modulo): por defecto es el `io` real de socket.io-client.
   createSocket: typeof io = io,
 ): UseVoicePresenceResult {
   const { user, accessToken } = useAuth();
@@ -38,8 +39,8 @@ export function useVoicePresence(
   const [presence, dispatch] = useReducer(voicePresenceReducer, initialVoicePresence);
   const [isConnected, setIsConnected] = useState(false);
 
-  //El efecto se re-ejecuta solo si cambia el conjunto de canales, no por
-  //una nueva referencia de array en cada render.
+  // Clave estable: el efecto se re-ejecuta solo si cambia el CONJUNTO de canales, no por
+  // una nueva referencia de array en cada render.
   const channelKey = [...channelIds].sort().join(',');
 
   useEffect(() => {
@@ -53,8 +54,8 @@ export function useVoicePresence(
 
     const socket: Socket = createSocket(config.voiceSocketUrl, {
       path: VOICE_SOCKET_PATH,
-      //El gateway autentica el upgrade leyendo ?token= (un navegador no puede mandar
-      //headers en un WebSocket); voz vuelve a verificar el JWT desde `auth`.
+      // El gateway autentica el upgrade leyendo ?token= (un navegador no puede mandar
+      // headers en un WebSocket); voz vuelve a verificar el JWT desde `auth`.
       auth: { token: accessToken },
       query: { token: accessToken },
       transports: ['websocket'],
@@ -63,7 +64,7 @@ export function useVoicePresence(
 
     const subscribe = () => {
       socket.emit('presence:subscribe', { channelIds: ids }, (ack: VoiceSubscribeAck | { error: string }) => {
-        if ('error' in ack) return; //payload invalido: no deberia pasar con ids de la API
+        if ('error' in ack) return; // payload invalido: no deberia pasar con ids de la API
         dispatch({ type: 'snapshot', ack });
       });
     };

@@ -13,6 +13,7 @@ configureDiscordia({
   // El gateway solo autentica el upgrade del WebSocket (routes/upgrade.ts), no
   // proxya el polling HTTP de /socket.io: forzamos WebSocket para el socket.
   socketOptions: { transports: ['websocket'] },
+  rabbitmqWsUrl: import.meta.env.VITE_RABBITMQ_WS_URL,
   storage: createWebStorage(),
 });
 

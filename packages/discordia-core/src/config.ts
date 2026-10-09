@@ -1,4 +1,5 @@
 import type { ManagerOptions, SocketOptions } from 'socket.io-client';
+import type { StompConfig } from '@stomp/stompjs';
 
 import type { StorageAdapter } from './storage';
 
@@ -27,6 +28,9 @@ export interface DiscordiaConfig {
    * o el mismo origen).
    */
   notificationsSocketUrl?: string;
+  /** Direct RabbitMQ Web STOMP endpoint for server list notifications. */
+  rabbitmqWsUrl?: string;
+  rabbitmqOptions?: Pick<StompConfig, 'forceBinaryWSFrames' | 'appendMissingNULLonIncoming'>;
   /** Opciones extra para el socket de mensajería (ej: transports: ['websocket'] en React Native). */
   socketOptions?: Partial<ManagerOptions & SocketOptions>;
 }

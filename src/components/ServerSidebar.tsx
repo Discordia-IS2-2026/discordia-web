@@ -1,10 +1,19 @@
 import { getUserErrorMessage } from '@discordia/core';
-import { useRef, useState } from 'react';
+import { Fragment, useMemo, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { useAuth } from '@discordia/core';
-import type { Category, Channel, ChannelType, ServerSummary } from '@discordia/core';
+import { useAuth, useVoicePresence } from '@discordia/core';
+import type {
+  Category,
+  Channel,
+  ChannelType,
+  ServerSummary,
+  VoicePresenceState,
+} from '@discordia/core';
 import { ChannelTopicModal } from './ChannelTopicModal';
 import { UserProfileMenu } from './UserProfileMenu';
+import { VoiceBar } from './voice/VoiceBar';
+import { VoiceParticipantList } from './voice/VoiceParticipantList';
+import { useVoice } from '../voice/useVoice';
 
 interface ServerSidebarProps {
   server?: Pick<ServerSummary, 'name'>;
@@ -38,6 +47,12 @@ export function ServerSidebar({
   onOpenSettings,
 }: ServerSidebarProps) {
   const { logout } = useAuth();
+  //Presencia de voz en tiempo real de los canales de ESTE servidor.
+  const voiceChannelIds = useMemo(
+    () => channels.filter((channel) => channel.type === 'VOICE').map((channel) => channel.id),
+    [channels],
+  );
+  const { presence: voicePresence } = useVoicePresence(voiceChannelIds);
   const [draggedChannel, setDraggedChannel] = useState<Channel | null>(null);
   const [dropCategoryId, setDropCategoryId] = useState<string | null | undefined>(undefined);
   const [isMoving, setIsMoving] = useState(false);
@@ -71,6 +86,7 @@ export function ServerSidebar({
       onDragEnd={endDrag}
       onViewTopic={(channel) => setTopicChannelId(channel.id)}
       serverId={serverId}
+      voicePresence={voicePresence}
     />
   );
 
@@ -244,6 +260,9 @@ export function ServerSidebar({
         )}
       </div>
 
+      {/*Panel de voz conectada (mute / salir). */}
+      <VoiceBar />
+
       <div className="user-panel">
         <UserProfileMenu />
         <button className="logout-button" onClick={logout} title="Log out" type="button">
@@ -281,6 +300,7 @@ interface ChannelGroupProps {
   serverId?: string;
   onEdit?: (channel: Channel) => void;
   onViewTopic: (channel: Channel) => void;
+  voicePresence: VoicePresenceState;
 }
 
 function ChannelGroup({
@@ -292,7 +312,9 @@ function ChannelGroup({
   onDragStart,
   onDragEnd,
   serverId,
+  voicePresence,
 }: ChannelGroupProps) {
+  const voice = useVoice();
   return (
     <div className="channel-group">
       {channels.map((channel) => {
@@ -318,12 +340,32 @@ function ChannelGroup({
           onDragStart(channel);
         };
 
+        const isVoice = channel.type === 'VOICE';
+        const isActiveVoice = voice.activeChannel?.id === channel.id;
+
         return (
+          <Fragment key={channel.id}>
           <div
             className={`channel-row${draggedChannelId === channel.id ? ' channel-dragging' : ''}`}
-            key={channel.id}
           >
-            {serverId ? (
+            {isVoice ? (
+              //Un canal de voz no abre un chat: al hacer click, te conecta a la voz.
+              <button
+                aria-label={`Unirse al canal de voz ${channel.name}`}
+                className={`channel-item voice-channel${isActiveVoice ? ' selected' : ''}`}
+                disabled={voice.status === 'connecting'}
+                draggable={canDrag}
+                onClick={() =>
+                  void voice.join({ id: channel.id, name: channel.name, serverId: channel.serverId })
+                }
+                onDragStart={handleDragStart}
+                onDragEnd={onDragEnd}
+                title={channel.topic ?? undefined}
+                type="button"
+              >
+                {content}
+              </button>
+            ) : serverId ? (
               <NavLink
                 className={({ isActive }) => `channel-item${isActive ? ' selected' : ''}`}
                 draggable={canDrag}
@@ -369,6 +411,14 @@ function ChannelGroup({
               </button>
             )}
           </div>
+          {/*Quienes estan conectados, en tiempo real, debajo del canal de voz*/}
+          {isVoice && (
+            <VoiceParticipantList
+              liveMuted={isActiveVoice ? voice.liveMuted : undefined}
+              participants={voicePresence[channel.id] ?? []}
+            />
+          )}
+          </Fragment>
         );
       })}
     </div>

@@ -15,11 +15,11 @@ export interface DirectMessagesRealtime {
   subscribe: (listener: Listener) => () => void;
 }
 const EVENTS = [
-  'direct.message.created',
-  'direct.message.updated',
-  'direct.message.deleted',
-  'direct.reaction.added',
-  'direct.reaction.removed',
+  'dm.created',
+  'dm.updated',
+  'dm.deleted',
+  'dm.reaction.added',
+  'dm.reaction.removed',
 ] as const;
 
 /** One authenticated inbox socket, shared by all private conversations on screen. */

@@ -26,11 +26,11 @@ export interface DirectMessageReactions {
 
 export type DirectEvent = { eventId: string; conversation: DirectConversation } & (
   | {
-      type: 'direct.message.created' | 'direct.message.updated' | 'direct.message.deleted';
+      type: 'dm.created' | 'dm.updated' | 'dm.deleted';
       message: DirectMessage;
     }
   | {
-      type: 'direct.reaction.added' | 'direct.reaction.removed';
+      type: 'dm.reaction.added' | 'dm.reaction.removed';
       messageId: string;
       userId: string;
       emoji: string;

@@ -384,9 +384,9 @@ describe('first Web version of direct messages', () => {
   it('shows incoming edits live without refresh buttons', async () => {
     open();
     await screen.findByText('Primer mensaje privado');
-    socketEvent('direct.message.updated', {
+    socketEvent('dm.updated', {
       eventId: 'edit-1',
-      type: 'direct.message.updated',
+      type: 'dm.updated',
       conversation,
       message: { ...initial, content: 'Editado desde la otra sesión', edited: true },
     });
@@ -398,9 +398,9 @@ describe('first Web version of direct messages', () => {
     inbox = [];
     open('/messages');
     await screen.findByText(/Todavía no tenés conversaciones/);
-    socketEvent('direct.message.created', {
+    socketEvent('dm.created', {
       eventId: 'incoming-1',
-      type: 'direct.message.created',
+      type: 'dm.created',
       conversation,
       message: { ...initial, authorId: B, content: 'Hola desde Juan' },
     });
@@ -419,16 +419,16 @@ describe('first Web version of direct messages', () => {
       content: 'En vivo',
       createdAt: '2026-10-08T15:01:00Z',
     };
-    socketEvent('direct.message.created', {
+    socketEvent('dm.created', {
       eventId: 'created-1',
-      type: 'direct.message.created',
+      type: 'dm.created',
       conversation,
       message: incoming,
     });
     expect(await screen.findByText('En vivo')).toBeVisible();
-    socketEvent('direct.reaction.added', {
+    socketEvent('dm.reaction.added', {
       eventId: 'reaction-1',
-      type: 'direct.reaction.added',
+      type: 'dm.reaction.added',
       conversation,
       messageId: incoming.messageId,
       userId: B,
@@ -436,9 +436,9 @@ describe('first Web version of direct messages', () => {
       reactions: [{ emoji: '👍', count: 1, userIds: [B] }],
     });
     expect(await screen.findByTitle('Reaccionar')).toHaveTextContent('👍');
-    socketEvent('direct.message.deleted', {
+    socketEvent('dm.deleted', {
       eventId: 'deleted-1',
-      type: 'direct.message.deleted',
+      type: 'dm.deleted',
       conversation,
       message: { ...incoming, content: '', deleted: true, reactionsCount: 0 },
     });
@@ -462,9 +462,9 @@ describe('first Web version of direct messages', () => {
     });
     open();
     expect(await screen.findByRole('textbox', { name: 'Mensaje para Juan' })).toBeDisabled();
-    socketEvent('direct.message.updated', {
+    socketEvent('dm.updated', {
       eventId: 'edit-during-load',
-      type: 'direct.message.updated',
+      type: 'dm.updated',
       conversation,
       message: { ...initial, content: 'Edición más reciente', edited: true },
     });
@@ -483,9 +483,9 @@ describe('first Web version of direct messages', () => {
     });
     open();
     await screen.findByText('Primer mensaje privado');
-    socketEvent('direct.message.created', {
+    socketEvent('dm.created', {
       eventId: 'foreign',
-      type: 'direct.message.created',
+      type: 'dm.created',
       conversation: { ...conversation, participantIds: [B, C] },
       message: { ...initial, content: 'No debe llegar' },
     });

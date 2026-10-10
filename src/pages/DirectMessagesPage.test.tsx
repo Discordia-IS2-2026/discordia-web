@@ -12,6 +12,7 @@ import {
 } from '@discordia/core';
 import type { AuthContextValue, DirectConversation, DirectMessage } from '@discordia/core';
 import { DirectMessagesPage } from './DirectMessagesPage';
+import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 
 interface TestSocket {
   handlers: Map<string, (...args: unknown[]) => void>;
@@ -94,15 +95,17 @@ function Shell() {
 function open(path = `/messages/${CHAT}`) {
   return render(
     <AuthContext.Provider value={auth}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route element={<Shell />}>
-            <Route path="messages" element={<DirectMessagesPage />} />
-            <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />
-            <Route path="messages/:conversationId" element={<DirectMessagesPage />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
+      <DirectMessagesRealtimeProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route element={<Shell />}>
+              <Route path="messages" element={<DirectMessagesPage />} />
+              <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />
+              <Route path="messages/:conversationId" element={<DirectMessagesPage />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </DirectMessagesRealtimeProvider>
     </AuthContext.Provider>,
   );
 }

@@ -7,6 +7,7 @@ import { storeSession, removeStoredSession } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 import { AppShell } from './AppShell';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
+import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 
 const auth = vi.hoisted(() => ({
   refreshOrder: null as (() => void) | null,
@@ -86,24 +87,26 @@ function LocationProbe() {
 
 function renderApp(initialEntry = `/servers/${server.id}`) {
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route path="servers/:serverId" element={<LocationProbe />} />
-          <Route path="app" element={<LocationProbe />} />
-          <Route path="messages/new/:recipientId" element={<LocationProbe />} />
-          <Route
-            path="messages"
-            element={
-              <>
-                <LocationProbe />
-                <DirectMessagesPage />
-              </>
-            }
-          />
-        </Route>
-      </Routes>
-    </MemoryRouter>,
+    <DirectMessagesRealtimeProvider>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="servers/:serverId" element={<LocationProbe />} />
+            <Route path="app" element={<LocationProbe />} />
+            <Route path="messages/new/:recipientId" element={<LocationProbe />} />
+            <Route
+              path="messages"
+              element={
+                <>
+                  <LocationProbe />
+                  <DirectMessagesPage />
+                </>
+              }
+            />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </DirectMessagesRealtimeProvider>,
   );
 }
 

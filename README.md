@@ -36,8 +36,13 @@ and their retry preserves that ID. History, pagination, own-message edit/delete
 and reactions use the private conversation endpoints. All REST calls go through
 the authenticated Gateway configured by `VITE_API_URL`; no new frontend env is needed.
 
-Messages uses one authenticated Socket.IO connection to the `/direct` namespace,
-through the existing Gateway WebSocket route. Messaging publishes private events
+Web keeps one authenticated Socket.IO connection to the `/direct` namespace for
+the session, through the existing Gateway WebSocket route. The connection remains
+active when navigating between servers, channels and Messages, and closes on
+logout. The Messages page subscribes to that shared connection; other session
+consumers can use `useSessionDirectMessagesRealtime().subscribe` to receive events
+without opening another socket. Visual notifications are not implemented here.
+Messaging publishes private events
 to RabbitMQ; its fanout consumer delivers them exclusively to the two participants'
 user rooms, including their other tabs. New conversations, messages, edits, deletes
 and reactions appear automatically, without update buttons or periodic polling.

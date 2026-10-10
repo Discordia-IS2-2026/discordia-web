@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider, configureDiscordia, createWebStorage } from '@discordia/core';
 
 import { AppRoutes } from './routes/AppRoutes';
+import { DirectMessagesRealtimeProvider } from './realtime/DirectMessagesRealtimeProvider';
 import './styles/global.css';
 
 configureDiscordia({
@@ -27,7 +28,9 @@ createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <AppRoutes />
+        <DirectMessagesRealtimeProvider>
+          <AppRoutes />
+        </DirectMessagesRealtimeProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

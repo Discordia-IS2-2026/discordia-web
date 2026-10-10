@@ -6,13 +6,13 @@ import {
   getUserErrorMessage,
   useAuth,
   useDirectConversation,
-  useDirectMessagesRealtime,
   useUserProfiles,
 } from '@discordia/core';
 import type { DirectConversation, DirectEvent, DirectMessagesRealtime } from '@discordia/core';
 import { MessageComposer } from '../components/messaging/MessageComposer';
 import { MessageList } from '../components/messaging/MessageList';
 import { UserProfileMenu } from '../components/UserProfileMenu';
+import { useSessionDirectMessagesRealtime } from '../hooks/useSessionDirectMessagesRealtime';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -70,7 +70,9 @@ export function DirectMessagesPage() {
       ...current.filter((item) => item.conversationId !== event.conversation.conversationId),
     ]);
   }, []);
-  const realtime = useDirectMessagesRealtime(eventReceived);
+  const realtime = useSessionDirectMessagesRealtime();
+  const { subscribe } = realtime;
+  useEffect(() => subscribe(eventReceived), [subscribe, eventReceived]);
   useEffect(() => {
     if (realtime.syncVersion) void load();
   }, [realtime.syncVersion, load]);

@@ -54,8 +54,33 @@ The shared core listens to `dm.created`, `dm.updated`, `dm.deleted`,
 Socket.IO event names. The RabbitMQ creation event contains no text; Messaging
 loads the stored message before forwarding the full snapshot to the private chat.
 Deploy Messaging and Web together and rebuild Mobile with the updated core.
-Existing clients listening to `direct.*` must be updated. DM blocking is enforced
-in the backend; blocking controls and read state remain separate steps.
+Existing clients listening to `direct.*` must be updated. Web offers **Bloquear
+usuario** and **Desbloquear usuario** in the private chat header and the member
+context menu. Both actions require confirmation; canceling leaves the block unchanged.
+The controls load the current user's block and send availability through the
+authenticated Messaging endpoints. A block in either direction prevents new DMs
+for both participants and preserves history. The chat shows **Bloqueaste a este
+usuario** with an unblock action for your own block; otherwise it shows **No se
+puede enviar el mensaje** when sending is unavailable. The composer and failed-send
+retry buttons remain disabled while sending is unavailable or its state is unknown.
+If a send discovers a block, Web shows the informational notice and restores the
+text to the draft, without a failed-message row or an error retry button. Network
+and service failures retain their existing error and idempotent retry behavior.
+Unblocking removes only your block; another participant's block still prevents sending.
+Status is checked when opening the chat, on socket connection/reconnection and
+returning to a connected tab, and after a blocked send. No block-change RabbitMQ
+event or periodic polling is added; a remote change in an already focused chat
+is detected on the next send or reconciliation.
+Failed changes keep the last confirmed state and can be retried. Read state and
+Mobile also provides confirmed block controls and informational chat notices,
+sharing `useDirectBlock` from `@discordia/core`. Read state remains a separate step.
+Deploy the updated Messaging
+response `{ blocked, canSend }` together with this Web version.
+
+The member menu shows block actions only after their state is loaded. If the
+lookup fails, reopening the menu retries it; lookup errors remain available in
+the private chat header. After updating backend code, rebuild the local Messaging
+container so the running image includes the block endpoints.
 
 Before manual testing, apply the additive Cassandra schema and rebuild Messaging
 and Gateway from their `feat/direct-messages-between-users` branches. See

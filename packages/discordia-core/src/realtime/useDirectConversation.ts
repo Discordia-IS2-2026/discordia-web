@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { directMessagesApi } from '../api/directMessages';
+import { ApiError } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 import type { DirectMessage, DirectEvent } from '../types/direct';
 import type { DirectMessagesRealtime } from './useDirectMessagesRealtime';
@@ -34,14 +35,31 @@ const displayMessage = ({ conversationId, ...message }: DirectMessage): Message 
   ...message,
   channelId: conversationId,
 });
-const errorMessage = (error: unknown) =>
-  error instanceof Error ? error.message : 'No se pudo completar la operación.';
+const isBlockedSend = (error: unknown) => {
+  if (error instanceof ApiError && error.status === 403) {
+    const detail = error.body?.error;
+    if (
+      detail &&
+      typeof detail === 'object' &&
+      'code' in detail &&
+      detail.code === 'direct_message_blocked'
+    ) {
+      return true;
+    }
+  }
+  return false;
+};
+const errorMessage = (error: unknown) => {
+  if (isBlockedSend(error)) return 'No podés enviar mensajes directos a este usuario.';
+  return error instanceof Error ? error.message : 'No se pudo completar la operación.';
+};
 
 export function useDirectConversation(
   recipientId: string,
   conversationId: string | undefined,
   onCreated: (conversationId: string) => void,
   realtime?: DirectMessagesRealtime,
+  onSendBlocked?: (content: string) => void,
 ): ConversationView & { syncError: string | null } {
   const { user } = useAuth();
   const [state, dispatch] = useReducer(conversationReducer, initialConversationState);
@@ -182,11 +200,19 @@ export function useDirectConversation(
         dispatch({ type: 'send/success', message: displayMessage(message) });
         if (!conversationId) onCreated(message.conversationId);
       } catch (error) {
-        if (activeRef.current === scope)
+        if (activeRef.current === scope) {
+          if (isBlockedSend(error) && onSendBlocked) {
+            // The client presents a known delivery restriction as chat state.
+            // Return the unsent text to its composer instead of an error row.
+            dispatch({ type: 'send/cancel', clientMsgId });
+            onSendBlocked(content);
+            return;
+          }
           dispatch({ type: 'send/error', clientMsgId, error: errorMessage(error) });
+        }
       }
     },
-    [recipientId, conversationId, onCreated, scope],
+    [recipientId, conversationId, onCreated, scope, onSendBlocked],
   );
 
   const send = useCallback(

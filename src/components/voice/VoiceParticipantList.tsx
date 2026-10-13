@@ -1,5 +1,7 @@
 import type { VoiceParticipant } from '@discordia/core';
 
+import { MicIcon } from './VoiceIcons';
+
 interface VoiceParticipantListProps {
   participants: VoiceParticipant[];
   /** Estado de microfono en vivo (solo existe para el canal al que estoy conectado). */
@@ -7,7 +9,7 @@ interface VoiceParticipantListProps {
 }
 
 /**
- * SCRUM-24 CA1: quienes estan conectados a un canal de voz, debajo del canal en la lista.
+ * Quienes estan conectados a un canal de voz, debajo del canal en la lista.
  * Si hay datos en vivo (liveMuted) se prefieren a los del snapshot, que solo se actualiza
  * al (re)suscribirse.
  */
@@ -30,7 +32,7 @@ export function VoiceParticipantList({ participants, liveMuted }: VoiceParticipa
             <span className="voice-participant-name">{participant.name}</span>
             {muted && (
               <span aria-label="Micrófono silenciado" className="voice-participant-muted" role="img">
-                🔇
+                <MicIcon size={14} slashed />
               </span>
             )}
           </li>

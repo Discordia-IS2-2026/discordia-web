@@ -21,8 +21,8 @@ export default defineConfig(({ mode }) => {
       ws: true,
     };
 
-    // Presencia de voz (SCRUM-24): el gateway rutea /voice-socket hacia discordia-voice.
-    // El REST de voz (/voice/...) ya pasa por el proxy /api.
+    //El gateway autentica el upgrade y rutea /voice-socket
+    //Hacia discordia-voice. Sin rewrite: el path tiene que llegar tal cual.
     proxy['/voice-socket'] = {
       target: apiTarget,
       changeOrigin: true,

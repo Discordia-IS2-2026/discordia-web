@@ -2970,7 +2970,11 @@ code {
 }
 .voice-participant-muted {
   margin-left: auto;
-  font-size: 0.75rem;
+  display: inline-flex;
+  color: #ed4245; /* micrófono tachado en rojo, como en Discord */
+}
+.voice-icon {
+  display: block;
 }
 
 .voice-bar {
@@ -3009,7 +3013,10 @@ code {
 }
 .voice-button {
   flex: 1;
-  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
   border: 1px solid #393d49;
   border-radius: 5px;
   background: #111318;
@@ -3026,12 +3033,14 @@ code {
 }
 .voice-button.muted {
   border-color: #b52d3c;
+  color: #ed4245; /* micrófono tachado en rojo cuando estás silenciado */
 }
 .voice-button.leave {
   flex: 0 0 auto;
   padding: 0 14px;
   background: #b52d3c;
   border-color: #b52d3c;
+  color: #fff;
 }
 .voice-bar-error {
   display: flex;

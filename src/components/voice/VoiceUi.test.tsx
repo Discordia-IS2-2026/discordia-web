@@ -49,6 +49,26 @@ describe('VoiceBar', () => {
     expect(screen.getByRole('button', { name: /activar micrófono/i })).toHaveAttribute('aria-pressed', 'true');
   });
 
+  it('los botones son íconos (micrófono y teléfono), sin texto visible', () => {
+    voice.value = base({ status: 'connected', activeChannel: { id: 'c', name: 'General', serverId: 's' } });
+    render(<VoiceBar />);
+    const mic = screen.getByRole('button', { name: /silenciar micrófono/i });
+    const hangUp = screen.getByRole('button', { name: /salir del canal de voz/i });
+    expect(mic.querySelector('svg')).not.toBeNull();
+    expect(hangUp.querySelector('svg')).not.toBeNull();
+    expect(mic).toHaveTextContent('');
+    expect(hangUp).toHaveTextContent('');
+    // sin tachar: arco y pie (el cuerpo es un rect)
+    expect(mic.querySelectorAll('path')).toHaveLength(2);
+  });
+
+  it('silenciado: el ícono del micrófono aparece tachado', () => {
+    voice.value = base({ status: 'connected', isMuted: true, activeChannel: { id: 'c', name: 'General', serverId: 's' } });
+    render(<VoiceBar />);
+    const mic = screen.getByRole('button', { name: /activar micrófono/i });
+    expect(mic.querySelectorAll('path')).toHaveLength(3); // + la línea diagonal
+  });
+
   it('conectando: el botón de mute está deshabilitado', () => {
     voice.value = base({ status: 'connecting', activeChannel: { id: 'c', name: 'General', serverId: 's' } });
     render(<VoiceBar />);

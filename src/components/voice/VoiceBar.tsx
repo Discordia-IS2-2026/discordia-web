@@ -1,4 +1,5 @@
 import { useVoice } from '../../voice/useVoice';
+import { HangUpIcon, MicIcon } from './VoiceIcons';
 
 /**
  * Panel "conectado a voz", arriba del panel de usuario (como en Discord). Muestra el canal,
@@ -51,7 +52,7 @@ export function VoiceBar() {
               title={isMuted ? 'Activar micrófono' : 'Silenciar micrófono'}
               type="button"
             >
-              {isMuted ? '🔇 Activar micrófono' : '🎙 Silenciar'}
+              <MicIcon slashed={isMuted} />
             </button>
             <button
               aria-label="Salir del canal de voz"
@@ -60,7 +61,7 @@ export function VoiceBar() {
               title="Salir del canal de voz"
               type="button"
             >
-              Salir
+              <HangUpIcon />
             </button>
           </div>
         </>

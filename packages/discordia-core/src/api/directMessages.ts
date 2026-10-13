@@ -12,8 +12,18 @@ import type { GetHistoryParams, SendMessageInput } from '../types/message';
 const conversationPath = (id: string) => `/direct-conversations/${encodeURIComponent(id)}`;
 const messagePath = (conversationId: string, messageId: string) =>
   `${conversationPath(conversationId)}/messages/${encodeURIComponent(messageId)}`;
+const blockPath = (userId: string) => `/direct-messages/blocks/${encodeURIComponent(userId)}`;
 
 export const directMessagesApi = {
+  getBlock: (userId: string, signal?: AbortSignal) =>
+    apiClient.get<{ blocked: boolean; canSend: boolean }>(blockPath(userId), {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+  block: (userId: string, signal?: AbortSignal) =>
+    apiClient.put<void>(blockPath(userId), undefined, { headers: getAuthHeaders(), signal }),
+  unblock: (userId: string, signal?: AbortSignal) =>
+    apiClient.delete<void>(blockPath(userId), { headers: getAuthHeaders(), signal }),
   list: (cursor?: string, signal?: AbortSignal) => {
     const query = new URLSearchParams({ limit: '50' });
     if (cursor) query.set('cursor', cursor);

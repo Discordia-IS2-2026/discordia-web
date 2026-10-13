@@ -54,6 +54,7 @@ export { getUserErrorMessage } from './api/userError';
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';
 export { useDirectConversation } from './realtime/useDirectConversation';
+export { useDirectBlock } from './realtime/useDirectBlock';
 export { useDirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
 export type { DirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
 export type { ConversationView } from './realtime/useDirectConversation';

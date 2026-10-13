@@ -135,6 +135,35 @@
 .direct-error button {
   text-decoration: underline;
 }
+
+.direct-block-control {
+  display: grid;
+  gap: 6px;
+  max-width: 320px;
+}
+
+.direct-block-description,
+.direct-block-error {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.direct-block-description {
+  color: #a7aab6;
+}
+
+.direct-block-error {
+  color: #ffb3b3;
+}
+
+.direct-block-control-menu .direct-block-error {
+  padding: 4px 10px;
+}
+
+.direct-chat .message-view-header {
+  flex-wrap: wrap;
+}
 @media (max-width: 760px) {
   .app-shell.direct-messages-mode {
     grid-template-columns: 64px minmax(0, 1fr);
@@ -606,6 +635,7 @@ a {
 .modal.ownership-transfers-modal,
 .modal.channel-topic-modal,
 .modal.delete-channel-modal,
+.modal.direct-block-modal,
 .modal.create-category-modal {
   width: min(460px, calc(100% - 32px));
   max-height: calc(100% - 32px);
@@ -621,6 +651,7 @@ a {
 .ownership-transfers-modal::backdrop,
 .channel-topic-modal::backdrop,
 .delete-channel-modal::backdrop,
+.direct-block-modal::backdrop,
 .create-category-modal::backdrop {
   background: rgb(0 0 0 / 70%);
 }
@@ -3126,6 +3157,53 @@ code {
 
 .user-profile-avatar-remove:hover {
   background: #c53337;
+}
+
+.direct-block-notice {
+  flex-shrink: 0;
+  margin: 0 20px 12px;
+  padding: 18px;
+  border: 1px solid #343843;
+  border-radius: 12px;
+  color: #f2f3f5;
+  background: #202229;
+}
+
+.direct-block-notice > strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+}
+
+.direct-block-notice > p {
+  margin: 12px 0 0;
+  color: #b5bac1;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.direct-block-notice .direct-block-control {
+  margin-top: 14px;
+}
+
+.direct-block-notice .direct-block-control > button {
+  width: 100%;
+  border: 1px solid #545866;
+  border-radius: 24px;
+}
+
+.chat-send-locked {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  color: #b5bac1;
+}
+
+.chat-composer-locked textarea:disabled {
+  opacity: 1;
+  color: #b5bac1;
+  cursor: not-allowed;
 }
 
 .user-profile-edit-actions {

@@ -8,12 +8,14 @@ interface MessageListProps {
   conversation: ConversationView;
   currentUserId: string | null;
   emptyDescription?: string;
+  disableRetries?: boolean;
 }
 
 export function MessageList({
   conversation,
   currentUserId,
   emptyDescription = 'Sé el primero en escribir en este canal.',
+  disableRetries = false,
 }: MessageListProps) {
   const {
     messages,
@@ -180,6 +182,7 @@ export function MessageList({
                     {item.error ?? 'No se pudo enviar.'}
                     <button
                       className="message-action-button"
+                      disabled={disableRetries}
                       onClick={() => void retry(item.clientMsgId)}
                       type="button"
                     >

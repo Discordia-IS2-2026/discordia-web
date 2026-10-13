@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getUserErrorMessage, serversApi, useUserProfiles } from '@discordia/core';
 import type { ServerMember, ServerSummary } from '@discordia/core';
+import { DirectBlockControl } from './DirectBlockControl';
 
 interface MembersSidebarProps {
   server: ServerSummary;
@@ -136,7 +137,7 @@ export function MembersSidebar({
       !!onOpenDirectMessage,
       !!onTransferOwnership,
     );
-    const actionCount = Number(actions.canMessage) + Number(actions.canTransfer);
+    const actionCount = Number(actions.canMessage) * 2 + Number(actions.canTransfer);
     if (!actionCount) {
       setContextMenu(null);
       return;
@@ -320,7 +321,7 @@ export function MembersSidebar({
             event.preventDefault();
             const buttons = Array.from(
               event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-            );
+            ).filter((button) => !button.disabled);
             const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
             const next =
               event.key === 'Home'
@@ -357,6 +358,14 @@ export function MembersSidebar({
             >
               Transferir propiedad
             </button>
+          )}
+          {menuActions.canMessage && (
+            <DirectBlockControl
+              userId={menuMember.userId}
+              actorId={currentUserId}
+              userName={profiles[menuMember.userId]?.name}
+              inMenu
+            />
           )}
         </div>
       )}

@@ -190,6 +190,8 @@ describe('server leave flow', () => {
       if (url.endsWith('/servers/me')) return jsonResponse({ data: [server] });
       if (url.includes('/direct-conversations?'))
         return jsonResponse({ items: [], nextCursor: null });
+      if (url.includes('/direct-messages/blocks/'))
+        return jsonResponse({ blocked: false, canSend: true });
       if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse(listedChannels);
       if (url.endsWith(`/servers/${server.id}/categories`)) return jsonResponse([]);
       if (url.endsWith(`/servers/${server.id}/members?limit=50`)) {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
 const MAX_CONTENT_LENGTH = 2000;
@@ -7,23 +7,28 @@ interface MessageComposerProps {
   channelName: string | undefined;
   disabled?: boolean;
   recipientName?: string;
+  disabledPlaceholder?: string;
+  restoredDraft?: { content: string } | null;
   onSend: (content: string) => Promise<void>;
 }
 
 export function MessageComposer({
   channelName,
   recipientName,
+  disabledPlaceholder,
+  restoredDraft,
   disabled = false,
   onSend,
 }: MessageComposerProps) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const lastRestoredRef = useRef<typeof restoredDraft>(null);
 
   const trimmed = value.trim();
   const canSend = !disabled && trimmed.length > 0 && trimmed.length <= MAX_CONTENT_LENGTH;
 
-  const resize = () => {
+  const resize = useCallback(() => {
     const element = textareaRef.current;
     if (!element) return;
     element.style.overflowY = 'hidden';
@@ -31,7 +36,17 @@ export function MessageComposer({
     const contentHeight = element.scrollHeight;
     element.style.height = `${Math.min(contentHeight, 160)}px`;
     element.style.overflowY = contentHeight > 160 ? 'auto' : 'hidden';
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!restoredDraft || lastRestoredRef.current === restoredDraft) return;
+    lastRestoredRef.current = restoredDraft;
+    // Preserve anything already typed while the previous send was in flight.
+    setValue((current) => restoredDraft.content + (current ? `\n${current}` : ''));
+    setError(null);
+    const frame = requestAnimationFrame(resize);
+    return () => cancelAnimationFrame(frame);
+  }, [restoredDraft, resize]);
 
   const handleSend = async () => {
     if (!canSend) return;
@@ -53,7 +68,9 @@ export function MessageComposer({
   };
 
   return (
-    <div className="chat-composer">
+    <div
+      className={`chat-composer${disabled && disabledPlaceholder ? ' chat-composer-locked' : ''}`}
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -76,19 +93,37 @@ export function MessageComposer({
           }}
           onKeyDown={handleKeyDown}
           placeholder={
-            recipientName
-              ? `Escribe a ${recipientName}`
-              : channelName
-                ? `Escribe en #${channelName}`
-                : 'Escribe un mensaje'
+            disabled && disabledPlaceholder
+              ? disabledPlaceholder
+              : recipientName
+                ? `Escribe a ${recipientName}`
+                : channelName
+                  ? `Escribe en #${channelName}`
+                  : 'Escribe un mensaje'
           }
           ref={textareaRef}
           rows={1}
           value={value}
         />
-        <button className="chat-send-button" disabled={!canSend} type="submit">
-          Enviar
-        </button>
+        {disabled && disabledPlaceholder ? (
+          <span className="chat-send-locked" aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            >
+              <rect x="5" y="10" width="14" height="11" rx="2" />
+              <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
+            </svg>
+          </span>
+        ) : (
+          <button className="chat-send-button" disabled={!canSend} type="submit">
+            Enviar
+          </button>
+        )}
       </form>
       <div className="chat-composer-footer">
         {error && <span className="message-error">{error}</span>}

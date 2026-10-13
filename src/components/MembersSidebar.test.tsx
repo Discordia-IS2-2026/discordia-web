@@ -1,19 +1,42 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearUserProfilesCache, usersApi } from '@discordia/core';
 import type { ServerMembersPage, ServerSummary } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
+import type * as DirectApiModule from '../../packages/discordia-core/src/api/directMessages';
 import { MembersSidebar } from './MembersSidebar';
 
-const mocks = vi.hoisted(() => ({
-  listMembers: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  vi.resetModules();
+  return {
+    listMembers: vi.fn(),
+    getBlock: vi.fn(),
+    block: vi.fn(),
+    unblock: vi.fn(),
+  };
+});
+
+vi.mock('../../packages/discordia-core/src/api/directMessages', async (importOriginal) => {
+  const actual = await importOriginal<typeof DirectApiModule>();
+  return {
+    ...actual,
+    directMessagesApi: {
+      ...actual.directMessagesApi,
+      getBlock: mocks.getBlock,
+      block: mocks.block,
+      unblock: mocks.unblock,
+    },
+  };
+});
 
 vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
-  return { ...actual, serversApi: { listMembers: mocks.listMembers } };
+  return {
+    ...actual,
+    serversApi: { listMembers: mocks.listMembers },
+  };
 });
 
 const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -32,11 +55,61 @@ const member = (membershipId: string, userId: string) => ({
   joinedAt: '2026-09-25T00:00:00.000Z',
 });
 
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
+  mocks.getBlock.mockResolvedValue({ blocked: false, canSend: true });
+  mocks.block.mockResolvedValue(undefined);
+  mocks.unblock.mockResolvedValue(undefined);
+});
+
 afterEach(() => {
   vi.clearAllMocks();
 });
 
 describe('MembersSidebar', () => {
+  it('blocks and unblocks from the member menu without opening a chat or transferring ownership', async () => {
+    mocks.listMembers.mockResolvedValue({ data: [member('other', memberId)], nextCursor: null });
+    const user = userEvent.setup();
+    const onOpenDirectMessage = vi.fn();
+    const onTransferOwnership = vi.fn();
+    render(
+      <MembersSidebar
+        isOpen
+        currentUserId={ownerId}
+        onClose={vi.fn()}
+        server={server}
+        onOpenDirectMessage={onOpenDirectMessage}
+        onTransferOwnership={onTransferOwnership}
+      />,
+    );
+    fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
+    await user.click(await screen.findByRole('menuitem', { name: 'Bloquear usuario' }));
+    expect(mocks.block).not.toHaveBeenCalled();
+    // Modal keyboard navigation must not dismiss the member menu and its control.
+    await user.tab();
+    expect(screen.getByRole('dialog')).toBeVisible();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Bloquear' }));
+    expect(await screen.findByRole('menuitem', { name: 'Desbloquear usuario' })).toBeEnabled();
+    expect(mocks.block).toHaveBeenCalledWith(memberId, expect.any(AbortSignal));
+    await user.click(screen.getByRole('menuitem', { name: 'Desbloquear usuario' }));
+    expect(mocks.unblock).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.getByRole('menuitem', { name: 'Desbloquear usuario' })).toBeEnabled();
+    expect(mocks.unblock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('menuitem', { name: 'Desbloquear usuario' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Desbloquear' }),
+    );
+    expect(await screen.findByRole('menuitem', { name: 'Bloquear usuario' })).toBeEnabled();
+    expect(mocks.unblock).toHaveBeenCalledWith(memberId, expect.any(AbortSignal));
+    expect(onOpenDirectMessage).not.toHaveBeenCalled();
+    expect(onTransferOwnership).not.toHaveBeenCalled();
+  });
   it('opens a direct message for another member and does not offer messaging oneself', async () => {
     clearUserProfilesCache();
     const getByIds = vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
@@ -78,19 +151,19 @@ describe('MembersSidebar', () => {
       label: 'owner selecting a member',
       actor: ownerId,
       target: memberId,
-      actions: ['Mandar MD', 'Transferir propiedad'],
+      actions: ['Mandar MD', 'Transferir propiedad', 'Bloquear usuario'],
     },
     {
       label: 'member selecting the owner',
       actor: memberId,
       target: ownerId,
-      actions: ['Mandar MD'],
+      actions: ['Mandar MD', 'Bloquear usuario'],
     },
     {
       label: 'member selecting another member',
       actor: memberId,
       target: secondMemberId,
-      actions: ['Mandar MD'],
+      actions: ['Mandar MD', 'Bloquear usuario'],
     },
     { label: 'owner selecting self', actor: ownerId, target: ownerId, actions: [] },
     { label: 'member selecting self', actor: memberId, target: memberId, actions: [] },
@@ -104,7 +177,7 @@ describe('MembersSidebar', () => {
       label: 'owner with different UUID casing',
       actor: ownerId.toUpperCase(),
       target: memberId,
-      actions: ['Mandar MD', 'Transferir propiedad'],
+      actions: ['Mandar MD', 'Transferir propiedad', 'Bloquear usuario'],
     },
     { label: 'missing authenticated user', actor: undefined, target: memberId, actions: [] },
   ])('offers appropriate actions for $label', async ({ actor, target, actions }) => {
@@ -130,6 +203,7 @@ describe('MembersSidebar', () => {
     );
     const row = (await screen.findByText(target.slice(0, 8))).closest('li')!;
     fireEvent.contextMenu(row);
+    if (actions.length) await screen.findByRole('menuitem', { name: 'Bloquear usuario' });
     expect(screen.queryAllByRole('menuitem').map((item) => item.textContent)).toEqual(actions);
     expect(onOpenDirectMessage).not.toHaveBeenCalled();
     expect(onTransferOwnership).not.toHaveBeenCalled();
@@ -188,7 +262,8 @@ describe('MembersSidebar', () => {
     const view = render(<MembersSidebar {...props} isOpen />);
     const row = (await screen.findByText(memberId.slice(0, 8))).closest('li')!;
     fireEvent.contextMenu(row, { clientX: window.innerWidth, clientY: window.innerHeight });
-    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    await screen.findByRole('menuitem', { name: 'Bloquear usuario' });
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3);
     const menu = screen.getByRole('menu');
     expect(parseFloat(menu.style.top)).toBeLessThanOrEqual(window.innerHeight - 92);
     const newServer = { ...server, ownerId: secondMemberId };

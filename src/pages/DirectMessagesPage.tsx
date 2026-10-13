@@ -12,6 +12,8 @@ import type { DirectConversation, DirectEvent, DirectMessagesRealtime } from '@d
 import { MessageComposer } from '../components/messaging/MessageComposer';
 import { MessageList } from '../components/messaging/MessageList';
 import { UserProfileMenu } from '../components/UserProfileMenu';
+import { DirectBlockActions } from '../components/DirectBlockControl';
+import { useDirectBlock } from '../hooks/useDirectBlock';
 import { useSessionDirectMessagesRealtime } from '../hooks/useSessionDirectMessagesRealtime';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -303,7 +305,37 @@ function DirectConversationView({
   const { user } = useAuth();
   const profiles = useUserProfiles([recipientId]);
   const name = profiles[recipientId]?.name ?? 'Usuario';
-  const conversation = useDirectConversation(recipientId, conversationId, onCreated, realtime);
+  const block = useDirectBlock(recipientId, user?.id);
+  const [restoredDraft, setRestoredDraft] = useState<{ content: string } | null>(null);
+  const { markSendUnavailable } = block;
+  const sendBlocked = useCallback(
+    (content: string) => {
+      markSendUnavailable();
+      setRestoredDraft({ content });
+    },
+    [markSendUnavailable],
+  );
+  const conversation = useDirectConversation(
+    recipientId,
+    conversationId,
+    onCreated,
+    realtime,
+    sendBlocked,
+  );
+  const { reload } = block;
+  useEffect(() => {
+    if (realtime.syncVersion) reload();
+  }, [realtime.syncVersion, reload]);
+  const sendingUnavailable = block.canSend === false || block.blocked === true;
+  const actions = (
+    <DirectBlockActions
+      userId={recipientId}
+      actorId={user?.id}
+      userName={name}
+      block={block}
+      showDescription={false}
+    />
+  );
   return (
     <section className="message-view direct-chat" aria-label={`Conversación con ${name}`}>
       <header className="message-view-header">
@@ -311,6 +343,7 @@ function DirectConversationView({
           <strong>{name}</strong>
           <span className="channel-topic">Conversación privada</span>
         </div>
+        {!block.blocked && actions}
       </header>
       {conversation.syncError && (
         <div className="direct-error" role="alert">
@@ -323,13 +356,52 @@ function DirectConversationView({
       <MessageList
         conversation={conversation}
         currentUserId={user?.id ?? null}
+        disableRetries={block.canSend !== true || block.busy}
         emptyDescription="Enviá el primer mensaje para comenzar esta conversación privada."
       />
+      {sendingUnavailable && (
+        <div className="direct-block-notice" role="status">
+          <strong>
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              aria-hidden="true"
+            >
+              {block.blocked ? (
+                <path d="M12 3 20 7v5c0 5-8 9-8 9s-8-4-8-9V7l8-4Z" />
+              ) : (
+                <>
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v6m0 3v1" />
+                </>
+              )}
+            </svg>
+            {block.blocked ? 'Bloqueaste a este usuario' : 'No se puede enviar el mensaje'}
+          </strong>
+          <p>
+            {block.blocked
+              ? 'No pueden intercambiar mensajes directos.'
+              : 'Este usuario no está disponible para recibir tus mensajes directos.'}
+          </p>
+          {block.blocked && actions}
+        </div>
+      )}
       <MessageComposer
         channelName={undefined}
         recipientName={name}
         onSend={conversation.send}
-        disabled={conversation.isLoading || Boolean(conversation.error)}
+        restoredDraft={restoredDraft}
+        disabled={
+          conversation.isLoading ||
+          Boolean(conversation.error) ||
+          block.canSend !== true ||
+          block.busy
+        }
+        disabledPlaceholder={sendingUnavailable ? 'No podés enviar mensajes' : undefined}
       />
     </section>
   );

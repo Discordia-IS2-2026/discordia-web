@@ -73,6 +73,8 @@ let requests: {
   authorization: string | null;
 }[];
 let failSend: boolean;
+let blockedSend: boolean;
+let ownBlock: boolean;
 let historyError: boolean;
 let inboxError: boolean;
 let forbidden: boolean;
@@ -111,6 +113,12 @@ function open(path = `/messages/${CHAT}`) {
 }
 
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+  };
   configureDiscordia({
     apiUrl: 'http://localhost:3000',
     messagingUrl: 'http://localhost:4030',
@@ -145,6 +153,8 @@ beforeEach(() => {
   messages = [{ ...initial }];
   requests = [];
   failSend = false;
+  blockedSend = false;
+  ownBlock = false;
   historyError = false;
   inboxError = false;
   forbidden = false;
@@ -198,7 +208,23 @@ beforeEach(() => {
           participantIds: [A, C],
           createdAt: initial.createdAt,
         });
+      if (path.startsWith('/direct-messages/blocks/')) {
+        if (method === 'GET')
+          return json({ blocked: ownBlock, canSend: !ownBlock && !blockedSend });
+        ownBlock = method === 'PUT';
+        return new Response(null, { status: 204 });
+      }
       if (path === '/direct-messages' && method === 'POST') {
+        if (blockedSend || ownBlock)
+          return json(
+            {
+              error: {
+                code: 'direct_message_blocked',
+                message: 'cannot send direct messages to this user',
+              },
+            },
+            403,
+          );
         if (failSend) {
           failSend = false;
           return json(
@@ -281,6 +307,154 @@ afterEach(() => {
 });
 
 describe('first Web version of direct messages', () => {
+  it('shows the own-block notice and locks sending until confirmed unblocking', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Primer mensaje privado');
+    await user.click(await screen.findByRole('button', { name: 'Bloquear usuario' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('¿Querés bloquear a Juan?');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Bloquear' }));
+    expect(await screen.findByRole('button', { name: 'Desbloquear usuario' })).toBeEnabled();
+    expect(screen.getByText('Bloqueaste a este usuario')).toBeVisible();
+    expect(screen.getByText('No pueden intercambiar mensajes directos.')).toBeVisible();
+    expect(screen.getByText('Primer mensaje privado')).toBeVisible();
+    const textbox = screen.getByRole('textbox', { name: 'Mensaje para Juan' });
+    expect(textbox).toBeDisabled();
+    expect(textbox).toHaveAttribute('placeholder', 'No podés enviar mensajes');
+    await user.type(textbox, 'No debería salir{Enter}');
+    expect(requests.some(({ method }) => method === 'POST')).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'Desbloquear usuario' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Desbloquear' }),
+    );
+    expect(await screen.findByRole('button', { name: 'Bloquear usuario' })).toBeEnabled();
+    expect(screen.queryByText('Bloqueaste a este usuario')).not.toBeInTheDocument();
+    expect(
+      requests
+        .filter((request) => request.path.startsWith('/direct-messages/blocks/'))
+        .map(({ method, authorization }) => ({ method, authorization })),
+    ).toEqual([
+      { method: 'GET', authorization: 'Bearer test-access' },
+      { method: 'PUT', authorization: 'Bearer test-access' },
+      { method: 'DELETE', authorization: 'Bearer test-access' },
+      { method: 'GET', authorization: 'Bearer test-access' },
+    ]);
+    expect(textbox).toBeEnabled();
+    await user.type(textbox, 'Ahora puedo escribir{Enter}');
+    expect(await screen.findByText('Ahora puedo escribir')).toBeVisible();
+  });
+
+  it.each([false, true])(
+    'shows an informational notice and restores the draft when a send discovers a block (own: %s)',
+    async (blockedByMe) => {
+      const user = userEvent.setup();
+      open();
+      const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+      await waitFor(() => expect(textbox).toBeEnabled());
+      blockedSend = !blockedByMe;
+      ownBlock = blockedByMe;
+      await user.type(textbox, 'No entregado{Enter}');
+      const notice = await screen.findByText(
+        blockedByMe ? 'Bloqueaste a este usuario' : 'No se puede enviar el mensaje',
+      );
+      expect(notice).toBeVisible();
+      expect(notice.closest('[role="status"]')).not.toHaveClass('direct-error');
+      expect(screen.queryByText('No enviado')).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('No podés enviar mensajes directos a este usuario.'),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByText('cannot send direct messages to this user'),
+      ).not.toBeInTheDocument();
+      expect(messages).toHaveLength(1);
+      expect(textbox).toBeDisabled();
+      expect(textbox).toHaveValue('No entregado');
+      expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByText('Primer mensaje privado')).toBeVisible();
+    },
+  );
+  it('returns a retry rejected by a block to the draft without retaining an error row', async () => {
+    failSend = true;
+    const user = userEvent.setup();
+    open();
+    const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+    await user.type(textbox, 'Guardar mi borrador{Enter}');
+    await screen.findByText('No enviado');
+    blockedSend = true;
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await screen.findByText('No se puede enviar el mensaje');
+    expect(textbox).toHaveValue('Guardar mi borrador');
+    expect(screen.queryByText('No enviado')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    expect(messages).toHaveLength(1);
+    const posts = requests.filter(({ method }) => method === 'POST');
+    expect(posts).toHaveLength(2);
+    expect(posts[0].body).toEqual(posts[1].body);
+  });
+  it('preserves newly typed text during a blocked send and waits for a deliberate send after unblocking', async () => {
+    const normalFetch = fetch;
+    let release!: () => void;
+    const delayedSend = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL, options: RequestInit = {}) => {
+        if (new URL(String(input)).pathname === '/direct-messages' && options.method === 'POST')
+          await delayedSend;
+        return normalFetch(input, options);
+      }),
+    );
+    const user = userEvent.setup();
+    open();
+    const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+    await user.type(textbox, 'Texto inicial{Enter}');
+    await user.type(textbox, 'Texto nuevo');
+    blockedSend = true;
+    await act(async () => release());
+    await screen.findByText('No se puede enviar el mensaje');
+    expect(textbox).toHaveValue('Texto inicial\nTexto nuevo');
+    expect(screen.queryByText('No enviado')).not.toBeInTheDocument();
+    blockedSend = false;
+    socketEvent('connect');
+    await waitFor(() => expect(textbox).toBeEnabled());
+    expect(messages).toHaveLength(1);
+    await user.type(textbox, '{Enter}');
+    expect(await screen.findByText('Texto inicial Texto nuevo', { exact: false })).toBeVisible();
+    expect(messages).toHaveLength(2);
+  });
+  it('shows recipient unavailability before sending and recovers after reconnection', async () => {
+    blockedSend = true;
+    open();
+    expect(await screen.findByText('No se puede enviar el mensaje')).toBeVisible();
+    expect(
+      screen.getByText('Este usuario no está disponible para recibir tus mensajes directos.'),
+    ).toBeVisible();
+    const textbox = screen.getByRole('textbox', { name: 'Mensaje para Juan' });
+    expect(textbox).toBeDisabled();
+    expect(screen.getByText('Primer mensaje privado')).toBeVisible();
+    expect(requests.some(({ method }) => method === 'POST')).toBe(false);
+    blockedSend = false;
+    socketEvent('connect');
+    await waitFor(() => expect(textbox).toBeEnabled());
+    expect(screen.queryByText('No se puede enviar el mensaje')).not.toBeInTheDocument();
+  });
+  it('keeps sending locked after removing only our side of a mutual block', async () => {
+    ownBlock = true;
+    blockedSend = true;
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Bloqueaste a este usuario');
+    await user.click(screen.getByRole('button', { name: 'Desbloquear usuario' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Desbloquear' }),
+    );
+    expect(await screen.findByText('No se puede enviar el mensaje')).toBeVisible();
+    expect(screen.queryByText('Bloqueaste a este usuario')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Mensaje para Juan' })).toBeDisabled();
+    expect(requests.some(({ method }) => method === 'POST')).toBe(false);
+  });
   it('does not load private messages or show a composer if participation is rejected', async () => {
     forbidden = true;
     open();

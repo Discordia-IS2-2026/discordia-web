@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ApiError, getUserErrorMessage, useUserProfiles } from '@discordia/core';
+import { useUserProfiles } from '@discordia/core';
 import type { ServerBan, ServerMember, ServerSummary } from '@discordia/core';
+
+import { getBanErrorMessage } from './banErrorMessages';
 
 export const BAN_REASON_MAX_LENGTH = 512;
 
@@ -13,22 +15,12 @@ interface BanMemberModalProps {
   onBanned: (ban: ServerBan) => void;
 }
 
-function getBanErrorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    switch (error.status) {
-      case 400:
-        return 'No podés banearte a vos mismo.';
-      case 403:
-        return 'No tenés permiso para banear miembros de este servidor.';
-      case 404:
-        return 'El servidor ya no existe.';
-      case 409:
-        return 'No se puede banear al owner del servidor.';
-    }
-  }
-
-  return getUserErrorMessage(error, 'No se pudo banear al miembro. Intentá de nuevo.');
-}
+const banErrorsByStatus = {
+  400: 'No podés banearte a vos mismo.',
+  403: 'No tenés permiso para banear miembros de este servidor.',
+  404: 'El servidor ya no existe.',
+  409: 'No se puede banear al owner del servidor.',
+};
 
 export function BanMemberModal({ server, member, onClose, onBan, onBanned }: BanMemberModalProps) {
   const [reason, setReason] = useState('');
@@ -114,7 +106,13 @@ export function BanMemberModal({ server, member, onClose, onBan, onBanned }: Ban
               const trimmedReason = reason.trim();
               onBanned(await onBan(trimmedReason === '' ? undefined : trimmedReason));
             } catch (caughtError) {
-              setError(getBanErrorMessage(caughtError));
+              setError(
+                getBanErrorMessage(
+                  caughtError,
+                  'No se pudo banear al miembro. Intentá de nuevo.',
+                  banErrorsByStatus,
+                ),
+              );
             } finally {
               banningRef.current = false;
               setIsBanning(false);

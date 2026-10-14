@@ -148,6 +148,30 @@ describe('BansModal', () => {
     expect(screen.getByRole('button', { name: 'Revocar baneo' })).toBeEnabled();
   });
 
+  it('muestra en español la falta de permiso al cargar', async () => {
+    mocks.listBans.mockRejectedValue(apiError(403));
+
+    render(<BansModal onClose={vi.fn()} server={server} />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No tenés permiso para moderar este servidor.',
+    );
+  });
+
+  it('muestra en español la sesión vencida al revocar', async () => {
+    const user = userEvent.setup();
+    mocks.listBans.mockResolvedValue({ data: [ban('ban-1', bannedId)], nextCursor: null });
+    mocks.revokeBan.mockRejectedValue(apiError(401));
+
+    render(<BansModal onClose={vi.fn()} server={server} />);
+    await user.click(await screen.findByRole('button', { name: /Revocar baneo de/ }));
+    await user.click(screen.getByRole('button', { name: 'Revocar baneo' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Tu sesión expiró. Volvé a iniciar sesión para continuar.',
+    );
+  });
+
   it('permite reintentar si falla la carga', async () => {
     const user = userEvent.setup();
     mocks.listBans

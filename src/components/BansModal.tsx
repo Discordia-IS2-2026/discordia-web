@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ApiError, getUserErrorMessage, serversApi, useUserProfiles } from '@discordia/core';
+import { ApiError, serversApi, useUserProfiles } from '@discordia/core';
 import type { ServerBan, ServerSummary } from '@discordia/core';
+
+import { getBanErrorMessage } from './banErrorMessages';
 
 interface BansModalProps {
   server: ServerSummary;
@@ -41,7 +43,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
         setNextCursor(page.nextCursor);
       } catch (loadError) {
         if (signal?.aborted) return;
-        setError(getUserErrorMessage(loadError, 'No se pudieron cargar los baneos.'));
+        setError(getBanErrorMessage(loadError, 'No se pudieron cargar los baneos.'));
       } finally {
         if (!signal?.aborted) setIsLoading(false);
       }
@@ -71,7 +73,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
       setBans((current) => mergeBans(current, page.data));
       setNextCursor(page.nextCursor);
     } catch (loadError) {
-      setError(getUserErrorMessage(loadError, 'No se pudieron cargar más baneos.'));
+      setError(getBanErrorMessage(loadError, 'No se pudieron cargar más baneos.'));
     } finally {
       setIsLoadingMore(false);
     }
@@ -99,10 +101,12 @@ export function BansModal({ server, onClose }: BansModalProps) {
         removeFromList();
         setConfirmation(null);
         setNotice(`${displayName(ban.userId)} ya no estaba baneado.`);
-      } else if (caughtError instanceof ApiError && caughtError.status === 403) {
-        setActionError('No tenés permiso para revocar baneos en este servidor.');
       } else {
-        setActionError(getUserErrorMessage(caughtError, 'No se pudo revocar el baneo.'));
+        setActionError(
+          getBanErrorMessage(caughtError, 'No se pudo revocar el baneo.', {
+            403: 'No tenés permiso para revocar baneos en este servidor.',
+          }),
+        );
       }
     } finally {
       revokingRef.current = false;

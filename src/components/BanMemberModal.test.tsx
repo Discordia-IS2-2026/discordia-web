@@ -120,6 +120,18 @@ describe('BanMemberModal', () => {
     expect(screen.getByRole('button', { name: 'Banear' })).toBeEnabled();
   });
 
+  it.each([
+    [401, 'Tu sesión expiró. Volvé a iniciar sesión para continuar.'],
+    [429, 'Esperá un momento antes de volver a intentarlo.'],
+  ])('también muestra en español el error %i', async (status, message) => {
+    const user = userEvent.setup();
+    renderModal(vi.fn().mockRejectedValue(apiError(status)));
+
+    await user.click(screen.getByRole('button', { name: 'Banear' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+
   it('muestra un mensaje genérico ante errores inesperados', async () => {
     const user = userEvent.setup();
     renderModal(vi.fn().mockRejectedValue(new Error('network down')));

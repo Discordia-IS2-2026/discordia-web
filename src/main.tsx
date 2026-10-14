@@ -13,6 +13,14 @@ configureDiscordia({
   // El gateway solo autentica el upgrade del WebSocket (routes/upgrade.ts), no
   // proxya el polling HTTP de /socket.io: forzamos WebSocket para el socket.
   socketOptions: { transports: ['websocket'] },
+  // En dev los sockets quedan undefined (mismo origen, proxy de Vite). En prod
+  // van al gateway: por defecto VITE_API_URL, salvo que se indique otra URL.
+  messagingSocketUrl: import.meta.env.DEV
+    ? undefined
+    : import.meta.env.VITE_MESSAGING_SOCKET_URL || import.meta.env.VITE_API_URL,
+  notificationsSocketUrl: import.meta.env.DEV
+    ? undefined
+    : import.meta.env.VITE_NOTIFICATIONS_SOCKET_URL || import.meta.env.VITE_API_URL,
   rabbitmqWsUrl: import.meta.env.VITE_RABBITMQ_WS_URL,
   storage: createWebStorage(),
 });

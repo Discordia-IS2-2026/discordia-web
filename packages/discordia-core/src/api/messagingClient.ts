@@ -75,3 +75,9 @@ export const messagingClient = {
  */
 export const getMessagingSocketUrl = (): string | undefined =>
   getDiscordiaConfig().messagingSocketUrl;
+
+/** Base del socket de notificaciones: la propia, o la misma que la de mensajería. */
+export const getNotificationsSocketUrl = (): string | undefined => {
+  const config = getDiscordiaConfig();
+  return config.notificationsSocketUrl ?? config.messagingSocketUrl;
+};

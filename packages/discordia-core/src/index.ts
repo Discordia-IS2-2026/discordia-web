@@ -17,6 +17,7 @@ export * from './types/media';
 export * from './types/message';
 export * from './types/ownershipTransfer';
 export * from './types/profile';
+export * from './types/readState';
 export * from './types/server';
 export * from './types/user';
 export * from './types/voice';
@@ -43,18 +44,20 @@ export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
 export { clearUserProfilesCache, useUserProfiles } from './users/useUserProfiles';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
+export { readStatesApi } from './api/readStates';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';
 export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';
-export { getUserErrorMessage } from './api/userError';
 export { voiceApi } from './api/voice';
+export { getUserErrorMessage } from './api/userError';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';
 export type { UseChannelConversationResult } from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
+export { useServerOrderRealtime } from './realtime/useServerOrderRealtime';
 export type { UseChannelRealtimeResult } from './realtime/useChannelRealtime';
 export { conversationReducer, initialConversationState, mergeMessages } from './realtime/conversationReducer';
 export type { ConversationAction, ConversationState, PendingMessage } from './realtime/conversationReducer';
@@ -65,3 +68,29 @@ export { useVoicePresence, VOICE_SOCKET_PATH } from './realtime/useVoicePresence
 export type { UseVoicePresenceResult } from './realtime/useVoicePresence';
 export { voicePresenceReducer, initialVoicePresence } from './realtime/voicePresenceReducer';
 export type { VoicePresenceAction, VoicePresenceState } from './realtime/voicePresenceReducer';
+
+// No leídos (discordia-notifications: REST + Socket.IO).
+export { UnreadProvider } from './realtime/UnreadProvider';
+export type { UnreadProviderProps } from './realtime/UnreadProvider';
+export { UnreadContext } from './realtime/UnreadContext';
+export type { UnreadContextValue } from './realtime/UnreadContext';
+export { useUnread } from './realtime/useUnread';
+export {
+  NOTIFICATIONS_SOCKET_PATH,
+  createNotificationsSocket,
+} from './realtime/notificationsSocket';
+export type {
+  NotificationsSocket,
+  NotificationsSocketFactory,
+} from './realtime/notificationsSocket';
+export {
+  ackAllWatermark,
+  ackWatermark,
+  groupUnread,
+  initialUnreadState,
+  isUnread,
+  unreadReducer,
+  unreadServerIds,
+} from './realtime/unreadReducer';
+export type { ActivityContext, UnreadAction, UnreadState } from './realtime/unreadReducer';
+export { timeuuidToMillis } from './realtime/timeuuid';

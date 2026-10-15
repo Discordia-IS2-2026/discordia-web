@@ -39,11 +39,13 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
     }
 
     const socket = io(getMessagingSocketUrl(), {
-      auth: { token: accessToken },
+      // Messaging todavía requiere userId en el handshake de Socket.IO.
+      auth: { token: accessToken, userId },
       // El gateway autentica el upgrade del WebSocket leyendo el token del
       // query (?token=...) porque un browser no puede mandar headers en un WS.
       query: { channelId, token: accessToken },
       ...getDiscordiaConfig().socketOptions,
+      autoConnect: false,
     });
 
     const handleConnect = () => {
@@ -61,8 +63,11 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
     socket.on('connect_error', handleConnectError);
     MESSAGE_EVENTS.forEach((event) => socket.on(event, applyMessageEvent));
     REACTION_EVENTS.forEach((event) => socket.on(event, applyReactionEvent));
+    // Defer the upgrade so StrictMode can discard its initial effect cleanly.
+    const connectTimer = setTimeout(() => socket.connect(), 0);
 
     return () => {
+      clearTimeout(connectTimer);
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
       socket.off('connect_error', handleConnectError);

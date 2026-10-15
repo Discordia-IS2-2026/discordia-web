@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 
+import { useUnread } from '@discordia/core';
 import type { ServerSummary } from '@discordia/core';
 
 interface ServerRailProps {
@@ -26,6 +27,8 @@ export function ServerRail({
   onCreateServer,
   onRetry,
 }: ServerRailProps) {
+  const { unreadServerIds } = useUnread();
+
   return (
     <aside className="server-rail" aria-label="Servers">
       <NavLink className="rail-home" to="/app" aria-label="Discordia home">
@@ -60,6 +63,9 @@ export function ServerRail({
               <span aria-hidden="true">{getServerInitials(server.name)}</span>
             )}
             <span className="visually-hidden">{server.name}</span>
+            {unreadServerIds.has(server.id) && (
+              <span aria-label="tiene mensajes sin leer" className="unread-badge" role="img" />
+            )}
           </NavLink>
         ))}
       </nav>

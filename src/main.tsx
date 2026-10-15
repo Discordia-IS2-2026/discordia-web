@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider, configureDiscordia, createWebStorage } from '@discordia/core';
 
 import { AppRoutes } from './routes/AppRoutes';
+import { resolveVoiceSocketUrl } from './voice/voiceSocketUrl';
 import './styles/global.css';
 
 configureDiscordia({
@@ -22,6 +23,8 @@ configureDiscordia({
     ? undefined
     : import.meta.env.VITE_NOTIFICATIONS_SOCKET_URL || import.meta.env.VITE_API_URL,
   rabbitmqWsUrl: import.meta.env.VITE_RABBITMQ_WS_URL,
+  // Presencia de voz: en produccion va directo al gateway (ver voiceSocketUrl.ts).
+  voiceSocketUrl: resolveVoiceSocketUrl(import.meta.env.DEV, import.meta.env.VITE_API_URL),
   storage: createWebStorage(),
 });
 

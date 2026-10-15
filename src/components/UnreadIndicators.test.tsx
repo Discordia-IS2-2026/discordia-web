@@ -19,6 +19,7 @@ vi.mock('@discordia/core', async (importOriginal) => {
   return {
     ...actual,
     useAuth: () => ({ user: null, logout: vi.fn() }),
+    useVoicePresence: () => ({ presence: {}, isConnected: false }),
     useChannelRealtime: () => ({
       messages: [],
       pending: [],
@@ -37,6 +38,21 @@ vi.mock('@discordia/core', async (importOriginal) => {
 });
 
 vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
+// La voz (VoiceProvider / presencia por socket) se prueba en sus propios tests.
+vi.mock('../voice/useVoice', () => ({
+  useVoice: () => ({
+    status: 'idle',
+    activeChannel: null,
+    isMuted: false,
+    liveMuted: {},
+    error: null,
+    micError: null,
+    join: vi.fn(),
+    leave: vi.fn(),
+    toggleMute: vi.fn(),
+    dismissError: vi.fn(),
+  }),
+}));
 vi.mock('./messaging/MessageList', () => ({ MessageList: () => null }));
 
 const servers: ServerSummary[] = [

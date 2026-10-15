@@ -33,6 +33,8 @@ vi.mock('@discordia/core', async (importOriginal) => {
   return {
     ...actual,
     useServerOrderRealtime: (_serverId: string, refresh: () => void) => { auth.refreshOrder = refresh; },
+    // La presencia de voz abre un socket: este test no la ejercita (tiene los suyos propios).
+    useVoicePresence: () => ({ presence: {}, isConnected: false }),
     useAuth: () => ({
       user: auth.user,
       isAuthenticated: true,

@@ -27,12 +27,16 @@ import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
+import { VoiceProvider } from '../voice/VoiceProvider';
 
 /** Shell autenticado: todo lo de adentro ve los indicadores de no leídos. */
 export function AppShell() {
   return (
     <UnreadProvider>
-      <AppShellContent />
+      {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
+      <VoiceProvider>
+        <AppShellContent />
+      </VoiceProvider>
     </UnreadProvider>
   );
 }

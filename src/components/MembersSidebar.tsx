@@ -9,6 +9,7 @@ interface MembersSidebarProps {
   isOpen: boolean;
   onClose: () => void;
   onTransferOwnership?: (member: ServerMember) => void;
+  onBanMember?: (member: ServerMember) => void;
   refreshKey?: number;
 }
 
@@ -23,6 +24,7 @@ export function MembersSidebar({
   isOpen,
   onClose,
   onTransferOwnership,
+  onBanMember,
   refreshKey = 0,
 }: MembersSidebarProps) {
   const [members, setMembers] = useState<ServerMember[]>([]);
@@ -91,11 +93,21 @@ export function MembersSidebar({
     };
   }, [contextMenu]);
 
-  const openTransferMenu = (member: ServerMember, x: number, y: number) => {
+  // Por ahora solo el owner modera; con roles esto pasa a depender de los permisos.
+  const isCurrentUserOwner = currentUserId === server.ownerId;
+  const canTransferTo = (member: ServerMember) =>
+    isCurrentUserOwner && member.userId !== server.ownerId && !!onTransferOwnership;
+  const canBan = (member: ServerMember) =>
+    isCurrentUserOwner &&
+    member.userId !== server.ownerId &&
+    member.userId !== currentUserId &&
+    !!onBanMember;
+
+  const openMemberMenu = (member: ServerMember, x: number, y: number) => {
     setContextMenu({
       member,
       x: Math.max(8, Math.min(x, window.innerWidth - 196)),
-      y: Math.max(8, Math.min(y, window.innerHeight - 56)),
+      y: Math.max(8, Math.min(y, window.innerHeight - 96)),
     });
   };
 
@@ -174,25 +186,22 @@ export function MembersSidebar({
               {members.map((member) => {
                 const isOwner = member.userId === server.ownerId;
                 const profile = profiles[member.userId];
-                const canTransfer =
-                  currentUserId === server.ownerId &&
-                  member.userId !== server.ownerId &&
-                  !!onTransferOwnership;
+                const hasActions = canTransferTo(member) || canBan(member);
                 return (
                   <li
-                    aria-haspopup={canTransfer ? 'menu' : undefined}
-                    className={`member-row${canTransfer ? ' member-row-actionable' : ''}`}
+                    aria-haspopup={hasActions ? 'menu' : undefined}
+                    className={`member-row${hasActions ? ' member-row-actionable' : ''}`}
                     key={member.membershipId}
                     onContextMenu={
-                      canTransfer
+                      hasActions
                         ? (event) => {
                             event.preventDefault();
-                            openTransferMenu(member, event.clientX, event.clientY);
+                            openMemberMenu(member, event.clientX, event.clientY);
                           }
                         : undefined
                     }
                     onKeyDown={
-                      canTransfer
+                      hasActions
                         ? (event) => {
                             if (
                               event.key !== 'ContextMenu' &&
@@ -201,11 +210,11 @@ export function MembersSidebar({
                               return;
                             event.preventDefault();
                             const bounds = event.currentTarget.getBoundingClientRect();
-                            openTransferMenu(member, bounds.left + 16, bounds.bottom);
+                            openMemberMenu(member, bounds.left + 16, bounds.bottom);
                           }
                         : undefined
                     }
-                    tabIndex={canTransfer ? 0 : undefined}
+                    tabIndex={hasActions ? 0 : undefined}
                     title={member.userId}
                   >
                     <span aria-hidden="true" className="member-avatar">
@@ -260,17 +269,33 @@ export function MembersSidebar({
           role="menu"
           style={{ left: contextMenu.x, top: contextMenu.y }}
         >
-          <button
-            onClick={() => {
-              onTransferOwnership?.(contextMenu.member);
-              setContextMenu(null);
-            }}
-            ref={contextActionRef}
-            role="menuitem"
-            type="button"
-          >
-            Transferir propiedad
-          </button>
+          {canTransferTo(contextMenu.member) && (
+            <button
+              onClick={() => {
+                onTransferOwnership?.(contextMenu.member);
+                setContextMenu(null);
+              }}
+              ref={contextActionRef}
+              role="menuitem"
+              type="button"
+            >
+              Transferir propiedad
+            </button>
+          )}
+          {canBan(contextMenu.member) && (
+            <button
+              className="member-context-danger"
+              onClick={() => {
+                onBanMember?.(contextMenu.member);
+                setContextMenu(null);
+              }}
+              ref={canTransferTo(contextMenu.member) ? undefined : contextActionRef}
+              role="menuitem"
+              type="button"
+            >
+              Vetar miembro
+            </button>
+          )}
         </div>
       )}
     </>

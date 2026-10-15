@@ -9,6 +9,8 @@ import { serversApi } from '@discordia/core';
 import { UnreadProvider, useAuth } from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
+import { BanMemberModal } from './BanMemberModal';
+import { BansModal } from './BansModal';
 import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
@@ -59,6 +61,8 @@ function AppShellContent() {
   const [createChannelType, setCreateChannelType] = useState<ChannelType | null>(null);
   const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
   const [transferRecipient, setTransferRecipient] = useState<ServerMember | null>(null);
+  const [banningMember, setBanningMember] = useState<ServerMember | null>(null);
+  const [isBansOpen, setIsBansOpen] = useState(false);
   const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
     serverId?: string;
   } | null>(null);
@@ -122,6 +126,8 @@ function AppShellContent() {
     setDeletingChannel(null);
     setInviteTarget(null);
     setTransferRecipient(null);
+    setBanningMember(null);
+    setIsBansOpen(false);
     setOwnershipTransfersScope(null);
     setIsCreateCategoryOpen(false);
     setCreateChannelType(null);
@@ -281,6 +287,7 @@ function AppShellContent() {
           onTransferOwnership={
             currentServer.ownerId === user?.id ? setTransferRecipient : undefined
           }
+          onBanMember={currentServer.ownerId === user?.id ? setBanningMember : undefined}
           refreshKey={membersRefreshKey}
           server={currentServer}
         />
@@ -297,11 +304,23 @@ function AppShellContent() {
           onLeave={
             currentServer.ownerId !== user?.id ? () => setLeavingServer(currentServer) : undefined
           }
+          onOpenBans={
+            currentServer.ownerId === user?.id
+              ? () => {
+                  setIsServerSettingsOpen(false);
+                  setIsBansOpen(true);
+                }
+              : undefined
+          }
           onOpenOwnershipTransfers={() => {
             setIsServerSettingsOpen(false);
             setOwnershipTransfersScope({ serverId: currentServer.id });
           }}
         />
+      )}
+
+      {isBansOpen && currentServer && currentServer.ownerId === user?.id && (
+        <BansModal server={currentServer} onClose={() => setIsBansOpen(false)} />
       )}
 
       {transferRecipient && currentServer && currentServer.ownerId === user?.id && (
@@ -317,6 +336,19 @@ function AppShellContent() {
           onRequested={() => {
             setTransferRecipient(null);
             setOwnershipTransfersScope({ serverId: currentServer.id });
+          }}
+        />
+      )}
+
+      {banningMember && currentServer && currentServer.ownerId === user?.id && (
+        <BanMemberModal
+          member={banningMember}
+          server={currentServer}
+          onClose={() => setBanningMember(null)}
+          onBan={(reason) => serversApi.banMember(currentServer.id, banningMember.userId, reason)}
+          onBanned={() => {
+            setBanningMember(null);
+            setMembersRefreshKey((current) => current + 1);
           }}
         />
       )}

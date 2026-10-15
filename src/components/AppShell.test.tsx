@@ -94,6 +94,7 @@ describe('server leave flow', () => {
   let leaveStatus: number;
   let listedMembers: Array<{ membershipId: string; userId: string; joinedAt: string }>;
   let pendingTransfers: unknown[];
+  let listedBans: Array<Record<string, unknown>>;
   let listedChannels: Array<typeof channel>;
 
   beforeEach(() => {
@@ -102,6 +103,7 @@ describe('server leave flow', () => {
     leaveStatus = 200;
     listedMembers = [];
     pendingTransfers = [];
+    listedBans = [];
     listedChannels = [channel];
     storeSession({
       user: auth.user,
@@ -143,6 +145,29 @@ describe('server leave flow', () => {
         };
         pendingTransfers = [transfer];
         return jsonResponse(transfer, 201);
+      }
+      if (url.endsWith(`/servers/${server.id}/bans?limit=50`)) {
+        return jsonResponse({ data: listedBans, nextCursor: null });
+      }
+      const revokeMatch = url.match(new RegExp(`/servers/${server.id}/bans/([^/?]+)$`));
+      if (revokeMatch && init?.method === 'DELETE') {
+        listedBans = listedBans.filter((ban) => ban.userId !== revokeMatch[1]);
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith(`/servers/${server.id}/bans`) && init?.method === 'POST') {
+        const requestBody = JSON.parse(init.body as string) as { userId: string; reason?: string };
+        listedMembers = listedMembers.filter((member) => member.userId !== requestBody.userId);
+        return jsonResponse(
+          {
+            id: 'ban-1',
+            serverId: server.id,
+            userId: requestBody.userId,
+            bannedBy: auth.user.id,
+            reason: requestBody.reason ?? null,
+            createdAt: '2026-10-04T00:00:00.000Z',
+          },
+          201,
+        );
       }
       if (url.endsWith(`/servers/${server.id}/members/me`) && init?.method === 'DELETE') {
         return leaveStatus === 200
@@ -288,6 +313,111 @@ describe('server leave flow', () => {
         name: /delete server/i,
       }),
     ).toBeVisible();
+  });
+
+  it('bans the selected member and refreshes the members list', async () => {
+    const user = userEvent.setup();
+    const bannedId = 'banned-member-id';
+    auth.user.id = 'owner-id';
+    server.ownerId = auth.user.id;
+    listedMembers = [
+      {
+        membershipId: 'membership-owner',
+        userId: auth.user.id,
+        joinedAt: '2026-09-25T00:00:00.000Z',
+      },
+      {
+        membershipId: 'membership-banned',
+        userId: bannedId,
+        joinedAt: '2026-09-25T00:00:01.000Z',
+      },
+    ];
+    renderApp();
+
+    const bannedRow = (await screen.findByText(bannedId.slice(0, 8))).closest('li')!;
+    fireEvent.contextMenu(bannedRow, { clientX: 100, clientY: 100 });
+    await user.click(screen.getByRole('menuitem', { name: 'Vetar miembro' }));
+    const banDialog = screen.getByRole('dialog', { name: 'Vetar miembro' });
+    await user.type(within(banDialog).getByLabelText('Motivo (opcional)'), '  spam  ');
+    await user.click(within(banDialog).getByRole('button', { name: 'Vetar' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Vetar miembro' })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.queryByText(bannedId.slice(0, 8))).not.toBeInTheDocument());
+    const banCall = vi
+      .mocked(global.fetch)
+      .mock.calls.find(
+        ([input, init]) =>
+          input.toString().endsWith(`/servers/${server.id}/bans`) && init?.method === 'POST',
+      );
+    expect(JSON.parse(banCall?.[1]?.body as string)).toEqual({ userId: bannedId, reason: 'spam' });
+  });
+
+  it('does not offer ban actions to regular members', async () => {
+    listedMembers = [
+      {
+        membershipId: 'membership-owner',
+        userId: 'owner-id',
+        joinedAt: '2026-09-25T00:00:00.000Z',
+      },
+      {
+        membershipId: 'membership-other',
+        userId: 'other-member-id',
+        joinedAt: '2026-09-25T00:00:01.000Z',
+      },
+    ];
+    renderApp();
+
+    fireEvent.contextMenu((await screen.findByText('other-me')).closest('li')!);
+    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+  });
+
+  it('lets the owner revoke a ban from server settings', async () => {
+    const user = userEvent.setup();
+    const bannedId = 'banned-member-id';
+    auth.user.id = 'owner-id';
+    server.ownerId = auth.user.id;
+    listedBans = [
+      {
+        id: 'ban-1',
+        serverId: server.id,
+        userId: bannedId,
+        bannedBy: auth.user.id,
+        reason: 'spam',
+        createdAt: '2026-10-04T00:00:00.000Z',
+      },
+    ];
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: /server settings/i }));
+    await user.click(screen.getByRole('button', { name: 'Ver vetados' }));
+    const bansDialog = await screen.findByRole('dialog', { name: `Vetos de ${server.name}` });
+    await user.click(
+      await within(bansDialog).findByRole('button', {
+        name: `Levantar veto de ${bannedId.slice(0, 8)}`,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
+
+    expect(await screen.findByText('No hay usuarios vetados.')).toBeVisible();
+    expect(
+      vi
+        .mocked(global.fetch)
+        .mock.calls.some(
+          ([input, init]) =>
+            input.toString().endsWith(`/servers/${server.id}/bans/${bannedId}`) &&
+            init?.method === 'DELETE',
+        ),
+    ).toBe(true);
+  });
+
+  it('does not show the bans section to regular members', async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: /server settings/i }));
+    expect(screen.queryByRole('button', { name: 'Ver vetados' })).not.toBeInTheDocument();
   });
 
   it('keeps the server and current route when the backend rejects the leave', async () => {

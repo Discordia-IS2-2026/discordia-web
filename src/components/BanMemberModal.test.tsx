@@ -67,19 +67,19 @@ describe('BanMemberModal', () => {
   it('explica las consecuencias y muestra al miembro', async () => {
     renderModal();
 
-    const dialog = screen.getByRole('dialog', { name: 'Banear miembro' });
+    const dialog = screen.getByRole('dialog', { name: 'Vetar miembro' });
     expect(dialog).toHaveTextContent('no podrá volver a unirse con ninguna invitación');
     expect(await screen.findAllByText('Beto Gomez')).not.toHaveLength(0);
     expect(screen.getByText(member.userId)).toBeVisible();
   });
 
-  it('banea con el motivo recortado y avisa al terminar', async () => {
+  it('veta con el motivo recortado y avisa al terminar', async () => {
     const user = userEvent.setup();
     const { onBan, onBanned } = renderModal();
 
     await user.type(screen.getByLabelText('Motivo (opcional)'), '  spam  ');
     expect(screen.getByText(`8/${BAN_REASON_MAX_LENGTH}`)).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Banear' }));
+    await user.click(screen.getByRole('button', { name: 'Vetar' }));
 
     expect(onBan).toHaveBeenCalledWith('spam');
     await waitFor(() => expect(onBanned).toHaveBeenCalledWith(ban));
@@ -90,7 +90,7 @@ describe('BanMemberModal', () => {
     const { onBan } = renderModal();
 
     await user.type(screen.getByLabelText('Motivo (opcional)'), '   ');
-    await user.click(screen.getByRole('button', { name: 'Banear' }));
+    await user.click(screen.getByRole('button', { name: 'Vetar' }));
 
     expect(onBan).toHaveBeenCalledWith(undefined);
   });
@@ -105,19 +105,19 @@ describe('BanMemberModal', () => {
   });
 
   it.each([
-    [400, 'No podés banearte a vos mismo.'],
-    [403, 'No tenés permiso para banear miembros de este servidor.'],
+    [400, 'No podés vetarte a vos mismo.'],
+    [403, 'No tenés permiso para vetar miembros de este servidor.'],
     [404, 'El servidor ya no existe.'],
-    [409, 'No se puede banear al owner del servidor.'],
+    [409, 'No se puede vetar al owner del servidor.'],
   ])('traduce el error %i del backend', async (status, message) => {
     const user = userEvent.setup();
     const { onBanned } = renderModal(vi.fn().mockRejectedValue(apiError(status)));
 
-    await user.click(screen.getByRole('button', { name: 'Banear' }));
+    await user.click(screen.getByRole('button', { name: 'Vetar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
     expect(onBanned).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Banear' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Vetar' })).toBeEnabled();
   });
 
   it.each([
@@ -127,7 +127,7 @@ describe('BanMemberModal', () => {
     const user = userEvent.setup();
     renderModal(vi.fn().mockRejectedValue(apiError(status)));
 
-    await user.click(screen.getByRole('button', { name: 'Banear' }));
+    await user.click(screen.getByRole('button', { name: 'Vetar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
   });
@@ -136,14 +136,14 @@ describe('BanMemberModal', () => {
     const user = userEvent.setup();
     renderModal(vi.fn().mockRejectedValue(new Error('network down')));
 
-    await user.click(screen.getByRole('button', { name: 'Banear' }));
+    await user.click(screen.getByRole('button', { name: 'Vetar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se pudo banear al miembro. Intentá de nuevo.',
+      'No se pudo vetar al miembro. Intentá de nuevo.',
     );
   });
 
-  it('bloquea los botones mientras banea y evita doble envío', async () => {
+  it('bloquea los botones mientras veta y evita doble envío', async () => {
     const user = userEvent.setup();
     let resolveBan: (value: ServerBan) => void = () => undefined;
     const onBan = vi.fn(
@@ -154,8 +154,8 @@ describe('BanMemberModal', () => {
     );
     const { onBanned } = renderModal(onBan);
 
-    await user.click(screen.getByRole('button', { name: 'Banear' }));
-    const pending = screen.getByRole('button', { name: 'Baneando...' });
+    await user.click(screen.getByRole('button', { name: 'Vetar' }));
+    const pending = screen.getByRole('button', { name: 'Vetando...' });
     expect(pending).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
     await user.click(pending);
@@ -165,7 +165,7 @@ describe('BanMemberModal', () => {
     await waitFor(() => expect(onBanned).toHaveBeenCalledTimes(1));
   });
 
-  it('cancelar cierra sin banear', async () => {
+  it('cancelar cierra sin vetar', async () => {
     const user = userEvent.setup();
     const { onBan, onClose } = renderModal();
 

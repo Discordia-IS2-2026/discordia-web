@@ -45,7 +45,7 @@ beforeEach(() => {
   clearUserProfilesCache();
   vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
     { id: ownerId, name: 'Ana Owner', avatar_url: null },
-    { id: bannedId, name: 'Beto Baneado', avatar_url: null },
+    { id: bannedId, name: 'Beto Vetado', avatar_url: null },
   ]);
   HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
@@ -67,11 +67,11 @@ describe('BansModal', () => {
 
     render(<BansModal onClose={vi.fn()} server={server} />);
 
-    expect(await screen.findByText('No hay usuarios baneados.')).toBeVisible();
+    expect(await screen.findByText('No hay usuarios vetados.')).toBeVisible();
     expect(mocks.listBans).toHaveBeenCalledWith(server.id, undefined, expect.any(AbortSignal));
   });
 
-  it('lista los baneos con quién baneó y el motivo', async () => {
+  it('lista los vetos con quién vetó y el motivo', async () => {
     mocks.listBans.mockResolvedValue({
       data: [ban('ban-1', bannedId, 'spam'), ban('ban-2', otherBannedId)],
       nextCursor: null,
@@ -81,7 +81,7 @@ describe('BansModal', () => {
 
     const rows = await screen.findAllByRole('listitem');
     expect(rows).toHaveLength(2);
-    expect(await within(rows[0]!).findByText('Beto Baneado')).toBeVisible();
+    expect(await within(rows[0]!).findByText('Beto Vetado')).toBeVisible();
     expect(within(rows[0]!).getByText('Ana Owner')).toBeVisible();
     expect(within(rows[0]!).getByText('spam')).toBeVisible();
     expect(within(rows[1]!).getByText(otherBannedId.slice(0, 8))).toBeVisible();
@@ -94,18 +94,18 @@ describe('BansModal', () => {
     mocks.revokeBan.mockResolvedValue(undefined);
 
     render(<BansModal onClose={vi.fn()} server={server} />);
-    await user.click(await screen.findByRole('button', { name: 'Revocar baneo de Beto Baneado' }));
+    await user.click(await screen.findByRole('button', { name: 'Levantar veto de Beto Vetado' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Revocar baneo' });
+    const dialog = screen.getByRole('dialog', { name: 'Levantar veto' });
     expect(dialog).toHaveTextContent('No se lo agregará automáticamente');
     expect(mocks.revokeBan).not.toHaveBeenCalled();
-    await user.click(within(dialog).getByRole('button', { name: 'Revocar baneo' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Levantar veto' }));
 
     expect(mocks.revokeBan).toHaveBeenCalledWith(server.id, bannedId);
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Se revocó el baneo de Beto Baneado',
+      'Se levantó el veto de Beto Vetado',
     );
-    expect(screen.getByText('No hay usuarios baneados.')).toBeVisible();
+    expect(screen.getByText('No hay usuarios vetados.')).toBeVisible();
   });
 
   it('volver cancela la revocación', async () => {
@@ -113,23 +113,23 @@ describe('BansModal', () => {
     mocks.listBans.mockResolvedValue({ data: [ban('ban-1', bannedId)], nextCursor: null });
 
     render(<BansModal onClose={vi.fn()} server={server} />);
-    await user.click(await screen.findByRole('button', { name: /Revocar baneo de/ }));
+    await user.click(await screen.findByRole('button', { name: /Levantar veto de/ }));
     await user.click(screen.getByRole('button', { name: 'Volver' }));
 
     expect(mocks.revokeBan).not.toHaveBeenCalled();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
   });
 
-  it('si el baneo ya no existe (404) lo saca de la lista y avisa', async () => {
+  it('si el veto ya no existe (404) lo saca de la lista y avisa', async () => {
     const user = userEvent.setup();
     mocks.listBans.mockResolvedValue({ data: [ban('ban-1', bannedId)], nextCursor: null });
     mocks.revokeBan.mockRejectedValue(apiError(404));
 
     render(<BansModal onClose={vi.fn()} server={server} />);
-    await user.click(await screen.findByRole('button', { name: /Revocar baneo de/ }));
-    await user.click(screen.getByRole('button', { name: 'Revocar baneo' }));
+    await user.click(await screen.findByRole('button', { name: /Levantar veto de/ }));
+    await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('ya no estaba baneado');
+    expect(await screen.findByRole('status')).toHaveTextContent('ya no estaba vetado');
     expect(screen.queryAllByRole('listitem')).toHaveLength(0);
   });
 
@@ -139,13 +139,13 @@ describe('BansModal', () => {
     mocks.revokeBan.mockRejectedValue(apiError(403));
 
     render(<BansModal onClose={vi.fn()} server={server} />);
-    await user.click(await screen.findByRole('button', { name: /Revocar baneo de/ }));
-    await user.click(screen.getByRole('button', { name: 'Revocar baneo' }));
+    await user.click(await screen.findByRole('button', { name: /Levantar veto de/ }));
+    await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No tenés permiso para revocar baneos en este servidor.',
+      'No tenés permiso para levantar vetos en este servidor.',
     );
-    expect(screen.getByRole('button', { name: 'Revocar baneo' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Levantar veto' })).toBeEnabled();
   });
 
   it('muestra en español la falta de permiso al cargar', async () => {
@@ -164,8 +164,8 @@ describe('BansModal', () => {
     mocks.revokeBan.mockRejectedValue(apiError(401));
 
     render(<BansModal onClose={vi.fn()} server={server} />);
-    await user.click(await screen.findByRole('button', { name: /Revocar baneo de/ }));
-    await user.click(screen.getByRole('button', { name: 'Revocar baneo' }));
+    await user.click(await screen.findByRole('button', { name: /Levantar veto de/ }));
+    await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Tu sesión expiró. Volvé a iniciar sesión para continuar.',
@@ -179,7 +179,7 @@ describe('BansModal', () => {
       .mockResolvedValueOnce({ data: [ban('ban-1', bannedId)], nextCursor: null });
 
     render(<BansModal onClose={vi.fn()} server={server} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar los baneos.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron cargar los vetos.');
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
 
     expect(await screen.findAllByRole('listitem')).toHaveLength(1);

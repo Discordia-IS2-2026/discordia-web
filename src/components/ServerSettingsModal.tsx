@@ -54,10 +54,10 @@ export function ServerSettingsModal({
       </section>
       {isOwner && onOpenBans && (
         <section className="ownership-settings-zone" aria-labelledby="server-bans-settings-title">
-          <h3 id="server-bans-settings-title">Baneos</h3>
-          <p>Revisá quiénes están baneados de este servidor y revocá baneos.</p>
+          <h3 id="server-bans-settings-title">Vetos</h3>
+          <p>Revisá quiénes están vetados de este servidor y levantá vetos.</p>
           <button className="secondary-button" onClick={onOpenBans} type="button">
-            Ver baneados
+            Ver vetados
           </button>
         </section>
       )}

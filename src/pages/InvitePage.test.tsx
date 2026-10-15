@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 describe('InvitePage', () => {
-  it('avisa en español que el usuario está baneado y no lo deja entrar', async () => {
+  it('avisa en español que el usuario está vetado y no lo deja entrar', async () => {
     const user = userEvent.setup();
     mocks.preview.mockResolvedValue({
       serverId: '11111111-1111-4111-8111-111111111111',
@@ -53,7 +53,7 @@ describe('InvitePage', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('No podés unirte');
-    expect(alert).toHaveTextContent('No podés unirte a este servidor porque estás baneado.');
+    expect(alert).toHaveTextContent('No podés unirte a este servidor porque estás vetado.');
     expect(alert).not.toHaveTextContent(/banned/i);
     expect(mocks.reloadServers).not.toHaveBeenCalled();
   });

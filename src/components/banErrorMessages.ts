@@ -1,7 +1,7 @@
 import { ApiError } from '@discordia/core';
 
 export const BANNED_FROM_SERVER_TITLE = 'No podés unirte';
-export const BANNED_FROM_SERVER_MESSAGE = 'No podés unirte a este servidor porque estás baneado.';
+export const BANNED_FROM_SERVER_MESSAGE = 'No podés unirte a este servidor porque estás vetado.';
 
 const genericByStatus: Record<number, string> = {
   401: 'Tu sesión expiró. Volvé a iniciar sesión para continuar.',

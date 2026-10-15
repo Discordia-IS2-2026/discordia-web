@@ -16,10 +16,10 @@ interface BanMemberModalProps {
 }
 
 const banErrorsByStatus = {
-  400: 'No podés banearte a vos mismo.',
-  403: 'No tenés permiso para banear miembros de este servidor.',
+  400: 'No podés vetarte a vos mismo.',
+  403: 'No tenés permiso para vetar miembros de este servidor.',
   404: 'El servidor ya no existe.',
-  409: 'No se puede banear al owner del servidor.',
+  409: 'No se puede vetar al owner del servidor.',
 };
 
 export function BanMemberModal({ server, member, onClose, onBan, onBanned }: BanMemberModalProps) {
@@ -53,10 +53,10 @@ export function BanMemberModal({ server, member, onClose, onBan, onBanned }: Ban
       }}
       ref={dialogRef}
     >
-      <h2 id="ban-member-title">Banear miembro</h2>
+      <h2 id="ban-member-title">Vetar miembro</h2>
       <p id="ban-member-description">
         <strong>{memberName}</strong> perderá el acceso a <strong>{server.name}</strong> y no podrá
-        volver a unirse con ninguna invitación mientras el baneo esté activo.
+        volver a unirse con ninguna invitación mientras el veto esté activo.
       </p>
 
       <div className="transfer-recipient-summary">
@@ -109,7 +109,7 @@ export function BanMemberModal({ server, member, onClose, onBan, onBanned }: Ban
               setError(
                 getBanErrorMessage(
                   caughtError,
-                  'No se pudo banear al miembro. Intentá de nuevo.',
+                  'No se pudo vetar al miembro. Intentá de nuevo.',
                   banErrorsByStatus,
                 ),
               );
@@ -120,7 +120,7 @@ export function BanMemberModal({ server, member, onClose, onBan, onBanned }: Ban
           }}
           type="button"
         >
-          {isBanning ? 'Baneando...' : 'Banear'}
+          {isBanning ? 'Vetando...' : 'Vetar'}
         </button>
       </div>
     </dialog>

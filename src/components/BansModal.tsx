@@ -43,7 +43,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
         setNextCursor(page.nextCursor);
       } catch (loadError) {
         if (signal?.aborted) return;
-        setError(getBanErrorMessage(loadError, 'No se pudieron cargar los baneos.'));
+        setError(getBanErrorMessage(loadError, 'No se pudieron cargar los vetos.'));
       } finally {
         if (!signal?.aborted) setIsLoading(false);
       }
@@ -73,7 +73,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
       setBans((current) => mergeBans(current, page.data));
       setNextCursor(page.nextCursor);
     } catch (loadError) {
-      setError(getBanErrorMessage(loadError, 'No se pudieron cargar más baneos.'));
+      setError(getBanErrorMessage(loadError, 'No se pudieron cargar más vetos.'));
     } finally {
       setIsLoadingMore(false);
     }
@@ -93,18 +93,18 @@ export function BansModal({ server, onClose }: BansModalProps) {
       removeFromList();
       setConfirmation(null);
       setNotice(
-        `Se revocó el baneo de ${displayName(ban.userId)}. Puede volver a unirse con una invitación válida.`,
+        `Se levantó el veto de ${displayName(ban.userId)}. Puede volver a unirse con una invitación válida.`,
       );
     } catch (caughtError) {
       if (caughtError instanceof ApiError && caughtError.status === 404) {
         // Otro moderador ya lo revocó: la lista estaba desactualizada.
         removeFromList();
         setConfirmation(null);
-        setNotice(`${displayName(ban.userId)} ya no estaba baneado.`);
+        setNotice(`${displayName(ban.userId)} ya no estaba vetado.`);
       } else {
         setActionError(
-          getBanErrorMessage(caughtError, 'No se pudo revocar el baneo.', {
-            403: 'No tenés permiso para revocar baneos en este servidor.',
+          getBanErrorMessage(caughtError, 'No se pudo levantar el veto.', {
+            403: 'No tenés permiso para levantar vetos en este servidor.',
           }),
         );
       }
@@ -127,7 +127,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
     >
       {confirmation ? (
         <>
-          <h2 id="server-bans-title">Revocar baneo</h2>
+          <h2 id="server-bans-title">Levantar veto</h2>
           <p>
             <strong>{displayName(confirmation.userId)}</strong> podrá volver a unirse a{' '}
             <strong>{server.name}</strong> con una invitación válida. No se lo agregará
@@ -156,14 +156,14 @@ export function BansModal({ server, onClose }: BansModalProps) {
               onClick={() => void revoke()}
               type="button"
             >
-              {isRevoking ? 'Revocando...' : 'Revocar baneo'}
+              {isRevoking ? 'Levantando...' : 'Levantar veto'}
             </button>
           </div>
         </>
       ) : (
         <>
-          <h2 id="server-bans-title">Baneos de {server.name}</h2>
-          <p>Los usuarios baneados no pueden volver a unirse con ninguna invitación.</p>
+          <h2 id="server-bans-title">Vetos de {server.name}</h2>
+          <p>Los usuarios vetados no pueden volver a unirse con ninguna invitación.</p>
 
           {notice && (
             <p className="server-bans-notice" role="status">
@@ -174,7 +174,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
           {isLoading && (
             <div className="transfer-list-state" role="status">
               <span aria-hidden="true" className="spinner" />
-              Cargando baneos...
+              Cargando vetos...
             </div>
           )}
 
@@ -188,7 +188,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
           )}
 
           {!isLoading && !error && bans.length === 0 && (
-            <p className="transfer-list-empty">No hay usuarios baneados.</p>
+            <p className="transfer-list-empty">No hay usuarios vetados.</p>
           )}
 
           {!isLoading && bans.length > 0 && (
@@ -201,7 +201,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
                   </div>
                   <dl>
                     <div>
-                      <dt>Baneado por</dt>
+                      <dt>Vetado por</dt>
                       <dd title={ban.bannedBy}>{displayName(ban.bannedBy)}</dd>
                     </div>
                     <div>
@@ -211,7 +211,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
                   </dl>
                   <div className="ownership-transfer-actions">
                     <button
-                      aria-label={`Revocar baneo de ${displayName(ban.userId)}`}
+                      aria-label={`Levantar veto de ${displayName(ban.userId)}`}
                       className="danger-button"
                       onClick={() => {
                         setNotice(null);

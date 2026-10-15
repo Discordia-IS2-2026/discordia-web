@@ -57,6 +57,7 @@ export interface UpdateChannelInput {
   name?: string;
   topic?: string | null;
   categoryId?: string | null;
+  position?: number;
 }
 
 export interface Category {

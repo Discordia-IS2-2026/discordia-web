@@ -293,7 +293,7 @@ export function MembersSidebar({
               role="menuitem"
               type="button"
             >
-              Banear miembro
+              Vetar miembro
             </button>
           )}
         </div>

@@ -8,6 +8,7 @@ import type * as CoreNamespace from '@discordia/core';
 import { AppShell } from './AppShell';
 
 const auth = vi.hoisted(() => ({
+  refreshOrder: null as (() => void) | null,
   user: {
     id: 'member-id',
     name: 'Member',
@@ -31,6 +32,7 @@ vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
   return {
     ...actual,
+    useServerOrderRealtime: (_serverId: string, refresh: () => void) => { auth.refreshOrder = refresh; },
     useAuth: () => ({
       user: auth.user,
       isAuthenticated: true,
@@ -91,6 +93,7 @@ describe('server leave flow', () => {
   let listedMembers: Array<{ membershipId: string; userId: string; joinedAt: string }>;
   let pendingTransfers: unknown[];
   let listedBans: Array<Record<string, unknown>>;
+  let listedChannels: Array<typeof channel>;
 
   beforeEach(() => {
     auth.user.id = 'member-id';
@@ -99,6 +102,7 @@ describe('server leave flow', () => {
     listedMembers = [];
     pendingTransfers = [];
     listedBans = [];
+    listedChannels = [channel];
     storeSession({
       user: auth.user,
       access_token: 'access-token',
@@ -116,7 +120,7 @@ describe('server leave flow', () => {
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
       if (url.endsWith('/servers/me')) return jsonResponse({ data: [server] });
-      if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse([channel]);
+      if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse(listedChannels);
       if (url.endsWith(`/servers/${server.id}/categories`)) return jsonResponse([]);
       if (url.endsWith(`/servers/${server.id}/members?limit=50`)) {
         return jsonResponse({ data: listedMembers, nextCursor: null });
@@ -184,6 +188,27 @@ describe('server leave flow', () => {
   afterEach(() => {
     removeStoredSession();
     vi.restoreAllMocks();
+  });
+
+  it('refreshes shared channel order on focus and realtime notifications without polling', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const timers = vi.spyOn(window, 'setInterval');
+    listedChannels = [channel, { ...channel, id: 'channel-2', name: 'second', position: 1 }];
+    renderApp();
+    await screen.findByRole('link', { name: 'second' });
+    const order = () => screen.getAllByRole('link', { name: /^(general|second)$/ })
+      .map((link) => link.getAttribute('href')?.split('/').pop());
+    expect(order()).toEqual(['channel-1', 'channel-2']);
+    listedChannels = [
+      { ...channel, id: 'channel-2', name: 'second', position: 0 },
+      { ...channel, position: 1 },
+    ];
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(order()).toEqual(['channel-2', 'channel-1']));
+    listedChannels = [channel, { ...channel, id: 'channel-2', name: 'second', position: 1 }];
+    expect(timers.mock.calls.some(([, delay]) => delay === 15000)).toBe(false);
+    auth.refreshOrder?.();
+    await waitFor(() => expect(order()).toEqual(['channel-1', 'channel-2']));
   });
 
   it('shows leave only to members and completes the request, state cleanup and navigation', async () => {
@@ -309,13 +334,13 @@ describe('server leave flow', () => {
 
     const bannedRow = (await screen.findByText(bannedId.slice(0, 8))).closest('li')!;
     fireEvent.contextMenu(bannedRow, { clientX: 100, clientY: 100 });
-    await user.click(screen.getByRole('menuitem', { name: 'Banear miembro' }));
-    const banDialog = screen.getByRole('dialog', { name: 'Banear miembro' });
+    await user.click(screen.getByRole('menuitem', { name: 'Vetar miembro' }));
+    const banDialog = screen.getByRole('dialog', { name: 'Vetar miembro' });
     await user.type(within(banDialog).getByLabelText('Motivo (opcional)'), '  spam  ');
-    await user.click(within(banDialog).getByRole('button', { name: 'Banear' }));
+    await user.click(within(banDialog).getByRole('button', { name: 'Vetar' }));
 
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Banear miembro' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('dialog', { name: 'Vetar miembro' })).not.toBeInTheDocument(),
     );
     await waitFor(() => expect(screen.queryByText(bannedId.slice(0, 8))).not.toBeInTheDocument());
     const banCall = vi
@@ -343,7 +368,7 @@ describe('server leave flow', () => {
     renderApp();
 
     fireEvent.contextMenu((await screen.findByText('other-me')).closest('li')!);
-    expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
   });
 
   it('lets the owner revoke a ban from server settings', async () => {
@@ -364,16 +389,16 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /server settings/i }));
-    await user.click(screen.getByRole('button', { name: 'Ver baneados' }));
-    const bansDialog = await screen.findByRole('dialog', { name: `Baneos de ${server.name}` });
+    await user.click(screen.getByRole('button', { name: 'Ver vetados' }));
+    const bansDialog = await screen.findByRole('dialog', { name: `Vetos de ${server.name}` });
     await user.click(
       await within(bansDialog).findByRole('button', {
-        name: `Revocar baneo de ${bannedId.slice(0, 8)}`,
+        name: `Levantar veto de ${bannedId.slice(0, 8)}`,
       }),
     );
-    await user.click(screen.getByRole('button', { name: 'Revocar baneo' }));
+    await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
 
-    expect(await screen.findByText('No hay usuarios baneados.')).toBeVisible();
+    expect(await screen.findByText('No hay usuarios vetados.')).toBeVisible();
     expect(
       vi
         .mocked(global.fetch)
@@ -390,7 +415,7 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /server settings/i }));
-    expect(screen.queryByRole('button', { name: 'Ver baneados' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver vetados' })).not.toBeInTheDocument();
   });
 
   it('keeps the server and current route when the backend rejects the leave', async () => {

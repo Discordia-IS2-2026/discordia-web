@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { ApiError, getUserErrorMessage, useUserProfiles } from '@discordia/core';
+import { ApiError, useUserProfiles } from '@discordia/core';
 import type { OwnershipTransfer, ServerMember, ServerSummary } from '@discordia/core';
+
+import { getOwnershipErrorMessage } from './ownershipErrors';
 
 interface RequestOwnershipTransferModalProps {
   server: ServerSummary;
@@ -96,12 +98,10 @@ export function RequestOwnershipTransferModal({
               const conflict = caughtError instanceof ApiError && caughtError.status === 409;
               setIsConflict(conflict);
               setError(
-                conflict
-                  ? caughtError.message
-                  : getUserErrorMessage(
-                      caughtError,
-                      'No se pudo solicitar la transferencia de propiedad.',
-                    ),
+                getOwnershipErrorMessage(
+                  caughtError,
+                  'No se pudo solicitar la transferencia de propiedad.',
+                ),
               );
             } finally {
               submittingRef.current = false;

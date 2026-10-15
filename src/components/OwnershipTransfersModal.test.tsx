@@ -113,6 +113,33 @@ describe('ownership transfer modals', () => {
     }
   });
 
+  it('explains in Spanish that a transfer cancelled before acceptance is no longer pending', async () => {
+    const user = userEvent.setup();
+    const onOwnershipChanged = vi.fn();
+    mocks.accept.mockRejectedValue(
+      new ApiError('ownership transfer is no longer pending', 409, null),
+    );
+
+    render(
+      <OwnershipTransfersModal
+        currentUserId={recipientId}
+        onClose={vi.fn()}
+        onOwnershipChanged={onOwnershipChanged}
+        servers={[server]}
+      />,
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'Transferencias pendientes' });
+    await user.click(within(dialog).getByRole('button', { name: 'Aceptar' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Aceptar transferencia' }));
+
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'La solicitud ya no está pendiente: fue cancelada, rechazada o aceptada.',
+    );
+    expect(alert).not.toHaveTextContent('ownership transfer is no longer pending');
+    expect(onOwnershipChanged).not.toHaveBeenCalled();
+  });
+
   it('keeps request errors in the modal and never reports success', async () => {
     const user = userEvent.setup();
     const onRequested = vi.fn();
@@ -134,7 +161,7 @@ describe('ownership transfer modals', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Solicitar transferencia' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'another ownership transfer is already pending',
+      'Ya hay otra transferencia de propiedad pendiente en este servidor.',
     );
     expect(onRequested).not.toHaveBeenCalled();
     expect(dialog).toBeVisible();

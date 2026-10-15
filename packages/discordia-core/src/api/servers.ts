@@ -17,6 +17,12 @@ import type {
 } from '../types/server';
 
 export const serversApi = {
+  reorderCategory: (serverId: string, categoryId: string, position: number) =>
+    apiClient.patch<Category>(
+      `/servers/${encodeURIComponent(serverId)}/categories/${encodeURIComponent(categoryId)}`,
+      { position },
+      { headers: getAuthHeaders() },
+    ),
   listMembers: (serverId: string, cursor?: string, signal?: AbortSignal) => {
     const searchParams = new URLSearchParams({ limit: '50' });
     if (cursor) searchParams.set('cursor', cursor);

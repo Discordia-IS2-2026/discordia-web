@@ -115,7 +115,7 @@ describe('MembersSidebar', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
-  it('ofrece banear solo al owner y nunca sobre su propia fila', async () => {
+  it('ofrece vetar solo al owner y nunca sobre su propia fila', async () => {
     mocks.listMembers.mockResolvedValue({
       data: [member('membership-owner', ownerId), member('membership-member', memberId)],
       nextCursor: null,
@@ -141,7 +141,7 @@ describe('MembersSidebar', () => {
     fireEvent.contextMenu(memberRow, { clientX: 40, clientY: 40 });
     const menu = await screen.findByRole('menu');
     expect(within(menu).queryByRole('menuitem', { name: 'Transferir propiedad' })).toBeNull();
-    const banItem = within(menu).getByRole('menuitem', { name: 'Banear miembro' });
+    const banItem = within(menu).getByRole('menuitem', { name: 'Vetar miembro' });
     await waitFor(() => expect(banItem).toHaveFocus());
     await user.click(banItem);
     expect(onBanMember).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
@@ -160,7 +160,7 @@ describe('MembersSidebar', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
-  it('muestra transferir y banear juntos cuando el owner tiene ambas acciones', async () => {
+  it('muestra transferir y vetar juntos cuando el owner tiene ambas acciones', async () => {
     mocks.listMembers.mockResolvedValue({
       data: [member('membership-owner', ownerId), member('membership-member', memberId)],
       nextCursor: null,
@@ -181,7 +181,7 @@ describe('MembersSidebar', () => {
     const items = within(await screen.findByRole('menu')).getAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual([
       'Transferir propiedad',
-      'Banear miembro',
+      'Vetar miembro',
     ]);
   });
 

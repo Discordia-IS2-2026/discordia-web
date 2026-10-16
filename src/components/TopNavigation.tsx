@@ -3,6 +3,8 @@ interface TopNavigationProps {
   isMembersOpen?: boolean;
   onToggleMembers?: () => void;
   onOpenOwnershipTransfers: () => void;
+  /** Avisos de mención sin descartar, para el badge de la campana. */
+  mentionCount?: number;
 }
 
 export function TopNavigation({
@@ -10,6 +12,7 @@ export function TopNavigation({
   isMembersOpen,
   onToggleMembers,
   onOpenOwnershipTransfers,
+  mentionCount = 0,
 }: TopNavigationProps) {
   return (
     <header className="top-navigation">
@@ -58,8 +61,17 @@ export function TopNavigation({
         >
           <span aria-hidden="true">⇄</span>
         </button>
-        <button aria-label="Notifications" className="icon-button" type="button">
+        <button
+          aria-label={
+            mentionCount > 0 ? `Notificaciones (${mentionCount} sin leer)` : 'Notificaciones'
+          }
+          className="icon-button"
+          type="button"
+        >
           ♢
+          {mentionCount > 0 && (
+            <span className="mention-badge">{mentionCount > 9 ? '9+' : mentionCount}</span>
+          )}
         </button>
         <button aria-label="Help" className="icon-button" type="button">
           ?

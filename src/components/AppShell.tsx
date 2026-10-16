@@ -7,6 +7,7 @@ import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
 import { serversApi } from '@discordia/core';
 import { useAuth } from '@discordia/core';
+import { useMentionNotifications } from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
 import { CreateCategoryModal } from './CreateCategoryModal';
@@ -19,6 +20,7 @@ import { EditChannelModal } from './EditChannelModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MembersSidebar } from './MembersSidebar';
+import { MentionToaster } from './MentionToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
 import { ServerRail } from './ServerRail';
@@ -28,6 +30,7 @@ import { TopNavigation } from './TopNavigation';
 
 export function AppShell() {
   const { user } = useAuth();
+  const { mentions, dismiss } = useMentionNotifications();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
   const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
   const [leavingServer, setLeavingServer] = useState<ServerSummary | null>(null);
@@ -221,6 +224,7 @@ export function AppShell() {
       />
       <TopNavigation
         isMembersOpen={isMembersSidebarOpen}
+        mentionCount={mentions.length}
         onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}
         onToggleMembers={
           currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined
@@ -455,6 +459,8 @@ export function AppShell() {
           type={createChannelType}
         />
       )}
+
+      <MentionToaster mentions={mentions} onDismiss={dismiss} />
     </div>
   );
 }

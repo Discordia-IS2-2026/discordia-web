@@ -74,6 +74,9 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
 
   const authorIds = useMemo(() => {
     const ids = messages.map((message) => message.authorId).filter(Boolean);
+    for (const message of messages) {
+      for (const userId of message.mentions ?? []) ids.push(userId);
+    }
     if (currentUserId) ids.push(currentUserId);
     return ids;
   }, [messages, currentUserId]);
@@ -141,6 +144,7 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
               author={profiles[message.authorId]}
               currentUserId={currentUserId}
               key={message.messageId}
+              mentionedUsers={profiles}
               message={message}
               onEdit={edit}
               onLoadReactions={loadReactions}

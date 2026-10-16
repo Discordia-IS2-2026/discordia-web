@@ -11,6 +11,7 @@ const message: Message = {
   channelId: 'channel-1',
   authorId: AUTHOR_ID,
   content: 'bocaaa',
+  mentions: [],
   edited: false,
   deleted: false,
   createdAt: '2026-09-25T16:32:00Z',
@@ -66,5 +67,53 @@ describe('MessageItem', () => {
     );
 
     expect(screen.getByText('Tú')).toBeInTheDocument();
+  });
+
+  it('renderiza la mención con el nombre y resalta el mensaje propio', () => {
+    const mentionedId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    render(
+      <MessageItem
+        {...handlers}
+        author={{ id: AUTHOR_ID, name: 'Beto Gomez', avatar_url: null }}
+        currentUserId={mentionedId}
+        mentionedUsers={{ [mentionedId]: { id: mentionedId, name: 'Ana', avatar_url: null } }}
+        message={{ ...message, content: `hola <@${mentionedId}>`, mentions: [mentionedId] }}
+        reactionDetail={{}}
+      />,
+    );
+
+    const mention = screen.getByText('@Ana');
+    expect(mention).toBeInTheDocument();
+    expect(mention).toHaveClass('mention', 'mention-own');
+    expect(document.querySelector('.message-row.mentioned')).not.toBeNull();
+  });
+
+  it('no resalta el mensaje cuando la mención es a otro usuario', () => {
+    const mentionedId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        mentionedUsers={{ [mentionedId]: { id: mentionedId, name: 'Ana', avatar_url: null } }}
+        message={{ ...message, content: `hola <@${mentionedId}>`, mentions: [mentionedId] }}
+        reactionDetail={{}}
+      />,
+    );
+
+    expect(screen.getByText('@Ana')).toBeInTheDocument();
+    expect(document.querySelector('.message-row.mentioned')).toBeNull();
+  });
+
+  it('deja los tokens reservados (<@&roleId>, @everyone) como texto', () => {
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        message={{ ...message, content: 'hola <@&role-1> @everyone', mentions: [] }}
+        reactionDetail={{}}
+      />,
+    );
+
+    expect(screen.getByText('hola <@&role-1> @everyone')).toBeInTheDocument();
   });
 });

@@ -719,6 +719,7 @@ a {
 }
 
 .icon-button {
+  position: relative;
   display: grid;
   width: 28px;
   height: 28px;
@@ -2924,4 +2925,128 @@ code {
 .password-requirement[data-met='true'] .password-requirement-dot {
   border-color: #6266e8;
   background: #6266e8;
+}
+
+/* Menciones: resaltado del mensaje, chips y avisos en vivo. */
+.message-row.mentioned {
+  border-radius: 6px;
+  padding: 2px 6px;
+  background: rgb(89 93 214 / 10%);
+  box-shadow: inset 2px 0 0 #6b6fe4;
+}
+
+.message-content .mention {
+  border-radius: 4px;
+  padding: 0 3px;
+  color: #b9bbfb;
+  background: rgb(89 93 214 / 18%);
+  font-weight: 600;
+}
+
+.message-content .mention-own {
+  color: #fff;
+  background: #595dd6;
+}
+
+.mention-autocomplete {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  max-height: 220px;
+  flex-direction: column;
+  margin: 0 0 6px;
+  overflow-y: auto;
+  border: 1px solid #2a2e37;
+  border-radius: 10px;
+  padding: 4px;
+  background: #191c22;
+  box-shadow: 0 12px 28px rgb(0 0 0 / 45%);
+}
+
+.mention-autocomplete li {
+  list-style: none;
+}
+
+.mention-option {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: #dfe0e5;
+  text-align: left;
+  font-size: 0.78rem;
+}
+
+.mention-option.active,
+.mention-option:hover {
+  color: #fff;
+  background: #2b303a;
+}
+
+.mention-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 14px;
+  border-radius: 7px;
+  padding: 0 4px;
+  color: #fff;
+  background: #e0525a;
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+.mention-toaster {
+  position: fixed;
+  z-index: 4000;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  width: min(320px, calc(100vw - 40px));
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mention-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid #3a3f52;
+  border-left: 3px solid #6b6fe4;
+  border-radius: 10px;
+  padding: 10px 10px 10px 12px;
+  background: #1c2029;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 50%);
+}
+
+.mention-toast-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  color: #dfe0e5;
+  text-align: left;
+}
+
+.mention-toast-title {
+  color: #b9bbfb;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.mention-toast-text {
+  font-size: 0.74rem;
+}
+
+.mention-toast-close {
+  flex: 0 0 auto;
+  color: #858a95;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.mention-toast-close:hover {
+  color: #fff;
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
+import { isMentioned, mentionLabel, splitMessageContent } from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉', '😮', '😢', '🔥', '✅'];
@@ -30,6 +31,8 @@ interface MessageItemProps {
   currentUserId: string | null;
   /** Perfil publico del autor; si todavia no se resolvio se usa el id. */
   author?: PublicUser;
+  /** Perfiles de los usuarios mencionados en el contenido (id -> perfil). */
+  mentionedUsers?: Record<string, PublicUser>;
   reactionDetail: Record<string, string[]>;
   onEdit: (messageId: string, content: string) => Promise<void>;
   onRemove: (messageId: string) => Promise<void>;
@@ -41,6 +44,7 @@ export function MessageItem({
   message,
   currentUserId,
   author,
+  mentionedUsers = {},
   reactionDetail,
   onEdit,
   onRemove,
@@ -62,6 +66,7 @@ export function MessageItem({
   const loadedReactionsRef = useRef(new Set<string>());
 
   const isOwn = Boolean(currentUserId && message.authorId === currentUserId);
+  const mentionsCurrentUser = !message.deleted && isMentioned(message.mentions, currentUserId);
   const detailEntries = Object.entries(reactionDetail).filter(([, users]) => users.length > 0);
   const hasUnloadedReactions = message.reactionsCount > 0 && detailEntries.length === 0;
 
@@ -189,7 +194,7 @@ export function MessageItem({
   };
 
   return (
-    <article className="message-row">
+    <article className={`message-row${mentionsCurrentUser ? ' mentioned' : ''}`}>
       <div className="message-avatar" aria-hidden="true">
         {author?.avatar_url && !avatarLoadFailed ? (
           <img alt="" onError={() => setAvatarLoadFailed(true)} src={author.avatar_url} />
@@ -281,7 +286,20 @@ export function MessageItem({
             </div>
           </div>
         ) : (
-          <p className="message-content">{message.content}</p>
+          <p className={`message-content${mentionsCurrentUser ? ' mentioned' : ''}`}>
+            {splitMessageContent(message.content).map((segment, index) =>
+              segment.type === 'mention' ? (
+                <span
+                  className={`mention${segment.userId === currentUserId ? ' mention-own' : ''}`}
+                  key={`mention-${index}`}
+                >
+                  @{mentionLabel(segment.userId, mentionedUsers)}
+                </span>
+              ) : (
+                <span key={`text-${index}`}>{segment.value}</span>
+              ),
+            )}
+          </p>
         )}
 
         {!message.deleted && (

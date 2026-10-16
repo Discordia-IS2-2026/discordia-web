@@ -38,6 +38,7 @@ vi.mock('@discordia/core', async (importOriginal) => {
       logout: vi.fn(),
       updateUser: vi.fn(),
     }),
+    useMentionNotifications: () => ({ mentions: [], dismiss: vi.fn(), dismissAll: vi.fn() }),
   };
 });
 

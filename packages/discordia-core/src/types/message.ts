@@ -5,6 +5,8 @@ export interface Message {
   channelId: string;
   authorId: string;
   content: string;
+  /** userIds mencionados (`<@userId>` en `content`); resueltos y validados por el backend. */
+  mentions: string[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;
@@ -50,6 +52,11 @@ export interface MessageEvent {
   messageId: string;
   authorId: string;
   content: string;
+  /**
+   * userIds mencionados. Solo viaja en `message.created`; en `message.updated` y
+   * `message.deleted` se omite y se conserva (o se limpia si el mensaje fue borrado).
+   */
+  mentions?: string[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;

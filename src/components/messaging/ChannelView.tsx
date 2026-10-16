@@ -1,21 +1,41 @@
+import { useMemo } from 'react';
+
 import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
 import { useAuth } from '@discordia/core';
 import { useChannelRealtime } from '@discordia/core';
-import type { Channel } from '@discordia/core';
+import { useServerMembers } from '@discordia/core';
+import { useUserProfiles } from '@discordia/core';
+import type { Channel, MentionCandidate } from '@discordia/core';
 
 interface ChannelViewProps {
   channelId: string;
   channel?: Channel;
+  serverId?: string;
 }
 
-export function ChannelView({ channelId, channel }: ChannelViewProps) {
+export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) {
   const { user } = useAuth();
   const conversation = useChannelRealtime(channelId);
   const currentUserId = user?.id ?? null;
 
   const title = channel ? `#${channel.name}` : 'Canal';
   const isReadOnly = channel?.type === 'VOICE';
+
+  // Miembros del servidor para el autocompletado de menciones (`@`). La caché del
+  // hook evita repetir el fetch al cambiar de canal dentro del mismo servidor.
+  const resolvedServerId = serverId ?? channel?.serverId;
+  const { members } = useServerMembers(resolvedServerId);
+  const memberIds = useMemo(() => members.map((member) => member.userId), [members]);
+  const profiles = useUserProfiles(memberIds);
+  const mentionCandidates = useMemo<MentionCandidate[]>(
+    () =>
+      members.map((member) => ({
+        userId: member.userId,
+        name: profiles[member.userId]?.name ?? member.userId.slice(0, 8),
+      })),
+    [members, profiles],
+  );
 
   return (
     <div className="message-view">
@@ -47,6 +67,7 @@ export function ChannelView({ channelId, channel }: ChannelViewProps) {
       <MessageComposer
         channelName={channel?.name}
         disabled={isReadOnly}
+        mentionCandidates={mentionCandidates}
         onSend={conversation.send}
       />
     </div>

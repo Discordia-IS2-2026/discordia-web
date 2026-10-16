@@ -9,6 +9,18 @@ export type { StorageAdapter } from './storage';
 // Utilidades compartidas.
 export { newUUID } from './uuid';
 
+// Menciones: parseo/render de `<@userId>`, resaltado y autocompletado.
+export {
+  activeMentionQuery,
+  applyMention,
+  buildMentionToken,
+  filterMentionCandidates,
+  isMentioned,
+  mentionLabel,
+  splitMessageContent,
+} from './mentions/mentions';
+export type { MentionCandidate, MessageSegment } from './mentions/mentions';
+
 // Tipos compartidos.
 export * from './types/api';
 export * from './types/auth';
@@ -40,6 +52,13 @@ export { authApi } from './api/auth';
 export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
 export { clearUserProfilesCache, useUserProfiles } from './users/useUserProfiles';
+export {
+  DEFAULT_NOTIFICATIONS_SOCKET_PATH,
+  getNotificationsSocketPath,
+  getNotificationsSocketUrl,
+} from './api/notificationsClient';
+export { clearServerMembersCache, useServerMembers } from './servers/useServerMembers';
+export type { UseServerMembersResult } from './servers/useServerMembers';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
 export { mediaApi } from './api/media';
@@ -54,5 +73,10 @@ export { useChannelConversation } from './realtime/useChannelConversation';
 export type { UseChannelConversationResult } from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
 export type { UseChannelRealtimeResult } from './realtime/useChannelRealtime';
+export { useMentionNotifications } from './realtime/useMentionNotifications';
+export type {
+  MentionNotification,
+  UseMentionNotificationsResult,
+} from './realtime/useMentionNotifications';
 export { conversationReducer, initialConversationState, mergeMessages } from './realtime/conversationReducer';
 export type { ConversationAction, ConversationState, PendingMessage } from './realtime/conversationReducer';

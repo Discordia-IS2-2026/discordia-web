@@ -20,6 +20,13 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       ws: true,
     };
+
+    // Socket.IO de discordia-notifications (path propio, ver routes/upgrade.ts del gateway).
+    proxy['/notifications/socket.io'] = {
+      target: apiTarget,
+      changeOrigin: true,
+      ws: true,
+    };
   }
 
   return {

@@ -4,6 +4,11 @@ import type { PropsWithChildren } from 'react';
 import { readStatesApi } from '../api/readStates';
 import { getStoredSession } from '../auth/authStorage';
 import { AuthContext } from '../auth/AuthContext';
+import { MembershipEventsContext } from './MembershipEventsContext';
+import type {
+  MembershipEventListeners,
+  MembershipEventsContextValue,
+} from './MembershipEventsContext';
 import { createNotificationsSocket } from './notificationsSocket';
 import type { NotificationsSocket, NotificationsSocketFactory } from './notificationsSocket';
 import { UnreadContext } from './UnreadContext';
@@ -17,6 +22,11 @@ import {
   unreadReducer,
   unreadServerIds,
 } from './unreadReducer';
+import type {
+  MemberAddedEvent,
+  MemberRemovedEvent,
+  MembershipRevokedEvent,
+} from '../types/membershipEvents';
 import type { ChannelActivityEvent, ReadStateUpdatedEvent } from '../types/readState';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
@@ -28,6 +38,11 @@ const defaultIsVisible = (): boolean =>
 const logError = (message: string, error: unknown): void => {
   console.warn(`[unread] ${message}`, error);
 };
+
+const hasServerId = (event: unknown): event is { serverId: string } =>
+  typeof event === 'object' &&
+  event !== null &&
+  typeof (event as { serverId?: unknown }).serverId === 'string';
 
 export interface UnreadProviderProps extends PropsWithChildren {
   /** Inyectables para tests (o para otra plataforma). */
@@ -41,6 +56,10 @@ export interface UnreadProviderProps extends PropsWithChildren {
  * Indicadores de no leídos: GET /read-states al montar y en cada (re)conexión
  * del socket de notificaciones, más los eventos en vivo. Si el GET o el socket
  * fallan, se loguea y la app sigue sin indicadores hasta la próxima conexión.
+ *
+ * El mismo socket trae los cambios de membresía (membership.revoked,
+ * member.added y member.removed): se reparten a quien los escuche con
+ * useMembershipEvents.
  */
 export function UnreadProvider({
   children,
@@ -68,6 +87,7 @@ export function UnreadProvider({
   apiRef.current = api;
 
   const fetchRef = useRef<AbortController | null>(null);
+  const membershipListenersRef = useRef(new Set<MembershipEventListeners>());
   /** Último lastMessageId acked por canal: no repetir el mismo ack. */
   const ackedRef = useRef(new Map<string, string>());
 
@@ -114,6 +134,30 @@ export function UnreadProvider({
       });
     const onReadState = (event: ReadStateUpdatedEvent) =>
       dispatch({ type: 'readStateUpdated', event });
+    const notifyMembership = (notify: (listeners: MembershipEventListeners) => void) => {
+      for (const listeners of membershipListenersRef.current) {
+        try {
+          notify(listeners);
+        } catch (error) {
+          logError('membership event listener failed', error);
+        }
+      }
+    };
+    const onMembershipRevoked = (event: MembershipRevokedEvent) => {
+      if (!hasServerId(event)) return;
+      // Sus canales dejan de contar ya; el GET confirma con la verdad del servidor.
+      dispatch({ type: 'serverRemoved', serverId: event.serverId });
+      refresh();
+      notifyMembership((listeners) => listeners.onRevoked?.(event));
+    };
+    const onMemberAdded = (event: MemberAddedEvent) => {
+      if (!hasServerId(event)) return;
+      notifyMembership((listeners) => listeners.onMemberAdded?.(event));
+    };
+    const onMemberRemoved = (event: MemberRemovedEvent) => {
+      if (!hasServerId(event)) return;
+      notifyMembership((listeners) => listeners.onMemberRemoved?.(event));
+    };
     const onConnectError = (error: Error) => {
       logError('notifications socket connection failed', error);
       // Rechazo del servidor (token vencido, membresías no disponibles): Socket.IO
@@ -130,6 +174,9 @@ export function UnreadProvider({
       socket.off('connect_error', onConnectError);
       socket.off('channel.activity', onActivity);
       socket.off('read_state.updated', onReadState);
+      socket.off('membership.revoked', onMembershipRevoked);
+      socket.off('member.added', onMemberAdded);
+      socket.off('member.removed', onMemberRemoved);
       socket.disconnect();
       socket = null;
     };
@@ -146,6 +193,9 @@ export function UnreadProvider({
       socket.on('connect_error', onConnectError);
       socket.on('channel.activity', onActivity);
       socket.on('read_state.updated', onReadState);
+      socket.on('membership.revoked', onMembershipRevoked);
+      socket.on('member.added', onMemberAdded);
+      socket.on('member.removed', onMemberRemoved);
     }
 
     refresh();
@@ -208,5 +258,21 @@ export function UnreadProvider({
     [state, activeChannelId, markChannelRead, markAllRead, setActiveChannel],
   );
 
-  return <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>;
+  const membershipEvents = useMemo<MembershipEventsContextValue>(
+    () => ({
+      subscribe: (listeners) => {
+        membershipListenersRef.current.add(listeners);
+        return () => {
+          membershipListenersRef.current.delete(listeners);
+        };
+      },
+    }),
+    [],
+  );
+
+  return (
+    <MembershipEventsContext.Provider value={membershipEvents}>
+      <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>
+    </MembershipEventsContext.Provider>
+  );
 }

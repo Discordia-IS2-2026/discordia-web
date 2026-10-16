@@ -48,7 +48,9 @@ export type UnreadAction =
       applied: number | undefined;
       previous: number | undefined;
     }
-  | { type: 'ackAllFailed'; applied: number | null; previous: number | null };
+  | { type: 'ackAllFailed'; applied: number | null; previous: number | null }
+  /** El usuario dejó de ser miembro del servidor: sus canales ya no cuentan. */
+  | { type: 'serverRemoved'; serverId: string };
 
 export const initialUnreadState: UnreadState = {
   entries: new Map(),
@@ -202,6 +204,14 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
       return state.readAllUpTo === action.applied
         ? { ...state, readAllUpTo: action.previous }
         : state;
+
+    case 'serverRemoved': {
+      const entries = new Map<string, TrackedEntry>();
+      for (const [channelId, entry] of state.entries) {
+        if (entry.serverId !== action.serverId) entries.set(channelId, entry);
+      }
+      return entries.size === state.entries.size ? state : { ...state, entries };
+    }
   }
 }
 

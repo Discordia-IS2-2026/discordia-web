@@ -6,6 +6,8 @@ import { AuthContext } from '../auth/AuthContext';
 import { removeStoredSession, storeSession } from '../auth/authStorage';
 import { UnreadProvider } from './UnreadProvider';
 import { useUnread } from './useUnread';
+import { useMembershipEvents } from './useMembershipEvents';
+import type { MembershipEventListeners } from './MembershipEventsContext';
 import type { NotificationsSocket } from './notificationsSocket';
 import type { UnreadProviderProps } from './UnreadProvider';
 import type { AuthContextValue, RegisteredUser } from '../types/auth';
@@ -312,5 +314,135 @@ describe('UnreadProvider', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  describe('membership events', () => {
+    function MembershipProbe({ listeners }: { listeners: MembershipEventListeners }) {
+      useMembershipEvents(listeners);
+      return null;
+    }
+
+    function renderWithMembership(
+      props: Omit<UnreadProviderProps, 'children'>,
+      listeners: MembershipEventListeners,
+    ) {
+      const wrapper = ({ children }: PropsWithChildren) => (
+        <AuthContext.Provider
+          value={{
+            ...auth,
+            isAuthenticated: auth.user !== null,
+            login: vi.fn(),
+            logout: vi.fn(),
+            updateUser: vi.fn(),
+          }}
+        >
+          <UnreadProvider {...props}>{children}</UnreadProvider>
+        </AuthContext.Provider>
+      );
+      return render(
+        <>
+          <Probe />
+          <MembershipProbe listeners={listeners} />
+        </>,
+        { wrapper },
+      );
+    }
+
+    it('membership.revoked notifies, drops the server unread and refetches', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse, { servers: [] }]);
+      const onRevoked = vi.fn();
+      renderWithMembership({ api, createSocket }, { onRevoked });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      const event = { serverId: 's1', reason: 'BANNED', revokedAt: at(5) };
+      sockets[0]!.emit('membership.revoked', event);
+
+      expect(onRevoked).toHaveBeenCalledWith(event);
+      expect(text('servers')).toBe('');
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    });
+
+    it('member.removed notifies without touching the unread state', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse]);
+      const onMemberRemoved = vi.fn();
+      renderWithMembership({ api, createSocket }, { onMemberRemoved });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      const event = { serverId: 's1', userId: 'other-user', reason: 'BANNED' };
+      sockets[0]!.emit('member.removed', event);
+
+      expect(onMemberRemoved).toHaveBeenCalledWith(event);
+      expect(text('servers')).toBe('s1');
+      expect(list).toHaveBeenCalledTimes(1);
+    });
+
+    it('member.added notifies without touching the unread state', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse]);
+      const onMemberAdded = vi.fn();
+      renderWithMembership({ api, createSocket }, { onMemberAdded });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      const event = { serverId: 's1', userId: 'new-member' };
+      sockets[0]!.emit('member.added', event);
+      sockets[0]!.emit('member.added', { userId: 'missing-server' });
+
+      expect(onMemberAdded).toHaveBeenCalledTimes(1);
+      expect(onMemberAdded).toHaveBeenCalledWith(event);
+      expect(text('servers')).toBe('s1');
+      expect(list).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores malformed events and keeps notifying when a listener throws', async () => {
+      const { api, createSocket, sockets } = setup();
+      const onRevoked = vi.fn();
+      const failing = () => {
+        throw new Error('listener bug');
+      };
+      const wrapper = ({ children }: PropsWithChildren) => (
+        <AuthContext.Provider
+          value={{
+            ...auth,
+            isAuthenticated: true,
+            login: vi.fn(),
+            logout: vi.fn(),
+            updateUser: vi.fn(),
+          }}
+        >
+          <UnreadProvider api={api} createSocket={createSocket}>
+            {children}
+          </UnreadProvider>
+        </AuthContext.Provider>
+      );
+      render(
+        <>
+          <MembershipProbe listeners={{ onRevoked: failing }} />
+          <MembershipProbe listeners={{ onRevoked }} />
+        </>,
+        { wrapper },
+      );
+      await waitFor(() => expect(sockets).toHaveLength(1));
+
+      sockets[0]!.emit('membership.revoked', { reason: 'BANNED' });
+      expect(onRevoked).not.toHaveBeenCalled();
+
+      sockets[0]!.emit('membership.revoked', { serverId: 's1', reason: 'LEFT', revokedAt: at(1) });
+      expect(onRevoked).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        '[unread] membership event listener failed',
+        expect.any(Error),
+      );
+    });
+
+    it('stops notifying a listener after it unmounts', async () => {
+      const { api, createSocket, sockets } = setup();
+      const onMemberRemoved = vi.fn();
+      const view = renderWithMembership({ api, createSocket }, { onMemberRemoved });
+      await waitFor(() => expect(sockets).toHaveLength(1));
+      const socket = sockets[0]!;
+
+      view.unmount();
+      socket.emit('member.removed', { serverId: 's1', userId: 'u', reason: 'LEFT' });
+
+      expect(onMemberRemoved).not.toHaveBeenCalled();
+    });
   });
 });

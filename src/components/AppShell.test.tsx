@@ -38,6 +38,8 @@ vi.mock('@discordia/core', async (importOriginal) => {
     useMembershipEvents: (listeners: MembershipEventListeners) => {
       auth.membershipListeners = listeners;
     },
+    // La presencia de voz abre un socket: este test no la ejercita (tiene los suyos propios).
+    useVoicePresence: () => ({ presence: {}, isConnected: false }),
     useAuth: () => ({
       user: auth.user,
       isAuthenticated: true,

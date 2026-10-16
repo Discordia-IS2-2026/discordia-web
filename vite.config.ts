@@ -28,6 +28,14 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       ws: true,
     };
+
+    // El gateway autentica el upgrade y rutea /voice-socket hacia discordia-voice.
+    // Sin rewrite: el path tiene que llegar tal cual.
+    proxy['/voice-socket'] = {
+      target: apiTarget,
+      changeOrigin: true,
+      ws: true,
+    };
   }
 
   return {

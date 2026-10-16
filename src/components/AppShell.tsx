@@ -6,7 +6,7 @@ import { getUserErrorMessage, useServerOrderRealtime } from '@discordia/core';
 import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
 import { serversApi } from '@discordia/core';
-import { UnreadProvider, useAuth } from '@discordia/core';
+import { UnreadProvider, useAuth, useMembershipEvents } from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
 import { BanMemberModal } from './BanMemberModal';
@@ -67,6 +67,7 @@ function AppShellContent() {
   const [transferRecipient, setTransferRecipient] = useState<ServerMember | null>(null);
   const [banningMember, setBanningMember] = useState<ServerMember | null>(null);
   const [isBansOpen, setIsBansOpen] = useState(false);
+  const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
     serverId?: string;
   } | null>(null);
@@ -197,6 +198,31 @@ function AppShellContent() {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [currentServer, isMembersSidebarOpen]);
 
+  // Avisos en vivo del socket de notificaciones: sin refrescar la página.
+  useMembershipEvents({
+    onRevoked: (event) => {
+      const revokedServer = servers.find((server) => server.id === event.serverId);
+      setServers((current) => current.filter((server) => server.id !== event.serverId));
+      if (event.reason === 'BANNED') {
+        setMembershipNotice(
+          revokedServer
+            ? `Fuiste vetado de ${revokedServer.name}.`
+            : 'Fuiste vetado de un servidor.',
+        );
+      }
+      if (event.serverId === serverId) navigate('/app', { replace: true });
+    },
+    onMemberAdded: (event) => {
+      if (event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+    onMemberRemoved: (event) => {
+      // El propio usuario lo resuelve onRevoked.
+      if (event.userId === user?.id || event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+  });
+
   const shellContext: AppShellContextValue = {
     servers,
     channels,
@@ -280,6 +306,18 @@ function AppShellContent() {
         servers={servers}
       />
       <main className="app-content">
+        {membershipNotice && (
+          <div className="membership-notice" role="status">
+            <span>{membershipNotice}</span>
+            <button
+              aria-label="Cerrar aviso"
+              onClick={() => setMembershipNotice(null)}
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+        )}
         <Outlet context={shellContext} />
       </main>
       {currentServer && (

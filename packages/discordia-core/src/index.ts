@@ -17,6 +17,7 @@ export * from './types/media';
 export * from './types/message';
 export * from './types/ownershipTransfer';
 export * from './types/profile';
+export * from './types/membershipEvents';
 export * from './types/readState';
 export * from './types/server';
 export * from './types/user';
@@ -75,6 +76,11 @@ export type { UnreadProviderProps } from './realtime/UnreadProvider';
 export { UnreadContext } from './realtime/UnreadContext';
 export type { UnreadContextValue } from './realtime/UnreadContext';
 export { useUnread } from './realtime/useUnread';
+export { useMembershipEvents } from './realtime/useMembershipEvents';
+export type {
+  MembershipEventListeners,
+  MembershipEventsContextValue,
+} from './realtime/MembershipEventsContext';
 export {
   NOTIFICATIONS_SOCKET_PATH,
   createNotificationsSocket,

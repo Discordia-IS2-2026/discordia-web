@@ -1577,6 +1577,33 @@ a {
   white-space: pre-wrap;
 }
 
+.membership-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 16px 0;
+  border: 1px solid #6b3a40;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #ffc9ce;
+  background: #2a171b;
+  font-size: 0.78rem;
+}
+
+.membership-notice button {
+  border-radius: 5px;
+  padding: 2px 8px;
+  color: #ffc9ce;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.membership-notice button:hover,
+.membership-notice button:focus-visible {
+  background: #4a242a;
+}
+
 .server-bans-notice {
   border: 1px solid #2f5a45;
   border-radius: 8px;

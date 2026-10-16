@@ -285,6 +285,32 @@ describe('unreadReducer', () => {
   });
 });
 
+describe('serverRemoved', () => {
+  it('drops only the channels of the removed server', () => {
+    const state = unreadReducer(
+      initialUnreadState,
+      snapshot([
+        { serverId: 's1', channels: [channel('c1', 1), channel('c2', 2)] },
+        { serverId: 's2', channels: [channel('c3', 3)] },
+      ]),
+    );
+
+    const next = unreadReducer(state, { type: 'serverRemoved', serverId: 's1' });
+
+    expect([...next.entries.keys()]).toEqual(['c3']);
+    expect(unreadServerIds(next, null)).toEqual(new Set(['s2']));
+  });
+
+  it('returns the same state when the server had nothing unread', () => {
+    const state = unreadReducer(
+      initialUnreadState,
+      snapshot([{ serverId: 's2', channels: [channel('c3', 3)] }]),
+    );
+
+    expect(unreadReducer(state, { type: 'serverRemoved', serverId: 's1' })).toBe(state);
+  });
+});
+
 describe('selectors', () => {
   const state = run(
     snapshot([

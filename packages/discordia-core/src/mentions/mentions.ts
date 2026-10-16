@@ -24,17 +24,26 @@ export const buildMentionToken = (userId: string): string => `<@${userId}>`;
 /**
  * Parte el contenido en segmentos de texto y menciones `<@userId>`. Sólo reconoce
  * UUIDs: `<@&roleId>` y `@everyone` quedan como texto sin romper el parseo.
+ *
+ * Si se pasa `mentions` (los ids validados por el backend), un token cuyo userId no
+ * esté ahí se deja como **texto plano** (no-miembro / id inexistente / auto-mención).
  */
-export const splitMessageContent = (content: string): MessageSegment[] => {
+export const splitMessageContent = (
+  content: string,
+  mentions?: readonly string[],
+): MessageSegment[] => {
+  const valid = mentions ? new Set(mentions) : null;
   const segments: MessageSegment[] = [];
   let lastIndex = 0;
 
   for (const match of content.matchAll(mentionTokenPattern())) {
+    const userId = match[1]!.toLowerCase();
+    if (valid && !valid.has(userId)) continue;
     const index = match.index ?? 0;
     if (index > lastIndex) {
       segments.push({ type: 'text', value: content.slice(lastIndex, index) });
     }
-    segments.push({ type: 'mention', userId: match[1]!.toLowerCase() });
+    segments.push({ type: 'mention', userId });
     lastIndex = index + match[0].length;
   }
 

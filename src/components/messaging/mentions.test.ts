@@ -35,6 +35,22 @@ describe('splitMessageContent', () => {
       { type: 'text', value: 'hola <@&role-1> @everyone <@no-uuid>' },
     ]);
   });
+
+  it('trata como texto los tokens que no están en `mentions` (no-miembro)', () => {
+    expect(splitMessageContent(`hola <@${ANA}>`, [])).toEqual([
+      { type: 'text', value: `hola <@${ANA}>` },
+    ]);
+    expect(splitMessageContent(`hola <@${ANA}>`, [BETO])).toEqual([
+      { type: 'text', value: `hola <@${ANA}>` },
+    ]);
+  });
+
+  it('con `mentions` sólo convierte los ids validados', () => {
+    expect(splitMessageContent(`<@${ANA}> y <@${BETO}>`, [ANA])).toEqual([
+      { type: 'mention', userId: ANA },
+      { type: 'text', value: ` y <@${BETO}>` },
+    ]);
+  });
 });
 
 describe('activeMentionQuery', () => {

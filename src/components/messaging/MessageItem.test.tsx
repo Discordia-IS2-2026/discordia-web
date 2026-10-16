@@ -116,4 +116,20 @@ describe('MessageItem', () => {
 
     expect(screen.getByText('hola <@&role-1> @everyone')).toBeInTheDocument();
   });
+
+  it('muestra como texto plano un token que el backend no validó (no-miembro)', () => {
+    const outsiderId = 'cccccccc-bbbb-cccc-dddd-eeeeeeeeeeee';
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        message={{ ...message, content: `hola <@${outsiderId}>`, mentions: [] }}
+        reactionDetail={{}}
+      />,
+    );
+
+    expect(screen.getByText(`hola <@${outsiderId}>`)).toBeInTheDocument();
+    expect(document.querySelector('.message-content .mention')).toBeNull();
+    expect(document.querySelector('.message-row.mentioned')).toBeNull();
+  });
 });

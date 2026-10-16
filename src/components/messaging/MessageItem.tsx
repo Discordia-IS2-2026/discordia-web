@@ -287,7 +287,7 @@ export function MessageItem({
           </div>
         ) : (
           <p className={`message-content${mentionsCurrentUser ? ' mentioned' : ''}`}>
-            {splitMessageContent(message.content).map((segment, index) =>
+            {splitMessageContent(message.content, message.mentions).map((segment, index) =>
               segment.type === 'mention' ? (
                 <span
                   className={`mention${segment.userId === currentUserId ? ' mention-own' : ''}`}

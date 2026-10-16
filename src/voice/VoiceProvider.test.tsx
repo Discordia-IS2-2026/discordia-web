@@ -58,6 +58,11 @@ vi.mock('livekit-client', () => ({
     TrackUnsubscribed: 'trackUnsubscribed',
     TrackMuted: 'trackMuted',
     TrackUnmuted: 'trackUnmuted',
+    TrackPublished: 'trackPublished',
+    TrackUnpublished: 'trackUnpublished',
+    LocalTrackPublished: 'localTrackPublished',
+    LocalTrackUnpublished: 'localTrackUnpublished',
+    ActiveSpeakersChanged: 'activeSpeakersChanged',
     ParticipantConnected: 'participantConnected',
     ParticipantDisconnected: 'participantDisconnected',
     Disconnected: 'disconnected',
@@ -264,10 +269,49 @@ describe('VoiceProvider — silenciar (SCRUM-23)', () => {
     expect(result.current.liveMuted.beto).toBe(true);
   });
 
+  it('un participante que publica el micrófono DESPUÉS de conectarse deja de verse silenciado', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+
+    // Entra sin pista de micrófono todavía: LiveKit lo cuenta como "silenciado".
+    const beto = { identity: 'beto', isMicrophoneEnabled: false };
+    room.remoteParticipants.set('beto', beto);
+    await act(async () => room.emit('participantConnected'));
+    expect(result.current.liveMuted.beto).toBe(true);
+
+    // Publica y se le suscribe la pista: NO hay evento de mute/unmute, solo de publicación.
+    beto.isMicrophoneEnabled = true;
+    await act(async () => room.emit('trackPublished'));
+    expect(result.current.liveMuted.beto).toBe(false);
+  });
+
   it('toggleMute sin conexión no hace nada', async () => {
     const { result } = setup();
     await act(() => result.current.toggleMute());
     expect(result.current.isMuted).toBe(false);
+  });
+});
+
+describe('VoiceProvider — quién habla (aro verde)', () => {
+  it('marca a quien habla según el SFU y lo limpia cuando deja de hablar', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+
+    await act(async () => room.emit('activeSpeakersChanged', [{ identity: 'beto' }]));
+    expect(result.current.speaking).toEqual({ beto: true });
+
+    await act(async () => room.emit('activeSpeakersChanged', []));
+    expect(result.current.speaking).toEqual({});
+  });
+
+  it('al salir de la llamada no queda nadie "hablando"', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    await act(async () => lk.instances[0].emit('activeSpeakersChanged', [{ identity: 'beto' }]));
+    await act(() => result.current.leave());
+    expect(result.current.speaking).toEqual({});
   });
 });
 

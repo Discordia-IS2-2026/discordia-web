@@ -17,6 +17,8 @@ export interface VoiceContextValue {
   isMuted: boolean;
   /** userId -> microfono silenciado, EN VIVO desde el SFU, solo para el canal activo. */
   liveMuted: Record<string, boolean>;
+  /** userId -> esta hablando AHORA (lo detecta el SFU), solo para el canal activo. */
+  speaking: Record<string, boolean>;
   /** Mensaje de error de conexion/permiso (join rechazado, desconexion forzada, etc.). */
   error: string | null;
   /** El navegador no dejo usar el microfono: se entra como oyente. */

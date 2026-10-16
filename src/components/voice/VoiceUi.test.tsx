@@ -14,6 +14,7 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   activeChannel: null,
   isMuted: false,
   liveMuted: {},
+  speaking: {},
   error: null,
   micError: null,
   join: vi.fn(),
@@ -105,16 +106,32 @@ describe('VoiceParticipantList (SCRUM-24 CA1)', () => {
     expect(screen.getByText('Beto')).toBeInTheDocument();
   });
 
-  it('marca como silenciado a quien lo está (según el snapshot)', () => {
+  it('sin datos en vivo NO marca a nadie como silenciado (el snapshot está desactualizado)', () => {
+    // Beto viene con muted: true en el snapshot, pero es un dato viejo: no se muestra.
     render(<VoiceParticipantList participants={people} />);
-    expect(screen.getAllByRole('img', { name: /silenciado/i })).toHaveLength(1);
+    expect(screen.queryByRole('img', { name: /silenciado/i })).not.toBeInTheDocument();
   });
 
-  it('el estado en vivo pisa al del snapshot', () => {
+  it('con datos en vivo marca como silenciado solo a quien lo está', () => {
     render(<VoiceParticipantList liveMuted={{ a: true, b: false }} participants={people} />);
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toContainElement(screen.getAllByRole('img', { name: /silenciado/i })[0]);
     expect(screen.getAllByRole('img', { name: /silenciado/i })).toHaveLength(1);
+  });
+
+  it('enciende el aro verde de quien está hablando', () => {
+    render(<VoiceParticipantList speaking={{ b: true }} participants={people} />);
+    const items = screen.getAllByRole('listitem');
+    expect(items[0]).not.toHaveAttribute('data-speaking');
+    expect(items[1]).toHaveAttribute('data-speaking', 'true');
+    expect(items[1]).toHaveClass('voice-participant-speaking');
+  });
+
+  it('quien está silenciado no se muestra como hablando', () => {
+    render(
+      <VoiceParticipantList liveMuted={{ b: true }} speaking={{ b: true }} participants={people} />,
+    );
+    expect(screen.getAllByRole('listitem')[1]).not.toHaveAttribute('data-speaking');
   });
 
   it('sin participantes no renderiza nada', () => {

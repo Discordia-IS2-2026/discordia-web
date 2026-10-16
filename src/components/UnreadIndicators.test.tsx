@@ -45,6 +45,7 @@ vi.mock('../voice/useVoice', () => ({
     activeChannel: null,
     isMuted: false,
     liveMuted: {},
+    speaking: {},
     error: null,
     micError: null,
     join: vi.fn(),

@@ -28,6 +28,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
   const [activeChannel, setActiveChannel] = useState<VoiceChannelRef | null>(null);
   const [isMuted, setIsMuted] = useState(false);
   const [liveMuted, setLiveMuted] = useState<Record<string, boolean>>({});
+  const [speaking, setSpeaking] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
 
@@ -59,6 +60,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     setStatus('idle');
     setActiveChannel(null);
     setLiveMuted({});
+    setSpeaking({});
     setIsMuted(false);
     setMicError(null);
   }, []);
@@ -80,11 +82,31 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       });
 
       // Estado de microfono EN VIVO (SCRUM-23 CA1: "los demas ven su estado como silenciado").
+      // Ojo: un participante que recien entra NO tiene la pista de microfono todavia, y
+      // LiveKit la publica DESPUES de conectarse. Publicar/suscribir una pista no dispara
+      // TrackMuted/TrackUnmuted, asi que hay que escuchar tambien esos eventos: si no, el
+      // estado queda en "silenciado" (porque no tenia pista) aunque el microfono este abierto.
       const refresh = () => syncMuted(room);
       room.on(RoomEvent.TrackMuted, refresh);
       room.on(RoomEvent.TrackUnmuted, refresh);
+      room.on(RoomEvent.TrackPublished, refresh);
+      room.on(RoomEvent.TrackUnpublished, refresh);
+      room.on(RoomEvent.TrackSubscribed, refresh);
+      room.on(RoomEvent.TrackUnsubscribed, refresh);
+      room.on(RoomEvent.LocalTrackPublished, refresh);
+      room.on(RoomEvent.LocalTrackUnpublished, refresh);
       room.on(RoomEvent.ParticipantConnected, refresh);
       room.on(RoomEvent.ParticipantDisconnected, refresh);
+
+      // Quien esta hablando ahora (el aro verde). Lo calcula el SFU por nivel de audio y
+      // llega en cada cambio con la lista completa de hablantes activos (yo incluido).
+      room.on(RoomEvent.ActiveSpeakersChanged, (speakers: Array<{ identity: string }>) => {
+        const next: Record<string, boolean> = {};
+        speakers.forEach((participant) => {
+          next[participant.identity] = true;
+        });
+        setSpeaking(next);
+      });
 
       // Desconexion NO iniciada por mi: otro dispositivo me movio de canal (CA3), me
       // banearon/expulsaron, se borro el canal o se cayo la red.
@@ -204,6 +226,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       activeChannel,
       isMuted,
       liveMuted,
+      speaking,
       error,
       micError,
       join,
@@ -211,7 +234,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       toggleMute,
       dismissError: () => setError(null),
     }),
-    [status, activeChannel, isMuted, liveMuted, error, micError, join, leave, toggleMute],
+    [status, activeChannel, isMuted, liveMuted, speaking, error, micError, join, leave, toggleMute],
   );
 
   return <VoiceContext.Provider value={value}>{children}</VoiceContext.Provider>;

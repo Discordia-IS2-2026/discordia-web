@@ -582,6 +582,7 @@ function ChannelGroup({
           {isVoice && (
             <VoiceParticipantList
               liveMuted={isActiveVoice ? voice.liveMuted : undefined}
+              speaking={isActiveVoice ? voice.speaking : undefined}
               participants={voicePresence[channel.id] ?? []}
             />
           )}

@@ -3244,6 +3244,10 @@ code {
   font-size: 0.7rem;
   font-weight: 700;
 }
+.voice-participant-speaking .voice-participant-avatar {
+  /* aro verde: esta hablando ahora */
+  box-shadow: 0 0 0 2px #16191f, 0 0 0 4px #3ba55d;
+}
 .voice-participant-name {
   overflow: hidden;
   text-overflow: ellipsis;

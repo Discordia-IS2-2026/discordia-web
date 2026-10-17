@@ -56,25 +56,25 @@ export function TopNavigation({
     <header className="top-navigation">
       <div className="channel-heading">
         <span aria-hidden="true">#</span>
-        <strong>{serverName ? 'general' : 'servers'}</strong>
+        <strong>{serverName ? 'general' : 'servidores'}</strong>
         <span className="channel-topic">
-          {serverName ? `${serverName} · Team-wide conversation` : 'Find your community'}
+          {serverName ? `${serverName} · Conversación de todo el equipo` : 'Encuentra tu comunidad'}
         </span>
       </div>
 
-      <nav className="top-tabs" aria-label="Primary">
+      <nav className="top-tabs" aria-label="Principal">
         <button className="top-tab active" type="button">
-          <span aria-hidden="true">▣</span> Servers
+          <span aria-hidden="true">▣</span> Servidores
         </button>
         <button className="top-tab" type="button">
-          <span aria-hidden="true">▤</span> Messages
+          <span aria-hidden="true">▤</span> Mensajes
         </button>
       </nav>
 
       <div className="top-tools">
         <label className="search-field">
-          <span className="visually-hidden">Search channels</span>
-          <input placeholder="Search channels..." type="search" />
+          <span className="visually-hidden">Buscar canales</span>
+          <input placeholder="Buscar canales..." type="search" />
           <span aria-hidden="true">⌕</span>
         </label>
         {onToggleMembers && (
@@ -124,7 +124,7 @@ export function TopNavigation({
             />
           )}
         </div>
-        <button aria-label="Help" className="icon-button" type="button">
+        <button aria-label="Ayuda" className="icon-button" type="button">
           ?
         </button>
       </div>

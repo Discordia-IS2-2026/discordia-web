@@ -54,7 +54,7 @@ export function RequestOwnershipTransferModal({
       <h2 id="request-transfer-title">Transferir propiedad</h2>
       <p id="request-transfer-description">
         La propiedad de <strong>{server.name}</strong> no cambiará todavía. El destinatario deberá
-        aceptar la solicitud antes de convertirse en owner.
+        aceptar la solicitud antes de convertirse en propietario.
       </p>
 
       <div className="transfer-recipient-summary">

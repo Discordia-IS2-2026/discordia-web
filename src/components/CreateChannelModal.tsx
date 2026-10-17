@@ -24,7 +24,7 @@ export function CreateChannelModal({
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const typeLabel = type === 'TEXT' ? 'Text channel' : 'Voice channel';
+  const typeLabel = type === 'TEXT' ? 'Canal de texto' : 'Canal de voz';
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -55,15 +55,15 @@ export function CreateChannelModal({
         <div className="modal-icon channel-modal-icon" aria-hidden="true">
           {type === 'TEXT' ? '#' : '◖'}
         </div>
-        <h2 id="create-channel-title">Create Channel</h2>
-        <p>Add a new place for your community to connect.</p>
+        <h2 id="create-channel-title">Crear canal</h2>
+        <p>Agrega un nuevo espacio para que tu comunidad se conecte.</p>
 
         <div className="channel-type-summary">
           <span>{type === 'TEXT' ? '#' : '◖'}</span>
           <div>
             <strong>{typeLabel}</strong>
             <small>
-              {type === 'TEXT' ? 'Send messages and share updates' : 'Talk together with voice'}
+              {type === 'TEXT' ? 'Envía mensajes y comparte novedades' : 'Habla con los demás por voz'}
             </small>
           </div>
         </div>
@@ -74,7 +74,7 @@ export function CreateChannelModal({
             const trimmedName = name.trim();
 
             if (!trimmedName) {
-              setError('Enter a name for the channel.');
+              setError('Escribe un nombre para el canal.');
               return;
             }
 
@@ -90,23 +90,23 @@ export function CreateChannelModal({
               onCreated(channel);
             } catch (caughtError) {
               setError(
-                getUserErrorMessage(caughtError, 'Something went wrong while creating the channel.'),
+                getUserErrorMessage(caughtError, 'Ocurrió un error al crear el canal.'),
               );
               setIsLoading(false);
             }
           }}
         >
-          <label htmlFor="channel-type">Channel type</label>
+          <label htmlFor="channel-type">Tipo de canal</label>
           <select
             id="channel-type"
             value={type}
             disabled={isLoading}
             onChange={(event) => setType(event.target.value as ChannelType)}
           >
-            <option value="TEXT">Text channel</option>
-            <option value="VOICE">Voice channel</option>
+            <option value="TEXT">Canal de texto</option>
+            <option value="VOICE">Canal de voz</option>
           </select>
-          <label htmlFor="channel-name">Channel name</label>
+          <label htmlFor="channel-name">Nombre del canal</label>
           <div className="channel-name-field">
             <span aria-hidden="true">{type === 'TEXT' ? '#' : '◖'}</span>
             <input
@@ -118,7 +118,7 @@ export function CreateChannelModal({
                 setName(event.target.value);
                 setError(null);
               }}
-              placeholder={type === 'TEXT' ? 'new-channel' : 'Lounge'}
+              placeholder={type === 'TEXT' ? 'nuevo-canal' : 'Sala'}
               ref={inputRef}
               value={name}
             />
@@ -137,15 +137,15 @@ export function CreateChannelModal({
               onClick={onClose}
               type="button"
             >
-              Cancel
+              Cancelar
             </button>
             <button className="primary-button" disabled={isLoading || !name.trim()} type="submit">
               {isLoading ? (
                 <>
-                  <span className="spinner" aria-hidden="true" /> Creating...
+                  <span className="spinner" aria-hidden="true" /> Creando...
                 </>
               ) : (
-                'Create channel'
+                'Crear canal'
               )}
             </button>
           </div>

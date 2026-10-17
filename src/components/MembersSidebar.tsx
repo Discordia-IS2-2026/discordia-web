@@ -236,7 +236,7 @@ export function MembersSidebar({
                         Identificador completo: {member.userId}
                       </span>
                     </span>
-                    {isOwner && <span className="member-owner-badge">Owner</span>}
+                    {isOwner && <span className="member-owner-badge">Propietario</span>}
                   </li>
                 );
               })}

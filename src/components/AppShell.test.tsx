@@ -226,11 +226,11 @@ describe('server leave flow', () => {
     const user = userEvent.setup();
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
-    const settings = screen.getByRole('dialog', { name: /server settings/i });
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
+    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
     expect(within(settings).getByRole('button', { name: 'Abandonar servidor' })).toBeVisible();
     expect(
-      within(settings).queryByRole('button', { name: /delete server/i }),
+      within(settings).queryByRole('button', { name: /eliminar servidor/i }),
     ).not.toBeInTheDocument();
 
     await user.click(within(settings).getByRole('button', { name: 'Abandonar servidor' }));
@@ -267,9 +267,9 @@ describe('server leave flow', () => {
     server.ownerId = auth.user.id;
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
-    const settings = screen.getByRole('dialog', { name: /server settings/i });
-    expect(within(settings).getByRole('button', { name: /delete server/i })).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
+    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
+    expect(within(settings).getByRole('button', { name: /eliminar servidor/i })).toBeVisible();
     expect(
       within(settings).queryByRole('button', { name: 'Abandonar servidor' }),
     ).not.toBeInTheDocument();
@@ -316,10 +316,10 @@ describe('server leave flow', () => {
     expect(JSON.parse(requestCall?.[1]?.body as string)).toEqual({ recipientId });
 
     await user.click(within(pendingDialog).getByRole('button', { name: 'Cerrar' }));
-    await user.click(screen.getByRole('button', { name: /server settings/i }));
+    await user.click(screen.getByRole('button', { name: /ajustes del servidor/i }));
     expect(
-      within(screen.getByRole('dialog', { name: /server settings/i })).getByRole('button', {
-        name: /delete server/i,
+      within(screen.getByRole('dialog', { name: /ajustes del servidor/i })).getByRole('button', {
+        name: /eliminar servidor/i,
       }),
     ).toBeVisible();
   });
@@ -399,7 +399,7 @@ describe('server leave flow', () => {
     ];
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
     await user.click(screen.getByRole('button', { name: 'Ver vetados' }));
     const bansDialog = await screen.findByRole('dialog', { name: `Vetos de ${server.name}` });
     await user.click(
@@ -425,7 +425,7 @@ describe('server leave flow', () => {
     const user = userEvent.setup();
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
     expect(screen.queryByRole('button', { name: 'Ver vetados' })).not.toBeInTheDocument();
   });
 
@@ -582,15 +582,15 @@ describe('server leave flow', () => {
     leaveStatus = 409;
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
-    const settings = screen.getByRole('dialog', { name: /server settings/i });
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
+    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
     await user.click(within(settings).getByRole('button', { name: 'Abandonar servidor' }));
     const confirmation = screen.getByRole('dialog', { name: 'Abandonar servidor' });
     await user.click(within(confirmation).getByRole('button', { name: 'Abandonar servidor' }));
 
     expect(
       await within(confirmation).findByText(
-        'El owner debe transferir la propiedad o eliminar el servidor antes de abandonarlo.',
+        'El propietario debe transferir la propiedad o eliminar el servidor antes de abandonarlo.',
       ),
     ).toBeVisible();
     expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);

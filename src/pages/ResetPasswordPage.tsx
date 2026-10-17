@@ -58,11 +58,11 @@ export function ResetPasswordPage() {
   if (tokenInvalid) {
     return (
       <PageShell
-        title="Este link ya no es valido"
-        description="El link de recuperacion expiro, ya fue usado, o no existe."
+        title="Este enlace ya no es válido"
+        description="El enlace de recuperación expiró, ya fue usado o no existe."
       >
         <p className="field-help">
-          <Link to="/forgot-password">Pedir un nuevo link de recuperacion</Link>
+          <Link to="/forgot-password">Pedir un nuevo enlace de recuperación</Link>
         </p>
       </PageShell>
     );
@@ -72,32 +72,32 @@ export function ResetPasswordPage() {
     return (
       <PageShell title="Contraseña actualizada" description={successMessage}>
         <p className="field-help">
-          <Link to="/login">Ir a iniciar sesion</Link>
+          <Link to="/login">Ir a iniciar sesión</Link>
         </p>
       </PageShell>
     );
   }
 
   return (
-    <PageShell title="Define tu nueva contraseña" description="Elegi una contraseña segura para tu cuenta.">
+    <PageShell title="Define tu nueva contraseña" description="Elige una contraseña segura para tu cuenta.">
       <form
         aria-describedby={error ? 'reset-password-error' : undefined}
         className="stack"
         onSubmit={handleSubmit}
       >
-        <label htmlFor="new-password">Nueva contrasena</label>
+        <label htmlFor="new-password">Nueva contraseña</label>
         <div className="password-field">
           <input
             autoComplete="new-password"
             id="new-password"
             onChange={(event) => setNewPassword(event.target.value)}
-            placeholder="Crea una contrasena segura"
+            placeholder="Crea una contraseña segura"
             required
             type={showPassword ? 'text' : 'password'}
             value={newPassword}
           />
           <button
-            aria-label={showPassword ? 'Ocultar contrasena' : 'Mostrar contrasena'}
+            aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             className="password-toggle"
             onClick={() => setShowPassword((current) => !current)}
             type="button"
@@ -108,12 +108,12 @@ export function ResetPasswordPage() {
 
         <PasswordRequirements password={newPassword} />
 
-        <label htmlFor="new-password-confirmation">Confirma tu nueva contrasena</label>
+        <label htmlFor="new-password-confirmation">Confirma tu nueva contraseña</label>
         <input
           autoComplete="new-password"
           id="new-password-confirmation"
           onChange={(event) => setConfirmation(event.target.value)}
-          placeholder="Repeti la contrasena"
+          placeholder="Repite la contraseña"
           required
           type={showPassword ? 'text' : 'password'}
           value={confirmation}

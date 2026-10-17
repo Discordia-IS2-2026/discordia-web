@@ -194,7 +194,7 @@ describe('UserProfileMenu', () => {
     await openEditMode({ ...fakeUser, bio: 'Hola', avatar_url: null });
 
     expect(screen.getByLabelText(/nombre/i)).toHaveValue('Ana Perez');
-    expect(screen.getByLabelText(/descripcion/i)).toHaveValue('Hola');
+    expect(screen.getByLabelText(/descripción/i)).toHaveValue('Hola');
   });
 
   it('guardar solo nombre/bio (sin avatar) llama a PUT /users/me y vuelve a modo vista', async () => {
@@ -212,8 +212,8 @@ describe('UserProfileMenu', () => {
 
     await user.clear(screen.getByLabelText(/nombre/i));
     await user.type(screen.getByLabelText(/nombre/i), 'Ana P. editada');
-    await user.clear(screen.getByLabelText(/descripcion/i));
-    await user.type(screen.getByLabelText(/descripcion/i), 'Nueva bio');
+    await user.clear(screen.getByLabelText(/descripción/i));
+    await user.type(screen.getByLabelText(/descripción/i), 'Nueva bio');
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
     await waitFor(() => expect(screen.queryByRole('button', { name: /^guardar$/i })).not.toBeInTheDocument());

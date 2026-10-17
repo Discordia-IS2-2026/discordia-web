@@ -51,7 +51,7 @@ describe('MembersSidebar', () => {
     render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
 
     const ownerRow = (await screen.findByText('Ana Perez')).closest('li');
-    expect(within(ownerRow as HTMLElement).getByText('Owner')).toBeVisible();
+    expect(within(ownerRow as HTMLElement).getByText('Propietario')).toBeVisible();
     expect(screen.getByText('Beto Gomez')).toBeVisible();
     expect(screen.queryByText(memberId.slice(0, 8))).not.toBeInTheDocument();
 
@@ -69,7 +69,7 @@ describe('MembersSidebar', () => {
 
     const ownerRow = (await screen.findByText(ownerId.slice(0, 8))).closest('li');
     expect(ownerRow).toHaveAttribute('title', ownerId);
-    expect(within(ownerRow as HTMLElement).getByText('Owner')).toBeVisible();
+    expect(within(ownerRow as HTMLElement).getByText('Propietario')).toBeVisible();
     expect(screen.getByText(memberId.slice(0, 8))).toBeVisible();
     expect(screen.getByLabelText('2 miembros cargados')).toBeVisible();
   });

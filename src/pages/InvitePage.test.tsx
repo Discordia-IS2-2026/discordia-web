@@ -49,11 +49,11 @@ describe('InvitePage', () => {
         </Routes>
       </MemoryRouter>,
     );
-    await user.click(await screen.findByRole('button', { name: 'Join Server' }));
+    await user.click(await screen.findByRole('button', { name: 'Unirse al servidor' }));
 
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('No podés unirte');
-    expect(alert).toHaveTextContent('No podés unirte a este servidor porque estás vetado.');
+    expect(alert).toHaveTextContent('No puedes unirte');
+    expect(alert).toHaveTextContent('No puedes unirte a este servidor porque estás vetado.');
     expect(alert).not.toHaveTextContent(/banned/i);
     expect(mocks.reloadServers).not.toHaveBeenCalled();
   });

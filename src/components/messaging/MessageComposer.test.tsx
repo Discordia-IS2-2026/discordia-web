@@ -1,0 +1,83 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+
+import { MessageComposer } from './MessageComposer';
+import type { MentionCandidate } from '@discordia/core';
+
+const candidates: MentionCandidate[] = [
+  {
+    userId: 'aaaaaaaa-1111-2222-3333-444444444444',
+    name: 'Ana',
+    avatarUrl: 'https://cdn.test/ana.png',
+  },
+  { userId: 'bbbbbbbb-1111-2222-3333-444444444444', name: 'Beto' },
+];
+
+const editor = () => screen.getByLabelText('Mensaje para #general') as HTMLElement;
+
+/** Simula escribir texto plano en el editor y deja el caret al final. */
+const typeText = (value: string) => {
+  const node = document.createTextNode(value);
+  editor().appendChild(node);
+  const range = document.createRange();
+  range.setStart(node, value.length);
+  range.collapse(true);
+  const selection = window.getSelection();
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+  fireEvent.input(editor());
+};
+
+describe('MessageComposer', () => {
+  it('abre el autocompletado al escribir @ y filtra por nombre', () => {
+    render(
+      <MessageComposer channelName="general" mentionCandidates={candidates} onSend={vi.fn()} />,
+    );
+
+    typeText('@an');
+
+    expect(screen.getByRole('option', { name: '@Ana' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '@Beto' })).not.toBeInTheDocument();
+  });
+
+  it('muestra el avatar del candidato en el preview', () => {
+    render(
+      <MessageComposer channelName="general" mentionCandidates={candidates} onSend={vi.fn()} />,
+    );
+
+    typeText('@an');
+
+    const option = screen.getByRole('option', { name: '@Ana' });
+    expect(option.querySelector('img')).toHaveAttribute('src', 'https://cdn.test/ana.png');
+  });
+
+  it('inserta la mención como chip con el nombre, sin mostrar el uuid', () => {
+    render(
+      <MessageComposer channelName="general" mentionCandidates={candidates} onSend={vi.fn()} />,
+    );
+
+    typeText('hola @an');
+    fireEvent.mouseDown(screen.getByRole('option', { name: '@Ana' }));
+
+    const chip = editor().querySelector('.mention-chip');
+    expect(chip).not.toBeNull();
+    expect(chip).toHaveAttribute('data-user-id', candidates[0].userId);
+    expect(chip).toHaveTextContent('@Ana');
+    expect(editor().textContent).not.toContain(candidates[0].userId);
+  });
+
+  it('envía el contenido con el token de mención', async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    render(
+      <MessageComposer channelName="general" mentionCandidates={candidates} onSend={onSend} />,
+    );
+
+    typeText('hola @an');
+    fireEvent.mouseDown(screen.getByRole('option', { name: '@Ana' }));
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    expect(onSend).toHaveBeenCalledWith(`hola <@${candidates[0].userId}>`);
+  });
+});

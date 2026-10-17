@@ -9,7 +9,9 @@ export function ServerPage() {
   const channel = channelId ? channels.find((item) => item.id === channelId) : undefined;
 
   if (channelId) {
-    return <ChannelView channel={channel} channelId={channelId} key={channelId} />;
+    return (
+      <ChannelView channel={channel} channelId={channelId} key={channelId} serverId={serverId} />
+    );
   }
 
   return (

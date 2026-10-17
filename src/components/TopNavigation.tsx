@@ -13,6 +13,8 @@ interface TopNavigationProps {
   isMembersOpen?: boolean;
   onToggleMembers?: () => void;
   onOpenOwnershipTransfers: () => void;
+  /** Avisos de mención sin descartar, para el badge de la campana. */
+  mentionCount?: number;
 }
 
 export function TopNavigation({
@@ -22,6 +24,7 @@ export function TopNavigation({
   isMembersOpen,
   onToggleMembers,
   onOpenOwnershipTransfers,
+  mentionCount = 0,
 }: TopNavigationProps) {
   const { unreadServerIds } = useUnread();
   const hasUnread = unreadServerIds.size > 0;
@@ -100,7 +103,7 @@ export function TopNavigation({
           <button
             aria-controls={NOTIFICATIONS_PANEL_ID}
             aria-expanded={isNotificationsOpen}
-            aria-label={notificationsLabel}
+            aria-label={mentionCount > 0 ? `Notificaciones (${mentionCount} sin leer)` : notificationsLabel}
             className="icon-button notifications-toggle"
             onClick={() => setIsNotificationsOpen((open) => !open)}
             title={notificationsLabel}
@@ -108,6 +111,9 @@ export function TopNavigation({
           >
             <span aria-hidden="true">♢</span>
             {hasUnread && <span aria-hidden="true" className="notifications-toggle-dot" />}
+            {mentionCount > 0 && (
+              <span className="mention-badge">{mentionCount > 9 ? '9+' : mentionCount}</span>
+            )}
           </button>
           {isNotificationsOpen && (
             <NotificationsPanel

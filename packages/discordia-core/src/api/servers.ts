@@ -12,9 +12,17 @@ import type {
   ServerMembersPage,
   ServerSummary,
   UpdateChannelInput,
+  ServerBansPage,
+  ServerBan,
 } from '../types/server';
 
 export const serversApi = {
+  reorderCategory: (serverId: string, categoryId: string, position: number) =>
+    apiClient.patch<Category>(
+      `/servers/${encodeURIComponent(serverId)}/categories/${encodeURIComponent(categoryId)}`,
+      { position },
+      { headers: getAuthHeaders() },
+    ),
   listMembers: (serverId: string, cursor?: string, signal?: AbortSignal) => {
     const searchParams = new URLSearchParams({ limit: '50' });
     if (cursor) searchParams.set('cursor', cursor);
@@ -76,5 +84,26 @@ export const serversApi = {
     apiClient.delete<void>(
       `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
       { headers: getAuthHeaders(), body: { confirm: true } },
+    ),
+
+  banMember: (serverId: string, userId: string, reason?: string) =>
+    apiClient.post<ServerBan>(
+      `/servers/${encodeURIComponent(serverId)}/bans`,
+      { userId, ...(reason ? { reason } : {}) },
+      { headers: getAuthHeaders() },
+    ),
+  listBans: (serverId: string, cursor?: string, signal?: AbortSignal) => {
+    const searchParams = new URLSearchParams({ limit: '50' });
+    if (cursor) searchParams.set('cursor', cursor);
+
+    return apiClient.get<ServerBansPage>(
+      `/servers/${encodeURIComponent(serverId)}/bans?${searchParams.toString()}`,
+      { headers: getAuthHeaders(), signal },
+    );
+  },
+  revokeBan: (serverId: string, userId: string) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/bans/${encodeURIComponent(userId)}`,
+      { headers: getAuthHeaders() },
     ),
 };

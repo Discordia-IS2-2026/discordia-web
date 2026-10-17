@@ -1,5 +1,15 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { useUnread } from '@discordia/core';
+import type { Channel, ServerSummary } from '@discordia/core';
+import { NotificationsPanel } from './NotificationsPanel';
+
+const NOTIFICATIONS_PANEL_ID = 'notifications-panel';
+
 interface TopNavigationProps {
   serverName?: string;
+  servers?: ServerSummary[];
+  channels?: Channel[];
   isMembersOpen?: boolean;
   onToggleMembers?: () => void;
   onOpenOwnershipTransfers: () => void;
@@ -9,11 +19,39 @@ interface TopNavigationProps {
 
 export function TopNavigation({
   serverName,
+  servers = [],
+  channels = [],
   isMembersOpen,
   onToggleMembers,
   onOpenOwnershipTransfers,
   mentionCount = 0,
 }: TopNavigationProps) {
+  const { unreadServerIds } = useUnread();
+  const hasUnread = unreadServerIds.size > 0;
+  const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  const notificationsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isNotificationsOpen) return;
+
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!notificationsRef.current?.contains(event.target as Node)) setIsNotificationsOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsNotificationsOpen(false);
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [isNotificationsOpen]);
+
+  const notificationsLabel = hasUnread
+    ? 'Notificaciones, tiene mensajes sin leer'
+    : 'Notificaciones';
+
   return (
     <header className="top-navigation">
       <div className="channel-heading">
@@ -61,18 +99,31 @@ export function TopNavigation({
         >
           <span aria-hidden="true">⇄</span>
         </button>
-        <button
-          aria-label={
-            mentionCount > 0 ? `Notificaciones (${mentionCount} sin leer)` : 'Notificaciones'
-          }
-          className="icon-button"
-          type="button"
-        >
-          ♢
-          {mentionCount > 0 && (
-            <span className="mention-badge">{mentionCount > 9 ? '9+' : mentionCount}</span>
+        <div className="notifications-menu" ref={notificationsRef}>
+          <button
+            aria-controls={NOTIFICATIONS_PANEL_ID}
+            aria-expanded={isNotificationsOpen}
+            aria-label={mentionCount > 0 ? `Notificaciones (${mentionCount} sin leer)` : notificationsLabel}
+            className="icon-button notifications-toggle"
+            onClick={() => setIsNotificationsOpen((open) => !open)}
+            title={notificationsLabel}
+            type="button"
+          >
+            <span aria-hidden="true">♢</span>
+            {hasUnread && <span aria-hidden="true" className="notifications-toggle-dot" />}
+            {mentionCount > 0 && (
+              <span className="mention-badge">{mentionCount > 9 ? '9+' : mentionCount}</span>
+            )}
+          </button>
+          {isNotificationsOpen && (
+            <NotificationsPanel
+              channels={channels}
+              id={NOTIFICATIONS_PANEL_ID}
+              onClose={() => setIsNotificationsOpen(false)}
+              servers={servers}
+            />
           )}
-        </button>
+        </div>
         <button aria-label="Help" className="icon-button" type="button">
           ?
         </button>

@@ -31,8 +31,11 @@ export * from './types/media';
 export * from './types/message';
 export * from './types/ownershipTransfer';
 export * from './types/profile';
+export * from './types/membershipEvents';
+export * from './types/readState';
 export * from './types/server';
 export * from './types/user';
+export * from './types/voice';
 
 // Sesión persistida de auth.
 export {
@@ -63,17 +66,20 @@ export { clearServerMembersCache, useServerMembers } from './servers/useServerMe
 export type { UseServerMembersResult } from './servers/useServerMembers';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
+export { readStatesApi } from './api/readStates';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';
 export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';
+export { voiceApi } from './api/voice';
 export { getUserErrorMessage } from './api/userError';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';
 export type { UseChannelConversationResult } from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
+export { useServerOrderRealtime } from './realtime/useServerOrderRealtime';
 export type { UseChannelRealtimeResult } from './realtime/useChannelRealtime';
 export { useMentionNotifications } from './realtime/useMentionNotifications';
 export type {
@@ -90,3 +96,41 @@ export type {
   ConversationState,
   PendingMessage,
 } from './realtime/conversationReducer';
+
+// Voz: presencia en tiempo real (SCRUM-24). La conexion de AUDIO es especifica de cada
+// plataforma (livekit-client en web, @livekit/react-native en mobile) y vive en cada app.
+export { useVoicePresence, VOICE_SOCKET_PATH } from './realtime/useVoicePresence';
+export type { UseVoicePresenceResult } from './realtime/useVoicePresence';
+export { voicePresenceReducer, initialVoicePresence } from './realtime/voicePresenceReducer';
+export type { VoicePresenceAction, VoicePresenceState } from './realtime/voicePresenceReducer';
+
+// No leídos (discordia-notifications: REST + Socket.IO).
+export { UnreadProvider } from './realtime/UnreadProvider';
+export type { UnreadProviderProps } from './realtime/UnreadProvider';
+export { UnreadContext } from './realtime/UnreadContext';
+export type { UnreadContextValue } from './realtime/UnreadContext';
+export { useUnread } from './realtime/useUnread';
+export { useMembershipEvents } from './realtime/useMembershipEvents';
+export type {
+  MembershipEventListeners,
+  MembershipEventsContextValue,
+} from './realtime/MembershipEventsContext';
+export {
+  NOTIFICATIONS_SOCKET_PATH,
+  createNotificationsSocket,
+} from './realtime/notificationsSocket';
+export type {
+  NotificationsSocket,
+  NotificationsSocketFactory,
+} from './realtime/notificationsSocket';
+export {
+  ackAllWatermark,
+  ackWatermark,
+  groupUnread,
+  initialUnreadState,
+  isUnread,
+  unreadReducer,
+  unreadServerIds,
+} from './realtime/unreadReducer';
+export type { ActivityContext, UnreadAction, UnreadState } from './realtime/unreadReducer';
+export { timeuuidToMillis } from './realtime/timeuuid';

@@ -1,13 +1,16 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { storeSession, removeStoredSession } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
+import type { MembershipEventListeners } from '@discordia/core';
 import { AppShell } from './AppShell';
 
 const auth = vi.hoisted(() => ({
+  refreshOrder: null as (() => void) | null,
+  membershipListeners: null as MembershipEventListeners | null,
   user: {
     id: 'member-id',
     name: 'Member',
@@ -31,6 +34,12 @@ vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
   return {
     ...actual,
+    useServerOrderRealtime: (_serverId: string, refresh: () => void) => { auth.refreshOrder = refresh; },
+    useMembershipEvents: (listeners: MembershipEventListeners) => {
+      auth.membershipListeners = listeners;
+    },
+    // La presencia de voz abre un socket: este test no la ejercita (tiene los suyos propios).
+    useVoicePresence: () => ({ presence: {}, isConnected: false }),
     useAuth: () => ({
       user: auth.user,
       isAuthenticated: true,
@@ -91,6 +100,9 @@ describe('server leave flow', () => {
   let leaveStatus: number;
   let listedMembers: Array<{ membershipId: string; userId: string; joinedAt: string }>;
   let pendingTransfers: unknown[];
+  let listedBans: Array<Record<string, unknown>>;
+  let extraServers: Array<typeof server>;
+  let listedChannels: Array<typeof channel>;
 
   beforeEach(() => {
     auth.user.id = 'member-id';
@@ -98,6 +110,10 @@ describe('server leave flow', () => {
     leaveStatus = 200;
     listedMembers = [];
     pendingTransfers = [];
+    listedBans = [];
+    extraServers = [];
+    auth.membershipListeners = null;
+    listedChannels = [channel];
     storeSession({
       user: auth.user,
       access_token: 'access-token',
@@ -114,8 +130,8 @@ describe('server leave flow', () => {
 
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
-      if (url.endsWith('/servers/me')) return jsonResponse({ data: [server] });
-      if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse([channel]);
+      if (url.endsWith('/servers/me')) return jsonResponse({ data: [server, ...extraServers] });
+      if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse(listedChannels);
       if (url.endsWith(`/servers/${server.id}/categories`)) return jsonResponse([]);
       if (url.endsWith(`/servers/${server.id}/members?limit=50`)) {
         return jsonResponse({ data: listedMembers, nextCursor: null });
@@ -139,6 +155,29 @@ describe('server leave flow', () => {
         pendingTransfers = [transfer];
         return jsonResponse(transfer, 201);
       }
+      if (url.endsWith(`/servers/${server.id}/bans?limit=50`)) {
+        return jsonResponse({ data: listedBans, nextCursor: null });
+      }
+      const revokeMatch = url.match(new RegExp(`/servers/${server.id}/bans/([^/?]+)$`));
+      if (revokeMatch && init?.method === 'DELETE') {
+        listedBans = listedBans.filter((ban) => ban.userId !== revokeMatch[1]);
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith(`/servers/${server.id}/bans`) && init?.method === 'POST') {
+        const requestBody = JSON.parse(init.body as string) as { userId: string; reason?: string };
+        listedMembers = listedMembers.filter((member) => member.userId !== requestBody.userId);
+        return jsonResponse(
+          {
+            id: 'ban-1',
+            serverId: server.id,
+            userId: requestBody.userId,
+            bannedBy: auth.user.id,
+            reason: requestBody.reason ?? null,
+            createdAt: '2026-10-04T00:00:00.000Z',
+          },
+          201,
+        );
+      }
       if (url.endsWith(`/servers/${server.id}/members/me`) && init?.method === 'DELETE') {
         return leaveStatus === 200
           ? jsonResponse({ serverId: server.id, leftNow: true })
@@ -160,6 +199,27 @@ describe('server leave flow', () => {
   afterEach(() => {
     removeStoredSession();
     vi.restoreAllMocks();
+  });
+
+  it('refreshes shared channel order on focus and realtime notifications without polling', async () => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const timers = vi.spyOn(window, 'setInterval');
+    listedChannels = [channel, { ...channel, id: 'channel-2', name: 'second', position: 1 }];
+    renderApp();
+    await screen.findByRole('link', { name: 'second' });
+    const order = () => screen.getAllByRole('link', { name: /^(general|second)$/ })
+      .map((link) => link.getAttribute('href')?.split('/').pop());
+    expect(order()).toEqual(['channel-1', 'channel-2']);
+    listedChannels = [
+      { ...channel, id: 'channel-2', name: 'second', position: 0 },
+      { ...channel, position: 1 },
+    ];
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(order()).toEqual(['channel-2', 'channel-1']));
+    listedChannels = [channel, { ...channel, id: 'channel-2', name: 'second', position: 1 }];
+    expect(timers.mock.calls.some(([, delay]) => delay === 15000)).toBe(false);
+    auth.refreshOrder?.();
+    await waitFor(() => expect(order()).toEqual(['channel-1', 'channel-2']));
   });
 
   it('shows leave only to members and completes the request, state cleanup and navigation', async () => {
@@ -262,6 +322,259 @@ describe('server leave flow', () => {
         name: /delete server/i,
       }),
     ).toBeVisible();
+  });
+
+  it('bans the selected member and refreshes the members list', async () => {
+    const user = userEvent.setup();
+    const bannedId = 'banned-member-id';
+    auth.user.id = 'owner-id';
+    server.ownerId = auth.user.id;
+    listedMembers = [
+      {
+        membershipId: 'membership-owner',
+        userId: auth.user.id,
+        joinedAt: '2026-09-25T00:00:00.000Z',
+      },
+      {
+        membershipId: 'membership-banned',
+        userId: bannedId,
+        joinedAt: '2026-09-25T00:00:01.000Z',
+      },
+    ];
+    renderApp();
+
+    const bannedRow = (await screen.findByText(bannedId.slice(0, 8))).closest('li')!;
+    fireEvent.contextMenu(bannedRow, { clientX: 100, clientY: 100 });
+    await user.click(screen.getByRole('menuitem', { name: 'Vetar miembro' }));
+    const banDialog = screen.getByRole('dialog', { name: 'Vetar miembro' });
+    await user.type(within(banDialog).getByLabelText('Motivo (opcional)'), '  spam  ');
+    await user.click(within(banDialog).getByRole('button', { name: 'Vetar' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Vetar miembro' })).not.toBeInTheDocument(),
+    );
+    await waitFor(() => expect(screen.queryByText(bannedId.slice(0, 8))).not.toBeInTheDocument());
+    const banCall = vi
+      .mocked(global.fetch)
+      .mock.calls.find(
+        ([input, init]) =>
+          input.toString().endsWith(`/servers/${server.id}/bans`) && init?.method === 'POST',
+      );
+    expect(JSON.parse(banCall?.[1]?.body as string)).toEqual({ userId: bannedId, reason: 'spam' });
+  });
+
+  it('does not offer ban actions to regular members', async () => {
+    listedMembers = [
+      {
+        membershipId: 'membership-owner',
+        userId: 'owner-id',
+        joinedAt: '2026-09-25T00:00:00.000Z',
+      },
+      {
+        membershipId: 'membership-other',
+        userId: 'other-member-id',
+        joinedAt: '2026-09-25T00:00:01.000Z',
+      },
+    ];
+    renderApp();
+
+    fireEvent.contextMenu((await screen.findByText('other-me')).closest('li')!);
+    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+  });
+
+  it('lets the owner revoke a ban from server settings', async () => {
+    const user = userEvent.setup();
+    const bannedId = 'banned-member-id';
+    auth.user.id = 'owner-id';
+    server.ownerId = auth.user.id;
+    listedBans = [
+      {
+        id: 'ban-1',
+        serverId: server.id,
+        userId: bannedId,
+        bannedBy: auth.user.id,
+        reason: 'spam',
+        createdAt: '2026-10-04T00:00:00.000Z',
+      },
+    ];
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: /server settings/i }));
+    await user.click(screen.getByRole('button', { name: 'Ver vetados' }));
+    const bansDialog = await screen.findByRole('dialog', { name: `Vetos de ${server.name}` });
+    await user.click(
+      await within(bansDialog).findByRole('button', {
+        name: `Levantar veto de ${bannedId.slice(0, 8)}`,
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
+
+    expect(await screen.findByText('No hay usuarios vetados.')).toBeVisible();
+    expect(
+      vi
+        .mocked(global.fetch)
+        .mock.calls.some(
+          ([input, init]) =>
+            input.toString().endsWith(`/servers/${server.id}/bans/${bannedId}`) &&
+            init?.method === 'DELETE',
+        ),
+    ).toBe(true);
+  });
+
+  it('does not show the bans section to regular members', async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: /server settings/i }));
+    expect(screen.queryByRole('button', { name: 'Ver vetados' })).not.toBeInTheDocument();
+  });
+
+  describe('live membership events from the notifications socket', () => {
+    const emitRevoked = (serverId: string, reason: string) =>
+      act(() =>
+        auth.membershipListeners!.onRevoked!({
+          serverId,
+          reason,
+          revokedAt: '2026-10-15T00:00:00.000Z',
+        }),
+      );
+
+    it('removes the open server, leaves it and shows a notice when the user is banned', async () => {
+      const user = userEvent.setup();
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+
+      emitRevoked(server.id, 'BANNED');
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
+      expect(screen.getByText(`Fuiste vetado de ${server.name}.`)).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+      expect(screen.queryByText(/Fuiste vetado/)).not.toBeInTheDocument();
+    });
+
+    it('removes another server without a notice when the membership was left elsewhere', async () => {
+      const otherServer = { ...server, id: 'server-2', name: 'Other server' };
+      extraServers = [otherServer];
+      renderApp();
+      expect(await screen.findByRole('link', { name: otherServer.name })).toBeVisible();
+
+      emitRevoked(otherServer.id, 'LEFT');
+
+      await waitFor(() =>
+        expect(screen.queryByRole('link', { name: otherServer.name })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole('link', { name: server.name })).toBeVisible();
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+      expect(screen.queryByText(/Fuiste vetado/)).not.toBeInTheDocument();
+    });
+
+    it('refreshes the members list when another member is removed', async () => {
+      const removedId = 'removed-member-id';
+      listedMembers = [
+        {
+          membershipId: 'membership-owner',
+          userId: 'owner-id',
+          joinedAt: '2026-09-25T00:00:00.000Z',
+        },
+        {
+          membershipId: 'membership-removed',
+          userId: removedId,
+          joinedAt: '2026-09-25T00:00:01.000Z',
+        },
+      ];
+      renderApp();
+      expect(await screen.findByText(removedId.slice(0, 8))).toBeVisible();
+      const membersCalls = () =>
+        vi
+          .mocked(global.fetch)
+          .mock.calls.filter(([input]) =>
+            input.toString().endsWith(`/servers/${server.id}/members?limit=50`),
+          ).length;
+      const callsBefore = membersCalls();
+
+      act(() =>
+        auth.membershipListeners!.onMemberRemoved!({
+          serverId: server.id,
+          userId: auth.user.id,
+          reason: 'BANNED',
+        }),
+      );
+      expect(membersCalls()).toBe(callsBefore);
+
+      listedMembers = listedMembers.filter((member) => member.userId !== removedId);
+      act(() =>
+        auth.membershipListeners!.onMemberRemoved!({
+          serverId: server.id,
+          userId: removedId,
+          reason: 'BANNED',
+        }),
+      );
+
+      await waitFor(() =>
+        expect(screen.queryByText(removedId.slice(0, 8))).not.toBeInTheDocument(),
+      );
+      expect(membersCalls()).toBe(callsBefore + 1);
+    });
+
+    it('refreshes the members list when someone joins the open server', async () => {
+      const joinedId = 'joined-member-id';
+      listedMembers = [
+        {
+          membershipId: 'membership-owner',
+          userId: 'owner-id',
+          joinedAt: '2026-09-25T00:00:00.000Z',
+        },
+      ];
+      renderApp();
+      await waitFor(() => expect(auth.membershipListeners).not.toBeNull());
+      expect(await screen.findByText('owner-id')).toBeVisible();
+      expect(screen.queryByText(joinedId.slice(0, 8))).not.toBeInTheDocument();
+
+      listedMembers = [
+        ...listedMembers,
+        {
+          membershipId: 'membership-joined',
+          userId: joinedId,
+          joinedAt: '2026-09-25T00:00:02.000Z',
+        },
+      ];
+      act(() =>
+        auth.membershipListeners!.onMemberAdded!({ serverId: server.id, userId: joinedId }),
+      );
+
+      expect(await screen.findByText(joinedId.slice(0, 8))).toBeVisible();
+    });
+
+    it('ignores member.added for a server that is not open', async () => {
+      renderApp();
+      await screen.findByRole('link', { name: server.name });
+      await waitFor(() => expect(auth.membershipListeners).not.toBeNull());
+      const fetchCalls = vi.mocked(global.fetch).mock.calls.length;
+
+      act(() => auth.membershipListeners!.onMemberAdded!({ serverId: 'server-2', userId: 'x' }));
+
+      expect(vi.mocked(global.fetch).mock.calls.length).toBe(fetchCalls);
+    });
+
+    it('ignores member.removed for a server that is not open', async () => {
+      renderApp();
+      await screen.findByRole('link', { name: server.name });
+      await waitFor(() => expect(auth.membershipListeners).not.toBeNull());
+      const fetchCalls = vi.mocked(global.fetch).mock.calls.length;
+
+      act(() =>
+        auth.membershipListeners!.onMemberRemoved!({
+          serverId: 'server-2',
+          userId: 'someone',
+          reason: 'LEFT',
+        }),
+      );
+
+      expect(vi.mocked(global.fetch).mock.calls.length).toBe(fetchCalls);
+    });
   });
 
   it('keeps the server and current route when the backend rejects the leave', async () => {

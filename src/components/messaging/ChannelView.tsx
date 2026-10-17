@@ -1,12 +1,29 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
 import { useAuth } from '@discordia/core';
-import { useChannelRealtime } from '@discordia/core';
+import { useChannelRealtime, useUnread } from '@discordia/core';
 import { useServerMembers } from '@discordia/core';
 import { useUserProfiles } from '@discordia/core';
 import type { Channel, MentionCandidate } from '@discordia/core';
+
+/** Espera antes de marcar leído, para no mandar un ack por cada mensaje de una ráfaga. */
+export const ACK_DEBOUNCE_MS = 500;
+
+const isDocumentVisible = () => document.visibilityState === 'visible';
+
+function useDocumentVisible(): boolean {
+  const [isVisible, setIsVisible] = useState(isDocumentVisible);
+
+  useEffect(() => {
+    const update = () => setIsVisible(isDocumentVisible());
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+
+  return isVisible;
+}
 
 interface ChannelViewProps {
   channelId: string;
@@ -18,6 +35,24 @@ export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) 
   const { user } = useAuth();
   const conversation = useChannelRealtime(channelId);
   const currentUserId = user?.id ?? null;
+  const { markChannelRead, setActiveChannel } = useUnread();
+  const isVisible = useDocumentVisible();
+  const { lastMessageId } = conversation;
+
+  // Mientras está abierto, el canal no se muestra como sin leer y su actividad
+  // en vivo no lo marca: lo marca leído el ack de abajo.
+  useEffect(() => {
+    setActiveChannel(channelId);
+    return () => setActiveChannel(null);
+  }, [channelId, setActiveChannel]);
+
+  // Ack con el messageId del último mensaje cargado (nunca el reloj del
+  // cliente), al abrir y cada vez que cambia, solo con la pestaña visible.
+  useEffect(() => {
+    if (!lastMessageId || !isVisible) return;
+    const timer = setTimeout(() => markChannelRead(channelId, lastMessageId), ACK_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [channelId, lastMessageId, isVisible, markChannelRead]);
 
   const title = channel ? `#${channel.name}` : 'Canal';
   const isReadOnly = channel?.type === 'VOICE';

@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
-import { getUserErrorMessage } from '@discordia/core';
+import { getUserErrorMessage, useServerOrderRealtime } from '@discordia/core';
 
 import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
 import { serversApi } from '@discordia/core';
-import { useAuth } from '@discordia/core';
-import { useMentionNotifications } from '@discordia/core';
+import { UnreadProvider, useAuth, useMembershipEvents, useMentionNotifications } from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
+import { BanMemberModal } from './BanMemberModal';
+import { BansModal } from './BansModal';
 import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
@@ -27,8 +28,22 @@ import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
+import { VoiceProvider } from '../voice/VoiceProvider';
 
+/** Shell autenticado: todo lo de adentro ve los indicadores de no leídos. */
 export function AppShell() {
+  return (
+    <UnreadProvider>
+      {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
+      <VoiceProvider>
+        <AppShellContent />
+      </VoiceProvider>
+    </UnreadProvider>
+  );
+}
+
+function AppShellContent() {
+  const orderRefresh = useRef<() => void>(() => {});
   const { user } = useAuth();
   const { mentions, dismiss } = useMentionNotifications();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
@@ -52,11 +67,15 @@ export function AppShell() {
   const [createChannelType, setCreateChannelType] = useState<ChannelType | null>(null);
   const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
   const [transferRecipient, setTransferRecipient] = useState<ServerMember | null>(null);
+  const [banningMember, setBanningMember] = useState<ServerMember | null>(null);
+  const [isBansOpen, setIsBansOpen] = useState(false);
+  const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
     serverId?: string;
   } | null>(null);
   const serverRoute = useMatch('/servers/:serverId/*');
   const serverId = serverRoute?.params.serverId;
+  useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
   const currentServer = servers.find((server) => server.id === serverId);
   const displayedServer =
@@ -114,6 +133,8 @@ export function AppShell() {
     setDeletingChannel(null);
     setInviteTarget(null);
     setTransferRecipient(null);
+    setBanningMember(null);
+    setIsBansOpen(false);
     setOwnershipTransfersScope(null);
     setIsCreateCategoryOpen(false);
     setCreateChannelType(null);
@@ -131,6 +152,44 @@ export function AppShell() {
     return () => controller.abort();
   }, [loadChannels, serverId]);
 
+  // Observe order changes made by another member, including Mobile clients.
+  // Keep the existing list visible and abort requests when switching servers.
+  useEffect(() => {
+    if (!serverId) return;
+    const controller = new AbortController();
+    let refreshing = false;
+    let pending = false;
+    const refresh = async () => {
+      if (controller.signal.aborted || document.visibilityState !== 'visible') return;
+      if (refreshing) { pending = true; return; }
+      pending = false;
+      refreshing = true;
+      try {
+        const [loadedChannels, loadedCategories] = await Promise.all([
+          serversApi.listChannels(serverId, controller.signal),
+          serversApi.listCategories(serverId, controller.signal),
+        ]);
+        if (controller.signal.aborted) return;
+        setChannels(loadedChannels);
+        setCategories(loadedCategories);
+      } catch {
+        // Background refresh failures preserve the last successfully loaded list.
+      } finally {
+        refreshing = false;
+        if (pending) void refresh();
+      }
+    };
+    orderRefresh.current = refresh;
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      orderRefresh.current = () => {};
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [serverId]);
+
   useEffect(() => {
     if (!currentServer || !isMembersSidebarOpen) return;
 
@@ -140,6 +199,31 @@ export function AppShell() {
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [currentServer, isMembersSidebarOpen]);
+
+  // Avisos en vivo del socket de notificaciones: sin refrescar la página.
+  useMembershipEvents({
+    onRevoked: (event) => {
+      const revokedServer = servers.find((server) => server.id === event.serverId);
+      setServers((current) => current.filter((server) => server.id !== event.serverId));
+      if (event.reason === 'BANNED') {
+        setMembershipNotice(
+          revokedServer
+            ? `Fuiste vetado de ${revokedServer.name}.`
+            : 'Fuiste vetado de un servidor.',
+        );
+      }
+      if (event.serverId === serverId) navigate('/app', { replace: true });
+    },
+    onMemberAdded: (event) => {
+      if (event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+    onMemberRemoved: (event) => {
+      // El propio usuario lo resuelve onRevoked.
+      if (event.userId === user?.id || event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+  });
 
   const shellContext: AppShellContextValue = {
     servers,
@@ -178,33 +262,24 @@ export function AppShell() {
         onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
         onMoveChannel={
           currentServer?.ownerId === user?.id
-            ? async (movedChannel, categoryId) => {
-                if (movedChannel.serverId !== serverId || movedChannel.categoryId === categoryId)
-                  return;
-                const updatedChannel = await serversApi.updateChannel(
-                  movedChannel.serverId,
-                  movedChannel.id,
-                  { categoryId },
-                );
-                setChannels((current) =>
-                  current.map((channel) => {
-                    if (channel.serverId !== updatedChannel.serverId) return channel;
-                    if (channel.id === updatedChannel.id) return updatedChannel;
-                    if (
-                      channel.categoryId === movedChannel.categoryId &&
-                      channel.position > movedChannel.position
-                    ) {
-                      return { ...channel, position: channel.position - 1 };
-                    }
-                    if (
-                      channel.categoryId === updatedChannel.categoryId &&
-                      channel.position >= updatedChannel.position
-                    ) {
-                      return { ...channel, position: channel.position + 1 };
-                    }
-                    return channel;
-                  }),
-                );
+            ? async (movedChannel, categoryId, position) => {
+                if (movedChannel.serverId !== serverId) return;
+                await serversApi.updateChannel(movedChannel.serverId, movedChannel.id, {
+                  categoryId,
+                  position,
+                });
+                const loaded = await serversApi.listChannels(movedChannel.serverId);
+                setChannels(loaded);
+              }
+            : undefined
+        }
+        onMoveCategory={
+          currentServer?.ownerId === user?.id
+            ? async (category, position) => {
+                if (category.serverId !== serverId) return;
+                await serversApi.reorderCategory(category.serverId, category.id, position);
+                const loaded = await serversApi.listCategories(category.serverId);
+                setCategories(loaded);
               }
             : undefined
         }
@@ -223,6 +298,7 @@ export function AppShell() {
         serverId={serverId}
       />
       <TopNavigation
+        channels={channels}
         isMembersOpen={isMembersSidebarOpen}
         mentionCount={mentions.length}
         onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}
@@ -230,8 +306,21 @@ export function AppShell() {
           currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined
         }
         serverName={displayedServer?.name}
+        servers={servers}
       />
       <main className="app-content">
+        {membershipNotice && (
+          <div className="membership-notice" role="status">
+            <span>{membershipNotice}</span>
+            <button
+              aria-label="Cerrar aviso"
+              onClick={() => setMembershipNotice(null)}
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+        )}
         <Outlet context={shellContext} />
       </main>
       {currentServer && (
@@ -243,6 +332,7 @@ export function AppShell() {
           onTransferOwnership={
             currentServer.ownerId === user?.id ? setTransferRecipient : undefined
           }
+          onBanMember={currentServer.ownerId === user?.id ? setBanningMember : undefined}
           refreshKey={membersRefreshKey}
           server={currentServer}
         />
@@ -259,11 +349,23 @@ export function AppShell() {
           onLeave={
             currentServer.ownerId !== user?.id ? () => setLeavingServer(currentServer) : undefined
           }
+          onOpenBans={
+            currentServer.ownerId === user?.id
+              ? () => {
+                  setIsServerSettingsOpen(false);
+                  setIsBansOpen(true);
+                }
+              : undefined
+          }
           onOpenOwnershipTransfers={() => {
             setIsServerSettingsOpen(false);
             setOwnershipTransfersScope({ serverId: currentServer.id });
           }}
         />
+      )}
+
+      {isBansOpen && currentServer && currentServer.ownerId === user?.id && (
+        <BansModal server={currentServer} onClose={() => setIsBansOpen(false)} />
       )}
 
       {transferRecipient && currentServer && currentServer.ownerId === user?.id && (
@@ -279,6 +381,19 @@ export function AppShell() {
           onRequested={() => {
             setTransferRecipient(null);
             setOwnershipTransfersScope({ serverId: currentServer.id });
+          }}
+        />
+      )}
+
+      {banningMember && currentServer && currentServer.ownerId === user?.id && (
+        <BanMemberModal
+          member={banningMember}
+          server={currentServer}
+          onClose={() => setBanningMember(null)}
+          onBan={(reason) => serversApi.banMember(currentServer.id, banningMember.userId, reason)}
+          onBanned={() => {
+            setBanningMember(null);
+            setMembersRefreshKey((current) => current + 1);
           }}
         />
       )}

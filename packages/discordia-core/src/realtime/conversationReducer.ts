@@ -75,6 +75,25 @@ export const mergeMessages = (current: Message[], incoming: Message[]): Message[
   return [...byId.values()].sort(compareMessages);
 };
 
+/**
+ * Los eventos del WebSocket (y la respuesta HTTP de un edit) pueden llegar
+ * desordenados. Una versión es vieja si no puede ser posterior a la que ya
+ * tenemos: un `message.created` siempre es la primera versión del mensaje, y
+ * un mensaje borrado nunca vuelve a estar vivo.
+ */
+const isStale = (
+  existing: Message | undefined,
+  incoming: Pick<Message, 'deleted'>,
+  eventType?: MessageEvent['type'],
+): boolean => {
+  if (!existing) return false;
+  if (eventType === 'message.created') return true;
+  return existing.deleted && !incoming.deleted;
+};
+
+const findMessage = (messages: Message[], messageId: string): Message | undefined =>
+  messages.find((message) => message.messageId === messageId);
+
 const removePending = (pending: PendingMessage[], clientMsgId?: string): PendingMessage[] =>
   clientMsgId ? pending.filter((item) => item.clientMsgId !== clientMsgId) : pending;
 
@@ -189,6 +208,9 @@ export const conversationReducer = (
       };
 
     case 'message/upsert':
+      if (isStale(findMessage(state.messages, action.message.messageId), action.message)) {
+        return state;
+      }
       return { ...state, messages: mergeMessages(state.messages, [action.message]) };
 
     case 'message/deleted': {
@@ -215,7 +237,11 @@ export const conversationReducer = (
 
     case 'message/event': {
       const { event } = action;
-      const existing = state.messages.find((message) => message.messageId === event.messageId);
+      const existing = findMessage(state.messages, event.messageId);
+      if (isStale(existing, event, event.type)) {
+        // El mensaje ya está confirmado: sólo se limpia el pending del autor.
+        return { ...state, pending: removePending(state.pending, event.clientMsgId) };
+      }
       const nextMessage = eventToMessage(event, existing);
       return {
         ...state,

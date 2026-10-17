@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
-import { isMentioned, mentionLabel, splitMessageContent } from '@discordia/core';
+import { mentionLabel, mentionsUser, splitMessageContent } from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉', '😮', '😢', '🔥', '✅'];
@@ -66,7 +66,9 @@ export function MessageItem({
   const loadedReactionsRef = useRef(new Set<string>());
 
   const isOwn = Boolean(currentUserId && message.authorId === currentUserId);
-  const mentionsCurrentUser = !message.deleted && isMentioned(message.mentions, currentUserId);
+  const mentionsCurrentUser =
+    !message.deleted &&
+    mentionsUser(message.content, message.mentions, message.authorId, currentUserId);
   const detailEntries = Object.entries(reactionDetail).filter(([, users]) => users.length > 0);
   const hasUnloadedReactions = message.reactionsCount > 0 && detailEntries.length === 0;
 

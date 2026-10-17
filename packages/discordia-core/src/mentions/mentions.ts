@@ -82,6 +82,24 @@ export const isMentioned = (
   userId: string | null | undefined,
 ): boolean => Boolean(userId && mentions?.includes(userId));
 
+/**
+ * true si el mensaje menciona a `userId`, contando la **auto-mención**: el backend
+ * excluye al autor de `mentions`, pero un token `<@authorId>` sigue siendo una
+ * mención válida (y por lo tanto debe resaltar).
+ */
+export const mentionsUser = (
+  content: string,
+  mentions: readonly string[] | undefined,
+  authorId: string | null | undefined,
+  userId: string | null | undefined,
+): boolean => {
+  if (!userId) return false;
+  const target = userId.toLowerCase();
+  if (isMentioned(mentions, target)) return true;
+  if (!authorId || authorId.toLowerCase() !== target) return false;
+  return extractMentionedUserIds(content).includes(target);
+};
+
 /** Nombre visible de una mención; cae al id corto mientras no se resuelve el perfil. */
 export const mentionLabel = (userId: string, profiles: Record<string, PublicUser>): string =>
   profiles[userId]?.name ?? userId.slice(0, 8);

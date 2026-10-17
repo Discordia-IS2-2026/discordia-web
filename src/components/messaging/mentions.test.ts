@@ -8,6 +8,7 @@ import {
   filterMentionCandidates,
   isMentioned,
   mentionLabel,
+  mentionsUser,
   splitMessageContent,
 } from '@discordia/core';
 
@@ -115,6 +116,23 @@ describe('isMentioned', () => {
     expect(isMentioned([ANA], ANA)).toBe(true);
     expect(isMentioned([ANA], BETO)).toBe(false);
     expect(isMentioned(undefined, ANA)).toBe(false);
+  });
+});
+
+describe('mentionsUser', () => {
+  it('cuenta las menciones validadas por el backend', () => {
+    expect(mentionsUser(`<@${ANA}>`, [ANA], BETO, ANA)).toBe(true);
+    expect(mentionsUser(`<@${ANA}>`, [ANA], BETO, BETO)).toBe(false);
+  });
+
+  it('cuenta la auto-mención del autor aunque no esté en `mentions`', () => {
+    expect(mentionsUser(`<@${ANA}>`, [], ANA, ANA)).toBe(true);
+    expect(mentionsUser('hola', [], ANA, ANA)).toBe(false);
+  });
+
+  it('no cuenta tokens de no-miembros', () => {
+    expect(mentionsUser(`<@${ANA}>`, [], BETO, ANA)).toBe(false);
+    expect(mentionsUser(`<@${ANA}>`, [], null, ANA)).toBe(false);
   });
 });
 

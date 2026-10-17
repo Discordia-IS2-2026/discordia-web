@@ -18,6 +18,7 @@ export {
   filterMentionCandidates,
   isMentioned,
   mentionLabel,
+  mentionsUser,
   splitMessageContent,
 } from './mentions/mentions';
 export type { MentionCandidate, MessageSegment } from './mentions/mentions';

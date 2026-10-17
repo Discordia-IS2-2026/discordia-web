@@ -164,7 +164,12 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
 
           {pending.map((item) => (
             <article
-              className={`message-row pending${item.status === 'failed' ? ' failed' : ''}`}
+              className={`message-row pending${item.status === 'failed' ? ' failed' : ''}${
+                currentUserId &&
+                extractMentionedUserIds(item.content).includes(currentUserId.toLowerCase())
+                  ? ' mentioned'
+                  : ''
+              }`}
               key={item.clientMsgId}
             >
               <div className="message-avatar" aria-hidden="true">

@@ -287,17 +287,18 @@ export function MessageItem({
           </div>
         ) : (
           <p className={`message-content${mentionsCurrentUser ? ' mentioned' : ''}`}>
-            {splitMessageContent(message.content, message.mentions).map((segment, index) =>
-              segment.type === 'mention' ? (
-                <span
-                  className={`mention${segment.userId === currentUserId ? ' mention-own' : ''}`}
-                  key={`mention-${index}`}
-                >
-                  @{mentionLabel(segment.userId, mentionedUsers)}
-                </span>
-              ) : (
-                <span key={`text-${index}`}>{segment.value}</span>
-              ),
+            {splitMessageContent(message.content, message.mentions, message.authorId).map(
+              (segment, index) =>
+                segment.type === 'mention' ? (
+                  <span
+                    className={`mention${segment.userId === currentUserId ? ' mention-own' : ''}`}
+                    key={`mention-${index}`}
+                  >
+                    @{mentionLabel(segment.userId, mentionedUsers)}
+                  </span>
+                ) : (
+                  <span key={`text-${index}`}>{segment.value}</span>
+                ),
             )}
           </p>
         )}

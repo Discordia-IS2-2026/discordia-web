@@ -28,19 +28,26 @@ export const buildMentionToken = (userId: string): string => `<@${userId}>`;
  * UUIDs: `<@&roleId>` y `@everyone` quedan como texto sin romper el parseo.
  *
  * Si se pasa `mentions` (los ids validados por el backend), un token cuyo userId no
- * esté ahí se deja como **texto plano** (no-miembro / id inexistente / auto-mención).
+ * esté ahí se deja como **texto plano** (no-miembro / id inexistente).
+ *
+ * `authorId` cubre la auto-mención: el backend excluye al autor de `mentions`, pero
+ * un token `<@authorId>` sigue siendo una mención válida y debe verse como tal (sin
+ * notificar ni resaltar).
  */
 export const splitMessageContent = (
   content: string,
   mentions?: readonly string[],
+  authorId?: string | null,
 ): MessageSegment[] => {
   const valid = mentions ? new Set(mentions) : null;
+  const selfId = authorId?.toLowerCase() ?? null;
   const segments: MessageSegment[] = [];
   let lastIndex = 0;
 
   for (const match of content.matchAll(mentionTokenPattern())) {
     const userId = match[1]!.toLowerCase();
-    if (valid && !valid.has(userId)) continue;
+    const isSelfMention = selfId !== null && userId === selfId;
+    if (valid && !valid.has(userId) && !isSelfMention) continue;
     const index = match.index ?? 0;
     if (index > lastIndex) {
       segments.push({ type: 'text', value: content.slice(lastIndex, index) });

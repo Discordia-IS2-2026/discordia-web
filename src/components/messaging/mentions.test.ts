@@ -52,6 +52,17 @@ describe('splitMessageContent', () => {
       { type: 'text', value: ` y <@${BETO}>` },
     ]);
   });
+
+  it('renderiza la auto-mención como mención aunque no esté en `mentions`', () => {
+    expect(splitMessageContent(`hola <@${ANA}>`, [], ANA)).toEqual([
+      { type: 'text', value: 'hola ' },
+      { type: 'mention', userId: ANA },
+    ]);
+    // Un token que no es ni miembro ni el autor sigue siendo texto plano.
+    expect(splitMessageContent(`hola <@${ANA}>`, [BETO], BETO)).toEqual([
+      { type: 'text', value: `hola <@${ANA}>` },
+    ]);
+  });
 });
 
 describe('activeMentionQuery', () => {

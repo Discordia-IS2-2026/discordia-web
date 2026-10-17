@@ -104,6 +104,23 @@ describe('MessageItem', () => {
     expect(document.querySelector('.message-row.mentioned')).toBeNull();
   });
 
+  it('renderiza la auto-mención como mención (aunque no esté en `mentions`)', () => {
+    render(
+      <MessageItem
+        {...handlers}
+        author={{ id: AUTHOR_ID, name: 'Beto Gomez', avatar_url: null }}
+        currentUserId={AUTHOR_ID}
+        mentionedUsers={{ [AUTHOR_ID]: { id: AUTHOR_ID, name: 'Beto Gomez', avatar_url: null } }}
+        message={{ ...message, content: `hola <@${AUTHOR_ID}>`, mentions: [] }}
+        reactionDetail={{}}
+      />,
+    );
+
+    expect(screen.getByText('@Beto Gomez')).toBeInTheDocument();
+    expect(screen.queryByText(`<@${AUTHOR_ID}>`)).not.toBeInTheDocument();
+    expect(document.querySelector('.message-row.mentioned')).toBeNull();
+  });
+
   it('deja los tokens reservados (<@&roleId>, @everyone) como texto', () => {
     render(
       <MessageItem

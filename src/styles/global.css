@@ -2592,11 +2592,11 @@ code {
   background: #1a1d23;
 }
 
-.chat-composer textarea {
+.chat-input {
   min-height: 22px;
   max-height: 160px;
   flex: 1;
-  resize: none;
+  overflow-y: auto;
   border: 0;
   outline: 0;
   padding: 2px 0;
@@ -2604,6 +2604,33 @@ code {
   background: transparent;
   font-size: 0.84rem;
   line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-input:empty::before {
+  content: attr(data-placeholder);
+  color: #6e737f;
+  pointer-events: none;
+}
+
+.mention-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  border-radius: 4px;
+  padding: 0 4px 0 2px;
+  color: #b9bbfb;
+  background: rgb(89 93 214 / 22%);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mention-chip img {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  object-fit: cover;
 }
 
 .chat-send-button {
@@ -2968,13 +2995,36 @@ code {
 }
 
 .mention-option {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   border-radius: 6px;
   padding: 6px 10px;
   color: #dfe0e5;
   text-align: left;
   font-size: 0.78rem;
+}
+
+.mention-option-avatar {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+  color: #c8cbd4;
+  background: #2b303a;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.mention-option-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .mention-option.active,

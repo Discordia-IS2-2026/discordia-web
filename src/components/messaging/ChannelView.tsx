@@ -33,6 +33,7 @@ export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) 
       members.map((member) => ({
         userId: member.userId,
         name: profiles[member.userId]?.name ?? member.userId.slice(0, 8),
+        avatarUrl: profiles[member.userId]?.avatar_url ?? null,
       })),
     [members, profiles],
   );

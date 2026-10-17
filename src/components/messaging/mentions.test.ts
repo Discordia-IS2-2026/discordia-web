@@ -4,6 +4,7 @@ import {
   activeMentionQuery,
   applyMention,
   buildMentionToken,
+  extractMentionedUserIds,
   filterMentionCandidates,
   isMentioned,
   mentionLabel,
@@ -110,5 +111,18 @@ describe('mentionLabel', () => {
   it('usa el nombre del perfil o el id corto', () => {
     expect(mentionLabel(ANA, { [ANA]: { id: ANA, name: 'Ana', avatar_url: null } })).toBe('Ana');
     expect(mentionLabel(ANA, {})).toBe('aaaaaaaa');
+  });
+});
+
+describe('extractMentionedUserIds', () => {
+  it('extrae, normaliza y deduplica los ids', () => {
+    expect(extractMentionedUserIds(`<@${ANA}> y <@${ANA.toUpperCase()}> y <@${BETO}>`)).toEqual([
+      ANA,
+      BETO,
+    ]);
+  });
+
+  it('ignora tokens reservados y sin menciones devuelve []', () => {
+    expect(extractMentionedUserIds('hola <@&role-1> @everyone')).toEqual([]);
   });
 });

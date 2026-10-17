@@ -16,6 +16,8 @@ export type MessageSegment = { type: 'text'; value: string } | { type: 'mention'
 export interface MentionCandidate {
   userId: string;
   name: string;
+  /** Foto de perfil (si se conoce) para el preview del autocompletado. */
+  avatarUrl?: string | null;
 }
 
 /** Arma el token de mención que viaja en `content`. */
@@ -52,6 +54,19 @@ export const splitMessageContent = (
   }
 
   return segments;
+};
+
+/**
+ * Extrae los userIds mencionados en `content` (dedup, orden de aparición). Se usa en
+ * el cliente para renderizar el mensaje optimista antes de que el backend confirme.
+ */
+export const extractMentionedUserIds = (content: string): string[] => {
+  const ids: string[] = [];
+  for (const match of content.matchAll(mentionTokenPattern())) {
+    const userId = match[1]!.toLowerCase();
+    if (!ids.includes(userId)) ids.push(userId);
+  }
+  return ids;
 };
 
 /** true si `userId` está entre las menciones del mensaje. */

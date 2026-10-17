@@ -14,6 +14,7 @@ export {
   activeMentionQuery,
   applyMention,
   buildMentionToken,
+  extractMentionedUserIds,
   filterMentionCandidates,
   isMentioned,
   mentionLabel,
@@ -78,5 +79,13 @@ export type {
   MentionNotification,
   UseMentionNotificationsResult,
 } from './realtime/useMentionNotifications';
-export { conversationReducer, initialConversationState, mergeMessages } from './realtime/conversationReducer';
-export type { ConversationAction, ConversationState, PendingMessage } from './realtime/conversationReducer';
+export {
+  conversationReducer,
+  initialConversationState,
+  mergeMessages,
+} from './realtime/conversationReducer';
+export type {
+  ConversationAction,
+  ConversationState,
+  PendingMessage,
+} from './realtime/conversationReducer';

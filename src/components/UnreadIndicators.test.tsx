@@ -250,7 +250,7 @@ describe('notifications panel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
 
-    expect(screen.getByText('No tenés mensajes sin leer.')).toBeInTheDocument();
+    expect(screen.getByText('No tienes mensajes sin leer.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Marcar todo como leído' })).toBeDisabled();
   });
 

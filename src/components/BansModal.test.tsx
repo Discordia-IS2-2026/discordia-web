@@ -143,7 +143,7 @@ describe('BansModal', () => {
     await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No tenés permiso para levantar vetos en este servidor.',
+      'No tienes permiso para levantar vetos en este servidor.',
     );
     expect(screen.getByRole('button', { name: 'Levantar veto' })).toBeEnabled();
   });
@@ -154,7 +154,7 @@ describe('BansModal', () => {
     render(<BansModal onClose={vi.fn()} server={server} />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No tenés permiso para moderar este servidor.',
+      'No tienes permiso para moderar este servidor.',
     );
   });
 
@@ -168,7 +168,7 @@ describe('BansModal', () => {
     await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Tu sesión expiró. Volvé a iniciar sesión para continuar.',
+      'Tu sesión expiró. Vuelve a iniciar sesión para continuar.',
     );
   });
 

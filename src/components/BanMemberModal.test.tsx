@@ -105,10 +105,10 @@ describe('BanMemberModal', () => {
   });
 
   it.each([
-    [400, 'No podés vetarte a vos mismo.'],
-    [403, 'No tenés permiso para vetar miembros de este servidor.'],
+    [400, 'No puedes vetarte a ti mismo.'],
+    [403, 'No tienes permiso para vetar miembros de este servidor.'],
     [404, 'El servidor ya no existe.'],
-    [409, 'No se puede vetar al owner del servidor.'],
+    [409, 'No se puede vetar al propietario del servidor.'],
   ])('traduce el error %i del backend', async (status, message) => {
     const user = userEvent.setup();
     const { onBanned } = renderModal(vi.fn().mockRejectedValue(apiError(status)));
@@ -121,8 +121,8 @@ describe('BanMemberModal', () => {
   });
 
   it.each([
-    [401, 'Tu sesión expiró. Volvé a iniciar sesión para continuar.'],
-    [429, 'Esperá un momento antes de volver a intentarlo.'],
+    [401, 'Tu sesión expiró. Vuelve a iniciar sesión para continuar.'],
+    [429, 'Espera un momento antes de volver a intentarlo.'],
   ])('también muestra en español el error %i', async (status, message) => {
     const user = userEvent.setup();
     renderModal(vi.fn().mockRejectedValue(apiError(status)));
@@ -139,7 +139,7 @@ describe('BanMemberModal', () => {
     await user.click(screen.getByRole('button', { name: 'Vetar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se pudo vetar al miembro. Intentá de nuevo.',
+      'No se pudo vetar al miembro. Inténtalo de nuevo.',
     );
   });
 

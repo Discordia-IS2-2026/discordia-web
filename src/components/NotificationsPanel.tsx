@@ -90,7 +90,7 @@ export function NotificationsPanel({ id, servers, channels, onClose }: Notificat
       )}
 
       {isEmpty ? (
-        <p className="notifications-empty">No tenés mensajes sin leer.</p>
+        <p className="notifications-empty">No tienes mensajes sin leer.</p>
       ) : (
         <ul className="notifications-servers">
           {unreadByServer.map((server) => (

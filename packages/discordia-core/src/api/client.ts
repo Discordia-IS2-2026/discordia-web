@@ -120,7 +120,7 @@ async function request<T>(
         ? (responseBody as ApiErrorBody)
         : null;
     const message =
-      errorBody?.detail ?? errorBody?.message ?? `Request failed with status ${response.status}`;
+      errorBody?.detail ?? errorBody?.message ?? `La solicitud falló con el estado ${response.status}`;
 
     // Un 401 en un request que llevaba Authorization significa que el access token ya no sirve
     // diferente de un 401 de /auth/login por credenciales incorrectas, que no

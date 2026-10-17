@@ -30,21 +30,21 @@ export function ServerRail({
   const { unreadServerIds } = useUnread();
 
   return (
-    <aside className="server-rail" aria-label="Servers">
-      <NavLink className="rail-home" to="/app" aria-label="Discordia home">
+    <aside className="server-rail" aria-label="Servidores">
+      <NavLink className="rail-home" to="/app" aria-label="Inicio de Discordia">
         <span aria-hidden="true">D</span>
       </NavLink>
       <div className="rail-divider" />
-      <nav className="server-list" aria-label="Your servers">
+      <nav className="server-list" aria-label="Tus servidores">
         {isLoading && servers.length === 0 && (
-          <span aria-label="Loading servers" className="rail-status rail-spinner" role="status" />
+          <span aria-label="Cargando servidores" className="rail-status rail-spinner" role="status" />
         )}
         {error && servers.length === 0 && (
           <button
-            aria-label={`Could not load servers: ${error}. Retry`}
+            aria-label={`No se pudieron cargar los servidores: ${error}. Reintentar`}
             className="rail-status rail-error"
             onClick={onRetry}
-            title={`${error} Click to retry.`}
+            title={`${error} Haz clic para reintentar.`}
             type="button"
           >
             !
@@ -72,11 +72,11 @@ export function ServerRail({
       <button
         className="create-server-rail-button"
         onClick={onCreateServer}
-        title="Create a server"
+        title="Crear un servidor"
         type="button"
       >
         <span aria-hidden="true">+</span>
-        <span className="visually-hidden">Create a server</span>
+        <span className="visually-hidden">Crear un servidor</span>
       </button>
     </aside>
   );

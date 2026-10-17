@@ -31,11 +31,11 @@ export function LoginPage() {
       navigate('/app', { replace: true });
     } catch (caughtError) {
       if (caughtError instanceof ApiError && caughtError.status === 429) {
-      setError('Demasiados intentos. Esperá unos minutos antes de volver a intentar.');
+      setError('Demasiados intentos. Espera unos minutos antes de volver a intentar.');
     } else if (caughtError instanceof ApiError) {
         setError(caughtError.message);
       } else {
-        setError('No pudimos iniciar sesion. Intenta de nuevo en unos minutos.');
+        setError('No pudimos iniciar sesión. Intenta de nuevo en unos minutos.');
       }
     } finally {
       setIsSubmitting(false);
@@ -48,7 +48,7 @@ export function LoginPage() {
       description="Nos alegra mucho volver a verte."
     >
       <form aria-describedby={error ? 'login-error' : undefined} className="stack" onSubmit={handleSubmit}>
-        <label htmlFor="email">Correo electronico</label>
+        <label htmlFor="email">Correo electrónico</label>
         <input
           autoComplete="email"
           id="email"
@@ -59,7 +59,7 @@ export function LoginPage() {
           value={email}
         />
 
-        <label htmlFor="password">Contrasena</label>
+        <label htmlFor="password">Contraseña</label>
         <div className="password-field">
           <input
             autoComplete="current-password"
@@ -71,7 +71,7 @@ export function LoginPage() {
             value={password}
           />
           <button
-            aria-label={showPassword ? 'Ocultar contrasena' : 'Mostrar contrasena'}
+            aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             className="password-toggle"
             onClick={() => setShowPassword((current) => !current)}
             type="button"
@@ -81,7 +81,7 @@ export function LoginPage() {
         </div>
 
         <Link className="field-help" to="/forgot-password">
-          Has olvidado tu contrasena?
+          ¿Has olvidado tu contraseña?
         </Link>
 
         {error && (
@@ -91,12 +91,12 @@ export function LoginPage() {
         )}
 
         <button disabled={isSubmitting} type="submit">
-          {isSubmitting ? 'Iniciando sesion...' : 'Iniciar sesion'}
+          {isSubmitting ? 'Iniciando sesión...' : 'Iniciar sesión'}
         </button>
       </form>
 
       <p className="field-help">
-        Necesitas una cuenta? <Link to="/register">Registrarse</Link>
+        ¿Necesitas una cuenta? <Link to="/register">Registrarse</Link>
       </p>
     </PageShell>
   );

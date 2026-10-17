@@ -131,7 +131,7 @@ export function UserProfileMenu() {
       setError(
         caughtError instanceof ApiError
           ? caughtError.message
-          : 'No pudimos completar la subida de la imagen. Revisa tu conexion con el storage.',
+          : 'No pudimos completar la subida de la imagen. Revisa tu conexión con el almacenamiento.',
       );
     } finally {
       setIsSubmitting(false);
@@ -234,7 +234,7 @@ export function UserProfileMenu() {
               <label htmlFor="menu-name">Nombre</label>
               <input id="menu-name" onChange={(e) => setName(e.target.value)} required type="text" value={name} />
 
-              <label htmlFor="menu-bio">Descripcion</label>
+              <label htmlFor="menu-bio">Descripción</label>
               <textarea id="menu-bio" maxLength={190} onChange={(e) => setBio(e.target.value)} rows={2} value={bio} />
 
               {error && (

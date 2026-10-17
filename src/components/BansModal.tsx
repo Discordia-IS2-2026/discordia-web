@@ -104,7 +104,7 @@ export function BansModal({ server, onClose }: BansModalProps) {
       } else {
         setActionError(
           getBanErrorMessage(caughtError, 'No se pudo levantar el veto.', {
-            403: 'No tenés permiso para levantar vetos en este servidor.',
+            403: 'No tienes permiso para levantar vetos en este servidor.',
           }),
         );
       }

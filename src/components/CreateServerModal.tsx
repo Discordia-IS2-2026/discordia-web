@@ -49,8 +49,8 @@ export function CreateServerModal({ onClose, onCreate, onCreated }: CreateServer
         <div className="modal-icon" aria-hidden="true">
           +
         </div>
-        <h2 id="create-server-title">Create Server</h2>
-        <p>Give your new community a name. You can always change it later.</p>
+        <h2 id="create-server-title">Crear servidor</h2>
+        <p>Dale un nombre a tu nueva comunidad. Siempre puedes cambiarlo después.</p>
 
         <form
           onSubmit={async (event) => {
@@ -58,7 +58,7 @@ export function CreateServerModal({ onClose, onCreate, onCreated }: CreateServer
             const trimmedName = name.trim();
 
             if (!trimmedName) {
-              setError('Enter a name for your server.');
+              setError('Escribe un nombre para tu servidor.');
               return;
             }
 
@@ -70,20 +70,20 @@ export function CreateServerModal({ onClose, onCreate, onCreated }: CreateServer
               onCreated(server);
             } catch (caughtError) {
               setError(
-                getUserErrorMessage(caughtError, 'Something went wrong while creating the server.'),
+                getUserErrorMessage(caughtError, 'Ocurrió un error al crear el servidor.'),
               );
               setIsLoading(false);
             }
           }}
         >
-          <label htmlFor="server-name">Server name</label>
+          <label htmlFor="server-name">Nombre del servidor</label>
           <input
             autoComplete="off"
             disabled={isLoading}
             id="server-name"
             maxLength={100}
             onChange={(event) => setName(event.target.value)}
-            placeholder="My awesome server"
+            placeholder="Mi servidor increíble"
             ref={inputRef}
             value={name}
           />
@@ -99,15 +99,15 @@ export function CreateServerModal({ onClose, onCreate, onCreated }: CreateServer
               onClick={onClose}
               type="button"
             >
-              Cancel
+              Cancelar
             </button>
             <button className="primary-button" disabled={isLoading || !name.trim()} type="submit">
               {isLoading ? (
                 <>
-                  <span className="spinner" aria-hidden="true" /> Creating...
+                  <span className="spinner" aria-hidden="true" /> Creando...
                 </>
               ) : (
-                'Create'
+                'Crear'
               )}
             </button>
           </div>

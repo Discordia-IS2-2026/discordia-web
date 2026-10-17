@@ -6,7 +6,7 @@ function authHeaders(): HeadersInit {
   const session = getStoredSession();
 
   if (!session) {
-    throw new Error('No hay una sesion activa.');
+    throw new Error('No hay una sesión activa.');
   }
 
   return { Authorization: `Bearer ${session.access_token}` };

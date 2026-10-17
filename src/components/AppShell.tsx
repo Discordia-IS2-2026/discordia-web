@@ -80,7 +80,7 @@ function AppShellContent() {
   const currentServer = servers.find((server) => server.id === serverId);
   const displayedServer =
     currentServer ??
-    (serverId ? { name: isServersLoading ? 'Loading server...' : 'Discordia Server' } : undefined);
+    (serverId ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' } : undefined);
 
   const loadServers = useCallback(async (signal?: AbortSignal) => {
     setIsServersLoading(true);
@@ -90,7 +90,7 @@ function AppShellContent() {
       setServers(await serversApi.list(signal));
     } catch (error) {
       if (signal?.aborted) return;
-      setServersError(getUserErrorMessage(error, 'Could not load your servers.'));
+      setServersError(getUserErrorMessage(error, 'No se pudieron cargar tus servidores.'));
     } finally {
       if (!signal?.aborted) setIsServersLoading(false);
     }
@@ -119,7 +119,7 @@ function AppShellContent() {
     } catch (error) {
       if (signal?.aborted) return;
       setChannels([]);
-      setChannelsError(getUserErrorMessage(error, 'Could not load channels and categories.'));
+      setChannelsError(getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'));
     } finally {
       if (!signal?.aborted) setIsChannelsLoading(false);
     }
@@ -288,7 +288,7 @@ function AppShellContent() {
             ? () =>
                 setInviteTarget({
                   id: serverId,
-                  name: displayedServer?.name ?? 'Discordia Server',
+                  name: displayedServer?.name ?? 'Servidor de Discordia',
                 })
             : undefined
         }

@@ -46,19 +46,19 @@ export function CreateInviteModal({ serverName, onClose, onCreate }: CreateInvit
         <div className="modal-icon invite-modal-icon" aria-hidden="true">
           ✦
         </div>
-        <h2 id="create-invite-title">Invite People</h2>
+        <h2 id="create-invite-title">Invitar a personas</h2>
 
         {invite ? (
           <>
             <p>
-              Your invite for <strong>{serverName}</strong> is ready to share.
+              Tu invitación para <strong>{serverName}</strong> está lista para compartir.
             </p>
             <div className="invite-result">
-              <span className="invite-result-label">Invite code</span>
+              <span className="invite-result-label">Código de invitación</span>
               <code>{invite.code}</code>
-              <span className="invite-result-label">Invite URL</span>
+              <span className="invite-result-label">URL de invitación</span>
               <div className="invite-link-row">
-                <input aria-label="Invite URL" readOnly value={inviteUrl} />
+                <input aria-label="URL de invitación" readOnly value={inviteUrl} />
                 <button
                   className="primary-button copy-invite-button"
                   onClick={async () => {
@@ -71,29 +71,29 @@ export function CreateInviteModal({ serverName, onClose, onCreate }: CreateInvit
                   }}
                   type="button"
                 >
-                  {copyState === 'copied' ? 'Copied!' : 'Copy'}
+                  {copyState === 'copied' ? '¡Copiado!' : 'Copiar'}
                 </button>
               </div>
               {copyState === 'error' && (
                 <p className="form-error" role="alert">
-                  Could not access the clipboard. Select and copy the URL manually.
+                  No se pudo acceder al portapapeles. Selecciona y copia la URL manualmente.
                 </p>
               )}
             </div>
             <div className="modal-actions invite-result-actions">
               <Link className="secondary-button" onClick={onClose} to={invitePath}>
-                Preview invite
+                Vista previa de la invitación
               </Link>
               <button className="primary-button" onClick={onClose} type="button">
-                Done
+                Listo
               </button>
             </div>
           </>
         ) : (
           <>
             <p>
-              Create a reusable invite for <strong>{serverName}</strong>. It will use the server’s
-              default expiration and usage settings.
+              Crea una invitación reutilizable para <strong>{serverName}</strong>. Usará los ajustes
+              de expiración y uso predeterminados del servidor.
             </p>
             {error && (
               <p className="form-error invite-create-error" role="alert">
@@ -107,7 +107,7 @@ export function CreateInviteModal({ serverName, onClose, onCreate }: CreateInvit
                 onClick={onClose}
                 type="button"
               >
-                Cancel
+                Cancelar
               </button>
               <button
                 className="primary-button"
@@ -120,7 +120,7 @@ export function CreateInviteModal({ serverName, onClose, onCreate }: CreateInvit
                     setInvite(await onCreate());
                   } catch (caughtError) {
                     setError(
-                      getUserErrorMessage(caughtError, 'Something went wrong while creating the invite.'),
+                      getUserErrorMessage(caughtError, 'Ocurrió un error al crear la invitación.'),
                     );
                   } finally {
                     setIsLoading(false);
@@ -130,10 +130,10 @@ export function CreateInviteModal({ serverName, onClose, onCreate }: CreateInvit
               >
                 {isLoading ? (
                   <>
-                    <span className="spinner" aria-hidden="true" /> Generating...
+                    <span className="spinner" aria-hidden="true" /> Generando...
                   </>
                 ) : (
-                  'Generate invite'
+                  'Generar invitación'
                 )}
               </button>
             </div>

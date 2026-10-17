@@ -43,11 +43,11 @@ export function ServerSettingsModal({
         onClose();
       }}
     >
-      <h2 id="server-settings-title">Server settings</h2>
+      <h2 id="server-settings-title">Ajustes del servidor</h2>
       <p>{server.name}</p>
       <section className="ownership-settings-zone" aria-labelledby="ownership-settings-title">
         <h3 id="ownership-settings-title">Transferencias de propiedad</h3>
-        <p>Revisá las solicitudes pendientes enviadas o recibidas para este servidor.</p>
+        <p>Revisa las solicitudes pendientes enviadas o recibidas para este servidor.</p>
         <button className="secondary-button" onClick={onOpenOwnershipTransfers} type="button">
           Ver transferencias pendientes
         </button>
@@ -55,7 +55,7 @@ export function ServerSettingsModal({
       {isOwner && onOpenBans && (
         <section className="ownership-settings-zone" aria-labelledby="server-bans-settings-title">
           <h3 id="server-bans-settings-title">Vetos</h3>
-          <p>Revisá quiénes están vetados de este servidor y levantá vetos.</p>
+          <p>Revisa quiénes están vetados en este servidor y levanta vetos.</p>
           <button className="secondary-button" onClick={onOpenBans} type="button">
             Ver vetados
           </button>
@@ -63,10 +63,10 @@ export function ServerSettingsModal({
       )}
       {isOwner ? (
         <section className="channel-danger-zone" aria-labelledby="server-deletion-title">
-          <h3 id="server-deletion-title">Delete server</h3>
-          <p>Permanently delete this server and its channels. This action cannot be undone.</p>
+          <h3 id="server-deletion-title">Eliminar servidor</h3>
+          <p>Elimina este servidor y sus canales de forma permanente. Esta acción no se puede deshacer.</p>
           <button className="danger-button" onClick={onDelete} type="button">
-            Delete server
+            Eliminar servidor
           </button>
         </section>
       ) : (
@@ -83,7 +83,7 @@ export function ServerSettingsModal({
       )}
       <div className="modal-actions">
         <button autoFocus className="secondary-button" onClick={onClose} type="button">
-          Close
+          Cerrar
         </button>
       </div>
     </dialog>

@@ -48,7 +48,7 @@ export function ServerPage() {
       </div>
 
       <div className="channel-spacer" />
-      <span className="server-id-hint">Server {serverId}</span>
+      <span className="server-id-hint">Servidor {serverId}</span>
     </div>
   );
 }

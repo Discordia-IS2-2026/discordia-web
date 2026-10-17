@@ -16,10 +16,10 @@ interface BanMemberModalProps {
 }
 
 const banErrorsByStatus = {
-  400: 'No podés vetarte a vos mismo.',
-  403: 'No tenés permiso para vetar miembros de este servidor.',
+  400: 'No puedes vetarte a ti mismo.',
+  403: 'No tienes permiso para vetar miembros de este servidor.',
   404: 'El servidor ya no existe.',
-  409: 'No se puede vetar al owner del servidor.',
+  409: 'No se puede vetar al propietario del servidor.',
 };
 
 export function BanMemberModal({ server, member, onClose, onBan, onBanned }: BanMemberModalProps) {
@@ -109,7 +109,7 @@ export function BanMemberModal({ server, member, onClose, onBan, onBanned }: Ban
               setError(
                 getBanErrorMessage(
                   caughtError,
-                  'No se pudo vetar al miembro. Intentá de nuevo.',
+                  'No se pudo vetar al miembro. Inténtalo de nuevo.',
                   banErrorsByStatus,
                 ),
               );

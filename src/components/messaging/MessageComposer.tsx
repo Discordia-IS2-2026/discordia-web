@@ -228,7 +228,7 @@ export function MessageComposer({
               >
                 <span aria-hidden="true" className="mention-option-avatar">
                   {candidate.avatarUrl ? (
-                    <img alt="" src={candidate.avatarUrl} />
+                    <img alt="" height={24} src={candidate.avatarUrl} width={24} />
                   ) : (
                     candidate.name.slice(0, 1).toUpperCase()
                   )}

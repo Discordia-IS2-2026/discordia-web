@@ -3010,7 +3010,8 @@ code {
   display: inline-flex;
   width: 24px;
   height: 24px;
-  flex: 0 0 auto;
+  min-width: 0;
+  flex: 0 0 24px;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
@@ -3022,8 +3023,8 @@ code {
 }
 
 .mention-option-avatar img {
-  width: 100%;
-  height: 100%;
+  width: 24px;
+  height: 24px;
   object-fit: cover;
 }
 

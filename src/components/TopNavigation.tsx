@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { useUnread } from '@discordia/core';
 import type { Channel, ServerSummary } from '@discordia/core';
+import { formatMentionCount, mentionCountLabel } from './mentionCount';
 import { NotificationsPanel } from './NotificationsPanel';
 
 const NOTIFICATIONS_PANEL_ID = 'notifications-panel';
@@ -13,7 +14,7 @@ interface TopNavigationProps {
   isMembersOpen?: boolean;
   onToggleMembers?: () => void;
   onOpenOwnershipTransfers: () => void;
-  /** Avisos de mención sin descartar, para el badge de la campana. */
+  /** Menciones sin leer en total (suma de los read-states), para el badge de la campana. */
   mentionCount?: number;
 }
 
@@ -103,7 +104,11 @@ export function TopNavigation({
           <button
             aria-controls={NOTIFICATIONS_PANEL_ID}
             aria-expanded={isNotificationsOpen}
-            aria-label={mentionCount > 0 ? `Notificaciones (${mentionCount} sin leer)` : notificationsLabel}
+            aria-label={
+              mentionCount > 0
+                ? `Notificaciones, ${mentionCountLabel(mentionCount)}`
+                : notificationsLabel
+            }
             className="icon-button notifications-toggle"
             onClick={() => setIsNotificationsOpen((open) => !open)}
             title={notificationsLabel}
@@ -112,7 +117,9 @@ export function TopNavigation({
             <span aria-hidden="true">♢</span>
             {hasUnread && <span aria-hidden="true" className="notifications-toggle-dot" />}
             {mentionCount > 0 && (
-              <span className="mention-badge">{mentionCount > 9 ? '9+' : mentionCount}</span>
+              <span aria-hidden="true" className="mention-badge">
+                {formatMentionCount(mentionCount, 9)}
+              </span>
             )}
           </button>
           {isNotificationsOpen && (

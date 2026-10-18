@@ -5,6 +5,8 @@ import { readStatesApi } from '../api/readStates';
 import { getStoredSession } from '../auth/authStorage';
 import { AuthContext } from '../auth/AuthContext';
 import { MembershipEventsContext } from './MembershipEventsContext';
+import { MentionEventsContext } from './MentionEventsContext';
+import type { MentionEventsContextValue, MentionListener } from './MentionEventsContext';
 import type {
   MembershipEventListeners,
   MembershipEventsContextValue,
@@ -16,9 +18,11 @@ import type { UnreadContextValue } from './UnreadContext';
 import {
   ackAllWatermark,
   ackWatermark,
+  channelMentionCount,
   groupUnread,
   initialUnreadState,
   isUnread,
+  serverMentionCounts,
   unreadReducer,
   unreadServerIds,
 } from './unreadReducer';
@@ -27,7 +31,11 @@ import type {
   MemberRemovedEvent,
   MembershipRevokedEvent,
 } from '../types/membershipEvents';
-import type { ChannelActivityEvent, ReadStateUpdatedEvent } from '../types/readState';
+import type {
+  ChannelActivityEvent,
+  MentionReceivedEvent,
+  ReadStateUpdatedEvent,
+} from '../types/readState';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
 const REJECTED_RETRY_MS = 5_000;
@@ -37,6 +45,14 @@ const defaultIsVisible = (): boolean =>
 
 const logError = (message: string, error: unknown): void => {
   console.warn(`[unread] ${message}`, error);
+};
+
+const isMentionReceived = (event: unknown): event is MentionReceivedEvent => {
+  if (typeof event !== 'object' || event === null) return false;
+  const candidate = event as Record<string, unknown>;
+  return ['serverId', 'channelId', 'messageId', 'authorId', 'createdAt'].every(
+    (key) => typeof candidate[key] === 'string',
+  );
 };
 
 const hasServerId = (event: unknown): event is { serverId: string } =>
@@ -58,8 +74,9 @@ export interface UnreadProviderProps extends PropsWithChildren {
  * fallan, se loguea y la app sigue sin indicadores hasta la próxima conexión.
  *
  * El mismo socket trae los cambios de membresía (membership.revoked,
- * member.added y member.removed): se reparten a quien los escuche con
- * useMembershipEvents.
+ * member.added y member.removed) y los avisos de mención (mention.received):
+ * se reparten a quien los escuche con useMembershipEvents y
+ * useMentionNotifications.
  */
 export function UnreadProvider({
   children,
@@ -88,6 +105,7 @@ export function UnreadProvider({
 
   const fetchRef = useRef<AbortController | null>(null);
   const membershipListenersRef = useRef(new Set<MembershipEventListeners>());
+  const mentionListenersRef = useRef(new Set<MentionListener>());
   /** Último lastMessageId acked por canal: no repetir el mismo ack. */
   const ackedRef = useRef(new Map<string, string>());
 
@@ -122,16 +140,24 @@ export function UnreadProvider({
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
     const onConnect = () => refresh();
+    const activityContext = () => ({
+      currentUserId: userIdRef.current,
+      activeChannelId: activeChannelRef.current,
+      isVisible: isVisibleRef.current(),
+    });
     const onActivity = (event: ChannelActivityEvent) =>
-      dispatch({
-        type: 'activity',
-        event,
-        context: {
-          currentUserId: userIdRef.current,
-          activeChannelId: activeChannelRef.current,
-          isVisible: isVisibleRef.current(),
-        },
-      });
+      dispatch({ type: 'activity', event, context: activityContext() });
+    const onMention = (event: unknown) => {
+      if (!isMentionReceived(event)) return;
+      dispatch({ type: 'mentionReceived', event, context: activityContext() });
+      for (const listener of mentionListenersRef.current) {
+        try {
+          listener(event);
+        } catch (error) {
+          logError('mention listener failed', error);
+        }
+      }
+    };
     const onReadState = (event: ReadStateUpdatedEvent) =>
       dispatch({ type: 'readStateUpdated', event });
     const notifyMembership = (notify: (listeners: MembershipEventListeners) => void) => {
@@ -173,6 +199,7 @@ export function UnreadProvider({
       socket.off('connect', onConnect);
       socket.off('connect_error', onConnectError);
       socket.off('channel.activity', onActivity);
+      socket.off('mention.received', onMention);
       socket.off('read_state.updated', onReadState);
       socket.off('membership.revoked', onMembershipRevoked);
       socket.off('member.added', onMemberAdded);
@@ -192,6 +219,7 @@ export function UnreadProvider({
       socket.on('connect', onConnect);
       socket.on('connect_error', onConnectError);
       socket.on('channel.activity', onActivity);
+      socket.on('mention.received', onMention);
       socket.on('read_state.updated', onReadState);
       socket.on('membership.revoked', onMembershipRevoked);
       socket.on('member.added', onMemberAdded);
@@ -246,17 +274,22 @@ export function UnreadProvider({
     setActiveChannelId(channelId);
   }, []);
 
-  const value = useMemo<UnreadContextValue>(
-    () => ({
+  const value = useMemo<UnreadContextValue>(() => {
+    const mentionsByServer = serverMentionCounts(state, activeChannelId);
+    let totalMentionCount = 0;
+    for (const count of mentionsByServer.values()) totalMentionCount += count;
+    return {
       isChannelUnread: (channelId) => isUnread(state, channelId, activeChannelId),
       unreadServerIds: unreadServerIds(state, activeChannelId),
       unreadByServer: groupUnread(state, activeChannelId),
+      channelMentionCount: (channelId) => channelMentionCount(state, channelId, activeChannelId),
+      serverMentionCount: (serverId) => mentionsByServer.get(serverId) ?? 0,
+      totalMentionCount,
       markChannelRead,
       markAllRead,
       setActiveChannel,
-    }),
-    [state, activeChannelId, markChannelRead, markAllRead, setActiveChannel],
-  );
+    };
+  }, [state, activeChannelId, markChannelRead, markAllRead, setActiveChannel]);
 
   const membershipEvents = useMemo<MembershipEventsContextValue>(
     () => ({
@@ -270,9 +303,23 @@ export function UnreadProvider({
     [],
   );
 
+  const mentionEvents = useMemo<MentionEventsContextValue>(
+    () => ({
+      subscribe: (listener) => {
+        mentionListenersRef.current.add(listener);
+        return () => {
+          mentionListenersRef.current.delete(listener);
+        };
+      },
+    }),
+    [],
+  );
+
   return (
     <MembershipEventsContext.Provider value={membershipEvents}>
-      <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>
+      <MentionEventsContext.Provider value={mentionEvents}>
+        <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>
+      </MentionEventsContext.Provider>
     </MembershipEventsContext.Provider>
   );
 }

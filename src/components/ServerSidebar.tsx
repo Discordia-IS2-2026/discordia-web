@@ -10,6 +10,7 @@ import type {
   VoicePresenceState,
 } from '@discordia/core';
 import { ChannelTopicModal } from './ChannelTopicModal';
+import { MentionBadge } from './MentionBadge';
 import { UserProfileMenu } from './UserProfileMenu';
 import { VoiceBar } from './voice/VoiceBar';
 import { VoiceParticipantList } from './voice/VoiceParticipantList';
@@ -458,7 +459,7 @@ function ChannelGroup({
   serverId,
   voicePresence,
 }: ChannelGroupProps) {
-  const { isChannelUnread } = useUnread();
+  const { isChannelUnread, channelMentionCount } = useUnread();
   const voice = useVoice();
 
   return (
@@ -467,6 +468,7 @@ function ChannelGroup({
         // isChannelUnread ya excluye el canal abierto en ChannelView; `selected`
         // cubre además el instante antes de que la vista lo registre.
         const unread = isChannelUnread(channel.id);
+        const mentions = channelMentionCount(channel.id);
         const renderContent = (showUnread: boolean) => (
           <>
             {showUnread && (
@@ -483,6 +485,7 @@ function ChannelGroup({
               {channel.type === 'VOICE' ? '◖' : '#'}
             </span>
             {channel.name}
+            {showUnread && <MentionBadge className="channel-mention-badge" count={mentions} />}
           </>
         );
 

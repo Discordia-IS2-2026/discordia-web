@@ -77,6 +77,9 @@ function unreadValue(overrides: Partial<UnreadContextValue> = {}): UnreadContext
     isChannelUnread: () => false,
     unreadServerIds: new Set(),
     unreadByServer: [],
+    channelMentionCount: () => 0,
+    serverMentionCount: () => 0,
+    totalMentionCount: 0,
     markChannelRead: vi.fn(),
     markAllRead: vi.fn(async () => undefined),
     setActiveChannel: vi.fn(),
@@ -113,6 +116,48 @@ describe('ServerRail', () => {
     const beta = screen.getByRole('link', { name: /Beta/ });
     expect(within(alpha).queryByRole('img', { name: 'tiene mensajes sin leer' })).toBeNull();
     expect(within(beta).getByRole('img', { name: 'tiene mensajes sin leer' })).toBeInTheDocument();
+  });
+
+  it('shows the unread pill and a mention badge with the server total, hidden at 0', () => {
+    const totals: Record<string, number> = { s1: 0, s2: 3 };
+    renderWith(
+      unreadValue({
+        unreadServerIds: new Set(['s1', 's2']),
+        serverMentionCount: (serverId) => totals[serverId] ?? 0,
+      }),
+      <ServerRail
+        error={null}
+        isLoading={false}
+        onCreateServer={vi.fn()}
+        onRetry={vi.fn()}
+        servers={servers}
+      />,
+    );
+
+    const alpha = screen.getByRole('link', { name: /Alpha/ });
+    const beta = screen.getByRole('link', { name: /Beta/ });
+    expect(within(alpha).getByRole('img', { name: 'tiene mensajes sin leer' })).toHaveClass(
+      'unread-badge',
+    );
+    expect(within(alpha).queryByRole('img', { name: /menci/ })).toBeNull();
+    const badge = within(beta).getByRole('img', { name: '3 menciones' });
+    expect(badge).toHaveTextContent('3');
+    expect(badge).toHaveClass('mention-count-badge', 'server-mention-badge');
+  });
+
+  it('caps the server badge at 99+ and keeps the real number in the label', () => {
+    renderWith(
+      unreadValue({ unreadServerIds: new Set(['s1']), serverMentionCount: () => 150 }),
+      <ServerRail
+        error={null}
+        isLoading={false}
+        onCreateServer={vi.fn()}
+        onRetry={vi.fn()}
+        servers={[servers[0]!]}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: '150 menciones' })).toHaveTextContent('99+');
   });
 });
 
@@ -157,18 +202,103 @@ describe('ServerSidebar', () => {
   });
 });
 
+describe('ServerSidebar mention badges', () => {
+  const channels = [makeChannel('c1', 'general'), makeChannel('c2', 'random')];
+  const counts: Record<string, number> = { c1: 4, c2: 0 };
+
+  const renderSidebar = (path: string) =>
+    renderWith(
+      unreadValue({
+        isChannelUnread: () => true,
+        channelMentionCount: (channelId) => counts[channelId] ?? 0,
+      }),
+      <ServerSidebar
+        categories={[]}
+        channels={channels}
+        error={null}
+        isLoading={false}
+        onCreateChannel={vi.fn()}
+        onRetry={vi.fn()}
+        server={{ name: 'Alpha' }}
+        serverId="s1"
+      />,
+      path,
+    );
+
+  it('shows the mention count next to the channel name, hidden at 0', () => {
+    renderSidebar('/servers/s1');
+
+    const general = screen.getByRole('link', { name: /general/ });
+    const badge = within(general).getByRole('img', { name: '4 menciones' });
+    expect(badge).toHaveTextContent('4');
+    expect(badge).toHaveClass('channel-mention-badge');
+    expect(general).toHaveClass('unread');
+    expect(
+      within(screen.getByRole('link', { name: /random/ })).queryByRole('img', { name: /menci/ }),
+    ).toBeNull();
+  });
+
+  it('never shows mentions on the open channel', () => {
+    renderSidebar('/servers/s1/channels/c1');
+
+    expect(
+      within(screen.getByRole('link', { name: /general/ })).queryByRole('img', { name: /menci/ }),
+    ).toBeNull();
+  });
+});
+
+describe('notifications bell', () => {
+  const renderBell = (mentionCount: number) =>
+    renderWith(
+      unreadValue({ unreadServerIds: new Set(['s1']) }),
+      <TopNavigation
+        mentionCount={mentionCount}
+        onOpenOwnershipTransfers={vi.fn()}
+        servers={servers}
+      />,
+    );
+
+  it('shows the total of unread mentions in its label and badge', () => {
+    renderBell(3);
+
+    const bell = screen.getByRole('button', { name: 'Notificaciones, 3 menciones' });
+    expect(bell).toHaveTextContent('3');
+  });
+
+  it('keeps its own 9+ cap and hides the badge at 0', () => {
+    const { unmount } = renderBell(12);
+    expect(screen.getByRole('button', { name: 'Notificaciones, 12 menciones' })).toHaveTextContent(
+      '9+',
+    );
+    unmount();
+
+    renderBell(0);
+    expect(screen.getByRole('button', { name: /^Notificaciones/ })).not.toHaveTextContent(/\d/);
+  });
+});
+
 describe('notifications panel', () => {
   const unreadByServer: UnreadServer[] = [
     {
       serverId: 's2',
       channels: [
-        { channelId: 'c3', lastMessageId: 'm3', lastMessageAt: '2026-10-05T12:30:00.000Z' },
+        {
+          channelId: 'c3',
+          lastMessageId: 'm3',
+          lastMessageAt: '2026-10-05T12:30:00.000Z',
+          mentionCount: 0,
+        },
       ],
     },
     {
       serverId: 's1',
       channels: [
-        { channelId: 'c1', lastMessageId: 'm1', lastMessageAt: '2026-10-05T12:10:00.000Z' },
+        {
+          channelId: 'c1',
+          lastMessageId: 'm1',
+          lastMessageAt: '2026-10-05T12:10:00.000Z',
+          mentionCount: 0,
+        },
       ],
     },
   ];

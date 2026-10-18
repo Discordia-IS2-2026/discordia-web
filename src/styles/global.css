@@ -170,16 +170,64 @@ a {
   object-fit: cover;
 }
 
-/* Servidor con mensajes sin leer: punto claro con aro del color del rail. */
+/*
+ * Servidor con mensajes sin leer: pastilla blanca pegada al borde izquierdo de la
+ * barra, como la del servidor activo (mismo truco de position: fixed). En el
+ * activo se oculta: ya está su pastilla alta. Sigue en el árbol de accesibilidad.
+ */
 .unread-badge {
+  position: fixed;
+  left: 0;
+  width: 4px;
+  height: 8px;
+  border-radius: 0 4px 4px 0;
+  background: #fff;
+  transition: height 150ms ease;
+}
+
+.server-button:hover .unread-badge {
+  height: 20px;
+}
+
+.server-button.active .unread-badge {
+  opacity: 0;
+}
+
+/* El badge de menciones va en la esquina: el ícono recorta su imagen, no el botón. */
+.server-button {
+  overflow: visible;
+}
+
+.server-button img {
+  border-radius: inherit;
+}
+
+/* Menciones sin leer: badge rojo con el número (mismo rojo que el de la campana). */
+.mention-count-badge {
+  display: inline-block;
+  min-width: 16px;
+  height: 16px;
+  border-radius: 8px;
+  padding: 0 4px;
+  color: #fff;
+  /* 4,5:1 con el texto blanco (WCAG AA para texto chico). */
+  background: #d83c3e;
+  font-size: 0.65rem;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+}
+
+.server-mention-badge {
   position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #f2f3f5;
-  box-shadow: 0 0 0 2px #0a0c10;
+  right: -3px;
+  bottom: -3px;
+  box-shadow: 0 0 0 3px #0a0c10;
+}
+
+.channel-mention-badge {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .rail-divider {
@@ -194,6 +242,8 @@ a {
   flex-direction: column;
   gap: 9px;
   min-height: 0;
+  /* Lugar para que el badge de menciones sobresalga del ícono sin que lo recorte el scroll. */
+  padding: 0 6px 6px;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -3491,15 +3541,20 @@ code {
   background: #2b303a;
 }
 
+/*
+ * Esquina inferior derecha de la campana: arriba queda el punto blanco de no
+ * leídos (.notifications-toggle-dot). Sobresale 4px; la barra superior tiene
+ * 56px de alto y 16px de padding, así que no lo recorta el overflow del shell.
+ */
 .mention-badge {
   position: absolute;
-  top: -4px;
   right: -4px;
+  bottom: -4px;
   min-width: 14px;
   border-radius: 7px;
   padding: 0 4px;
   color: #fff;
-  background: #e0525a;
+  background: #d83c3e;
   font-size: 0.56rem;
   font-weight: 700;
   line-height: 14px;

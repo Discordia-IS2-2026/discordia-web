@@ -74,6 +74,9 @@ function Probe() {
   return (
     <div>
       <span data-testid="servers">{[...unread.unreadServerIds].sort().join(',')}</span>
+      <span data-testid="mentions">
+        {`c1=${unread.channelMentionCount('c1')} s1=${unread.serverMentionCount('s1')} total=${unread.totalMentionCount}`}
+      </span>
       <span data-testid="channels">
         {unread.unreadByServer
           .flatMap((server) => server.channels.map((c) => c.channelId))
@@ -115,7 +118,9 @@ const unreadResponse: ReadStatesResponse = {
   servers: [
     {
       serverId: 's1',
-      channels: [{ channelId: 'c1', lastMessageId: 'msg-c1', lastMessageAt: at(1) }],
+      channels: [
+        { channelId: 'c1', lastMessageId: 'msg-c1', lastMessageAt: at(1), mentionCount: 2 },
+      ],
     },
   ],
 };
@@ -142,6 +147,53 @@ describe('UnreadProvider', () => {
     expect(text('servers')).toBe('s1');
     expect(createSocket).toHaveBeenCalledWith('token-1');
     expect(sockets).toHaveLength(1);
+  });
+
+  it('loads mentionCount and follows mention.received and read_state.updated', async () => {
+    const { api, createSocket, sockets } = setup([unreadResponse]);
+    renderProvider({ api, createSocket, isVisible: () => true });
+    await waitFor(() => expect(text('mentions')).toBe('c1=2 s1=2 total=2'));
+
+    sockets[0]!.emit('mention.received', {
+      serverId: 's1',
+      channelId: 'c1',
+      messageId: 'm3',
+      authorId: 'someone',
+      createdAt: at(3),
+    });
+    expect(text('mentions')).toBe('c1=3 s1=3 total=3');
+
+    // Un payload que no cumple el contrato se ignora.
+    sockets[0]!.emit('mention.received', { serverId: 's1', channelId: 'c1' });
+    expect(text('mentions')).toBe('c1=3 s1=3 total=3');
+
+    sockets[0]!.emit('read_state.updated', {
+      channelId: 'c1',
+      lastReadAt: at(0),
+      mentionCount: 1,
+    });
+    expect(text('mentions')).toBe('c1=1 s1=1 total=1');
+
+    sockets[0]!.emit('read_state.updated', { readAllAt: at(9) });
+    expect(text('mentions')).toBe('c1=0 s1=0 total=0');
+  });
+
+  it('a mention in the open channel does not count while visible', async () => {
+    const { api, createSocket, sockets } = setup();
+    renderProvider({ api, createSocket, isVisible: () => true });
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+
+    act(() => screen.getByText('open c2').click());
+    sockets[0]!.emit('mention.received', {
+      serverId: 's1',
+      channelId: 'c2',
+      messageId: 'm2',
+      authorId: 'someone',
+      createdAt: at(2),
+    });
+
+    expect(text('mentions')).toBe('c1=0 s1=0 total=0');
+    expect(text('channels')).toBe('');
   });
 
   it('applies channel.activity and read_state.updated from the socket', async () => {

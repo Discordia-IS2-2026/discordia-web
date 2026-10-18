@@ -1,19 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-import { io } from 'socket.io-client';
+import { useCallback, useContext, useEffect, useState } from 'react';
 
-import { getNotificationsSocketPath, getNotificationsSocketUrl } from '../api/notificationsClient';
 import { useAuth } from '../auth/useAuth';
-import { getDiscordiaConfig } from '../config';
+import { MentionEventsContext } from './MentionEventsContext';
+import type { MentionReceivedEvent } from '../types/readState';
 
-/** Aviso `mention.received` de discordia-notifications (ver docs/contracts/socket-events.md). */
-export interface MentionNotification {
-  serverId: string;
-  channelId: string;
-  messageId: string;
-  authorId: string;
-  /** Momento en que el cliente lo recibió (ISO 8601). */
-  receivedAt: string;
-}
+/**
+ * Aviso `mention.received` de discordia-notifications (ver
+ * docs/contracts/socket-events.md). `createdAt` es el del mensaje.
+ */
+export type MentionNotification = MentionReceivedEvent;
 
 export interface UseMentionNotificationsResult {
   /** Avisos activos (sin descartar), del más viejo al más nuevo. */
@@ -25,26 +20,17 @@ export interface UseMentionNotificationsResult {
 /** Tope de avisos en memoria para no crecer sin límite si nadie los descarta. */
 const MAX_BUFFERED_MENTIONS = 20;
 
-const isMentionPayload = (payload: unknown): payload is Omit<MentionNotification, 'receivedAt'> => {
-  if (payload === null || typeof payload !== 'object') return false;
-  const candidate = payload as Record<string, unknown>;
-  return (
-    typeof candidate.serverId === 'string' &&
-    typeof candidate.channelId === 'string' &&
-    typeof candidate.messageId === 'string' &&
-    typeof candidate.authorId === 'string'
-  );
-};
-
 /**
- * Conecta al socket de discordia-notifications y junta los avisos de mención.
- * Entrega at-most-once: el respaldo persistido es la tabla `mentions` (futuro
- * centro de notificaciones). El resaltado del mensaje en el canal lo da
- * `message.created` de messaging, no este evento.
+ * Junta los avisos de mención que llegan por el socket de notificaciones (el
+ * mismo que abre UnreadProvider; sin provider no llega ninguno). Entrega
+ * at-most-once: lo que se pierde aparece igual en el mentionCount de los
+ * no leídos. El resaltado del mensaje en el canal lo da `message.created` de
+ * messaging, no este evento.
  */
 export function useMentionNotifications(): UseMentionNotificationsResult {
-  const { user, accessToken } = useAuth();
+  const { user } = useAuth();
   const userId = user?.id ?? null;
+  const { subscribe } = useContext(MentionEventsContext);
   const [mentions, setMentions] = useState<MentionNotification[]>([]);
 
   const dismiss = useCallback((messageId: string) => {
@@ -52,33 +38,23 @@ export function useMentionNotifications(): UseMentionNotificationsResult {
   }, []);
   const dismissAll = useCallback(() => setMentions([]), []);
 
+  // Otro usuario (o logout): los avisos anteriores no son suyos.
+  useEffect(() => setMentions([]), [userId]);
+
   useEffect(() => {
-    if (!userId || !accessToken) return;
+    if (!userId) return;
 
-    const socket = io(getNotificationsSocketUrl(), {
-      path: getNotificationsSocketPath(),
-      auth: { token: accessToken },
-      ...getDiscordiaConfig().socketOptions,
-    });
-
-    const handleMention = (payload: unknown) => {
-      if (!isMentionPayload(payload)) return;
+    return subscribe((event) => {
       // El backend ya excluye la auto-mención; se defiende igual.
-      if (payload.authorId === userId) return;
+      if (event.authorId === userId) return;
       setMentions((current) => {
-        if (current.some((mention) => mention.messageId === payload.messageId)) return current;
-        const next = [...current, { ...payload, receivedAt: new Date().toISOString() }];
+        if (current.some((mention) => mention.messageId === event.messageId)) return current;
+        const { serverId, channelId, messageId, authorId, createdAt } = event;
+        const next = [...current, { serverId, channelId, messageId, authorId, createdAt }];
         return next.slice(-MAX_BUFFERED_MENTIONS);
       });
-    };
-
-    socket.on('mention.received', handleMention);
-
-    return () => {
-      socket.off('mention.received', handleMention);
-      socket.disconnect();
-    };
-  }, [userId, accessToken]);
+    });
+  }, [subscribe, userId]);
 
   return { mentions, dismiss, dismissAll };
 }

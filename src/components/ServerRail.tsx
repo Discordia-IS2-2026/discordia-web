@@ -3,6 +3,8 @@ import { NavLink } from 'react-router-dom';
 import { useUnread } from '@discordia/core';
 import type { ServerSummary } from '@discordia/core';
 
+import { MentionBadge } from './MentionBadge';
+
 interface ServerRailProps {
   servers: ServerSummary[];
   isLoading: boolean;
@@ -27,7 +29,7 @@ export function ServerRail({
   onCreateServer,
   onRetry,
 }: ServerRailProps) {
-  const { unreadServerIds } = useUnread();
+  const { unreadServerIds, serverMentionCount } = useUnread();
 
   return (
     <aside className="server-rail" aria-label="Servidores">
@@ -66,6 +68,7 @@ export function ServerRail({
             {unreadServerIds.has(server.id) && (
               <span aria-label="tiene mensajes sin leer" className="unread-badge" role="img" />
             )}
+            <MentionBadge className="server-mention-badge" count={serverMentionCount(server.id)} />
           </NavLink>
         ))}
       </nav>

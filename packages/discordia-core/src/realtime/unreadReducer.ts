@@ -1,6 +1,7 @@
 import { timeuuidToMillis } from './timeuuid';
 import type {
   ChannelActivityEvent,
+  MentionReceivedEvent,
   ReadStateUpdatedEvent,
   UnreadEntry,
   UnreadServer,
@@ -12,6 +13,9 @@ import type {
  * timestamps del servidor (nunca del reloj del cliente). Esas marcas son las
  * que impiden que un GET que salió antes de un ack vuelva a marcar el canal:
  * solo cuenta como sin leer lo que es posterior a la marca.
+ *
+ * Cada canal sin leer lleva su `mentionCount`. El total por servidor no se
+ * guarda: se deriva sumando sus canales (`serverMentionCounts`).
  */
 export interface UnreadState {
   entries: ReadonlyMap<string, TrackedEntry>;
@@ -24,7 +28,14 @@ export interface UnreadState {
 interface TrackedEntry extends UnreadEntry {
   /** `seq` del evento que dejó esta entrada; 0 si vino de un GET. */
   seq: number;
+  /**
+   * messageIds de las menciones sumadas por el socket desde el último GET: un
+   * `mention.received` repetido no suma dos veces.
+   */
+  countedMentions: ReadonlySet<string>;
 }
+
+const NO_MENTIONS: ReadonlySet<string> = new Set();
 
 export interface ActivityContext {
   currentUserId: string | null;
@@ -38,6 +49,7 @@ export type UnreadAction =
   /** GET /read-states. `since`: el `seq` al momento de pedirlo. */
   | { type: 'snapshot'; servers: UnreadServer[]; since: number }
   | { type: 'activity'; event: ChannelActivityEvent; context: ActivityContext }
+  | { type: 'mentionReceived'; event: MentionReceivedEvent; context: ActivityContext }
   | { type: 'readStateUpdated'; event: ReadStateUpdatedEvent }
   | { type: 'ack'; channelId: string; lastMessageId: string }
   | { type: 'ackAll' }
@@ -81,6 +93,16 @@ const dropRead = (state: UnreadState): UnreadState => {
     if (isAfterWatermark(state, channelId, entry.lastMessageAt)) entries.set(channelId, entry);
   }
   return entries.size === state.entries.size ? state : { ...state, entries };
+};
+
+/** mentionCount en 0 en todos los canales que siguen sin leer. */
+const withoutMentions = (state: UnreadState): UnreadState => {
+  if (![...state.entries.values()].some((entry) => entry.mentionCount > 0)) return state;
+  const entries = new Map<string, TrackedEntry>();
+  for (const [channelId, entry] of state.entries) {
+    entries.set(channelId, entry.mentionCount > 0 ? { ...entry, mentionCount: 0 } : entry);
+  }
+  return { ...state, entries };
 };
 
 const raiseChannelMark = (state: UnreadState, channelId: string, readAt: number): UnreadState => {
@@ -130,7 +152,10 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
             serverId: server.serverId,
             lastMessageId: channel.lastMessageId,
             lastMessageAt: channel.lastMessageAt,
+            // Un backend anterior a las menciones no lo manda.
+            mentionCount: channel.mentionCount ?? 0,
             seq: 0,
+            countedMentions: NO_MENTIONS,
           });
         }
       }
@@ -138,7 +163,12 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
         if (entry.seq <= action.since) continue;
         const fromSnapshot = entries.get(channelId);
         if (!fromSnapshot || millis(entry.lastMessageAt) > millis(fromSnapshot.lastMessageAt)) {
-          entries.set(channelId, entry);
+          // El GET puede ya contar menciones que el socket también sumó: el
+          // mayor de los dos no cuenta ninguna dos veces.
+          entries.set(channelId, {
+            ...entry,
+            mentionCount: Math.max(entry.mentionCount, fromSnapshot?.mentionCount ?? 0),
+          });
         }
       }
       return { ...state, entries };
@@ -163,7 +193,38 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
         serverId: event.serverId,
         lastMessageId: event.lastMessageId,
         lastMessageAt: event.lastMessageAt,
+        // Un mensaje nuevo no cambia las menciones: esas llegan por mention.received.
+        mentionCount: existing?.mentionCount ?? 0,
         seq,
+        countedMentions: existing?.countedMentions ?? NO_MENTIONS,
+      });
+      return { ...state, entries, seq };
+    }
+
+    case 'mentionReceived': {
+      const { event, context } = action;
+      // El backend nunca se lo manda al autor; se defiende igual.
+      if (event.authorId === context.currentUserId) return state;
+      // Canal abierto y visible: la vista hace el ack y read_state.updated fija el valor.
+      if (event.channelId === context.activeChannelId && context.isVisible) return state;
+      // Ya leída: createdAt <= lastReadAt conocido del canal (read_state.updated o
+      // ack local) o <= readAllAt. Cubre el aviso que llega tarde, después del
+      // read_state.updated cuyo punto de lectura ya la incluía.
+      if (!isAfterWatermark(state, event.channelId, event.createdAt)) return state;
+      const existing = state.entries.get(event.channelId);
+      if (existing?.countedMentions.has(event.messageId)) return state;
+
+      const seq = state.seq + 1;
+      const newer = !existing || millis(event.createdAt) > millis(existing.lastMessageAt);
+      const entries = new Map(state.entries);
+      entries.set(event.channelId, {
+        // Si el canal no estaba sin leer, la mención lo marca.
+        serverId: existing?.serverId ?? event.serverId,
+        lastMessageId: newer ? event.messageId : existing.lastMessageId,
+        lastMessageAt: newer ? event.createdAt : existing.lastMessageAt,
+        mentionCount: (existing?.mentionCount ?? 0) + 1,
+        seq,
+        countedMentions: new Set(existing?.countedMentions).add(event.messageId),
       });
       return { ...state, entries, seq };
     }
@@ -171,12 +232,23 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
     case 'readStateUpdated': {
       const { event } = action;
       if ('readAllAt' in event) {
-        return dropRead({
-          ...state,
-          readAllUpTo: maxOf(state.readAllUpTo, millis(event.readAllAt)),
-        });
+        // Todo leído: lo que siga sin leer (posterior a readAllAt) queda sin menciones.
+        return withoutMentions(
+          dropRead({
+            ...state,
+            readAllUpTo: maxOf(state.readAllUpTo, millis(event.readAllAt)),
+          }),
+        );
       }
-      return raiseChannelMark(state, event.channelId, millis(event.lastReadAt));
+      const marked = raiseChannelMark(state, event.channelId, millis(event.lastReadAt));
+      // El servidor manda las menciones que siguen sin leer: ese valor manda.
+      const entry = marked.entries.get(event.channelId);
+      if (!entry || event.mentionCount === undefined || entry.mentionCount === event.mentionCount) {
+        return marked;
+      }
+      const entries = new Map(marked.entries);
+      entries.set(event.channelId, { ...entry, mentionCount: event.mentionCount });
+      return { ...marked, entries };
     }
 
     case 'ack': {
@@ -190,6 +262,7 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
     }
 
     case 'ackAll':
+      // Optimista: sin canales sin leer no queda ninguna mención.
       return { ...state, entries: new Map(), readAllUpTo: ackAllWatermark(state) };
 
     case 'ackFailed': {
@@ -235,13 +308,36 @@ export function groupUnread(state: UnreadState, activeChannelId: string | null):
   const sorted = [...state.entries]
     .filter(([channelId]) => channelId !== activeChannelId)
     .sort(([, a], [, b]) => millis(b.lastMessageAt) - millis(a.lastMessageAt));
-  for (const [channelId, { serverId, lastMessageId, lastMessageAt }] of sorted) {
+  for (const [channelId, { serverId, lastMessageId, lastMessageAt, mentionCount }] of sorted) {
     let server = byServer.get(serverId);
     if (!server) {
       server = { serverId, channels: [] };
       byServer.set(serverId, server);
     }
-    server.channels.push({ channelId, lastMessageId, lastMessageAt });
+    server.channels.push({ channelId, lastMessageId, lastMessageAt, mentionCount });
   }
   return [...byServer.values()];
+}
+
+/** Menciones sin leer de un canal (0 para el canal abierto). */
+export function channelMentionCount(
+  state: UnreadState,
+  channelId: string,
+  activeChannelId: string | null,
+): number {
+  if (channelId === activeChannelId) return 0;
+  return state.entries.get(channelId)?.mentionCount ?? 0;
+}
+
+/** Total de menciones sin leer por servidor: la suma de sus canales (sin el abierto). */
+export function serverMentionCounts(
+  state: UnreadState,
+  activeChannelId: string | null,
+): Map<string, number> {
+  const totals = new Map<string, number>();
+  for (const [channelId, entry] of state.entries) {
+    if (channelId === activeChannelId || entry.mentionCount === 0) continue;
+    totals.set(entry.serverId, (totals.get(entry.serverId) ?? 0) + entry.mentionCount);
+  }
+  return totals;
 }

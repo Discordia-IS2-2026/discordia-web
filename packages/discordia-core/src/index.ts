@@ -86,6 +86,8 @@ export type {
   MentionNotification,
   UseMentionNotificationsResult,
 } from './realtime/useMentionNotifications';
+export { MentionEventsContext } from './realtime/MentionEventsContext';
+export type { MentionEventsContextValue, MentionListener } from './realtime/MentionEventsContext';
 export {
   conversationReducer,
   initialConversationState,
@@ -126,9 +128,11 @@ export type {
 export {
   ackAllWatermark,
   ackWatermark,
+  channelMentionCount,
   groupUnread,
   initialUnreadState,
   isUnread,
+  serverMentionCounts,
   unreadReducer,
   unreadServerIds,
 } from './realtime/unreadReducer';

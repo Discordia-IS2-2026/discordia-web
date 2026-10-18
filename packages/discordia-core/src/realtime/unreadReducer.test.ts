@@ -2,14 +2,16 @@ import { describe, expect, it } from 'vitest';
 
 import { timeuuidToMillis } from './timeuuid';
 import {
+  channelMentionCount,
   groupUnread,
   initialUnreadState,
   isUnread,
+  serverMentionCounts,
   unreadReducer,
   unreadServerIds,
 } from './unreadReducer';
 import type { ActivityContext, UnreadAction, UnreadState } from './unreadReducer';
-import type { ChannelActivityEvent, UnreadServer } from '../types/readState';
+import type { ChannelActivityEvent, MentionReceivedEvent, UnreadServer } from '../types/readState';
 
 const ME = 'me';
 const OTHER = 'other-user';
@@ -31,10 +33,11 @@ const snapshot = (servers: UnreadServer[], since = 0): UnreadAction => ({
   since,
 });
 
-const channel = (channelId: string, minute: number) => ({
+const channel = (channelId: string, minute: number, mentionCount = 0) => ({
   channelId,
   lastMessageId: timeuuidAt(at(minute)),
   lastMessageAt: at(minute),
+  mentionCount,
 });
 
 const activity = (
@@ -331,5 +334,211 @@ describe('selectors', () => {
       { serverId: 's1', channels: [channel('c2', 8)] },
       { serverId: 's2', channels: [channel('c3', 5)] },
     ]);
+  });
+});
+
+const mention = (
+  channelId: string,
+  minute: number,
+  overrides: Partial<MentionReceivedEvent> = {},
+): MentionReceivedEvent => ({
+  serverId: 's1',
+  channelId,
+  messageId: timeuuidAt(at(minute)),
+  authorId: OTHER,
+  createdAt: at(minute),
+  ...overrides,
+});
+
+const mentionAction = (
+  event: MentionReceivedEvent,
+  overrides: Partial<ActivityContext> = {},
+): UnreadAction => ({ type: 'mentionReceived', event, context: context(overrides) });
+
+const mentionsOf = (state: UnreadState, channelId: string) =>
+  channelMentionCount(state, channelId, null);
+
+describe('mentions', () => {
+  it('loads mentionCount from GET /read-states', () => {
+    const state = run(
+      snapshot([{ serverId: 's1', channels: [channel('c1', 1, 3), channel('c2', 2)] }]),
+    );
+
+    expect(mentionsOf(state, 'c1')).toBe(3);
+    expect(mentionsOf(state, 'c2')).toBe(0);
+  });
+
+  it('mention.received adds one to an unread channel', () => {
+    const state = run(
+      snapshot([{ serverId: 's1', channels: [channel('c1', 5, 1)] }]),
+      mentionAction(mention('c1', 6)),
+    );
+
+    expect(mentionsOf(state, 'c1')).toBe(2);
+    expect(state.entries.get('c1')?.lastMessageAt).toBe(at(6));
+  });
+
+  it('mention.received marks a channel that was not unread', () => {
+    const state = run(mentionAction(mention('c9', 3, { serverId: 's2' })));
+
+    expect(unreadIds(state)).toEqual(['c9']);
+    expect(state.entries.get('c9')).toMatchObject({ serverId: 's2', mentionCount: 1 });
+  });
+
+  it('an older mention keeps the last message of the channel', () => {
+    const state = run(
+      snapshot([{ serverId: 's1', channels: [channel('c1', 9)] }]),
+      mentionAction(mention('c1', 4)),
+    );
+
+    expect(state.entries.get('c1')).toMatchObject({ lastMessageAt: at(9), mentionCount: 1 });
+  });
+
+  it('does not add for the open channel while visible, but does when hidden', () => {
+    const visible = run(
+      mentionAction(mention('c1', 1), { activeChannelId: 'c1', isVisible: true }),
+    );
+    expect(unreadIds(visible)).toEqual([]);
+
+    const hidden = run(
+      mentionAction(mention('c1', 1), { activeChannelId: 'c1', isVisible: false }),
+    );
+    expect(hidden.entries.get('c1')?.mentionCount).toBe(1);
+  });
+
+  it('ignores the current user own mention, repeats and already read mentions', () => {
+    const own = run(mentionAction(mention('c1', 1, { authorId: ME })));
+    expect(unreadIds(own)).toEqual([]);
+
+    const repeated = run(mentionAction(mention('c1', 1)), mentionAction(mention('c1', 1)));
+    expect(mentionsOf(repeated, 'c1')).toBe(1);
+
+    const alreadyRead = run(
+      { type: 'readStateUpdated', event: { channelId: 'c1', lastReadAt: at(5), mentionCount: 0 } },
+      mentionAction(mention('c1', 4)),
+    );
+    expect(unreadIds(alreadyRead)).toEqual([]);
+  });
+
+  it('mention.received that arrives after the read_state.updated that included it does not add', () => {
+    const state = run(
+      snapshot([{ serverId: 's1', channels: [channel('c1', 9, 2)] }]),
+      // Ack hasta at(6): la mención de at(5) ya quedó leída; el canal sigue sin leer (at(9)).
+      { type: 'readStateUpdated', event: { channelId: 'c1', lastReadAt: at(6), mentionCount: 0 } },
+      // El aviso de esa mención llega tarde, después del read_state.updated.
+      mentionAction(mention('c1', 5)),
+      // Justo en el punto de lectura también cuenta como leída.
+      mentionAction(mention('c1', 6)),
+    );
+
+    expect(unreadIds(state)).toEqual(['c1']);
+    expect(mentionsOf(state, 'c1')).toBe(0);
+  });
+
+  it('a late mention.received already covered by a local ack does not add either', () => {
+    const state = run(
+      snapshot([{ serverId: 's1', channels: [channel('c1', 5, 1)] }]),
+      { type: 'ack', channelId: 'c1', lastMessageId: timeuuidAt(at(5)) },
+      mentionAction(mention('c1', 5)),
+    );
+
+    expect(unreadIds(state)).toEqual([]);
+  });
+
+  it('read_state.updated of a channel replaces its mentionCount', () => {
+    const state = run(
+      snapshot([{ serverId: 's1', channels: [channel('c1', 9, 4), channel('c2', 9, 2)] }]),
+      { type: 'readStateUpdated', event: { channelId: 'c1', lastReadAt: at(5), mentionCount: 1 } },
+    );
+
+    // Sigue sin leer (mensaje en at(9)) con la cuenta del servidor; c2 no cambia.
+    expect(mentionsOf(state, 'c1')).toBe(1);
+    expect(mentionsOf(state, 'c2')).toBe(2);
+  });
+
+  it('read_state.updated that reads the whole channel drops it and its mentions', () => {
+    const state = run(snapshot([{ serverId: 's1', channels: [channel('c1', 5, 2)] }]), {
+      type: 'readStateUpdated',
+      event: { channelId: 'c1', lastReadAt: at(5), mentionCount: 0 },
+    });
+
+    expect(unreadIds(state)).toEqual([]);
+    expect(mentionsOf(state, 'c1')).toBe(0);
+  });
+
+  it('read_state.updated without mentionCount (older backend) keeps the local count', () => {
+    const state = run(snapshot([{ serverId: 's1', channels: [channel('c1', 9, 3)] }]), {
+      type: 'readStateUpdated',
+      event: { channelId: 'c1', lastReadAt: at(5) },
+    });
+
+    expect(mentionsOf(state, 'c1')).toBe(3);
+  });
+
+  it('ack-all puts every mentionCount at 0', () => {
+    const loaded = run(
+      snapshot([
+        { serverId: 's1', channels: [channel('c1', 3, 2)] },
+        { serverId: 's2', channels: [channel('c2', 9, 5)] },
+      ]),
+    );
+
+    // Optimista: no queda nada sin leer.
+    expect(serverMentionCounts(unreadReducer(loaded, { type: 'ackAll' }), null).size).toBe(0);
+
+    // read_state.updated { readAllAt }: lo posterior sigue sin leer, pero en 0.
+    const fromSocket = unreadReducer(loaded, {
+      type: 'readStateUpdated',
+      event: { readAllAt: at(5) },
+    });
+    expect(unreadIds(fromSocket)).toEqual(['c2']);
+    expect(mentionsOf(fromSocket, 'c2')).toBe(0);
+  });
+
+  it('channel.activity does not change the mentionCount', () => {
+    const state = run(snapshot([{ serverId: 's1', channels: [channel('c1', 1, 2)] }]), {
+      type: 'activity',
+      event: activity('c1', 5),
+      context: context(),
+    });
+
+    expect(state.entries.get('c1')).toMatchObject({ lastMessageAt: at(5), mentionCount: 2 });
+  });
+
+  it('a snapshot does not count twice a mention the socket already added', () => {
+    const before = run(snapshot([{ serverId: 's1', channels: [channel('c1', 1)] }]));
+    const since = before.seq;
+    const counted = unreadReducer(before, mentionAction(mention('c1', 3)));
+
+    // El GET salió antes de la mención pero ya la contaba (y sin el mensaje nuevo).
+    const state = unreadReducer(
+      counted,
+      snapshot([{ serverId: 's1', channels: [channel('c1', 2, 1)] }], since),
+    );
+
+    expect(mentionsOf(state, 'c1')).toBe(1);
+  });
+
+  it('ack of a channel clears its mentions', () => {
+    const state = run(snapshot([{ serverId: 's1', channels: [channel('c1', 5, 3)] }]), {
+      type: 'ack',
+      channelId: 'c1',
+      lastMessageId: timeuuidAt(at(5)),
+    });
+
+    expect(mentionsOf(state, 'c1')).toBe(0);
+  });
+
+  it('totals per server are the sum of their channels, without the open one', () => {
+    const state = run(
+      snapshot([
+        { serverId: 's1', channels: [channel('c1', 1, 2), channel('c2', 2, 3), channel('c3', 3)] },
+        { serverId: 's2', channels: [channel('c4', 4, 1)] },
+      ]),
+    );
+
+    expect(Object.fromEntries(serverMentionCounts(state, null))).toEqual({ s1: 5, s2: 1 });
+    expect(Object.fromEntries(serverMentionCounts(state, 'c2'))).toEqual({ s1: 2, s2: 1 });
+    expect(channelMentionCount(state, 'c2', 'c2')).toBe(0);
   });
 });

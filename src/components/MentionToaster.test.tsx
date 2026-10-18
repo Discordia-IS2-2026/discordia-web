@@ -11,7 +11,7 @@ const mention: MentionNotification = {
   channelId: 'channel-1',
   messageId: 'msg-1',
   authorId: 'aaaaaaaa-1111-2222-3333-444444444444',
-  receivedAt: '2026-10-16T10:00:00.000Z',
+  createdAt: '2026-10-16T10:00:00.000Z',
 };
 
 describe('MentionToaster', () => {

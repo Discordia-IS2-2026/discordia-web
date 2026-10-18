@@ -6,7 +6,13 @@ import { getUserErrorMessage, useServerOrderRealtime } from '@discordia/core';
 import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
 import { serversApi } from '@discordia/core';
-import { UnreadProvider, useAuth, useMembershipEvents, useMentionNotifications } from '@discordia/core';
+import {
+  UnreadProvider,
+  useAuth,
+  useMembershipEvents,
+  useMentionNotifications,
+  useUnread,
+} from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
 import { BanMemberModal } from './BanMemberModal';
@@ -46,6 +52,7 @@ function AppShellContent() {
   const orderRefresh = useRef<() => void>(() => {});
   const { user } = useAuth();
   const { mentions, dismiss } = useMentionNotifications();
+  const { totalMentionCount } = useUnread();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
   const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
   const [leavingServer, setLeavingServer] = useState<ServerSummary | null>(null);
@@ -300,7 +307,7 @@ function AppShellContent() {
       <TopNavigation
         channels={channels}
         isMembersOpen={isMembersSidebarOpen}
-        mentionCount={mentions.length}
+        mentionCount={totalMentionCount}
         onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}
         onToggleMembers={
           currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined

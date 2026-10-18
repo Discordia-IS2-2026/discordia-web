@@ -40,6 +40,7 @@ const editResponse: Message = {
   deleted: false,
   createdAt: CREATED_AT,
   reactionsCount: 0,
+  mentions: [],
 };
 
 const apply = (

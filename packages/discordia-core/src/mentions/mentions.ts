@@ -6,7 +6,7 @@ import type { PublicUser } from '../types/user';
  * Tokens (los mismos que parsea `discordia-messaging`):
  * - usuario: `<@userId>` (UUID)
  * - rol: `<@&roleId>` (UUID, CA2)
- * - `@everyone` sigue reservado (CA3) y se deja como texto.
+ * - `@everyone` (CA3) se renderiza solo si el backend confirmó `mentionsEveryone`.
  */
 
 const UUID_SOURCE = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
@@ -19,7 +19,8 @@ const roleTokenPattern = (): RegExp => new RegExp(`<@&(${UUID_SOURCE})>`, 'g');
 export type MessageSegment =
   | { type: 'text'; value: string }
   | { type: 'mention'; userId: string }
-  | { type: 'role'; roleId: string };
+  | { type: 'role'; roleId: string }
+  | { type: 'everyone' };
 
 /** Candidato usuario para el autocompletado del composer. */
 export interface MentionCandidate {
@@ -42,8 +43,8 @@ export const buildMentionToken = (userId: string): string => `<@${userId}>`;
 export const buildRoleMentionToken = (roleId: string): string => `<@&${roleId}>`;
 
 /**
- * Parte el contenido en segmentos de texto, menciones `<@userId>` y roles
- * `<@&roleId>`. Cualquier otro token (`@everyone`, ids malformados) queda como texto.
+ * Parte el contenido en segmentos de texto, menciones `<@userId>`, roles
+ * `<@&roleId>` y `@everyone` (CA3). Los tokens malformados quedan como texto.
  *
  * Si se pasa `mentions` (los userIds validados por el backend), un token cuyo userId
  * no esté ahí se deja como **texto plano** (no-miembro / id inexistente). Con
@@ -53,12 +54,17 @@ export const buildRoleMentionToken = (roleId: string): string => `<@&${roleId}>`
  * `authorId` cubre la auto-mención: el backend excluye al autor de `mentions`, pero
  * un token `<@authorId>` sigue siendo una mención válida y debe verse como tal (sin
  * notificar ni resaltar).
+ *
+ * `mentionsEveryone` es el flag validado por el backend (CA3): solo entonces
+ * `@everyone` se muestra como mención; sin el flag queda como texto (intento sin
+ * permiso o mensaje optimista).
  */
 export const splitMessageContent = (
   content: string,
   mentions?: readonly string[],
   authorId?: string | null,
   mentionedRoles?: readonly string[],
+  mentionsEveryone?: boolean,
 ): MessageSegment[] => {
   const validUsers = mentions ? new Set(mentions) : null;
   const validRoles = mentionedRoles ? new Set(mentionedRoles) : null;
@@ -91,7 +97,28 @@ export const splitMessageContent = (
     segments.push({ type: 'text', value: content.slice(lastIndex) });
   }
 
-  return segments;
+  if (!mentionsEveryone) return segments;
+  return segments.flatMap((segment) =>
+    segment.type === 'text' ? splitEveryoneText(segment.value) : [segment],
+  );
+};
+
+/** Parte un texto plano en `@everyone` (palabra completa) y el resto. */
+const splitEveryoneText = (value: string): MessageSegment[] => {
+  const segments: MessageSegment[] = [];
+  let lastIndex = 0;
+  for (const match of value.matchAll(/\B@everyone\b/gi)) {
+    const index = match.index ?? 0;
+    if (index > lastIndex) {
+      segments.push({ type: 'text', value: value.slice(lastIndex, index) });
+    }
+    segments.push({ type: 'everyone' });
+    lastIndex = index + match[0].length;
+  }
+  if (lastIndex < value.length) {
+    segments.push({ type: 'text', value: value.slice(lastIndex) });
+  }
+  return segments.length > 0 ? segments : [{ type: 'text', value }];
 };
 
 /**

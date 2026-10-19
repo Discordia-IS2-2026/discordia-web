@@ -50,6 +50,9 @@ const renderModal = () =>
 const mentionRolesToggle = () =>
   screen.findByRole('checkbox', { name: /permitir que los miembros mencionen roles/i });
 
+const mentionEveryoneToggle = () =>
+  screen.findByRole('checkbox', { name: /mencionen a todo el servidor/i });
+
 beforeEach(() => {
   mocks.getDefaultPermissions.mockReset();
   mocks.updateDefaultPermissions.mockReset();
@@ -125,6 +128,53 @@ describe('ServerSettingsModal: menciones a roles (CA2)', () => {
       'No tienes permiso para hacer esto.',
     );
     await waitFor(() => expect(toggle).toBeChecked());
+  });
+
+  it('mantiene @everyone apagado por defecto y permite activarlo (CA3)', async () => {
+    const user = userEvent.setup();
+    mocks.getDefaultPermissions.mockResolvedValue(defaults(['VIEW_CHANNEL']));
+    mocks.updateDefaultPermissions.mockResolvedValue(
+      defaults(['VIEW_CHANNEL', 'MENTION_EVERYONE']),
+    );
+    renderModal();
+
+    const toggle = await mentionEveryoneToggle();
+    expect(toggle).not.toBeChecked();
+
+    await user.click(toggle);
+
+    expect(mocks.updateDefaultPermissions).toHaveBeenCalledWith(server.id, [
+      'VIEW_CHANNEL',
+      'MENTION_EVERYONE',
+    ]);
+    await waitFor(() => expect(toggle).toBeChecked());
+  });
+
+  it('revoca @everyone sin tocar los demás permisos (CA3)', async () => {
+    const user = userEvent.setup();
+    mocks.getDefaultPermissions.mockResolvedValue(
+      defaults(['VIEW_CHANNEL', 'MENTION_ROLES', 'MENTION_EVERYONE']),
+    );
+    mocks.updateDefaultPermissions.mockResolvedValue(defaults(['VIEW_CHANNEL', 'MENTION_ROLES']));
+    renderModal();
+
+    const toggle = await mentionEveryoneToggle();
+    expect(toggle).toBeChecked();
+
+    await user.click(toggle);
+
+    expect(mocks.updateDefaultPermissions).toHaveBeenCalledWith(server.id, [
+      'VIEW_CHANNEL',
+      'MENTION_ROLES',
+    ]);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+  });
+
+  it('deshabilita el toggle de @everyone para quien no puede gestionar (CA3)', async () => {
+    mocks.getDefaultPermissions.mockResolvedValue(defaults([], false));
+    renderModal();
+
+    expect(await mentionEveryoneToggle()).toBeDisabled();
   });
 
   it('muestra un error si no se pudieron cargar los permisos', async () => {

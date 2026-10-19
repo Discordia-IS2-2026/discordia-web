@@ -203,6 +203,13 @@ export function MessageList({ conversation, currentUserId, roleNames = {} }: Mes
                           </span>
                         );
                       }
+                      if (segment.type === 'everyone') {
+                        return (
+                          <span className="mention mention-everyone" key={`everyone-${index}`}>
+                            @everyone
+                          </span>
+                        );
+                      }
                       return <span key={`text-${index}`}>{segment.value}</span>;
                     },
                   )}

@@ -12,6 +12,11 @@ export interface Message {
    * `mentions` ya incluye a los miembros expandidos de estos roles.
    */
   mentionedRoles: string[];
+  /**
+   * `true` si el backend aceptó `@everyone` (CA3). `mentions` ya incluye a todos
+   * los miembros expandidos; este flag sirve para renderizar el chip `@everyone`.
+   */
+  mentionsEveryone: boolean;
   edited: boolean;
   deleted: boolean;
   createdAt: string;
@@ -67,6 +72,11 @@ export interface MessageEvent {
    * `mentions`; en updated/deleted se omite y se conserva (o se limpia al borrar).
    */
   mentionedRoles?: string[];
+  /**
+   * `true` si el backend aceptó `@everyone` (CA3). Solo viaja en `message.created`;
+   * en updated/deleted se omite y se conserva (o se limpia al borrar).
+   */
+  mentionsEveryone?: boolean;
   edited: boolean;
   deleted: boolean;
   createdAt: string;

@@ -18,6 +18,7 @@ const message: Message = {
   content: 'hola',
   mentions: [],
   mentionedRoles: [],
+  mentionsEveryone: false,
   edited: false,
   deleted: false,
   createdAt: '2026-09-25T16:32:00Z',

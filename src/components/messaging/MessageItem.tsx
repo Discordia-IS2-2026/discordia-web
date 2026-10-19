@@ -321,6 +321,7 @@ export function MessageItem({
               message.mentions,
               message.authorId,
               message.mentionedRoles,
+              message.mentionsEveryone,
             ).map((segment, index) => {
               if (segment.type === 'mention') {
                 return (
@@ -336,6 +337,13 @@ export function MessageItem({
                 return (
                   <span className="mention mention-role" key={`role-${index}`}>
                     @{roleMentionLabel(segment.roleId, roleNames)}
+                  </span>
+                );
+              }
+              if (segment.type === 'everyone') {
+                return (
+                  <span className="mention mention-everyone" key={`everyone-${index}`}>
+                    @everyone
                   </span>
                 );
               }

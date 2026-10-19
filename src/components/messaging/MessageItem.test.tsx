@@ -13,6 +13,7 @@ const message: Message = {
   content: 'bocaaa',
   mentions: [],
   mentionedRoles: [],
+  mentionsEveryone: false,
   edited: false,
   deleted: false,
   createdAt: '2026-09-25T16:32:00Z',
@@ -123,7 +124,7 @@ describe('MessageItem', () => {
     expect(document.querySelector('.message-row.mentioned')).not.toBeNull();
   });
 
-  it('deja como texto los tokens malformados y @everyone', () => {
+  it('deja como texto los tokens malformados y @everyone sin validar', () => {
     render(
       <MessageItem
         {...handlers}
@@ -134,6 +135,26 @@ describe('MessageItem', () => {
     );
 
     expect(screen.getByText('hola <@&role-1> @everyone')).toBeInTheDocument();
+  });
+
+  it('renderiza @everyone validado como chip y resalta al miembro (CA3)', () => {
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId={AUTHOR_ID}
+        message={{
+          ...message,
+          content: 'hola @everyone',
+          mentions: [AUTHOR_ID],
+          mentionsEveryone: true,
+        }}
+        reactionDetail={{}}
+      />,
+    );
+
+    const chip = screen.getByText('@everyone');
+    expect(chip).toHaveClass('mention', 'mention-everyone');
+    expect(document.querySelector('.message-row.mentioned')).not.toBeNull();
   });
 
   it('renderiza una mención de rol validada como chip con su nombre', () => {

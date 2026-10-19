@@ -14,12 +14,13 @@ interface ServerSettingsModalProps {
 }
 
 /**
- * Ajustes del servidor. Incluye el toggle de menciones a roles (CA2): lee
- * `Server.defaultPermissions` y, si el usuario es owner o ADMINISTRATOR
- * (`canManage`), permite revocar o volver a conceder `MENTION_ROLES`.
+ * Ajustes del servidor. Incluye los toggles de menciones a roles (CA2) y a todo
+ * el servidor (CA3): lee `Server.defaultPermissions` y, si el usuario es owner o
+ * ADMINISTRATOR (`canManage`), permite conceder o revocar `MENTION_ROLES` y
+ * `MENTION_EVERYONE`.
  *
- * Con el permiso revocado, un miembro todavía puede mencionar roles si lo tiene
- * por alguno de sus roles; el toggle solo controla el permiso base de todos.
+ * Ambos permisos también pueden venir de un rol: el toggle solo controla el
+ * permiso base de todos los miembros. `MENTION_EVERYONE` arranca apagado.
  */
 export function ServerSettingsModal({
   server,
@@ -65,16 +66,14 @@ export function ServerSettingsModal({
   }, [server.id]);
 
   const mentionRolesAllowed = permissions?.permissions.includes('MENTION_ROLES') ?? false;
+  const mentionEveryoneAllowed = permissions?.permissions.includes('MENTION_EVERYONE') ?? false;
 
-  const setMentionRoles = async (allowed: boolean) => {
+  const setDefaultPermission = async (permission: string, allowed: boolean) => {
     if (!permissions || isSavingPermissions) return;
     const previous = permissions;
     const nextPermissions = allowed
-      ? [
-          ...previous.permissions.filter((permission) => permission !== 'MENTION_ROLES'),
-          'MENTION_ROLES',
-        ]
-      : previous.permissions.filter((permission) => permission !== 'MENTION_ROLES');
+      ? [...previous.permissions.filter((item) => item !== permission), permission]
+      : previous.permissions.filter((item) => item !== permission);
 
     setPermissions({ ...previous, permissions: nextPermissions });
     setIsSavingPermissions(true);
@@ -113,7 +112,7 @@ export function ServerSettingsModal({
             <input
               checked={mentionRolesAllowed}
               disabled={!permissions.canManage || isSavingPermissions}
-              onChange={(event) => void setMentionRoles(event.target.checked)}
+              onChange={(event) => void setDefaultPermission('MENTION_ROLES', event.target.checked)}
               type="checkbox"
             />
             <span>Permitir que los miembros mencionen roles</span>
@@ -131,6 +130,30 @@ export function ServerSettingsModal({
           <p className="settings-hint">
             Solo el dueño o un administrador puede cambiar esta opción.
           </p>
+        )}
+      </section>
+      <section
+        className="ownership-settings-zone"
+        aria-labelledby="mention-everyone-settings-title"
+      >
+        <h3 id="mention-everyone-settings-title">Menciones a todo el servidor</h3>
+        <p>
+          Permite que cualquier miembro mencione a todo el servidor con <code>@everyone</code> y
+          notifique a todos los miembros. Está apagado por defecto: solo el dueño, los
+          administradores y quienes lo tengan por un rol pueden usarlo hasta que lo actives.
+        </p>
+        {permissions && (
+          <label className="settings-toggle">
+            <input
+              checked={mentionEveryoneAllowed}
+              disabled={!permissions.canManage || isSavingPermissions}
+              onChange={(event) =>
+                void setDefaultPermission('MENTION_EVERYONE', event.target.checked)
+              }
+              type="checkbox"
+            />
+            <span>Permitir que los miembros mencionen a todo el servidor</span>
+          </label>
         )}
       </section>
       <section className="ownership-settings-zone" aria-labelledby="ownership-settings-title">

@@ -3526,6 +3526,12 @@ code {
   background: rgb(214 158 89 / 20%);
 }
 
+.message-content .mention-everyone {
+  color: #ffd166;
+  background: rgb(217 140 36 / 22%);
+  font-weight: 700;
+}
+
 .mention-autocomplete {
   position: relative;
   z-index: 20;

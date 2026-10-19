@@ -39,10 +39,35 @@ describe('splitMessageContent', () => {
     ]);
   });
 
-  it('ignora tokens reservados y malformados', () => {
+  it('ignora tokens malformados y deja @everyone como texto sin flag', () => {
     expect(splitMessageContent('hola <@&role-1> @everyone <@no-uuid>')).toEqual([
       { type: 'text', value: 'hola <@&role-1> @everyone <@no-uuid>' },
     ]);
+  });
+
+  it('con `mentionsEveryone` renderiza @everyone como mención (CA3)', () => {
+    expect(splitMessageContent('hola @everyone, mirá', undefined, null, undefined, true)).toEqual([
+      { type: 'text', value: 'hola ' },
+      { type: 'everyone' },
+      { type: 'text', value: ', mirá' },
+    ]);
+    expect(splitMessageContent('@Everyone!', undefined, null, undefined, true)).toEqual([
+      { type: 'everyone' },
+      { type: 'text', value: '!' },
+    ]);
+    expect(splitMessageContent(`<@${ANA}> y @everyone`, [ANA], null, undefined, true)).toEqual([
+      { type: 'mention', userId: ANA },
+      { type: 'text', value: ' y ' },
+      { type: 'everyone' },
+    ]);
+  });
+
+  it('no confunde @everyone pegado a texto o incompleto', () => {
+    for (const content of ['foo@everyone', '@everyonefoo', 'hola @every']) {
+      expect(splitMessageContent(content, undefined, null, undefined, true)).toEqual([
+        { type: 'text', value: content },
+      ]);
+    }
   });
 
   it('trata como texto los tokens que no están en `mentions` (no-miembro)', () => {

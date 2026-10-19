@@ -3,15 +3,28 @@ import { describe, expect, it } from 'vitest';
 import { timeuuidToMillis } from './timeuuid';
 import {
   channelMentionCount,
+  directUnreadCount,
   groupUnread,
   initialUnreadState,
   isUnread,
   serverMentionCounts,
+  totalDirectUnread,
+  unreadDirects,
   unreadReducer,
   unreadServerIds,
 } from './unreadReducer';
-import type { ActivityContext, UnreadAction, UnreadState } from './unreadReducer';
-import type { ChannelActivityEvent, MentionReceivedEvent, UnreadServer } from '../types/readState';
+import type {
+  ActivityContext,
+  DirectActivityContext,
+  UnreadAction,
+  UnreadState,
+} from './unreadReducer';
+import type {
+  ChannelActivityEvent,
+  DmActivityEvent,
+  MentionReceivedEvent,
+  UnreadServer,
+} from '../types/readState';
 
 const ME = 'me';
 const OTHER = 'other-user';
@@ -540,5 +553,273 @@ describe('mentions', () => {
     expect(Object.fromEntries(serverMentionCounts(state, null))).toEqual({ s1: 5, s2: 1 });
     expect(Object.fromEntries(serverMentionCounts(state, 'c2'))).toEqual({ s1: 2, s2: 1 });
     expect(channelMentionCount(state, 'c2', 'c2')).toBe(0);
+  });
+});
+
+const dmContext = (overrides: Partial<DirectActivityContext> = {}): DirectActivityContext => ({
+  currentUserId: ME,
+  activeConversationId: null,
+  isVisible: true,
+  ...overrides,
+});
+
+const dm = (
+  conversationId: string,
+  minute: number,
+  overrides: Partial<DmActivityEvent> = {},
+): DmActivityEvent => ({
+  conversationId,
+  senderId: OTHER,
+  messageId: timeuuidAt(at(minute)),
+  createdAt: at(minute),
+  ...overrides,
+});
+
+const dmAction = (
+  event: DmActivityEvent,
+  overrides: Partial<DirectActivityContext> = {},
+): UnreadAction => ({ type: 'dmActivity', event, context: dmContext(overrides) });
+
+const directSnapshot = (
+  directs: Array<{ conversationId: string; minute: number; unreadCount: number }>,
+  since = 0,
+): UnreadAction => ({
+  type: 'snapshot',
+  servers: [],
+  directs: directs.map(({ conversationId, minute, unreadCount }) => ({
+    conversationId,
+    lastMessageAt: at(minute),
+    unreadCount,
+  })),
+  since,
+});
+
+const unreadOf = (state: UnreadState, conversationId: string) =>
+  directUnreadCount(state, conversationId, null);
+
+describe('direct messages', () => {
+  it('loads `directs` from GET /read-states', () => {
+    const state = run(
+      directSnapshot([
+        { conversationId: 'd1', minute: 1, unreadCount: 2 },
+        { conversationId: 'd2', minute: 2, unreadCount: 1 },
+      ]),
+    );
+
+    expect(unreadOf(state, 'd1')).toBe(2);
+    expect(unreadOf(state, 'd2')).toBe(1);
+    expect(totalDirectUnread(state, null)).toBe(3);
+  });
+
+  it('a snapshot without `directs` (older backend) leaves no DMs', () => {
+    const state = run({ type: 'snapshot', servers: [], since: 0 });
+
+    expect(totalDirectUnread(state, null)).toBe(0);
+  });
+
+  it('dm.activity adds one, and marks a conversation that had nothing unread', () => {
+    const state = run(
+      directSnapshot([{ conversationId: 'd1', minute: 1, unreadCount: 1 }]),
+      dmAction(dm('d1', 2)),
+      dmAction(dm('d2', 3)),
+    );
+
+    expect(unreadOf(state, 'd1')).toBe(2);
+    expect(unreadOf(state, 'd2')).toBe(1);
+  });
+
+  it('dm.activity does not add for the open conversation while visible, but does when hidden', () => {
+    const visible = run(dmAction(dm('d1', 1), { activeConversationId: 'd1', isVisible: true }));
+    expect(unreadOf(visible, 'd1')).toBe(0);
+
+    const hidden = run(dmAction(dm('d1', 1), { activeConversationId: 'd1', isVisible: false }));
+    expect(unreadOf(hidden, 'd1')).toBe(1);
+  });
+
+  it('dm.activity is ignored when repeated, from the current user, or already read', () => {
+    const repeated = run(dmAction(dm('d1', 1)), dmAction(dm('d1', 1)));
+    expect(unreadOf(repeated, 'd1')).toBe(1);
+
+    const own = run(dmAction(dm('d1', 1, { senderId: ME })));
+    expect(unreadOf(own, 'd1')).toBe(0);
+
+    // Llega tarde, después del dm_read_state.updated que ya la leía (o en el límite).
+    const late = run(
+      {
+        type: 'dmReadStateUpdated',
+        event: { conversationId: 'd1', lastReadAt: at(5), unreadCount: 0 },
+      },
+      dmAction(dm('d1', 4)),
+      dmAction(dm('d1', 5)),
+    );
+    expect(unreadOf(late, 'd1')).toBe(0);
+
+    // Ya leído por "todo leído".
+    const readAll = run(
+      { type: 'readStateUpdated', event: { readAllAt: at(5) } },
+      dmAction(dm('d1', 3)),
+    );
+    expect(unreadOf(readAll, 'd1')).toBe(0);
+  });
+
+  it('dm_read_state.updated replaces unreadCount and raises the read point', () => {
+    const state = run(directSnapshot([{ conversationId: 'd1', minute: 9, unreadCount: 4 }]), {
+      type: 'dmReadStateUpdated',
+      event: { conversationId: 'd1', lastReadAt: at(6), unreadCount: 1 },
+    });
+
+    expect(unreadOf(state, 'd1')).toBe(1);
+    expect(state.directReadUpTo.get('d1')).toBe(Date.parse(at(6)));
+    // Un aviso anterior al punto de lectura nuevo ya no suma; uno posterior sí.
+    expect(unreadOf(unreadReducer(state, dmAction(dm('d1', 5))), 'd1')).toBe(1);
+    expect(unreadOf(unreadReducer(state, dmAction(dm('d1', 10))), 'd1')).toBe(2);
+  });
+
+  it('dm_read_state.updated with 0 drops the conversation; the read point never moves back', () => {
+    const state = run(
+      directSnapshot([{ conversationId: 'd1', minute: 9, unreadCount: 2 }]),
+      {
+        type: 'dmReadStateUpdated',
+        event: { conversationId: 'd1', lastReadAt: at(9), unreadCount: 0 },
+      },
+      {
+        type: 'dmReadStateUpdated',
+        event: { conversationId: 'd1', lastReadAt: at(2), unreadCount: 0 },
+      },
+    );
+
+    expect(state.directs.has('d1')).toBe(false);
+    expect(state.directReadUpTo.get('d1')).toBe(Date.parse(at(9)));
+  });
+
+  it('dm_read_state.updated for an unknown conversation with unread DMs marks it', () => {
+    const state = run({
+      type: 'dmReadStateUpdated',
+      event: { conversationId: 'd9', lastReadAt: at(1), unreadCount: 3 },
+    });
+
+    expect(unreadOf(state, 'd9')).toBe(3);
+  });
+
+  it('read_state.updated with readAllAt and ack-all put every DM at 0', () => {
+    const loaded = run(
+      directSnapshot([
+        { conversationId: 'd1', minute: 3, unreadCount: 2 },
+        { conversationId: 'd2', minute: 9, unreadCount: 1 },
+      ]),
+    );
+
+    const fromSocket = unreadReducer(loaded, {
+      type: 'readStateUpdated',
+      event: { readAllAt: at(5) },
+    });
+    expect(totalDirectUnread(fromSocket, null)).toBe(0);
+
+    const optimistic = unreadReducer(loaded, { type: 'ackAll' });
+    expect(totalDirectUnread(optimistic, null)).toBe(0);
+    // La marca de "todo leído" cubre también el último DM conocido.
+    expect(optimistic.readAllUpTo).toBe(Date.parse(at(9)));
+  });
+
+  it('ackDirect clears optimistically and a GET that left before it does not bring it back', () => {
+    const loaded = run(directSnapshot([{ conversationId: 'd1', minute: 5, unreadCount: 2 }]));
+    const acked = unreadReducer(loaded, {
+      type: 'ackDirect',
+      conversationId: 'd1',
+      lastMessageId: timeuuidAt(at(5)),
+    });
+
+    expect(unreadOf(acked, 'd1')).toBe(0);
+    expect(acked.directReadUpTo.get('d1')).toBe(Date.parse(at(5)));
+    const stale = unreadReducer(
+      acked,
+      directSnapshot([{ conversationId: 'd1', minute: 5, unreadCount: 2 }]),
+    );
+    expect(unreadOf(stale, 'd1')).toBe(0);
+    // Un DM posterior sí vuelve a contar.
+    const newer = unreadReducer(
+      stale,
+      directSnapshot([{ conversationId: 'd1', minute: 6, unreadCount: 1 }]),
+    );
+    expect(unreadOf(newer, 'd1')).toBe(1);
+  });
+
+  it('a failed ackDirect restores the previous mark, unless it moved since', () => {
+    const acked = run({
+      type: 'ackDirect',
+      conversationId: 'd1',
+      lastMessageId: timeuuidAt(at(5)),
+    });
+    const failed = unreadReducer(acked, {
+      type: 'ackDirectFailed',
+      conversationId: 'd1',
+      applied: Date.parse(at(5)),
+      previous: undefined,
+    });
+    expect(failed.directReadUpTo.has('d1')).toBe(false);
+
+    const movedOn = unreadReducer(acked, {
+      type: 'dmReadStateUpdated',
+      event: { conversationId: 'd1', lastReadAt: at(8), unreadCount: 0 },
+    });
+    const kept = unreadReducer(movedOn, {
+      type: 'ackDirectFailed',
+      conversationId: 'd1',
+      applied: Date.parse(at(5)),
+      previous: undefined,
+    });
+    expect(kept.directReadUpTo.get('d1')).toBe(Date.parse(at(8)));
+  });
+
+  it('a snapshot keeps the larger count when the socket added DMs while the GET was in flight', () => {
+    const before = run(directSnapshot([{ conversationId: 'd1', minute: 1, unreadCount: 1 }]));
+    const since = before.seq;
+    const counted = unreadReducer(before, dmAction(dm('d1', 3)));
+
+    // El GET ya contaba ese DM: no se suma dos veces.
+    const state = unreadReducer(
+      counted,
+      directSnapshot([{ conversationId: 'd1', minute: 3, unreadCount: 2 }], since),
+    );
+    expect(unreadOf(state, 'd1')).toBe(2);
+  });
+
+  it('the open conversation does not count in the total nor in its own selector', () => {
+    const state = run(
+      directSnapshot([
+        { conversationId: 'd1', minute: 1, unreadCount: 2 },
+        { conversationId: 'd2', minute: 2, unreadCount: 3 },
+      ]),
+    );
+
+    expect(totalDirectUnread(state, 'd2')).toBe(2);
+    expect(directUnreadCount(state, 'd2', 'd2')).toBe(0);
+  });
+
+  it('DMs do not touch channels and channels do not touch DMs', () => {
+    const state = run(
+      snapshot([{ serverId: 's1', channels: [channel('c1', 1, 1)] }]),
+      dmAction(dm('d1', 2)),
+    );
+
+    expect(unreadIds(state)).toEqual(['c1']);
+    expect(unreadOf(state, 'd1')).toBe(1);
+    expect(mentionsOf(state, 'c1')).toBe(1);
+  });
+  it('lists unread conversations from the most recent, without the open one', () => {
+    const state = run(
+      directSnapshot([
+        { conversationId: 'd1', minute: 1, unreadCount: 2 },
+        { conversationId: 'd2', minute: 3, unreadCount: 1 },
+        { conversationId: 'd3', minute: 2, unreadCount: 4 },
+      ]),
+    );
+
+    expect(unreadDirects(state, null)).toEqual([
+      { conversationId: 'd2', lastMessageAt: at(3), unreadCount: 1 },
+      { conversationId: 'd3', lastMessageAt: at(2), unreadCount: 4 },
+      { conversationId: 'd1', lastMessageAt: at(1), unreadCount: 2 },
+    ]);
+    expect(unreadDirects(state, 'd3').map((direct) => direct.conversationId)).toEqual(['d2', 'd1']);
   });
 });

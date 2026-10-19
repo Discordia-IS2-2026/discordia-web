@@ -35,6 +35,7 @@ export * from './types/membershipEvents';
 export * from './types/readState';
 export * from './types/server';
 export * from './types/user';
+export * from './types/direct';
 export * from './types/voice';
 
 // Sesión persistida de auth.
@@ -66,6 +67,7 @@ export { clearServerMembersCache, useServerMembers } from './servers/useServerMe
 export type { UseServerMembersResult } from './servers/useServerMembers';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
+export { directMessagesApi } from './api/directMessages';
 export { readStatesApi } from './api/readStates';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';
@@ -77,6 +79,11 @@ export { getUserErrorMessage } from './api/userError';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';
+export { useDirectConversation } from './realtime/useDirectConversation';
+export { useDirectBlock } from './realtime/useDirectBlock';
+export { useDirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
+export type { DirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
+export type { ConversationView } from './realtime/useDirectConversation';
 export type { UseChannelConversationResult } from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
 export { useServerOrderRealtime } from './realtime/useServerOrderRealtime';
@@ -127,14 +134,23 @@ export type {
 } from './realtime/notificationsSocket';
 export {
   ackAllWatermark,
+  ackDirectWatermark,
   ackWatermark,
   channelMentionCount,
+  directUnreadCount,
   groupUnread,
   initialUnreadState,
   isUnread,
   serverMentionCounts,
+  totalDirectUnread,
+  unreadDirects,
   unreadReducer,
   unreadServerIds,
 } from './realtime/unreadReducer';
-export type { ActivityContext, UnreadAction, UnreadState } from './realtime/unreadReducer';
+export type {
+  ActivityContext,
+  DirectActivityContext,
+  UnreadAction,
+  UnreadState,
+} from './realtime/unreadReducer';
 export { timeuuidToMillis } from './realtime/timeuuid';

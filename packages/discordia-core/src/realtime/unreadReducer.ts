@@ -1,8 +1,11 @@
 import { timeuuidToMillis } from './timeuuid';
 import type {
   ChannelActivityEvent,
+  DmActivityEvent,
+  DmReadStateUpdatedEvent,
   MentionReceivedEvent,
   ReadStateUpdatedEvent,
+  UnreadDirect,
   UnreadEntry,
   UnreadServer,
 } from '../types/readState';
@@ -16,11 +19,19 @@ import type {
  *
  * Cada canal sin leer lleva su `mentionCount`. El total por servidor no se
  * guarda: se deriva sumando sus canales (`serverMentionCounts`).
+ *
+ * Los DMs siguen la misma lógica por conversación (un "canal sin servidor"):
+ * `directs` guarda las conversaciones con DMs sin leer y su `unreadCount`, y
+ * `directReadUpTo` hasta dónde se leyó cada una. `readAllUpTo` vale para todo.
+ * GET /read-states no trae el punto de lectura de las conversaciones: solo se
+ * conoce por dm_read_state.updated o por un ack local.
  */
 export interface UnreadState {
   entries: ReadonlyMap<string, TrackedEntry>;
   readUpTo: ReadonlyMap<string, number>;
   readAllUpTo: number | null;
+  directs: ReadonlyMap<string, TrackedDirect>;
+  directReadUpTo: ReadonlyMap<string, number>;
   /** Contador de cambios hechos por eventos del socket (ver `snapshot`). */
   seq: number;
 }
@@ -37,6 +48,22 @@ interface TrackedEntry extends UnreadEntry {
 
 const NO_MENTIONS: ReadonlySet<string> = new Set();
 
+interface TrackedDirect {
+  lastMessageAt: string;
+  unreadCount: number;
+  /** `seq` del evento que dejó esta entrada; 0 si vino de un GET. */
+  seq: number;
+  /** messageIds sumados por dm.activity desde el último GET: un evento repetido no suma. */
+  counted: ReadonlySet<string>;
+}
+
+export interface DirectActivityContext {
+  currentUserId: string | null;
+  /** Conversación abierta en pantalla (null si ninguna). */
+  activeConversationId: string | null;
+  isVisible: boolean;
+}
+
 export interface ActivityContext {
   currentUserId: string | null;
   /** Canal abierto en pantalla (null si ninguno). */
@@ -47,7 +74,7 @@ export interface ActivityContext {
 export type UnreadAction =
   | { type: 'reset' }
   /** GET /read-states. `since`: el `seq` al momento de pedirlo. */
-  | { type: 'snapshot'; servers: UnreadServer[]; since: number }
+  | { type: 'snapshot'; servers: UnreadServer[]; directs?: UnreadDirect[]; since: number }
   | { type: 'activity'; event: ChannelActivityEvent; context: ActivityContext }
   | { type: 'mentionReceived'; event: MentionReceivedEvent; context: ActivityContext }
   | { type: 'readStateUpdated'; event: ReadStateUpdatedEvent }
@@ -62,12 +89,24 @@ export type UnreadAction =
     }
   | { type: 'ackAllFailed'; applied: number | null; previous: number | null }
   /** El usuario dejó de ser miembro del servidor: sus canales ya no cuentan. */
-  | { type: 'serverRemoved'; serverId: string };
+  | { type: 'serverRemoved'; serverId: string }
+  | { type: 'dmActivity'; event: DmActivityEvent; context: DirectActivityContext }
+  | { type: 'dmReadStateUpdated'; event: DmReadStateUpdatedEvent }
+  | { type: 'ackDirect'; conversationId: string; lastMessageId: string }
+  /** Un ack de DM falló: vuelve a la marca anterior si nadie la movió desde entonces. */
+  | {
+      type: 'ackDirectFailed';
+      conversationId: string;
+      applied: number | undefined;
+      previous: number | undefined;
+    };
 
 export const initialUnreadState: UnreadState = {
   entries: new Map(),
   readUpTo: new Map(),
   readAllUpTo: null,
+  directs: new Map(),
+  directReadUpTo: new Map(),
   seq: 0,
 };
 
@@ -111,6 +150,26 @@ const raiseChannelMark = (state: UnreadState, channelId: string, readAt: number)
   return dropRead({ ...state, readUpTo });
 };
 
+/** Hasta dónde está leída la conversación: su marca o la de "todo leído". */
+const directWatermark = (state: UnreadState, conversationId: string): number =>
+  Math.max(state.directReadUpTo.get(conversationId) ?? -Infinity, state.readAllUpTo ?? -Infinity);
+
+const isAfterDirectWatermark = (state: UnreadState, conversationId: string, at: string) =>
+  millis(at) > directWatermark(state, conversationId);
+
+/** Marca que deja un ack de DM: el timestamp del timeuuid o el último mensaje conocido. */
+export function ackDirectWatermark(
+  state: UnreadState,
+  conversationId: string,
+  lastMessageId: string,
+): number | undefined {
+  const fromId = timeuuidToMillis(lastMessageId);
+  const known = state.directs.get(conversationId);
+  const readAt = fromId ?? (known ? millis(known.lastMessageAt) : undefined);
+  const current = state.directReadUpTo.get(conversationId);
+  return readAt === undefined ? current : maxOf(current, readAt);
+}
+
 /**
  * Marca que deja un ack: el timestamp del timeuuid acked o, si no es un
  * timeuuid, el último mensaje conocido del canal. Nunca el reloj del cliente.
@@ -132,6 +191,7 @@ export function ackWatermark(
 export function ackAllWatermark(state: UnreadState): number | null {
   let newest = state.readAllUpTo;
   for (const entry of state.entries.values()) newest = maxOf(newest, millis(entry.lastMessageAt));
+  for (const direct of state.directs.values()) newest = maxOf(newest, millis(direct.lastMessageAt));
   return newest;
 }
 
@@ -171,7 +231,34 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
           });
         }
       }
-      return { ...state, entries };
+
+      // Lo mismo para los DMs. El GET no trae el punto de lectura: una
+      // conversación cuyo último mensaje no supera la marca local ya está leída.
+      const directs = new Map<string, TrackedDirect>();
+      for (const direct of action.directs ?? []) {
+        if (direct.unreadCount <= 0) continue;
+        if (!isAfterDirectWatermark(state, direct.conversationId, direct.lastMessageAt)) continue;
+        directs.set(direct.conversationId, {
+          lastMessageAt: direct.lastMessageAt,
+          unreadCount: direct.unreadCount,
+          seq: 0,
+          counted: NO_MENTIONS,
+        });
+      }
+      for (const [conversationId, direct] of state.directs) {
+        if (direct.seq <= action.since) continue;
+        const fromSnapshot = directs.get(conversationId);
+        // El mayor de los dos no cuenta dos veces un DM que el GET ya incluía.
+        directs.set(conversationId, {
+          ...direct,
+          lastMessageAt:
+            fromSnapshot && millis(fromSnapshot.lastMessageAt) > millis(direct.lastMessageAt)
+              ? fromSnapshot.lastMessageAt
+              : direct.lastMessageAt,
+          unreadCount: Math.max(direct.unreadCount, fromSnapshot?.unreadCount ?? 0),
+        });
+      }
+      return { ...state, entries, directs };
     }
 
     case 'activity': {
@@ -232,11 +319,13 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
     case 'readStateUpdated': {
       const { event } = action;
       if ('readAllAt' in event) {
-        // Todo leído: lo que siga sin leer (posterior a readAllAt) queda sin menciones.
+        // Todo leído: lo que siga sin leer (posterior a readAllAt) queda sin
+        // menciones, y los DMs quedan en 0.
         return withoutMentions(
           dropRead({
             ...state,
             readAllUpTo: maxOf(state.readAllUpTo, millis(event.readAllAt)),
+            directs: new Map(),
           }),
         );
       }
@@ -262,8 +351,13 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
     }
 
     case 'ackAll':
-      // Optimista: sin canales sin leer no queda ninguna mención.
-      return { ...state, entries: new Map(), readAllUpTo: ackAllWatermark(state) };
+      // Optimista: sin canales sin leer no queda ninguna mención, y los DMs en 0.
+      return {
+        ...state,
+        entries: new Map(),
+        directs: new Map(),
+        readAllUpTo: ackAllWatermark(state),
+      };
 
     case 'ackFailed': {
       if (state.readUpTo.get(action.channelId) !== action.applied) return state;
@@ -277,6 +371,72 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
       return state.readAllUpTo === action.applied
         ? { ...state, readAllUpTo: action.previous }
         : state;
+
+    case 'dmActivity': {
+      const { event, context } = action;
+      // El backend nunca se lo manda al remitente; se defiende igual.
+      if (event.senderId === context.currentUserId) return state;
+      // Conversación abierta y visible: la vista hace el ack y dm_read_state.updated fija el valor.
+      if (event.conversationId === context.activeConversationId && context.isVisible) return state;
+      // Ya leído: createdAt no es posterior al punto de lectura (o al de "todo leído").
+      if (!isAfterDirectWatermark(state, event.conversationId, event.createdAt)) return state;
+      const existing = state.directs.get(event.conversationId);
+      if (existing?.counted.has(event.messageId)) return state;
+
+      const seq = state.seq + 1;
+      const directs = new Map(state.directs);
+      directs.set(event.conversationId, {
+        lastMessageAt:
+          existing && millis(existing.lastMessageAt) >= millis(event.createdAt)
+            ? existing.lastMessageAt
+            : event.createdAt,
+        unreadCount: (existing?.unreadCount ?? 0) + 1,
+        seq,
+        counted: new Set(existing?.counted).add(event.messageId),
+      });
+      return { ...state, directs, seq };
+    }
+
+    case 'dmReadStateUpdated': {
+      const { event } = action;
+      const directReadUpTo = new Map(state.directReadUpTo);
+      directReadUpTo.set(
+        event.conversationId,
+        maxOf(state.directReadUpTo.get(event.conversationId), millis(event.lastReadAt)),
+      );
+      // El servidor manda los DMs que siguen sin leer: ese valor manda.
+      const directs = new Map(state.directs);
+      const existing = state.directs.get(event.conversationId);
+      if (event.unreadCount > 0) {
+        directs.set(event.conversationId, {
+          lastMessageAt: existing?.lastMessageAt ?? event.lastReadAt,
+          unreadCount: event.unreadCount,
+          seq: existing?.seq ?? 0,
+          counted: existing?.counted ?? NO_MENTIONS,
+        });
+      } else {
+        directs.delete(event.conversationId);
+      }
+      return { ...state, directs, directReadUpTo };
+    }
+
+    case 'ackDirect': {
+      // Optimista: la conversación sale ya, antes de que responda el servidor.
+      const readAt = ackDirectWatermark(state, action.conversationId, action.lastMessageId);
+      const directs = new Map(state.directs);
+      directs.delete(action.conversationId);
+      const directReadUpTo = new Map(state.directReadUpTo);
+      if (readAt !== undefined) directReadUpTo.set(action.conversationId, readAt);
+      return { ...state, directs, directReadUpTo };
+    }
+
+    case 'ackDirectFailed': {
+      if (state.directReadUpTo.get(action.conversationId) !== action.applied) return state;
+      const directReadUpTo = new Map(state.directReadUpTo);
+      if (action.previous === undefined) directReadUpTo.delete(action.conversationId);
+      else directReadUpTo.set(action.conversationId, action.previous);
+      return { ...state, directReadUpTo };
+    }
 
     case 'serverRemoved': {
       const entries = new Map<string, TrackedEntry>();
@@ -340,4 +500,40 @@ export function serverMentionCounts(
     totals.set(entry.serverId, (totals.get(entry.serverId) ?? 0) + entry.mentionCount);
   }
   return totals;
+}
+
+// --- DMs. La conversación abierta nunca se muestra como sin leer. ---
+
+/** DMs sin leer de una conversación (0 para la abierta). */
+export function directUnreadCount(
+  state: UnreadState,
+  conversationId: string,
+  activeConversationId: string | null,
+): number {
+  if (conversationId === activeConversationId) return 0;
+  return state.directs.get(conversationId)?.unreadCount ?? 0;
+}
+
+/** Total de DMs sin leer, sin la conversación abierta. */
+export function totalDirectUnread(state: UnreadState, activeConversationId: string | null): number {
+  let total = 0;
+  for (const [conversationId, direct] of state.directs) {
+    if (conversationId !== activeConversationId) total += direct.unreadCount;
+  }
+  return total;
+}
+
+/** Conversaciones con DMs sin leer, de la más reciente a la más vieja, sin la abierta. */
+export function unreadDirects(
+  state: UnreadState,
+  activeConversationId: string | null,
+): UnreadDirect[] {
+  return [...state.directs]
+    .filter(([conversationId]) => conversationId !== activeConversationId)
+    .sort(([, a], [, b]) => millis(b.lastMessageAt) - millis(a.lastMessageAt))
+    .map(([conversationId, { lastMessageAt, unreadCount }]) => ({
+      conversationId,
+      lastMessageAt,
+      unreadCount,
+    }));
 }

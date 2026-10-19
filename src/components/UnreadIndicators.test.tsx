@@ -1,24 +1,36 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
-import { UnreadContext, removeStoredSession, storeSession } from '@discordia/core';
+import {
+  UnreadContext,
+  clearUserProfilesCache,
+  removeStoredSession,
+  storeSession,
+} from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
-import type { Channel, ServerSummary, UnreadContextValue, UnreadServer } from '@discordia/core';
+import type {
+  Channel,
+  ServerSummary,
+  UnreadContextValue,
+  UnreadDirect,
+  UnreadServer,
+} from '@discordia/core';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { TopNavigation } from './TopNavigation';
 import { ACK_DEBOUNCE_MS, ChannelView } from './messaging/ChannelView';
 
 const conversation = vi.hoisted(() => ({ lastMessageId: null as string | null }));
+const auth = vi.hoisted(() => ({ user: null as { id: string; name: string } | null }));
 
 vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
   return {
     ...actual,
-    useAuth: () => ({ user: null, logout: vi.fn() }),
+    useAuth: () => ({ user: auth.user, logout: vi.fn() }),
     useVoicePresence: () => ({ presence: {}, isConnected: false }),
     useChannelRealtime: () => ({
       messages: [],
@@ -80,9 +92,14 @@ function unreadValue(overrides: Partial<UnreadContextValue> = {}): UnreadContext
     channelMentionCount: () => 0,
     serverMentionCount: () => 0,
     totalMentionCount: 0,
+    directUnreadCount: () => 0,
+    totalDirectUnreadCount: 0,
+    unreadDirects: [],
     markChannelRead: vi.fn(),
+    markDirectRead: vi.fn(),
     markAllRead: vi.fn(async () => undefined),
     setActiveChannel: vi.fn(),
+    setActiveConversation: vi.fn(),
     ...overrides,
   };
 }
@@ -158,6 +175,60 @@ describe('ServerRail', () => {
     );
 
     expect(screen.getByRole('img', { name: '150 menciones' })).toHaveTextContent('99+');
+  });
+});
+
+describe('ServerRail direct messages badge', () => {
+  const renderRail = (totalDirectUnreadCount: number) =>
+    renderWith(
+      unreadValue({ totalDirectUnreadCount }),
+      <ServerRail
+        error={null}
+        isLoading={false}
+        onCreateServer={vi.fn()}
+        onRetry={vi.fn()}
+        servers={servers}
+      />,
+    );
+
+  it('shows the total of unread DMs on the direct messages link', () => {
+    renderRail(3);
+
+    const link = screen.getByRole('link', { name: 'Mensajes directos, 3 mensajes sin leer' });
+    const badge = within(link).getByRole('img', { name: '3 mensajes sin leer' });
+    expect(badge).toHaveTextContent('3');
+    expect(badge).toHaveClass('mention-count-badge', 'server-mention-badge');
+  });
+
+  it('hides the badge at 0 and caps it at 99+', () => {
+    const { unmount } = renderRail(0);
+    const link = screen.getByRole('link', { name: 'Mensajes directos' });
+    expect(within(link).queryByRole('img')).toBeNull();
+    unmount();
+
+    renderRail(120);
+    expect(screen.getByRole('img', { name: '120 mensajes sin leer' })).toHaveTextContent('99+');
+  });
+
+  it('lights the bell dot with only DMs, without adding them to its badge', () => {
+    renderWith(
+      unreadValue({ totalDirectUnreadCount: 5 }),
+      <TopNavigation onOpenOwnershipTransfers={vi.fn()} servers={servers} />,
+    );
+
+    const bell = screen.getByRole('button', { name: 'Notificaciones, tiene mensajes sin leer' });
+    expect(bell.querySelector('.notifications-toggle-dot')).not.toBeNull();
+    expect(bell).not.toHaveTextContent(/\d/);
+  });
+
+  it('keeps the bell dot off with nothing unread', () => {
+    renderWith(
+      unreadValue(),
+      <TopNavigation onOpenOwnershipTransfers={vi.fn()} servers={servers} />,
+    );
+
+    const bell = screen.getByRole('button', { name: 'Notificaciones' });
+    expect(bell.querySelector('.notifications-toggle-dot')).toBeNull();
   });
 });
 
@@ -316,8 +387,26 @@ describe('notifications panel', () => {
       refresh_token: 'refresh',
       expires_in: 3600,
     });
+    clearUserProfilesCache();
     global.fetch = vi.fn(async (input) => {
-      if (input.toString().endsWith('/servers/s2/channels')) {
+      const url = input.toString();
+      if (url.endsWith('/direct-conversations/d1')) {
+        return new Response(
+          JSON.stringify({
+            conversationId: 'd1',
+            participantIds: ['me', 'u-bruno'],
+            createdAt: '2026-10-01T00:00:00.000Z',
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        );
+      }
+      if (url.includes('/users?ids=')) {
+        return new Response(JSON.stringify([{ id: 'u-bruno', name: 'Bruno', avatar_url: null }]), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (url.endsWith('/servers/s2/channels')) {
         return new Response(JSON.stringify([makeChannel('c3', 'anuncios', 's2')]), {
           status: 200,
           headers: { 'content-type': 'application/json' },
@@ -327,17 +416,35 @@ describe('notifications panel', () => {
     }) as typeof fetch;
   });
 
-  afterEach(() => removeStoredSession());
+  afterEach(() => {
+    removeStoredSession();
+    auth.user = null;
+  });
+
+  function Location() {
+    return <span data-testid="location">{useLocation().pathname}</span>;
+  }
 
   const renderNavigation = (value: UnreadContextValue) =>
     renderWith(
       value,
-      <TopNavigation
-        channels={[makeChannel('c1', 'general')]}
-        onOpenOwnershipTransfers={vi.fn()}
-        servers={servers}
-      />,
+      <>
+        <TopNavigation
+          channels={[makeChannel('c1', 'general')]}
+          onOpenOwnershipTransfers={vi.fn()}
+          servers={servers}
+        />
+        <Location />
+      </>,
     );
+
+  // d1 (con Bruno) es la más reciente; d2 no se puede cargar.
+  const unreadDirects: UnreadDirect[] = [
+    { conversationId: 'd1', lastMessageAt: '2026-10-05T12:40:00.000Z', unreadCount: 3 },
+    { conversationId: 'd2', lastMessageAt: '2026-10-05T12:20:00.000Z', unreadCount: 1 },
+  ];
+  const withDirects = (overrides: Partial<UnreadContextValue> = {}) =>
+    unreadValue({ unreadDirects, totalDirectUnreadCount: 4, ...overrides });
 
   it('lists unread channels grouped by server, with names and links', async () => {
     const user = userEvent.setup();
@@ -395,6 +502,77 @@ describe('notifications panel', () => {
     await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
     await user.click(screen.getByRole('link', { name: /general/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('lists unread DMs with the other participant and the unread count', async () => {
+    const user = userEvent.setup();
+    auth.user = { id: 'me', name: 'Me' };
+    renderNavigation(withDirects());
+
+    await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
+    const panel = screen.getByRole('dialog', { name: 'Mensajes sin leer' });
+    const directs = within(panel).getByText('Mensajes directos').closest('li')!;
+    const links = within(directs).getAllByRole('link');
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/messages/d1',
+      '/messages/d2',
+    ]);
+    expect(await within(links[0]!).findByText('Bruno')).toBeInTheDocument();
+    expect(within(links[0]!).getByText('B')).toHaveClass('direct-avatar');
+    expect(within(links[0]!).getByRole('img', { name: '3 mensajes sin leer' })).toHaveTextContent(
+      '3',
+    );
+    // Sin la conversación cargada: nombre e inicial genéricos, el link sigue andando.
+    expect(within(links[1]!).getByText('Usuario')).toBeInTheDocument();
+    expect(within(links[1]!).getByRole('img', { name: '1 mensaje sin leer' })).toBeInTheDocument();
+  });
+
+  it('shows no DM section without unread DMs', async () => {
+    const user = userEvent.setup();
+    renderNavigation(unreadValue({ unreadByServer, unreadServerIds: new Set(['s1']) }));
+
+    await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
+
+    const panel = screen.getByRole('dialog', { name: 'Mensajes sin leer' });
+    expect(within(panel).queryByText('Mensajes directos')).toBeNull();
+    expect(within(panel).queryByRole('link', { name: /mensajes? sin leer/ })).toBeNull();
+  });
+
+  it('navigates to the conversation and closes the panel', async () => {
+    const user = userEvent.setup();
+    auth.user = { id: 'me', name: 'Me' };
+    renderNavigation(withDirects());
+
+    await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
+    await user.click(await screen.findByRole('link', { name: /Bruno/ }));
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/messages/d1');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('with only DMs unread: no empty state and "mark all" enabled', async () => {
+    const user = userEvent.setup();
+    const markAllRead = vi.fn(async () => undefined);
+    renderNavigation(withDirects({ markAllRead }));
+
+    await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
+
+    expect(screen.queryByText('No tienes mensajes sin leer.')).toBeNull();
+    const markAll = screen.getByRole('button', { name: 'Marcar todo como leído' });
+    expect(markAll).toBeEnabled();
+    await user.click(markAll);
+    expect(markAllRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows channels and DMs together', async () => {
+    const user = userEvent.setup();
+    renderNavigation(withDirects({ unreadByServer, unreadServerIds: new Set(['s1', 's2']) }));
+
+    await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
+
+    const panel = screen.getByRole('dialog', { name: 'Mensajes sin leer' });
+    expect(within(panel).getByText('Mensajes directos')).toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: /general/ })).toBeInTheDocument();
+    expect(within(panel).queryByText('No tienes mensajes sin leer.')).toBeNull();
   });
 });
 

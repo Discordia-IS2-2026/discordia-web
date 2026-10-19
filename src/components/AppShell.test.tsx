@@ -7,6 +7,8 @@ import { storeSession, removeStoredSession } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 import type { MembershipEventListeners } from '@discordia/core';
 import { AppShell } from './AppShell';
+import { DirectMessagesPage } from '../pages/DirectMessagesPage';
+import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 
 const auth = vi.hoisted(() => ({
   refreshOrder: null as (() => void) | null,
@@ -34,7 +36,15 @@ vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
   return {
     ...actual,
-    useServerOrderRealtime: (_serverId: string, refresh: () => void) => { auth.refreshOrder = refresh; },
+    useServerOrderRealtime: (_serverId: string, refresh: () => void) => {
+      auth.refreshOrder = refresh;
+    },
+    useDirectMessagesRealtime: () => ({
+      isConnected: true,
+      connectionError: null,
+      syncVersion: 0,
+      subscribe: () => () => {},
+    }),
     useMembershipEvents: (listeners: MembershipEventListeners) => {
       auth.membershipListeners = listeners;
     },
@@ -85,24 +95,84 @@ function LocationProbe() {
 
 function renderApp(initialEntry = `/servers/${server.id}`) {
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <Routes>
-        <Route element={<AppShell />}>
-          <Route path="servers/:serverId" element={<LocationProbe />} />
-          <Route path="app" element={<LocationProbe />} />
-        </Route>
-      </Routes>
-    </MemoryRouter>,
+    <DirectMessagesRealtimeProvider>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route element={<AppShell />}>
+            <Route path="servers/:serverId" element={<LocationProbe />} />
+            <Route path="app" element={<LocationProbe />} />
+            <Route path="messages/new/:recipientId" element={<LocationProbe />} />
+            <Route
+              path="messages"
+              element={
+                <>
+                  <LocationProbe />
+                  <DirectMessagesPage />
+                </>
+              }
+            />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </DirectMessagesRealtimeProvider>,
   );
 }
 
 describe('server leave flow', () => {
+  it('opens the messages area from primary navigation', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByRole('link', { name: 'general' });
+    expect(document.querySelector('.server-sidebar')).toBeInTheDocument();
+    await user.click(
+      within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', {
+        name: /Mensajes/,
+      }),
+    );
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
+    expect(document.querySelector('.app-shell')).toHaveClass('direct-messages-mode');
+    expect(document.querySelector('.app-shell')).not.toHaveClass('members-panel-open');
+    expect(document.querySelector('.server-sidebar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: /miembros de/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tus conversaciones privadas' })).toBeVisible();
+    expect(screen.queryByPlaceholderText('Search channels...')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: server.name }));
+    await screen.findByRole('link', { name: 'general' });
+    expect(document.querySelector('.app-shell')).not.toHaveClass('direct-messages-mode');
+    expect(document.querySelector('.server-sidebar')).toBeInTheDocument();
+  });
   let leaveStatus: number;
   let listedMembers: Array<{ membershipId: string; userId: string; joinedAt: string }>;
   let pendingTransfers: unknown[];
   let listedBans: Array<Record<string, unknown>>;
   let extraServers: Array<typeof server>;
   let listedChannels: Array<typeof channel>;
+
+  it('opens a private chat from a member context menu without requesting ownership transfer', async () => {
+    const user = userEvent.setup();
+    const recipientId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    listedMembers = [
+      {
+        membershipId: 'membership-recipient',
+        userId: recipientId,
+        joinedAt: '2026-09-25T00:00:00.000Z',
+      },
+    ];
+    renderApp();
+    const row = (await screen.findByText(recipientId.slice(0, 8))).closest('li')!;
+    fireEvent.contextMenu(row);
+    expect(
+      screen.queryByRole('menuitem', { name: 'Transferir propiedad' }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Mandar MD' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(`/messages/new/${recipientId}`),
+    );
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(vi.mocked(global.fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
+      false,
+    );
+  });
 
   beforeEach(() => {
     auth.user.id = 'member-id';
@@ -131,6 +201,10 @@ describe('server leave flow', () => {
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
       if (url.endsWith('/servers/me')) return jsonResponse({ data: [server, ...extraServers] });
+      if (url.includes('/direct-conversations?'))
+        return jsonResponse({ items: [], nextCursor: null });
+      if (url.includes('/direct-messages/blocks/'))
+        return jsonResponse({ blocked: false, canSend: true });
       if (url.endsWith(`/servers/${server.id}/channels`)) return jsonResponse(listedChannels);
       if (url.endsWith(`/servers/${server.id}/categories`)) return jsonResponse([]);
       if (url.endsWith(`/servers/${server.id}/members?limit=50`)) {
@@ -207,8 +281,10 @@ describe('server leave flow', () => {
     listedChannels = [channel, { ...channel, id: 'channel-2', name: 'second', position: 1 }];
     renderApp();
     await screen.findByRole('link', { name: 'second' });
-    const order = () => screen.getAllByRole('link', { name: /^(general|second)$/ })
-      .map((link) => link.getAttribute('href')?.split('/').pop());
+    const order = () =>
+      screen
+        .getAllByRole('link', { name: /^(general|second)$/ })
+        .map((link) => link.getAttribute('href')?.split('/').pop());
     expect(order()).toEqual(['channel-1', 'channel-2']);
     listedChannels = [
       { ...channel, id: 'channel-2', name: 'second', position: 0 },

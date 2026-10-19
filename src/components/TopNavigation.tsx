@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { NavLink, useMatch } from 'react-router-dom';
 
 import { useUnread } from '@discordia/core';
 import type { Channel, ServerSummary } from '@discordia/core';
@@ -27,8 +28,10 @@ export function TopNavigation({
   onOpenOwnershipTransfers,
   mentionCount = 0,
 }: TopNavigationProps) {
-  const { unreadServerIds } = useUnread();
-  const hasUnread = unreadServerIds.size > 0;
+  const isDirectMessages = Boolean(useMatch('/messages/*'));
+  const { unreadServerIds, totalDirectUnreadCount } = useUnread();
+  // El punto incluye los DMs; el badge de la campana sigue contando solo menciones.
+  const hasUnread = unreadServerIds.size > 0 || totalDirectUnreadCount > 0;
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
 
@@ -56,28 +59,36 @@ export function TopNavigation({
   return (
     <header className="top-navigation">
       <div className="channel-heading">
-        <span aria-hidden="true">#</span>
-        <strong>{serverName ? 'general' : 'servidores'}</strong>
+        <span aria-hidden="true">{isDirectMessages ? '@' : '#'}</span>
+        <strong>
+          {isDirectMessages ? 'Mensajes directos' : serverName ? 'general' : 'servidores'}
+        </strong>
         <span className="channel-topic">
-          {serverName ? `${serverName} · Conversación de todo el equipo` : 'Encuentra tu comunidad'}
+          {isDirectMessages
+            ? 'Conversaciones privadas'
+            : serverName
+              ? `${serverName} · Conversación de todo el equipo`
+              : 'Encuentra tu comunidad'}
         </span>
       </div>
 
       <nav className="top-tabs" aria-label="Principal">
-        <button className="top-tab active" type="button">
+        <NavLink className={`top-tab${!isDirectMessages ? ' active' : ''}`} to="/app">
           <span aria-hidden="true">▣</span> Servidores
-        </button>
-        <button className="top-tab" type="button">
+        </NavLink>
+        <NavLink className={`top-tab${isDirectMessages ? ' active' : ''}`} to="/messages">
           <span aria-hidden="true">▤</span> Mensajes
-        </button>
+        </NavLink>
       </nav>
 
       <div className="top-tools">
-        <label className="search-field">
-          <span className="visually-hidden">Buscar canales</span>
-          <input placeholder="Buscar canales..." type="search" />
-          <span aria-hidden="true">⌕</span>
-        </label>
+        {!isDirectMessages && (
+          <label className="search-field">
+            <span className="visually-hidden">Buscar canales</span>
+            <input placeholder="Buscar canales..." type="search" />
+            <span aria-hidden="true">⌕</span>
+          </label>
+        )}
         {onToggleMembers && (
           <button
             aria-controls="server-members-sidebar"

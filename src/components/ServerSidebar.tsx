@@ -1,7 +1,7 @@
 import { getUserErrorMessage } from '@discordia/core';
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { useAuth, useUnread, useVoicePresence } from '@discordia/core';
+import { useUnread, useVoicePresence } from '@discordia/core';
 import type {
   Category,
   Channel,
@@ -10,6 +10,7 @@ import type {
   VoicePresenceState,
 } from '@discordia/core';
 import { ChannelTopicModal } from './ChannelTopicModal';
+import { LogoutButton } from './LogoutButton';
 import { MentionBadge } from './MentionBadge';
 import { UserProfileMenu } from './UserProfileMenu';
 import { VoiceBar } from './voice/VoiceBar';
@@ -59,7 +60,6 @@ export function ServerSidebar({
   onInvitePeople,
   onOpenSettings,
 }: ServerSidebarProps) {
-  const { logout } = useAuth();
   // Presencia de voz en tiempo real de los canales de ESTE servidor.
   const voiceChannelIds = useMemo(
     () => channels.filter((channel) => channel.type === 'VOICE').map((channel) => channel.id),
@@ -404,24 +404,7 @@ export function ServerSidebar({
 
       <div className="user-panel">
         <UserProfileMenu />
-        <button className="logout-button" onClick={logout} title="Cerrar sesión" type="button">
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="18"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="18"
-          >
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <polyline points="16 17 21 12 16 7" />
-            <line x1="21" x2="9" y1="12" y2="12" />
-          </svg>
-          <span className="visually-hidden">Cerrar sesión</span>
-        </button>
+        <LogoutButton />
       </div>
       {topicChannel && (
         <ChannelTopicModal channel={topicChannel} onClose={() => setTopicChannelId(null)} />

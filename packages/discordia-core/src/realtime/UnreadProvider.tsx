@@ -17,12 +17,16 @@ import { UnreadContext } from './UnreadContext';
 import type { UnreadContextValue } from './UnreadContext';
 import {
   ackAllWatermark,
+  ackDirectWatermark,
   ackWatermark,
+  directUnreadCount,
   channelMentionCount,
   groupUnread,
   initialUnreadState,
   isUnread,
   serverMentionCounts,
+  totalDirectUnread,
+  unreadDirects,
   unreadReducer,
   unreadServerIds,
 } from './unreadReducer';
@@ -33,6 +37,8 @@ import type {
 } from '../types/membershipEvents';
 import type {
   ChannelActivityEvent,
+  DmActivityEvent,
+  DmReadStateUpdatedEvent,
   MentionReceivedEvent,
   ReadStateUpdatedEvent,
 } from '../types/readState';
@@ -55,6 +61,20 @@ const isMentionReceived = (event: unknown): event is MentionReceivedEvent => {
   );
 };
 
+const hasStrings = (event: unknown, keys: readonly string[]): boolean => {
+  if (typeof event !== 'object' || event === null) return false;
+  const candidate = event as Record<string, unknown>;
+  return keys.every((key) => typeof candidate[key] === 'string');
+};
+
+const isDmActivity = (event: unknown): event is DmActivityEvent =>
+  hasStrings(event, ['conversationId', 'senderId', 'messageId', 'createdAt']);
+
+const isDmReadStateUpdated = (event: unknown): event is DmReadStateUpdatedEvent =>
+  hasStrings(event, ['conversationId', 'lastReadAt']) &&
+  Number.isInteger((event as { unreadCount?: unknown }).unreadCount) &&
+  (event as { unreadCount: number }).unreadCount >= 0;
+
 const hasServerId = (event: unknown): event is { serverId: string } =>
   typeof event === 'object' &&
   event !== null &&
@@ -62,7 +82,7 @@ const hasServerId = (event: unknown): event is { serverId: string } =>
 
 export interface UnreadProviderProps extends PropsWithChildren {
   /** Inyectables para tests (o para otra plataforma). */
-  api?: Pick<typeof readStatesApi, 'list' | 'ack' | 'ackAll'>;
+  api?: Pick<typeof readStatesApi, 'list' | 'ack' | 'ackAll' | 'ackDirect'>;
   createSocket?: NotificationsSocketFactory;
   /** Si la app está a la vista (web: document.visibilityState). */
   isVisible?: () => boolean;
@@ -96,6 +116,8 @@ export function UnreadProvider({
 
   const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
   const activeChannelRef = useRef<string | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const activeConversationRef = useRef<string | null>(null);
   const userIdRef = useRef(userId);
   userIdRef.current = userId;
   const isVisibleRef = useRef(isVisible);
@@ -108,6 +130,8 @@ export function UnreadProvider({
   const mentionListenersRef = useRef(new Set<MentionListener>());
   /** Último lastMessageId acked por canal: no repetir el mismo ack. */
   const ackedRef = useRef(new Map<string, string>());
+  /** Último lastMessageId acked por conversación de DM: no repetir el mismo ack. */
+  const ackedDirectRef = useRef(new Map<string, string>());
 
   const refresh = useCallback(() => {
     fetchRef.current?.abort();
@@ -119,7 +143,12 @@ export function UnreadProvider({
       .list(controller.signal)
       .then((response) => {
         if (controller.signal.aborted) return;
-        dispatch({ type: 'snapshot', servers: response.servers, since });
+        dispatch({
+          type: 'snapshot',
+          servers: response.servers,
+          directs: response.directs ?? [],
+          since,
+        });
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) logError('could not load read states', error);
@@ -130,6 +159,7 @@ export function UnreadProvider({
   useEffect(() => {
     dispatch({ type: 'reset' });
     ackedRef.current.clear();
+    ackedDirectRef.current.clear();
   }, [userId]);
 
   useEffect(() => {
@@ -147,6 +177,22 @@ export function UnreadProvider({
     });
     const onActivity = (event: ChannelActivityEvent) =>
       dispatch({ type: 'activity', event, context: activityContext() });
+    const onDmActivity = (event: unknown) => {
+      if (!isDmActivity(event)) return;
+      dispatch({
+        type: 'dmActivity',
+        event,
+        context: {
+          currentUserId: userIdRef.current,
+          activeConversationId: activeConversationRef.current,
+          isVisible: isVisibleRef.current(),
+        },
+      });
+    };
+    const onDmReadState = (event: unknown) => {
+      if (!isDmReadStateUpdated(event)) return;
+      dispatch({ type: 'dmReadStateUpdated', event });
+    };
     const onMention = (event: unknown) => {
       if (!isMentionReceived(event)) return;
       dispatch({ type: 'mentionReceived', event, context: activityContext() });
@@ -200,6 +246,8 @@ export function UnreadProvider({
       socket.off('connect_error', onConnectError);
       socket.off('channel.activity', onActivity);
       socket.off('mention.received', onMention);
+      socket.off('dm.activity', onDmActivity);
+      socket.off('dm_read_state.updated', onDmReadState);
       socket.off('read_state.updated', onReadState);
       socket.off('membership.revoked', onMembershipRevoked);
       socket.off('member.added', onMemberAdded);
@@ -220,6 +268,8 @@ export function UnreadProvider({
       socket.on('connect_error', onConnectError);
       socket.on('channel.activity', onActivity);
       socket.on('mention.received', onMention);
+      socket.on('dm.activity', onDmActivity);
+      socket.on('dm_read_state.updated', onDmReadState);
       socket.on('read_state.updated', onReadState);
       socket.on('membership.revoked', onMembershipRevoked);
       socket.on('member.added', onMemberAdded);
@@ -255,6 +305,25 @@ export function UnreadProvider({
     [refresh],
   );
 
+  const markDirectRead = useCallback(
+    (conversationId: string, lastMessageId: string) => {
+      if (ackedDirectRef.current.get(conversationId) === lastMessageId) return;
+      ackedDirectRef.current.set(conversationId, lastMessageId);
+
+      const previous = stateRef.current.directReadUpTo.get(conversationId);
+      const applied = ackDirectWatermark(stateRef.current, conversationId, lastMessageId);
+      dispatch({ type: 'ackDirect', conversationId, lastMessageId });
+
+      apiRef.current.ackDirect(conversationId, lastMessageId).catch((error: unknown) => {
+        logError('could not mark the conversation as read', error);
+        ackedDirectRef.current.delete(conversationId);
+        dispatch({ type: 'ackDirectFailed', conversationId, applied, previous });
+        refresh();
+      });
+    },
+    [refresh],
+  );
+
   const markAllRead = useCallback(async () => {
     const previous = stateRef.current.readAllUpTo;
     const applied = ackAllWatermark(stateRef.current);
@@ -274,6 +343,11 @@ export function UnreadProvider({
     setActiveChannelId(channelId);
   }, []);
 
+  const setActiveConversation = useCallback((conversationId: string | null) => {
+    activeConversationRef.current = conversationId;
+    setActiveConversationId(conversationId);
+  }, []);
+
   const value = useMemo<UnreadContextValue>(() => {
     const mentionsByServer = serverMentionCounts(state, activeChannelId);
     let totalMentionCount = 0;
@@ -285,11 +359,26 @@ export function UnreadProvider({
       channelMentionCount: (channelId) => channelMentionCount(state, channelId, activeChannelId),
       serverMentionCount: (serverId) => mentionsByServer.get(serverId) ?? 0,
       totalMentionCount,
+      directUnreadCount: (conversationId) =>
+        directUnreadCount(state, conversationId, activeConversationId),
+      totalDirectUnreadCount: totalDirectUnread(state, activeConversationId),
+      unreadDirects: unreadDirects(state, activeConversationId),
       markChannelRead,
+      markDirectRead,
       markAllRead,
       setActiveChannel,
+      setActiveConversation,
     };
-  }, [state, activeChannelId, markChannelRead, markAllRead, setActiveChannel]);
+  }, [
+    state,
+    activeChannelId,
+    activeConversationId,
+    markChannelRead,
+    markDirectRead,
+    markAllRead,
+    setActiveChannel,
+    setActiveConversation,
+  ]);
 
   const membershipEvents = useMemo<MembershipEventsContextValue>(
     () => ({

@@ -90,6 +90,7 @@ function renderWithProvider() {
     list: vi.fn(async () => ({ servers: [] })),
     ack: vi.fn(async () => undefined),
     ackAll: vi.fn(async () => undefined),
+    ackDirect: vi.fn(async () => undefined),
   };
   const Wrapper = ({ children }: PropsWithChildren) => (
     <AuthContext.Provider value={authValue()}>

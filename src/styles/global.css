@@ -13,6 +13,209 @@
   text-rendering: optimizeLegibility;
 }
 
+.top-tab {
+  text-decoration: none;
+}
+.app-shell.direct-messages-mode {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+.app-shell.direct-messages-mode .app-content {
+  grid-row: 2;
+  grid-column: 2 / -1;
+}
+.app-shell.direct-messages-mode .top-navigation {
+  grid-column: 2 / -1;
+}
+.direct-messages-page {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+}
+.direct-inbox {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid #292c34;
+  background: #15171e;
+}
+.direct-inbox-heading {
+  display: grid;
+  gap: 10px;
+  padding: 20px 14px;
+  border-bottom: 1px solid #292c34;
+}
+.direct-inbox-heading h1 {
+  margin: 0;
+  font-size: 0.94rem;
+}
+.direct-connection-status {
+  margin: 0;
+  color: #a7aab6;
+  font-size: 0.8rem;
+}
+.direct-inbox-scroll {
+  flex: 1;
+  overflow: auto;
+  padding: 12px;
+}
+.direct-inbox-scroll nav {
+  display: grid;
+  gap: 5px;
+}
+.direct-empty,
+.direct-inbox-scroll > p {
+  color: #a7aab6;
+  line-height: 1.6;
+  font-size: 0.85rem;
+}
+.direct-conversation-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 8px;
+  border-radius: 8px;
+  text-decoration: none;
+  color: #dadbe5;
+  font-size: 0.86rem;
+}
+.direct-conversation-link:hover,
+.direct-conversation-link.selected {
+  background: #292b3a;
+  color: #fff;
+}
+/* Conversación con DMs sin leer: nombre en blanco y negrita, como los canales. */
+.direct-conversation-link.unread {
+  color: #f4f5f7;
+  font-weight: 700;
+}
+/* Mismo tamaño y peso que los nombres de la lista de miembros del servidor. */
+.direct-conversation-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.direct-conversation-link.unread .direct-conversation-name {
+  font-weight: 700;
+}
+.direct-unread-badge {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+.direct-avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #6266e8;
+  flex-shrink: 0;
+  overflow: hidden;
+  font-size: 0.84rem;
+}
+.direct-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.direct-chat {
+  min-width: 0;
+  height: 100%;
+}
+.direct-chat-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+  color: #a7aab6;
+}
+.direct-chat-empty h2 {
+  margin: 0;
+  color: #f2f3f5;
+}
+.direct-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 22px;
+  background: #292b3a;
+  color: #adaffa;
+  font-size: 2.4rem;
+}
+.direct-error {
+  margin: 12px;
+  color: #ffb1b1;
+  overflow-wrap: anywhere;
+}
+.direct-error button {
+  text-decoration: underline;
+}
+
+.direct-block-control {
+  display: grid;
+  gap: 6px;
+  max-width: 320px;
+}
+
+.direct-block-description,
+.direct-block-error {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.direct-block-description {
+  color: #a7aab6;
+}
+
+.direct-block-error {
+  color: #ffb3b3;
+}
+
+.direct-block-control-menu .direct-block-error {
+  padding: 4px 10px;
+}
+
+.direct-chat .message-view-header {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .app-shell.direct-messages-mode {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .direct-messages-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .direct-inbox {
+    max-height: 36vh;
+    border-right: 0;
+    border-bottom: 1px solid #292c34;
+  }
+  .direct-inbox .user-panel {
+    display: none;
+  }
+  .direct-inbox-heading {
+    padding: 10px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .direct-inbox-heading h1 {
+    grid-column: 1 / -1;
+  }
+  .direct-chat-empty {
+    padding: 20px;
+  }
+  .direct-chat .message-view-header {
+    padding-inline: 12px;
+  }
+}
+
 * {
   box-sizing: border-box;
 }
@@ -561,6 +764,7 @@ a {
 .modal.ownership-transfers-modal,
 .modal.channel-topic-modal,
 .modal.delete-channel-modal,
+.modal.direct-block-modal,
 .modal.create-category-modal {
   width: min(460px, calc(100% - 32px));
   max-height: calc(100% - 32px);
@@ -577,6 +781,7 @@ a {
 .ownership-transfers-modal::backdrop,
 .channel-topic-modal::backdrop,
 .delete-channel-modal::backdrop,
+.direct-block-modal::backdrop,
 .create-category-modal::backdrop {
   background: rgb(0 0 0 / 70%);
 }
@@ -1051,6 +1256,16 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.notifications-direct-avatar {
+  width: 20px;
+  height: 20px;
+  font-size: 0.65rem;
+}
+
+.notifications-direct-badge {
+  flex-shrink: 0;
 }
 
 .notifications-channel-link time {
@@ -3097,6 +3312,34 @@ code {
   background: #1a1d23;
 }
 
+.chat-composer textarea {
+  min-width: 0;
+  min-height: 22px;
+  max-height: 160px;
+  flex: 1;
+  resize: none;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #505560 transparent;
+  border: 0;
+  outline: 0;
+  padding: 2px 0;
+  color: inherit;
+  background: transparent;
+  /* El textarea no hereda la fuente (la regla global es solo para button/input). */
+  font-family: inherit;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Mismo placeholder que .chat-input:empty::before (compositor de canales). */
+.chat-composer textarea::placeholder {
+  color: #6e737f;
+  opacity: 1;
+}
+
 .chat-input {
   min-height: 22px;
   max-height: 160px;
@@ -3138,6 +3381,19 @@ code {
   height: 16px;
   border-radius: 50%;
   object-fit: cover;
+}
+
+.chat-composer textarea::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chat-composer textarea::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: #505560;
+}
+
+.chat-composer textarea::-webkit-scrollbar-button {
+  display: none;
 }
 
 .chat-send-button {
@@ -3401,6 +3657,53 @@ code {
 
 .user-profile-avatar-remove:hover {
   background: #c53337;
+}
+
+.direct-block-notice {
+  flex-shrink: 0;
+  margin: 0 20px 12px;
+  padding: 18px;
+  border: 1px solid #343843;
+  border-radius: 12px;
+  color: #f2f3f5;
+  background: #202229;
+}
+
+.direct-block-notice > strong {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+}
+
+.direct-block-notice > p {
+  margin: 12px 0 0;
+  color: #b5bac1;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.direct-block-notice .direct-block-control {
+  margin-top: 14px;
+}
+
+.direct-block-notice .direct-block-control > button {
+  width: 100%;
+  border: 1px solid #545866;
+  border-radius: 24px;
+}
+
+.chat-send-locked {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  color: #b5bac1;
+}
+
+.chat-composer-locked textarea:disabled {
+  opacity: 1;
+  color: #b5bac1;
+  cursor: not-allowed;
 }
 
 .user-profile-edit-actions {

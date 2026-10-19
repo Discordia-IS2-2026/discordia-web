@@ -23,7 +23,7 @@ export function ForgotPasswordPage() {
       setSuccessMessage(response.message);
     } catch (caughtError) {
       if (caughtError instanceof ApiError && caughtError.status === 429) {
-        setError('Demasiadas solicitudes de recupero. Esperá una hora antes de volver a intentar.');
+        setError('Demasiadas solicitudes de recuperación. Espera una hora antes de volver a intentar.');
       } else if (caughtError instanceof ApiError) {
         setError(caughtError.message);
       } else {
@@ -49,7 +49,7 @@ export function ForgotPasswordPage() {
           className="stack"
           onSubmit={handleSubmit}
         >
-          <label htmlFor="email">Correo electronico</label>
+          <label htmlFor="email">Correo electrónico</label>
           <input
             autoComplete="email"
             id="email"
@@ -73,7 +73,7 @@ export function ForgotPasswordPage() {
       )}
 
       <p className="field-help">
-        <Link to="/login">Volver a iniciar sesion</Link>
+        <Link to="/login">Volver a iniciar sesión</Link>
       </p>
     </PageShell>
   );

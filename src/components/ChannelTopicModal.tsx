@@ -31,13 +31,13 @@ export function ChannelTopicModal({ channel, onClose }: ChannelTopicModalProps) 
       ref={dialogRef}
     >
       <h2 id="channel-topic-title">{channel.name}</h2>
-      <h3>Channel topic</h3>
+      <h3>Tema del canal</h3>
       <p className="channel-topic-content">
-        {channel.topic?.trim() ? channel.topic : 'No topic has been set for this channel.'}
+        {channel.topic?.trim() ? channel.topic : 'No se ha definido un tema para este canal.'}
       </p>
       <div className="modal-actions">
         <button className="secondary-button" onClick={onClose} type="button">
-          Close
+          Cerrar
         </button>
       </div>
     </dialog>

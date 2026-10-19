@@ -1,134 +1,271 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useRef, useState } from 'react';
+import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
+
+import { filterMentionCandidates } from '@discordia/core';
+import type { MentionCandidate } from '@discordia/core';
 
 const MAX_CONTENT_LENGTH = 2000;
 
 interface MessageComposerProps {
   channelName: string | undefined;
   disabled?: boolean;
-  recipientName?: string;
-  disabledPlaceholder?: string;
-  restoredDraft?: { content: string } | null;
   onSend: (content: string) => Promise<void>;
+  /** A quiénes se puede mencionar con `@` en este canal (miembros del servidor). */
+  mentionCandidates?: MentionCandidate[];
 }
+
+/**
+ * Composer tipo Discord: un editor `contenteditable` donde las menciones se ven como
+ * chips `@Nombre` (con avatar) en vez del token crudo `<@userId>`. Al enviar se
+ * serializa a la representación de alambre (`<@userId>`), que es lo que valida y
+ * persiste el backend.
+ */
+
+/** Serializa el editor a la representación de alambre (`<@userId>`). */
+const serializeEditor = (editor: HTMLElement | null): string => {
+  if (!editor) return '';
+  let out = '';
+  editor.childNodes.forEach((node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      out += node.nodeValue ?? '';
+    } else if (node instanceof HTMLElement) {
+      if (node.dataset.userId) out += `<@${node.dataset.userId}>`;
+      else if (node.tagName === 'BR') out += '\n';
+      else out += serializeEditor(node);
+    }
+  });
+  return out;
+};
+
+interface ActiveMention {
+  node: Text;
+  start: number;
+  end: number;
+  query: string;
+}
+
+/** Lee la consulta `@algo` que se está escribiendo justo antes del caret. */
+const readActiveMention = (editor: HTMLElement | null): ActiveMention | null => {
+  const selection = window.getSelection();
+  if (!editor || !selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  if (!range.collapsed || !editor.contains(range.startContainer)) return null;
+  const node = range.startContainer;
+  if (node.nodeType !== Node.TEXT_NODE) return null;
+  const end = range.startOffset;
+  const before = (node.nodeValue ?? '').slice(0, end);
+  const match = /(^|\s)@([^\s@]*)$/.exec(before);
+  if (!match) return null;
+  const query = match[2] ?? '';
+  return { node: node as Text, start: end - query.length - 1, end, query };
+};
+
+/** Construye el chip visible de una mención (avatar + `@Nombre`). */
+const buildChip = (candidate: MentionCandidate): HTMLSpanElement => {
+  const chip = document.createElement('span');
+  chip.className = 'mention-chip';
+  chip.contentEditable = 'false';
+  chip.dataset.userId = candidate.userId;
+  if (candidate.avatarUrl) {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = candidate.avatarUrl;
+    chip.appendChild(img);
+  }
+  const label = document.createElement('span');
+  label.className = 'mention-chip-label';
+  label.textContent = `@${candidate.name}`;
+  chip.appendChild(label);
+  return chip;
+};
+
+const placeCaretAfter = (node: Node): void => {
+  const selection = window.getSelection();
+  if (!selection) return;
+  const range = document.createRange();
+  range.setStartAfter(node);
+  range.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(range);
+};
+
+const insertTextAtCaret = (value: string): void => {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  range.deleteContents();
+  const node = document.createTextNode(value);
+  range.insertNode(node);
+  placeCaretAfter(node);
+};
 
 export function MessageComposer({
   channelName,
-  recipientName,
-  disabledPlaceholder,
-  restoredDraft,
   disabled = false,
   onSend,
+  mentionCandidates = [],
 }: MessageComposerProps) {
-  const [value, setValue] = useState('');
+  const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const lastRestoredRef = useRef<typeof restoredDraft>(null);
+  const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const editorRef = useRef<HTMLDivElement>(null);
 
-  const trimmed = value.trim();
+  const trimmed = text.trim();
   const canSend = !disabled && trimmed.length > 0 && trimmed.length <= MAX_CONTENT_LENGTH;
 
-  const resize = useCallback(() => {
-    const element = textareaRef.current;
-    if (!element) return;
-    element.style.overflowY = 'hidden';
-    element.style.height = 'auto';
-    const contentHeight = element.scrollHeight;
-    element.style.height = `${Math.min(contentHeight, 160)}px`;
-    element.style.overflowY = contentHeight > 160 ? 'auto' : 'hidden';
-  }, []);
+  const candidates = mention ? filterMentionCandidates(mentionCandidates, mention.query) : [];
+  const isMentionOpen = !disabled && mention !== null && candidates.length > 0;
+  const highlighted = Math.min(activeIndex, Math.max(0, candidates.length - 1));
 
-  useEffect(() => {
-    if (!restoredDraft || lastRestoredRef.current === restoredDraft) return;
-    lastRestoredRef.current = restoredDraft;
-    // Preserve anything already typed while the previous send was in flight.
-    setValue((current) => restoredDraft.content + (current ? `\n${current}` : ''));
-    setError(null);
-    const frame = requestAnimationFrame(resize);
-    return () => cancelAnimationFrame(frame);
-  }, [restoredDraft, resize]);
+  const syncFromEditor = () => {
+    const editor = editorRef.current;
+    const active = readActiveMention(editor);
+    setText(serializeEditor(editor));
+    setMention(active ? { start: active.start, query: active.query } : null);
+    setActiveIndex(0);
+  };
+
+  const insertMention = (candidate: MentionCandidate) => {
+    const editor = editorRef.current;
+    const active = readActiveMention(editor);
+    if (!editor || !active) return;
+    const range = document.createRange();
+    range.setStart(active.node, active.start);
+    range.setEnd(active.node, active.end);
+    range.deleteContents();
+
+    const chip = buildChip(candidate);
+    range.insertNode(chip);
+    const space = document.createTextNode(' ');
+    chip.after(space);
+    placeCaretAfter(space);
+    editor.focus();
+
+    setText(serializeEditor(editor));
+    setMention(null);
+    setActiveIndex(0);
+  };
+
+  const clearEditor = () => {
+    const editor = editorRef.current;
+    if (editor) editor.textContent = '';
+    setText('');
+    setMention(null);
+  };
 
   const handleSend = async () => {
     if (!canSend) return;
-    setValue('');
+    const content = serializeEditor(editorRef.current).trim();
+    clearEditor();
     setError(null);
-    requestAnimationFrame(resize);
     try {
-      await onSend(trimmed);
+      await onSend(content);
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : 'No se pudo enviar el mensaje.');
     }
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (isMentionOpen) {
+      if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        setActiveIndex((current) => (current + 1) % candidates.length);
+        return;
+      }
+      if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        setActiveIndex((current) => (current - 1 + candidates.length) % candidates.length);
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        insertMention(candidates[highlighted]);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMention(null);
+        return;
+      }
+    }
+
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
       void handleSend();
+      return;
+    }
+
+    if (event.key === 'Enter' && event.shiftKey) {
+      event.preventDefault();
+      insertTextAtCaret('\n');
+      syncFromEditor();
     }
   };
 
+  const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const pasted = event.clipboardData.getData('text/plain');
+    if (pasted) insertTextAtCaret(pasted);
+    syncFromEditor();
+  };
+
   return (
-    <div
-      className={`chat-composer${disabled && disabledPlaceholder ? ' chat-composer-locked' : ''}`}
-    >
+    <div className="chat-composer">
+      {isMentionOpen && (
+        <ul aria-label="Menciones" className="mention-autocomplete" role="listbox">
+          {candidates.map((candidate, index) => (
+            <li key={candidate.userId}>
+              <button
+                aria-selected={index === highlighted}
+                className={`mention-option${index === highlighted ? ' active' : ''}`}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  insertMention(candidate);
+                }}
+                role="option"
+                type="button"
+              >
+                <span aria-hidden="true" className="mention-option-avatar">
+                  {candidate.avatarUrl ? (
+                    <img alt="" height={24} src={candidate.avatarUrl} width={24} />
+                  ) : (
+                    candidate.name.slice(0, 1).toUpperCase()
+                  )}
+                </span>
+                <span className="mention-option-name">@{candidate.name}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <form
-        onSubmit={(event) => {
+        onSubmit={(event: FormEvent) => {
           event.preventDefault();
           void handleSend();
         }}
       >
-        <textarea
-          aria-label={
-            recipientName
-              ? `Mensaje para ${recipientName}`
-              : channelName
-                ? `Mensaje para #${channelName}`
-                : 'Mensaje'
-          }
-          disabled={disabled}
-          maxLength={MAX_CONTENT_LENGTH + 1}
-          onChange={(event) => {
-            setValue(event.target.value);
-            resize();
-          }}
+        <div
+          aria-label={channelName ? `Mensaje para #${channelName}` : 'Mensaje'}
+          aria-multiline="true"
+          className="chat-input"
+          contentEditable={!disabled}
+          data-placeholder={channelName ? `Escribe en #${channelName}` : 'Escribe un mensaje'}
+          onInput={syncFromEditor}
           onKeyDown={handleKeyDown}
-          placeholder={
-            disabled && disabledPlaceholder
-              ? disabledPlaceholder
-              : recipientName
-                ? `Escribe a ${recipientName}`
-                : channelName
-                  ? `Escribe en #${channelName}`
-                  : 'Escribe un mensaje'
-          }
-          ref={textareaRef}
-          rows={1}
-          value={value}
+          onPaste={handlePaste}
+          ref={editorRef}
+          role="textbox"
+          suppressContentEditableWarning
         />
-        {disabled && disabledPlaceholder ? (
-          <span className="chat-send-locked" aria-hidden="true">
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-            >
-              <rect x="5" y="10" width="14" height="11" rx="2" />
-              <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
-            </svg>
-          </span>
-        ) : (
-          <button className="chat-send-button" disabled={!canSend} type="submit">
-            Enviar
-          </button>
-        )}
+        <button className="chat-send-button" disabled={!canSend} type="submit">
+          Enviar
+        </button>
       </form>
       <div className="chat-composer-footer">
         {error && <span className="message-error">{error}</span>}
         <span className="chat-counter">
-          {value.length}/{MAX_CONTENT_LENGTH}
+          {text.length}/{MAX_CONTENT_LENGTH}
         </span>
       </div>
     </div>

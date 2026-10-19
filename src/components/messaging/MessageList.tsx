@@ -2,7 +2,12 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 
 import { MessageItem } from './MessageItem';
 import type { ConversationView } from '@discordia/core';
-import { useUserProfiles } from '@discordia/core';
+import {
+  extractMentionedUserIds,
+  mentionLabel,
+  splitMessageContent,
+  useUserProfiles,
+} from '@discordia/core';
 
 interface MessageListProps {
   conversation: ConversationView;
@@ -81,9 +86,15 @@ export function MessageList({
 
   const authorIds = useMemo(() => {
     const ids = messages.map((message) => message.authorId).filter(Boolean);
+    for (const message of messages) {
+      for (const userId of message.mentions ?? []) ids.push(userId);
+    }
+    for (const item of pending) {
+      for (const userId of extractMentionedUserIds(item.content)) ids.push(userId);
+    }
     if (currentUserId) ids.push(currentUserId);
     return ids;
-  }, [messages, currentUserId]);
+  }, [messages, pending, currentUserId]);
   const profiles = useUserProfiles(authorIds);
   const ownInitial = currentUserId
     ? (profiles[currentUserId]?.name ?? currentUserId).slice(0, 1).toUpperCase()
@@ -152,6 +163,7 @@ export function MessageList({
               author={profiles[message.authorId]}
               currentUserId={currentUserId}
               key={message.messageId}
+              mentionedUsers={profiles}
               message={message}
               onEdit={edit}
               onLoadReactions={loadReactions}
@@ -163,7 +175,12 @@ export function MessageList({
 
           {pending.map((item) => (
             <article
-              className={`message-row pending${item.status === 'failed' ? ' failed' : ''}`}
+              className={`message-row pending${item.status === 'failed' ? ' failed' : ''}${
+                currentUserId &&
+                extractMentionedUserIds(item.content).includes(currentUserId.toLowerCase())
+                  ? ' mentioned'
+                  : ''
+              }`}
               key={item.clientMsgId}
             >
               <div className="message-avatar" aria-hidden="true">
@@ -176,7 +193,18 @@ export function MessageList({
                     {item.status === 'failed' ? 'No enviado' : 'Enviando…'}
                   </span>
                 </div>
-                <p className="message-content">{item.content}</p>
+                <p className="message-content">
+                  {splitMessageContent(item.content, extractMentionedUserIds(item.content)).map(
+                    (segment, index) =>
+                      segment.type === 'mention' ? (
+                        <span className="mention" key={`mention-${index}`}>
+                          @{mentionLabel(segment.userId, profiles)}
+                        </span>
+                      ) : (
+                        <span key={`text-${index}`}>{segment.value}</span>
+                      ),
+                  )}
+                </p>
                 {item.status === 'failed' && (
                   <p className="message-error">
                     {item.error ?? 'No se pudo enviar.'}

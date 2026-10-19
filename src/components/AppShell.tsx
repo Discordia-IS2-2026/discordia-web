@@ -6,9 +6,17 @@ import { getUserErrorMessage, useServerOrderRealtime } from '@discordia/core';
 import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
 import { serversApi } from '@discordia/core';
-import { useAuth } from '@discordia/core';
+import {
+  UnreadProvider,
+  useAuth,
+  useMembershipEvents,
+  useMentionNotifications,
+  useUnread,
+} from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
+import { BanMemberModal } from './BanMemberModal';
+import { BansModal } from './BansModal';
 import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
@@ -19,16 +27,32 @@ import { EditChannelModal } from './EditChannelModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MembersSidebar } from './MembersSidebar';
+import { MentionToaster } from './MentionToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
+import { VoiceProvider } from '../voice/VoiceProvider';
 
+/** Shell autenticado: todo lo de adentro ve los indicadores de no leídos. */
 export function AppShell() {
+  return (
+    <UnreadProvider>
+      {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
+      <VoiceProvider>
+        <AppShellContent />
+      </VoiceProvider>
+    </UnreadProvider>
+  );
+}
+
+function AppShellContent() {
   const orderRefresh = useRef<() => void>(() => {});
   const { user } = useAuth();
+  const { mentions, dismiss } = useMentionNotifications();
+  const { totalMentionCount } = useUnread();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
   const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
   const [leavingServer, setLeavingServer] = useState<ServerSummary | null>(null);
@@ -50,6 +74,9 @@ export function AppShell() {
   const [createChannelType, setCreateChannelType] = useState<ChannelType | null>(null);
   const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
   const [transferRecipient, setTransferRecipient] = useState<ServerMember | null>(null);
+  const [banningMember, setBanningMember] = useState<ServerMember | null>(null);
+  const [isBansOpen, setIsBansOpen] = useState(false);
+  const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
     serverId?: string;
   } | null>(null);
@@ -61,7 +88,7 @@ export function AppShell() {
   const currentServer = servers.find((server) => server.id === serverId);
   const displayedServer =
     currentServer ??
-    (serverId ? { name: isServersLoading ? 'Loading server...' : 'Discordia Server' } : undefined);
+    (serverId ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' } : undefined);
 
   const loadServers = useCallback(async (signal?: AbortSignal) => {
     setIsServersLoading(true);
@@ -71,7 +98,7 @@ export function AppShell() {
       setServers(await serversApi.list(signal));
     } catch (error) {
       if (signal?.aborted) return;
-      setServersError(getUserErrorMessage(error, 'Could not load your servers.'));
+      setServersError(getUserErrorMessage(error, 'No se pudieron cargar tus servidores.'));
     } finally {
       if (!signal?.aborted) setIsServersLoading(false);
     }
@@ -100,7 +127,7 @@ export function AppShell() {
     } catch (error) {
       if (signal?.aborted) return;
       setChannels([]);
-      setChannelsError(getUserErrorMessage(error, 'Could not load channels and categories.'));
+      setChannelsError(getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'));
     } finally {
       if (!signal?.aborted) setIsChannelsLoading(false);
     }
@@ -114,6 +141,8 @@ export function AppShell() {
     setDeletingChannel(null);
     setInviteTarget(null);
     setTransferRecipient(null);
+    setBanningMember(null);
+    setIsBansOpen(false);
     setOwnershipTransfersScope(null);
     setIsCreateCategoryOpen(false);
     setCreateChannelType(null);
@@ -182,6 +211,31 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [currentServer, isMembersSidebarOpen]);
 
+  // Avisos en vivo del socket de notificaciones: sin refrescar la página.
+  useMembershipEvents({
+    onRevoked: (event) => {
+      const revokedServer = servers.find((server) => server.id === event.serverId);
+      setServers((current) => current.filter((server) => server.id !== event.serverId));
+      if (event.reason === 'BANNED') {
+        setMembershipNotice(
+          revokedServer
+            ? `Fuiste vetado de ${revokedServer.name}.`
+            : 'Fuiste vetado de un servidor.',
+        );
+      }
+      if (event.serverId === serverId) navigate('/app', { replace: true });
+    },
+    onMemberAdded: (event) => {
+      if (event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+    onMemberRemoved: (event) => {
+      // El propio usuario lo resuelve onRevoked.
+      if (event.userId === user?.id || event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+  });
+
   const shellContext: AppShellContextValue = {
     servers,
     channels,
@@ -246,7 +300,7 @@ export function AppShell() {
               ? () =>
                   setInviteTarget({
                     id: serverId,
-                    name: displayedServer?.name ?? 'Discordia Server',
+                    name: displayedServer?.name ?? 'Servidor de Discordia',
                   })
               : undefined
           }
@@ -257,14 +311,29 @@ export function AppShell() {
         />
       )}
       <TopNavigation
+        channels={channels}
         isMembersOpen={isMembersSidebarOpen}
+        mentionCount={totalMentionCount}
         onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}
         onToggleMembers={
           currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined
         }
         serverName={displayedServer?.name}
+        servers={servers}
       />
       <main className="app-content">
+        {membershipNotice && (
+          <div className="membership-notice" role="status">
+            <span>{membershipNotice}</span>
+            <button
+              aria-label="Cerrar aviso"
+              onClick={() => setMembershipNotice(null)}
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+        )}
         <Outlet context={shellContext} />
       </main>
       {!isDirectMessages && currentServer && (
@@ -277,6 +346,7 @@ export function AppShell() {
           onTransferOwnership={
             currentServer.ownerId === user?.id ? setTransferRecipient : undefined
           }
+          onBanMember={currentServer.ownerId === user?.id ? setBanningMember : undefined}
           refreshKey={membersRefreshKey}
           server={currentServer}
         />
@@ -293,11 +363,23 @@ export function AppShell() {
           onLeave={
             currentServer.ownerId !== user?.id ? () => setLeavingServer(currentServer) : undefined
           }
+          onOpenBans={
+            currentServer.ownerId === user?.id
+              ? () => {
+                  setIsServerSettingsOpen(false);
+                  setIsBansOpen(true);
+                }
+              : undefined
+          }
           onOpenOwnershipTransfers={() => {
             setIsServerSettingsOpen(false);
             setOwnershipTransfersScope({ serverId: currentServer.id });
           }}
         />
+      )}
+
+      {isBansOpen && currentServer && currentServer.ownerId === user?.id && (
+        <BansModal server={currentServer} onClose={() => setIsBansOpen(false)} />
       )}
 
       {transferRecipient && currentServer && currentServer.ownerId === user?.id && (
@@ -313,6 +395,19 @@ export function AppShell() {
           onRequested={() => {
             setTransferRecipient(null);
             setOwnershipTransfersScope({ serverId: currentServer.id });
+          }}
+        />
+      )}
+
+      {banningMember && currentServer && currentServer.ownerId === user?.id && (
+        <BanMemberModal
+          member={banningMember}
+          server={currentServer}
+          onClose={() => setBanningMember(null)}
+          onBan={(reason) => serversApi.banMember(currentServer.id, banningMember.userId, reason)}
+          onBanned={() => {
+            setBanningMember(null);
+            setMembersRefreshKey((current) => current + 1);
           }}
         />
       )}
@@ -493,6 +588,8 @@ export function AppShell() {
           type={createChannelType}
         />
       )}
+
+      <MentionToaster mentions={mentions} onDismiss={dismiss} />
     </div>
   );
 }

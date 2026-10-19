@@ -9,7 +9,7 @@ import {
   useUserProfiles,
 } from '@discordia/core';
 import type { DirectConversation, DirectEvent, DirectMessagesRealtime } from '@discordia/core';
-import { MessageComposer } from '../components/messaging/MessageComposer';
+import { DirectMessageComposer } from '../components/messaging/DirectMessageComposer';
 import { MessageList } from '../components/messaging/MessageList';
 import { UserProfileMenu } from '../components/UserProfileMenu';
 import { DirectBlockActions } from '../components/DirectBlockControl';
@@ -390,7 +390,7 @@ function DirectConversationView({
           {block.blocked && actions}
         </div>
       )}
-      <MessageComposer
+      <DirectMessageComposer
         channelName={undefined}
         recipientName={name}
         onSend={conversation.send}

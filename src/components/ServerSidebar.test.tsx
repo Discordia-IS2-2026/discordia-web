@@ -8,8 +8,25 @@ import { ServerSidebar } from './ServerSidebar';
 vi.mock('@discordia/core', async (importOriginal) => ({
   ...(await importOriginal<typeof CoreNamespace>()),
   useAuth: () => ({ logout: vi.fn() }),
+  useVoicePresence: () => ({ presence: {}, isConnected: false }),
 }));
 vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
+// La voz (VoiceProvider / presencia por socket) se prueba en sus propios tests.
+vi.mock('../voice/useVoice', () => ({
+  useVoice: () => ({
+    status: 'idle',
+    activeChannel: null,
+    isMuted: false,
+    liveMuted: {},
+    speaking: {},
+    error: null,
+    micError: null,
+    join: vi.fn(),
+    leave: vi.fn(),
+    toggleMute: vi.fn(),
+    dismissError: vi.fn(),
+  }),
+}));
 
 const categories: Category[] = [0, 1].map((position) => ({
   id: `category-${position}`,
@@ -62,7 +79,7 @@ describe('sidebar reordering', () => {
     Object.defineProperty(hover, 'clientY', { value: 105 });
     fireEvent(row, hover);
     expect(row).toHaveClass('reorder-drop-before');
-    expect(screen.getByRole('status')).toHaveTextContent('Before #Channel 0');
+    expect(screen.getByRole('status')).toHaveTextContent('Antes de #Channel 0');
     const drop = createEvent.drop(row, { dataTransfer });
     Object.defineProperty(drop, 'clientY', { value: 105 });
     fireEvent(row, drop);
@@ -131,7 +148,7 @@ describe('sidebar reordering', () => {
     fireEvent.drop(screen.getByRole('button', { name: 'Category 1' }).closest('section')!, {
       dataTransfer,
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the new order.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar el nuevo orden.');
     await waitFor(() =>
       expect(screen.getByRole('link', { name: 'Channel 0' })).toHaveAttribute('draggable', 'true'),
     );

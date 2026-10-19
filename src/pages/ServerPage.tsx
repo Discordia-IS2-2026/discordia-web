@@ -9,7 +9,9 @@ export function ServerPage() {
   const channel = channelId ? channels.find((item) => item.id === channelId) : undefined;
 
   if (channelId) {
-    return <ChannelView channel={channel} channelId={channelId} key={channelId} />;
+    return (
+      <ChannelView channel={channel} channelId={channelId} key={channelId} serverId={serverId} />
+    );
   }
 
   return (
@@ -46,7 +48,7 @@ export function ServerPage() {
       </div>
 
       <div className="channel-spacer" />
-      <span className="server-id-hint">Server {serverId}</span>
+      <span className="server-id-hint">Servidor {serverId}</span>
     </div>
   );
 }

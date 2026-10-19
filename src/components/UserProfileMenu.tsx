@@ -17,7 +17,6 @@ export function UserProfileMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -51,21 +50,24 @@ export function UserProfileMenu() {
   }, []);
 
   useEffect(() => {
-    if (!user || profile || isLoadingProfile) return;
+    if (!user) return;
+    let active = true;
 
-    setIsLoadingProfile(true);
     profileApi
       .getMe()
       .then((data) => {
+        if (!active) return;
         setProfile(data);
         setName(data.name);
         setBio(data.bio ?? '');
       })
       .catch(() => {
-        setName(user.name);
-      })
-      .finally(() => setIsLoadingProfile(false));
-  }, [user, profile, isLoadingProfile]);
+        if (active) setName(user.name);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     setAvatarLoadFailed(false);

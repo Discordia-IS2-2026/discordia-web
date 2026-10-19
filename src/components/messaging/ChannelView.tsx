@@ -4,9 +4,9 @@ import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
 import { useAuth } from '@discordia/core';
 import { useChannelRealtime, useUnread } from '@discordia/core';
-import { useServerMembers } from '@discordia/core';
+import { useServerMembers, useServerRoles } from '@discordia/core';
 import { useUserProfiles } from '@discordia/core';
-import type { Channel, MentionCandidate } from '@discordia/core';
+import type { Channel, MentionCandidate, RoleMentionCandidate } from '@discordia/core';
 
 /** Espera antes de marcar leído, para no mandar un ack por cada mensaje de una ráfaga. */
 export const ACK_DEBOUNCE_MS = 500;
@@ -73,6 +73,18 @@ export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) 
     [members, profiles],
   );
 
+  // Roles del servidor para mencionar (`@rol`, CA2) y para mostrar el nombre del
+  // chip en los mensajes. Misma caché por servidor que los miembros.
+  const { roles } = useServerRoles(resolvedServerId);
+  const roleCandidates = useMemo<RoleMentionCandidate[]>(
+    () => roles.map((role) => ({ roleId: role.id, name: role.name })),
+    [roles],
+  );
+  const roleNames = useMemo(
+    () => Object.fromEntries(roles.map((role) => [role.id, role.name])),
+    [roles],
+  );
+
   return (
     <div className="message-view">
       <header className="message-view-header">
@@ -98,13 +110,18 @@ export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) 
         </div>
       )}
 
-      <MessageList conversation={conversation} currentUserId={currentUserId} />
+      <MessageList
+        conversation={conversation}
+        currentUserId={currentUserId}
+        roleNames={roleNames}
+      />
 
       <MessageComposer
         channelName={channel?.name}
         disabled={isReadOnly}
         mentionCandidates={mentionCandidates}
         onSend={conversation.send}
+        roleCandidates={roleCandidates}
       />
     </div>
   );

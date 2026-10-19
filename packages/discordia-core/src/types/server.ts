@@ -30,6 +30,25 @@ export interface ServerMembersPage {
   nextCursor: string | null;
 }
 
+/**
+ * Rol de un servidor (`GET /servers/{serverId}/roles`). `permissions` es el
+ * catálogo de servidores (ADMINISTRATOR, VIEW_CHANNEL, SEND_MESSAGES,
+ * CONNECT_VOICE, MENTION_ROLES).
+ */
+export interface ServerRole {
+  id: string;
+  serverId: string;
+  name: string;
+  position: number;
+  permissions: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServerRolesResponse {
+  data: ServerRole[];
+}
+
 export interface CreateServerInput {
   name: string;
 }

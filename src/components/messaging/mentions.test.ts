@@ -3,17 +3,24 @@ import { describe, expect, it } from 'vitest';
 import {
   activeMentionQuery,
   applyMention,
+  applyRoleMention,
   buildMentionToken,
+  buildRoleMentionToken,
+  extractMentionedRoleIds,
   extractMentionedUserIds,
   filterMentionCandidates,
+  filterRoleCandidates,
   isMentioned,
   mentionLabel,
   mentionsUser,
+  roleMentionLabel,
   splitMessageContent,
 } from '@discordia/core';
 
 const ANA = 'aaaaaaaa-1111-2222-3333-444444444444';
 const BETO = 'bbbbbbbb-1111-2222-3333-444444444444';
+const ROLE = 'cccccccc-1111-2222-3333-444444444444';
+const OTHER_ROLE = 'dddddddd-1111-2222-3333-444444444444';
 
 describe('splitMessageContent', () => {
   it('separa texto y menciones `<@userId>`', () => {
@@ -63,6 +70,39 @@ describe('splitMessageContent', () => {
     expect(splitMessageContent(`hola <@${ANA}>`, [BETO], BETO)).toEqual([
       { type: 'text', value: `hola <@${ANA}>` },
     ]);
+  });
+
+  it('separa las menciones de rol `<@&roleId>` junto a las de usuario', () => {
+    expect(splitMessageContent(`<@${ANA}> hola <@&${ROLE}>`, [ANA], null, [ROLE])).toEqual([
+      { type: 'mention', userId: ANA },
+      { type: 'text', value: ' hola ' },
+      { type: 'role', roleId: ROLE },
+    ]);
+  });
+
+  it('normaliza el roleId a minúsculas', () => {
+    expect(splitMessageContent(`<@&${ROLE.toUpperCase()}>`, undefined, null, [ROLE])).toEqual([
+      { type: 'role', roleId: ROLE },
+    ]);
+  });
+
+  it('con `mentionedRoles` sólo convierte los roles validados', () => {
+    expect(splitMessageContent(`hola <@&${ROLE}>`, undefined, null, [])).toEqual([
+      { type: 'text', value: `hola <@&${ROLE}>` },
+    ]);
+    expect(splitMessageContent(`hola <@&${ROLE}>`, undefined, null, [OTHER_ROLE])).toEqual([
+      { type: 'text', value: `hola <@&${ROLE}>` },
+    ]);
+    expect(splitMessageContent(`<@&${ROLE}> y <@&${OTHER_ROLE}>`, undefined, null, [ROLE])).toEqual(
+      [
+        { type: 'role', roleId: ROLE },
+        { type: 'text', value: ` y <@&${OTHER_ROLE}>` },
+      ],
+    );
+  });
+
+  it('sin `mentionedRoles` renderiza el rol de forma optimista', () => {
+    expect(splitMessageContent(`<@&${ROLE}>`)).toEqual([{ type: 'role', roleId: ROLE }]);
   });
 });
 
@@ -143,6 +183,52 @@ describe('mentionLabel', () => {
   });
 });
 
+describe('extractMentionedRoleIds', () => {
+  it('extrae, normaliza y deduplica los ids de rol', () => {
+    expect(
+      extractMentionedRoleIds(`<@&${ROLE}> y <@&${ROLE.toUpperCase()}> y <@&${OTHER_ROLE}>`),
+    ).toEqual([ROLE, OTHER_ROLE]);
+  });
+
+  it('ignora usuarios, @everyone y tokens inválidos', () => {
+    expect(extractMentionedRoleIds(`<@${ANA}> @everyone <@&role-1>`)).toEqual([]);
+  });
+});
+
+describe('filterRoleCandidates', () => {
+  const roles = [
+    { roleId: ROLE, name: 'Moderadores' },
+    { roleId: OTHER_ROLE, name: 'Staff' },
+  ];
+
+  it('filtra por nombre (sin distinguir mayúsculas)', () => {
+    expect(filterRoleCandidates(roles, 'MOD')).toEqual([roles[0]]);
+  });
+
+  it('filtra por prefijo del roleId', () => {
+    expect(filterRoleCandidates(roles, 'dddd')).toEqual([roles[1]]);
+  });
+
+  it('devuelve todos con consulta vacía, hasta el límite', () => {
+    expect(filterRoleCandidates(roles, '', 1)).toEqual([roles[0]]);
+  });
+});
+
+describe('applyRoleMention', () => {
+  it('reemplaza la consulta por el token de rol y deja el caret después', () => {
+    const result = applyRoleMention('hola @mod', 5, 9, { roleId: ROLE, name: 'Moderadores' });
+    expect(result.value).toBe(`hola ${buildRoleMentionToken(ROLE)} `);
+    expect(result.caret).toBe(5 + buildRoleMentionToken(ROLE).length + 1);
+  });
+});
+
+describe('roleMentionLabel', () => {
+  it('usa el nombre del rol o el id corto', () => {
+    expect(roleMentionLabel(ROLE, { [ROLE]: 'Moderadores' })).toBe('Moderadores');
+    expect(roleMentionLabel(ROLE, {})).toBe('cccccccc');
+  });
+});
+
 describe('extractMentionedUserIds', () => {
   it('extrae, normaliza y deduplica los ids', () => {
     expect(extractMentionedUserIds(`<@${ANA}> y <@${ANA.toUpperCase()}> y <@${BETO}>`)).toEqual([
@@ -153,5 +239,9 @@ describe('extractMentionedUserIds', () => {
 
   it('ignora tokens reservados y sin menciones devuelve []', () => {
     expect(extractMentionedUserIds('hola <@&role-1> @everyone')).toEqual([]);
+  });
+
+  it('ignora las menciones de rol', () => {
+    expect(extractMentionedUserIds(`<@&${ROLE}> <@${ANA}>`)).toEqual([ANA]);
   });
 });

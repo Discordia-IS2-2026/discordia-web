@@ -41,6 +41,7 @@ const editResponse: Message = {
   createdAt: CREATED_AT,
   reactionsCount: 0,
   mentions: [],
+  mentionedRoles: [],
 };
 
 const apply = (
@@ -104,5 +105,25 @@ describe('conversationReducer con eventos de mensajes desordenados', () => {
 
     expect(state.pending).toEqual([]);
     expect(state.messages[0]).toMatchObject({ content: 'Hola a todos', edited: true });
+  });
+
+  it('guarda mentionedRoles del created y los conserva en updated', () => {
+    const mentionRole = 'dddddddd-1111-2222-3333-444444444444';
+
+    const createdState = apply(asEvents(created({ mentionedRoles: [mentionRole] })));
+    expect(createdState.messages[0]?.mentionedRoles).toEqual([mentionRole]);
+
+    const updatedState = apply(asEvents(created({ mentionedRoles: [mentionRole] }), updated()));
+    expect(updatedState.messages[0]?.mentionedRoles).toEqual([mentionRole]);
+  });
+
+  it('limpia mentions y mentionedRoles al borrar', () => {
+    const mentionRole = 'dddddddd-1111-2222-3333-444444444444';
+
+    const state = apply(
+      asEvents(created({ mentions: [AUTHOR], mentionedRoles: [mentionRole] }), deleted()),
+    );
+
+    expect(state.messages[0]).toMatchObject({ mentions: [], mentionedRoles: [], deleted: true });
   });
 });

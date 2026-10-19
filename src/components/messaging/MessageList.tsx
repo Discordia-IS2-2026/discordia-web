@@ -5,6 +5,7 @@ import type { UseChannelRealtimeResult } from '@discordia/core';
 import {
   extractMentionedUserIds,
   mentionLabel,
+  roleMentionLabel,
   splitMessageContent,
   useUserProfiles,
 } from '@discordia/core';
@@ -12,9 +13,11 @@ import {
 interface MessageListProps {
   conversation: UseChannelRealtimeResult;
   currentUserId: string | null;
+  /** Nombres de los roles mencionados (`<@&roleId>`) por id (CA2). */
+  roleNames?: Record<string, string>;
 }
 
-export function MessageList({ conversation, currentUserId }: MessageListProps) {
+export function MessageList({ conversation, currentUserId, roleNames = {} }: MessageListProps) {
   const {
     messages,
     pending,
@@ -159,6 +162,7 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
               onRemove={remove}
               onToggleReaction={toggleReaction}
               reactionDetail={reactionDetails[message.messageId] ?? {}}
+              roleNames={roleNames}
             />
           ))}
 
@@ -184,14 +188,23 @@ export function MessageList({ conversation, currentUserId }: MessageListProps) {
                 </div>
                 <p className="message-content">
                   {splitMessageContent(item.content, extractMentionedUserIds(item.content)).map(
-                    (segment, index) =>
-                      segment.type === 'mention' ? (
-                        <span className="mention" key={`mention-${index}`}>
-                          @{mentionLabel(segment.userId, profiles)}
-                        </span>
-                      ) : (
-                        <span key={`text-${index}`}>{segment.value}</span>
-                      ),
+                    (segment, index) => {
+                      if (segment.type === 'mention') {
+                        return (
+                          <span className="mention" key={`mention-${index}`}>
+                            @{mentionLabel(segment.userId, profiles)}
+                          </span>
+                        );
+                      }
+                      if (segment.type === 'role') {
+                        return (
+                          <span className="mention mention-role" key={`role-${index}`}>
+                            @{roleMentionLabel(segment.roleId, roleNames)}
+                          </span>
+                        );
+                      }
+                      return <span key={`text-${index}`}>{segment.value}</span>;
+                    },
                   )}
                 </p>
                 {item.status === 'failed' && (

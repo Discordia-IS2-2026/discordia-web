@@ -3140,6 +3140,13 @@ code {
   object-fit: cover;
 }
 
+/* Mención de rol (`<@&roleId>`, CA2): mismo chip, sin avatar. */
+.mention-chip-role {
+  padding: 0 4px;
+  color: #f0d38b;
+  background: rgb(214 158 89 / 20%);
+}
+
 .chat-send-button {
   flex: 0 0 auto;
   border-radius: 8px;
@@ -3482,6 +3489,11 @@ code {
   background: #595dd6;
 }
 
+.message-content .mention-role {
+  color: #f0d38b;
+  background: rgb(214 158 89 / 20%);
+}
+
 .mention-autocomplete {
   position: relative;
   z-index: 20;
@@ -3533,6 +3545,20 @@ code {
   width: 24px;
   height: 24px;
   object-fit: cover;
+}
+
+.mention-option-role {
+  border-radius: 6px;
+  color: #f0d38b;
+  background: rgb(214 158 89 / 20%);
+}
+
+.mention-option-kind {
+  margin-left: auto;
+  color: #8f93a0;
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .mention-option.active,
@@ -3632,7 +3658,7 @@ code {
   align-items: center;
   gap: 8px;
   min-height: 24px;
-  color: #b4b8c2; 
+  color: #b4b8c2;
   font-size: 0.8rem;
 }
 .voice-participant-avatar {
@@ -3652,7 +3678,9 @@ code {
 }
 .voice-participant-speaking .voice-participant-avatar {
   /* aro verde: esta hablando ahora */
-  box-shadow: 0 0 0 2px #16191f, 0 0 0 4px #3ba55d;
+  box-shadow:
+    0 0 0 2px #16191f,
+    0 0 0 4px #3ba55d;
 }
 .voice-participant-name {
   overflow: hidden;

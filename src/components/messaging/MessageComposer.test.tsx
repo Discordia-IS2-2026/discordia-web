@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MessageComposer } from './MessageComposer';
-import type { MentionCandidate } from '@discordia/core';
+import type { MentionCandidate, RoleMentionCandidate } from '@discordia/core';
 
 const candidates: MentionCandidate[] = [
   {
@@ -12,6 +12,10 @@ const candidates: MentionCandidate[] = [
     avatarUrl: 'https://cdn.test/ana.png',
   },
   { userId: 'bbbbbbbb-1111-2222-3333-444444444444', name: 'Beto' },
+];
+
+const roleCandidates: RoleMentionCandidate[] = [
+  { roleId: 'cccccccc-1111-2222-3333-444444444444', name: 'Moderadores' },
 ];
 
 const editor = () => screen.getByLabelText('Mensaje para #general') as HTMLElement;
@@ -79,5 +83,47 @@ describe('MessageComposer', () => {
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
     expect(onSend).toHaveBeenCalledWith(`hola <@${candidates[0].userId}>`);
+  });
+
+  it('ofrece roles además de miembros cuando hay `roleCandidates`', () => {
+    render(
+      <MessageComposer
+        channelName="general"
+        mentionCandidates={candidates}
+        onSend={vi.fn()}
+        roleCandidates={roleCandidates}
+      />,
+    );
+
+    typeText('@mod');
+
+    expect(screen.getByRole('option', { name: '@Moderadores' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '@Ana' })).not.toBeInTheDocument();
+  });
+
+  it('inserta el rol como chip y envía el token `<@&roleId>`', async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    render(
+      <MessageComposer
+        channelName="general"
+        mentionCandidates={candidates}
+        onSend={onSend}
+        roleCandidates={roleCandidates}
+      />,
+    );
+
+    typeText('hola @mod');
+    fireEvent.mouseDown(screen.getByRole('option', { name: '@Moderadores' }));
+
+    const chip = editor().querySelector('.mention-chip-role');
+    expect(chip).not.toBeNull();
+    expect(chip).toHaveAttribute('data-role-id', roleCandidates[0].roleId);
+    expect(chip).toHaveTextContent('@Moderadores');
+    expect(editor().textContent).not.toContain(roleCandidates[0].roleId);
+
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    expect(onSend).toHaveBeenCalledWith(`hola <@&${roleCandidates[0].roleId}>`);
   });
 });

@@ -12,6 +12,7 @@ const message: Message = {
   authorId: AUTHOR_ID,
   content: 'bocaaa',
   mentions: [],
+  mentionedRoles: [],
   edited: false,
   deleted: false,
   createdAt: '2026-09-25T16:32:00Z',
@@ -122,7 +123,7 @@ describe('MessageItem', () => {
     expect(document.querySelector('.message-row.mentioned')).not.toBeNull();
   });
 
-  it('deja los tokens reservados (<@&roleId>, @everyone) como texto', () => {
+  it('deja como texto los tokens malformados y @everyone', () => {
     render(
       <MessageItem
         {...handlers}
@@ -133,6 +134,71 @@ describe('MessageItem', () => {
     );
 
     expect(screen.getByText('hola <@&role-1> @everyone')).toBeInTheDocument();
+  });
+
+  it('renderiza una mención de rol validada como chip con su nombre', () => {
+    const roleId = 'dddddddd-1111-2222-3333-444444444444';
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        message={{
+          ...message,
+          content: `hola <@&${roleId}>`,
+          mentions: [],
+          mentionedRoles: [roleId],
+        }}
+        reactionDetail={{}}
+        roleNames={{ [roleId]: 'Moderadores' }}
+      />,
+    );
+
+    const chip = screen.getByText('@Moderadores');
+    expect(chip).toHaveClass('mention', 'mention-role');
+    expect(screen.queryByText(`<@&${roleId}>`)).not.toBeInTheDocument();
+    // La mención a un rol no resalta el mensaje: el backend expande a los miembros
+    // en `mentions`, así que el resaltado sigue siendo por usuario.
+    expect(document.querySelector('.message-row.mentioned')).toBeNull();
+  });
+
+  it('usa el id corto si todavía no se cargaron los roles', () => {
+    const roleId = 'dddddddd-1111-2222-3333-444444444444';
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        message={{
+          ...message,
+          content: `hola <@&${roleId}>`,
+          mentions: [],
+          mentionedRoles: [roleId],
+        }}
+        reactionDetail={{}}
+      />,
+    );
+
+    expect(screen.getByText('@dddddddd')).toHaveClass('mention-role');
+  });
+
+  it('muestra como texto plano un rol que el backend no validó', () => {
+    const roleId = 'dddddddd-1111-2222-3333-444444444444';
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        message={{
+          ...message,
+          content: `hola <@&${roleId}>`,
+          mentions: [],
+          mentionedRoles: [],
+        }}
+        reactionDetail={{}}
+        roleNames={{ [roleId]: 'Moderadores' }}
+      />,
+    );
+
+    expect(screen.getByText(`hola <@&${roleId}>`)).toBeInTheDocument();
+    expect(document.querySelector('.message-content .mention-role')).toBeNull();
   });
 
   it('muestra como texto plano un token que el backend no validó (no-miembro)', () => {

@@ -10,6 +10,7 @@ import type {
   Server,
   ServerListResponse,
   ServerMembersPage,
+  ServerRolesResponse,
   ServerSummary,
   UpdateChannelInput,
   ServerBansPage,
@@ -38,6 +39,11 @@ export const serversApi = {
   leave: (serverId: string) =>
     apiClient.delete<LeaveServerResponse>(`/servers/${encodeURIComponent(serverId)}/members/me`, {
       headers: getAuthHeaders(),
+    }),
+  listRoles: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<ServerRolesResponse>(`/servers/${encodeURIComponent(serverId)}/roles`, {
+      headers: getAuthHeaders(),
+      signal,
     }),
   delete: (serverId: string, confirmationName: string) =>
     apiClient.delete<void>(`/servers/${encodeURIComponent(serverId)}`, {

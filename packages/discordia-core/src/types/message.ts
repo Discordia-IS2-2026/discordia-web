@@ -7,6 +7,11 @@ export interface Message {
   content: string;
   /** userIds mencionados (`<@userId>` en `content`); resueltos y validados por el backend. */
   mentions: string[];
+  /**
+   * roleIds mencionados (`<@&roleId>` en `content`); validados por el backend (CA2).
+   * `mentions` ya incluye a los miembros expandidos de estos roles.
+   */
+  mentionedRoles: string[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;
@@ -57,6 +62,11 @@ export interface MessageEvent {
    * `message.deleted` se omite y se conserva (o se limpia si el mensaje fue borrado).
    */
   mentions?: string[];
+  /**
+   * roleIds mencionados (`<@&roleId>`). Solo viaja en `message.created`, junto con
+   * `mentions`; en updated/deleted se omite y se conserva (o se limpia al borrar).
+   */
+  mentionedRoles?: string[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;

@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
-import { mentionLabel, mentionsUser, splitMessageContent } from '@discordia/core';
+import { mentionLabel, mentionsUser, roleMentionLabel, splitMessageContent } from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
 
 import { quickSuggestions, rememberReaction, useRecentReactions } from './recentEmojis';
@@ -63,6 +63,8 @@ interface MessageItemProps {
   author?: PublicUser;
   /** Perfiles de los usuarios mencionados en el contenido (id -> perfil). */
   mentionedUsers?: Record<string, PublicUser>;
+  /** Nombres de los roles mencionados (`<@&roleId>`) por id (CA2). */
+  roleNames?: Record<string, string>;
   reactionDetail: Record<string, string[]>;
   onEdit: (messageId: string, content: string) => Promise<void>;
   onRemove: (messageId: string) => Promise<void>;
@@ -75,6 +77,7 @@ export function MessageItem({
   currentUserId,
   author,
   mentionedUsers = {},
+  roleNames = {},
   reactionDetail,
   onEdit,
   onRemove,
@@ -313,19 +316,31 @@ export function MessageItem({
           </div>
         ) : (
           <p className={`message-content${mentionsCurrentUser ? ' mentioned' : ''}`}>
-            {splitMessageContent(message.content, message.mentions, message.authorId).map(
-              (segment, index) =>
-                segment.type === 'mention' ? (
+            {splitMessageContent(
+              message.content,
+              message.mentions,
+              message.authorId,
+              message.mentionedRoles,
+            ).map((segment, index) => {
+              if (segment.type === 'mention') {
+                return (
                   <span
                     className={`mention${segment.userId === currentUserId ? ' mention-own' : ''}`}
                     key={`mention-${index}`}
                   >
                     @{mentionLabel(segment.userId, mentionedUsers)}
                   </span>
-                ) : (
-                  <span key={`text-${index}`}>{segment.value}</span>
-                ),
-            )}
+                );
+              }
+              if (segment.type === 'role') {
+                return (
+                  <span className="mention mention-role" key={`role-${index}`}>
+                    @{roleMentionLabel(segment.roleId, roleNames)}
+                  </span>
+                );
+              }
+              return <span key={`text-${index}`}>{segment.value}</span>;
+            })}
           </p>
         )}
 

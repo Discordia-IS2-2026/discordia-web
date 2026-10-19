@@ -101,6 +101,41 @@ describe('MessageComposer', () => {
     expect(screen.queryByRole('option', { name: '@Ana' })).not.toBeInTheDocument();
   });
 
+  it('no ofrece @everyone si el usuario no tiene permiso (CA3)', () => {
+    render(
+      <MessageComposer channelName="general" mentionCandidates={candidates} onSend={vi.fn()} />,
+    );
+
+    typeText('@every');
+
+    expect(screen.queryByRole('option', { name: '@everyone' })).not.toBeInTheDocument();
+  });
+
+  it('ofrece @everyone con permiso, lo inserta como texto y lo envía (CA3)', async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    render(
+      <MessageComposer
+        canMentionEveryone
+        channelName="general"
+        mentionCandidates={candidates}
+        onSend={onSend}
+      />,
+    );
+
+    typeText('hola @every');
+
+    const option = screen.getByRole('option', { name: '@everyone' });
+    fireEvent.mouseDown(option);
+
+    expect(editor()).toHaveTextContent('hola @everyone');
+    expect(editor().querySelector('.mention-chip')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Enviar' }));
+
+    expect(onSend).toHaveBeenCalledWith('hola @everyone');
+  });
+
   it('inserta el rol como chip y envía el token `<@&roleId>`', async () => {
     const user = userEvent.setup();
     const onSend = vi.fn().mockResolvedValue(undefined);

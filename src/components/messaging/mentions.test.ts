@@ -10,6 +10,7 @@ import {
   extractMentionedUserIds,
   filterMentionCandidates,
   filterRoleCandidates,
+  isEveryoneMentionQuery,
   isMentioned,
   mentionLabel,
   mentionsUser,
@@ -128,6 +129,20 @@ describe('splitMessageContent', () => {
 
   it('sin `mentionedRoles` renderiza el rol de forma optimista', () => {
     expect(splitMessageContent(`<@&${ROLE}>`)).toEqual([{ type: 'role', roleId: ROLE }]);
+  });
+});
+
+describe('isEveryoneMentionQuery', () => {
+  it('matchea la consulta vacía y los prefijos de everyone (CA3)', () => {
+    for (const query of ['', 'e', 'ev', 'EVERY', 'everyone']) {
+      expect(isEveryoneMentionQuery(query)).toBe(true);
+    }
+  });
+
+  it('no matchea texto que no es prefijo de everyone', () => {
+    for (const query of ['everyonefoo', 'ana', 'x']) {
+      expect(isEveryoneMentionQuery(query)).toBe(false);
+    }
   });
 });
 

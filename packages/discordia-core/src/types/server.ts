@@ -58,6 +58,12 @@ export interface DefaultPermissions {
   serverId: string;
   permissions: string[];
   canManage: boolean;
+  /**
+   * Permisos efectivos del usuario actual (defaults + roles, todo el catálogo
+   * para owner/ADMINISTRATOR). Puede faltar contra un servidor viejo; en ese
+   * caso la UI no ofrece `@everyone`.
+   */
+  actorPermissions?: string[];
 }
 
 export interface CreateServerInput {

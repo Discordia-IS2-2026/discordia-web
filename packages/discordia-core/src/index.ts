@@ -20,6 +20,7 @@ export {
   extractMentionedUserIds,
   filterMentionCandidates,
   filterRoleCandidates,
+  isEveryoneMentionQuery,
   isMentioned,
   mentionLabel,
   mentionsUser,
@@ -71,6 +72,8 @@ export { clearServerMembersCache, useServerMembers } from './servers/useServerMe
 export type { UseServerMembersResult } from './servers/useServerMembers';
 export { clearServerRolesCache, useServerRoles } from './servers/useServerRoles';
 export type { UseServerRolesResult } from './servers/useServerRoles';
+export { clearServerPermissionsCache, useServerPermissions } from './servers/useServerPermissions';
+export type { UseServerPermissionsResult } from './servers/useServerPermissions';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
 export { readStatesApi } from './api/readStates';

@@ -181,6 +181,16 @@ export const roleMentionLabel = (roleId: string, roles: Readonly<Record<string, 
   roles[roleId] ?? roleId.slice(0, 8);
 
 /**
+ * `true` si la consulta activa puede completarse con `@everyone` (CA3). Se
+ * compara por prefijo y sin distinguir mayúsculas: `@`, `@ev` y `@Everyone`
+ * matchean; `@everyonefoo` no. El composer además exige `MENTION_EVERYONE`.
+ */
+export const isEveryoneMentionQuery = (query: string): boolean => {
+  const needle = query.trim().toLowerCase();
+  return needle.length <= 'everyone'.length && 'everyone'.startsWith(needle);
+};
+
+/**
  * Consulta de mención activa antes del cursor (el `@algo` que se está escribiendo),
  * o `null` si no hay una. `start` es el índice del `@` en el texto. Aplica tanto a
  * usuarios como a roles: el usuario escribe `@` y el composer ofrece ambos.

@@ -4,7 +4,7 @@ import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
 import { useAuth } from '@discordia/core';
 import { useChannelRealtime, useUnread } from '@discordia/core';
-import { useServerMembers, useServerRoles } from '@discordia/core';
+import { useServerMembers, useServerPermissions, useServerRoles } from '@discordia/core';
 import { useUserProfiles } from '@discordia/core';
 import type { Channel, MentionCandidate, RoleMentionCandidate } from '@discordia/core';
 
@@ -80,6 +80,12 @@ export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) 
     () => roles.map((role) => ({ roleId: role.id, name: role.name })),
     [roles],
   );
+
+  // CA3: el autocompletado ofrece `@everyone` solo si el backend confirma que el
+  // usuario tiene MENTION_EVERYONE (por default o por rol). Ante error, no se ofrece.
+  const { permissions } = useServerPermissions(resolvedServerId);
+  const canMentionEveryone =
+    permissions?.actorPermissions?.includes('MENTION_EVERYONE') ?? permissions?.canManage ?? false;
   const roleNames = useMemo(
     () => Object.fromEntries(roles.map((role) => [role.id, role.name])),
     [roles],
@@ -119,6 +125,7 @@ export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) 
       <MessageComposer
         channelName={channel?.name}
         disabled={isReadOnly}
+        canMentionEveryone={canMentionEveryone}
         mentionCandidates={mentionCandidates}
         onSend={conversation.send}
         roleCandidates={roleCandidates}

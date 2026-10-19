@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -66,13 +66,14 @@ const event: DirectEvent = {
 };
 
 function EventProbe() {
-  const { subscribe, isConnected } = useSessionDirectMessagesRealtime();
+  const { subscribe, isConnected, syncVersion } = useSessionDirectMessagesRealtime();
   const [lastEvent, setLastEvent] = useState('none');
   useEffect(() => subscribe((received) => setLastEvent(received.eventId)), [subscribe]);
   return (
     <>
       <span data-testid="last-event">{lastEvent}</span>
       <span data-testid="connected">{String(isConnected)}</span>
+      <span data-testid="sync-version">{syncVersion}</span>
     </>
   );
 }
@@ -118,7 +119,11 @@ beforeEach(() => {
     const handlers = new Map<string, (event?: unknown) => void>();
     const socket = {
       handlers,
-      connect: vi.fn(() => handlers.get('connect')?.()),
+      connected: false,
+      connect: vi.fn(() => {
+        socket.connected = true;
+        handlers.get('connect')?.();
+      }),
       disconnect: vi.fn(),
       on: vi.fn((name: string, listener: (event?: unknown) => void) =>
         handlers.set(name, listener),
@@ -169,6 +174,21 @@ describe('session DM connection', () => {
 
     view.unmount();
     expect(socket.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not resync when the tab regains focus, only when the socket reconnects', async () => {
+    render(<TestApp />);
+    await waitFor(() => expect(screen.getByTestId('connected')).toHaveTextContent('true'));
+    expect(screen.getByTestId('sync-version')).toHaveTextContent('1');
+
+    act(() => {
+      fireEvent(window, new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.getByTestId('sync-version')).toHaveTextContent('1');
+
+    act(() => sockets.clients[0]!.handlers.get('connect')?.());
+    expect(screen.getByTestId('sync-version')).toHaveTextContent('2');
   });
 
   it('does not deliver another pair of users private events to session consumers', async () => {

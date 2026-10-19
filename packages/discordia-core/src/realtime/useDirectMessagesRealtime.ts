@@ -90,27 +90,16 @@ export function useDirectMessagesRealtime(onEvent: Listener): DirectMessagesReal
     socket.on('connect_error', failed);
     socket.io.on('reconnect_attempt', refreshToken);
     EVENTS.forEach((type) => socket.on(type, eventReceived));
+    // Sin resincronizar al volver a la pestaña: con el socket conectado no se pierde
+    // nada, y recargar mostraba el chat como si se refrescara. Solo `connected`
+    // (conexión inicial y reconexiones) reconcilia lo que pasó offline.
     const timer = setTimeout(() => socket.connect(), 0);
-    const resume = () => {
-      if (socket.connected) setSyncVersion((version) => version + 1);
-    };
-    const visibility = () => {
-      if (document.visibilityState === 'visible') resume();
-    };
-    if (typeof window !== 'undefined' && window.addEventListener) {
-      window.addEventListener('focus', resume);
-      document.addEventListener('visibilitychange', visibility);
-    }
     return () => {
       cancelled = true;
       clearTimeout(timer);
       socket.removeAllListeners();
       socket.io.off('reconnect_attempt', refreshToken);
       socket.disconnect();
-      if (typeof window !== 'undefined' && window.removeEventListener) {
-        window.removeEventListener('focus', resume);
-        document.removeEventListener('visibilitychange', visibility);
-      }
       setIsConnected(false);
     };
   }, [userId, accessToken]);

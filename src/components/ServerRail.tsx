@@ -4,6 +4,7 @@ import { useUnread } from '@discordia/core';
 import type { ServerSummary } from '@discordia/core';
 
 import { MentionBadge } from './MentionBadge';
+import { unreadMessagesLabel } from './mentionCount';
 
 interface ServerRailProps {
   servers: ServerSummary[];
@@ -29,7 +30,11 @@ export function ServerRail({
   onCreateServer,
   onRetry,
 }: ServerRailProps) {
-  const { unreadServerIds, serverMentionCount } = useUnread();
+  const { unreadServerIds, serverMentionCount, totalDirectUnreadCount } = useUnread();
+  const directsLabel =
+    totalDirectUnreadCount > 0
+      ? `Mensajes directos, ${unreadMessagesLabel(totalDirectUnreadCount)}`
+      : 'Mensajes directos';
 
   return (
     <aside className="server-rail" aria-label="Servidores">
@@ -37,8 +42,13 @@ export function ServerRail({
         <span aria-hidden="true">D</span>
       </NavLink>
       <div className="rail-divider" />
-      <NavLink className="server-button" to="/messages" aria-label="Mensajes directos" title="Mensajes directos">
+      <NavLink className="server-button" to="/messages" aria-label={directsLabel} title={directsLabel}>
         <span aria-hidden="true">✉</span>
+        <MentionBadge
+          className="server-mention-badge"
+          count={totalDirectUnreadCount}
+          label={unreadMessagesLabel}
+        />
       </NavLink>
       <nav className="server-list" aria-label="Tus servidores">
         {isLoading && servers.length === 0 && (

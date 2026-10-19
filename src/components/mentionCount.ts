@@ -9,3 +9,8 @@ export function formatMentionCount(count: number, max = MAX_VISIBLE_MENTIONS): s
 export function mentionCountLabel(count: number): string {
   return count === 1 ? '1 mención' : `${count} menciones`;
 }
+
+/** Texto accesible de DMs sin leer: "1 mensaje sin leer", "3 mensajes sin leer". */
+export function unreadMessagesLabel(count: number): string {
+  return count === 1 ? '1 mensaje sin leer' : `${count} mensajes sin leer`;
+}

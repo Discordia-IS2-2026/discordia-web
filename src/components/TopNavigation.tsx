@@ -29,8 +29,9 @@ export function TopNavigation({
   mentionCount = 0,
 }: TopNavigationProps) {
   const isDirectMessages = Boolean(useMatch('/messages/*'));
-  const { unreadServerIds } = useUnread();
-  const hasUnread = unreadServerIds.size > 0;
+  const { unreadServerIds, totalDirectUnreadCount } = useUnread();
+  // El punto incluye los DMs; el badge de la campana sigue contando solo menciones.
+  const hasUnread = unreadServerIds.size > 0 || totalDirectUnreadCount > 0;
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
 

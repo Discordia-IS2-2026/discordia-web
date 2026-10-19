@@ -4,13 +4,19 @@ import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-d
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AuthContext,
+  UnreadContext,
   clearUserProfilesCache,
   configureDiscordia,
   createMemoryStorage,
   removeStoredSession,
   storeSession,
 } from '@discordia/core';
-import type { AuthContextValue, DirectConversation, DirectMessage } from '@discordia/core';
+import type {
+  AuthContextValue,
+  DirectConversation,
+  DirectMessage,
+  UnreadContextValue,
+} from '@discordia/core';
 import { DirectMessagesPage } from './DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 
@@ -95,19 +101,29 @@ function Shell() {
     </>
   );
 }
-function open(path = `/messages/${CHAT}`) {
+function routes(path: string) {
+  return (
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route element={<Shell />}>
+          <Route path="messages" element={<DirectMessagesPage />} />
+          <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />
+          <Route path="messages/:conversationId" element={<DirectMessagesPage />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  );
+}
+/** Sin `unread` usa el contexto por defecto (sin no leídos), como antes. */
+function open(path = `/messages/${CHAT}`, unread?: UnreadContextValue) {
   return render(
     <AuthContext.Provider value={auth}>
       <DirectMessagesRealtimeProvider>
-        <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route element={<Shell />}>
-              <Route path="messages" element={<DirectMessagesPage />} />
-              <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />
-              <Route path="messages/:conversationId" element={<DirectMessagesPage />} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
+        {unread ? (
+          <UnreadContext.Provider value={unread}>{routes(path)}</UnreadContext.Provider>
+        ) : (
+          routes(path)
+        )}
       </DirectMessagesRealtimeProvider>
     </AuthContext.Provider>,
   );
@@ -308,6 +324,19 @@ afterEach(() => {
 });
 
 describe('first Web version of direct messages', () => {
+  it('logs out from the same icon button used in servers', async () => {
+    const user = userEvent.setup();
+    vi.mocked(auth.logout).mockClear();
+    open();
+    await screen.findByText('Primer mensaje privado');
+
+    const button = screen.getByRole('button', { name: 'Cerrar sesión' });
+    expect(button.querySelector('svg')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Salir' })).toBeNull();
+    await user.click(button);
+    expect(auth.logout).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the own-block notice and locks sending until confirmed unblocking', async () => {
     const user = userEvent.setup();
     open();
@@ -754,5 +783,70 @@ describe('first Web version of direct messages', () => {
     await user.click(await screen.findByTitle('Quitar mi reacción'));
     await waitFor(() => expect(requests.some((item) => item.method === 'DELETE')).toBe(true));
     expect(screen.queryByTitle('Quitar mi reacción')).not.toBeInTheDocument();
+  });
+});
+
+describe('unread direct messages', () => {
+  const unread = (overrides: Partial<UnreadContextValue> = {}): UnreadContextValue => ({
+    isChannelUnread: () => false,
+    unreadServerIds: new Set(),
+    unreadByServer: [],
+    channelMentionCount: () => 0,
+    serverMentionCount: () => 0,
+    totalMentionCount: 0,
+    directUnreadCount: () => 0,
+    totalDirectUnreadCount: 0,
+    unreadDirects: [],
+    markChannelRead: vi.fn(),
+    markDirectRead: vi.fn(),
+    markAllRead: vi.fn(async () => undefined),
+    setActiveChannel: vi.fn(),
+    setActiveConversation: vi.fn(),
+    ...overrides,
+  });
+
+  it('shows the unread count of a conversation in the list, highlighted', async () => {
+    open('/messages', unread({ directUnreadCount: (id) => (id === CHAT ? 2 : 0) }));
+
+    const link = await screen.findByRole('link', { name: /Juan/ });
+    expect(link).toHaveClass('unread');
+    const badge = within(link).getByRole('img', { name: '2 mensajes sin leer' });
+    expect(badge).toHaveTextContent('2');
+    expect(badge).toHaveClass('mention-count-badge', 'direct-unread-badge');
+  });
+
+  it('never shows the open conversation as unread', async () => {
+    open(`/messages/${CHAT}`, unread({ directUnreadCount: () => 2 }));
+
+    const link = await screen.findByRole('link', { name: /Juan/ });
+    expect(link).toHaveClass('selected');
+    expect(link).not.toHaveClass('unread');
+    expect(within(link).queryByRole('img', { name: /sin leer/ })).toBeNull();
+  });
+
+  it('registers the open conversation and acks its last message after the debounce', async () => {
+    const value = unread();
+    const { unmount } = open(`/messages/${CHAT}`, value);
+
+    expect(await screen.findByText('Primer mensaje privado')).toBeVisible();
+    expect(value.setActiveConversation).toHaveBeenCalledWith(CHAT);
+    await waitFor(() => expect(value.markDirectRead).toHaveBeenCalledWith(CHAT, initial.messageId));
+
+    unmount();
+    expect(value.setActiveConversation).toHaveBeenLastCalledWith(null);
+  });
+
+  it('does not ack while the tab is hidden', async () => {
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    try {
+      const value = unread();
+      open(`/messages/${CHAT}`, value);
+
+      expect(await screen.findByText('Primer mensaje privado')).toBeVisible();
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      expect(value.markDirectRead).not.toHaveBeenCalled();
+    } finally {
+      visibility.mockRestore();
+    }
   });
 });

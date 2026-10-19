@@ -13,8 +13,19 @@ export interface UnreadServer {
   channels: UnreadChannel[];
 }
 
+/** Conversación de mensajes directos con DMs sin leer (`directs` de GET /read-states). */
+export interface UnreadDirect {
+  conversationId: string;
+  /** Último mensaje de la conversación, de cualquiera de los dos participantes. */
+  lastMessageAt: string;
+  /** DMs recibidos posteriores al punto de lectura (siempre >= 1). */
+  unreadCount: number;
+}
+
 export interface ReadStatesResponse {
   servers: UnreadServer[];
+  /** Un backend anterior a los DMs no lo manda. */
+  directs?: UnreadDirect[];
 }
 
 /** Socket de notificaciones: hubo un mensaje nuevo en un canal de un servidor del usuario. */
@@ -51,4 +62,25 @@ export interface UnreadEntry {
   lastMessageAt: string;
   /** Menciones sin leer en el canal. */
   mentionCount: number;
+}
+
+/** Socket de notificaciones: DM nuevo para el usuario (nunca le llega al remitente). */
+export interface DmActivityEvent {
+  conversationId: string;
+  senderId: string;
+  /** timeuuid del mensaje. */
+  messageId: string;
+  /** createdAt del mensaje (ISO 8601). */
+  createdAt: string;
+}
+
+/**
+ * Socket de notificaciones: el punto de lectura del usuario en una conversación
+ * avanzó (ack de DM o un DM propio, en esta u otra pestaña/dispositivo).
+ */
+export interface DmReadStateUpdatedEvent {
+  conversationId: string;
+  lastReadAt: string;
+  /** DMs que siguen sin leer en la conversación. */
+  unreadCount: number;
 }

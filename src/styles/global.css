@@ -47,7 +47,7 @@
 }
 .direct-inbox-heading h1 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 0.94rem;
 }
 .direct-connection-status {
   margin: 0;
@@ -77,12 +77,32 @@
   border-radius: 8px;
   text-decoration: none;
   color: #dadbe5;
-  overflow-wrap: anywhere;
+  font-size: 0.86rem;
 }
 .direct-conversation-link:hover,
 .direct-conversation-link.selected {
   background: #292b3a;
   color: #fff;
+}
+/* Conversación con DMs sin leer: nombre en blanco y negrita, como los canales. */
+.direct-conversation-link.unread {
+  color: #f4f5f7;
+  font-weight: 700;
+}
+/* Mismo tamaño y peso que los nombres de la lista de miembros del servidor. */
+.direct-conversation-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.direct-conversation-link.unread .direct-conversation-name {
+  font-weight: 700;
+}
+.direct-unread-badge {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 .direct-avatar {
   display: grid;
@@ -93,6 +113,7 @@
   background: #6266e8;
   flex-shrink: 0;
   overflow: hidden;
+  font-size: 0.84rem;
 }
 .direct-avatar img {
   width: 100%;
@@ -1235,6 +1256,16 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.notifications-direct-avatar {
+  width: 20px;
+  height: 20px;
+  font-size: 0.65rem;
+}
+
+.notifications-direct-badge {
+  flex-shrink: 0;
 }
 
 .notifications-channel-link time {
@@ -3295,10 +3326,18 @@ code {
   padding: 2px 0;
   color: inherit;
   background: transparent;
+  /* El textarea no hereda la fuente (la regla global es solo para button/input). */
+  font-family: inherit;
   font-size: 0.84rem;
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Mismo placeholder que .chat-input:empty::before (compositor de canales). */
+.chat-composer textarea::placeholder {
+  color: #6e737f;
+  opacity: 1;
 }
 
 .chat-input {

@@ -1,8 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { getUserErrorMessage, serversApi, useUnread } from '@discordia/core';
+import {
+  directMessagesApi,
+  getUserErrorMessage,
+  serversApi,
+  useAuth,
+  useUnread,
+} from '@discordia/core';
 import type { Channel, ServerSummary } from '@discordia/core';
+import { directPeerId, directPeerName, useDirectPeerProfiles } from '../hooks/useDirectPeers';
+import { DirectAvatar } from './DirectAvatar';
+import { MentionBadge } from './MentionBadge';
+import { unreadMessagesLabel } from './mentionCount';
 
 interface NotificationsPanelProps {
   id: string;
@@ -16,10 +26,15 @@ function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 }
 
-/** Canales sin leer agrupados por servidor, con link a cada uno y "marcar todo como leído". */
+/**
+ * Canales sin leer agrupados por servidor y DMs sin leer, con link a cada uno y
+ * "marcar todo como leído" (el ack-all limpia los dos).
+ */
 export function NotificationsPanel({ id, servers, channels, onClose }: NotificationsPanelProps) {
-  const { unreadByServer, markAllRead } = useUnread();
+  const { user } = useAuth();
+  const { unreadByServer, unreadDirects, markAllRead } = useUnread();
   const [channelNames, setChannelNames] = useState<Record<string, string>>({});
+  const [participants, setParticipants] = useState<Record<string, string[]>>({});
   const [isMarking, setIsMarking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,6 +67,37 @@ export function NotificationsPanel({ id, servers, channels, onClose }: Notificat
     return () => controller.abort();
   }, [missingServerIds]);
 
+  // Participantes de las conversaciones sin leer: el read-state solo trae el id.
+  const missingConversationIds = unreadDirects
+    .filter((direct) => !(direct.conversationId in participants))
+    .map((direct) => direct.conversationId)
+    .join(',');
+
+  useEffect(() => {
+    if (!missingConversationIds) return;
+    const controller = new AbortController();
+    for (const conversationId of missingConversationIds.split(',')) {
+      directMessagesApi
+        .getConversation(conversationId, controller.signal)
+        .then((conversation) =>
+          setParticipants((current) => ({
+            ...current,
+            [conversationId]: conversation.participantIds,
+          })),
+        )
+        .catch(() => {
+          // Sin participantes se muestra un nombre genérico: el link sigue funcionando.
+        });
+    }
+    return () => controller.abort();
+  }, [missingConversationIds]);
+
+  const knownConversations = useMemo(
+    () => Object.values(participants).map((participantIds) => ({ participantIds })),
+    [participants],
+  );
+  const profiles = useDirectPeerProfiles(knownConversations);
+
   const serverName = (serverId: string) =>
     servers.find((server) => server.id === serverId)?.name ?? 'Servidor';
 
@@ -67,7 +113,7 @@ export function NotificationsPanel({ id, servers, channels, onClose }: Notificat
     }
   }
 
-  const isEmpty = unreadByServer.length === 0;
+  const isEmpty = unreadByServer.length === 0 && unreadDirects.length === 0;
 
   return (
     <section aria-label="Mensajes sin leer" className="notifications-panel" id={id} role="dialog">
@@ -93,6 +139,36 @@ export function NotificationsPanel({ id, servers, channels, onClose }: Notificat
         <p className="notifications-empty">No tienes mensajes sin leer.</p>
       ) : (
         <ul className="notifications-servers">
+          {unreadDirects.length > 0 && (
+            <li>
+              <span className="notifications-server-name">Mensajes directos</span>
+              <ul className="notifications-channels">
+                {unreadDirects.map((direct) => {
+                  const peer = directPeerId(participants[direct.conversationId] ?? [], user?.id);
+                  const profile = peer ? profiles[peer] : undefined;
+                  return (
+                    <li key={direct.conversationId}>
+                      <Link
+                        className="notifications-channel-link"
+                        onClick={onClose}
+                        to={`/messages/${direct.conversationId}`}
+                      >
+                        <DirectAvatar className="notifications-direct-avatar" profile={profile} />
+                        <span className="notifications-channel-name">
+                          {directPeerName(profile)}
+                        </span>
+                        <MentionBadge
+                          className="notifications-direct-badge"
+                          count={direct.unreadCount}
+                          label={unreadMessagesLabel}
+                        />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          )}
           {unreadByServer.map((server) => (
             <li key={server.serverId}>
               <span className="notifications-server-name">{serverName(server.serverId)}</span>

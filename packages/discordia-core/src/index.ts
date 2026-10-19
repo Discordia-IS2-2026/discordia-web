@@ -134,14 +134,23 @@ export type {
 } from './realtime/notificationsSocket';
 export {
   ackAllWatermark,
+  ackDirectWatermark,
   ackWatermark,
   channelMentionCount,
+  directUnreadCount,
   groupUnread,
   initialUnreadState,
   isUnread,
   serverMentionCounts,
+  totalDirectUnread,
+  unreadDirects,
   unreadReducer,
   unreadServerIds,
 } from './realtime/unreadReducer';
-export type { ActivityContext, UnreadAction, UnreadState } from './realtime/unreadReducer';
+export type {
+  ActivityContext,
+  DirectActivityContext,
+  UnreadAction,
+  UnreadState,
+} from './realtime/unreadReducer';
 export { timeuuidToMillis } from './realtime/timeuuid';

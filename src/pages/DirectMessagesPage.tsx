@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, useNavigate, useParams } from 'react-router-dom';
 import {
   ApiError,
@@ -6,6 +6,7 @@ import {
   getUserErrorMessage,
   useAuth,
   useDirectConversation,
+  useUnread,
   useUserProfiles,
 } from '@discordia/core';
 import type { DirectConversation, DirectEvent, DirectMessagesRealtime } from '@discordia/core';
@@ -13,27 +14,27 @@ import { DirectMessageComposer } from '../components/messaging/DirectMessageComp
 import { MessageList } from '../components/messaging/MessageList';
 import { UserProfileMenu } from '../components/UserProfileMenu';
 import { DirectBlockActions } from '../components/DirectBlockControl';
+import { DirectAvatar } from '../components/DirectAvatar';
+import { LogoutButton } from '../components/LogoutButton';
+import { MentionBadge } from '../components/MentionBadge';
+import { unreadMessagesLabel } from '../components/mentionCount';
+import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../hooks/useDocumentVisible';
 import { useDirectBlock } from '../hooks/useDirectBlock';
+import { directPeerId, directPeerName, useDirectPeerProfiles } from '../hooks/useDirectPeers';
 import { useSessionDirectMessagesRealtime } from '../hooks/useSessionDirectMessagesRealtime';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function DirectMessagesPage() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const { conversationId, recipientId } = useParams();
   const [conversations, setConversations] = useState<DirectConversation[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
-  const recipientIds = useMemo(
-    () =>
-      conversations.flatMap((conversation) =>
-        conversation.participantIds.filter((id) => id !== user?.id),
-      ),
-    [conversations, user?.id],
-  );
-  const profiles = useUserProfiles(recipientIds);
+  const profiles = useDirectPeerProfiles(conversations);
+  const { directUnreadCount } = useUnread();
 
   const load = useCallback(async (cursor?: string) => {
     controllerRef.current?.abort();
@@ -108,25 +109,31 @@ export function DirectMessagesPage() {
           )}
           <nav aria-label="Tus mensajes directos">
             {conversations.map((conversation) => {
-              const peer = conversation.participantIds.find((id) => id !== user?.id)!;
-              const profile = profiles[peer];
-              const name = profile?.name ?? 'Usuario';
+              const peer = directPeerId(conversation.participantIds, user?.id);
+              const profile = peer ? profiles[peer] : undefined;
+              // La conversación abierta nunca se muestra como sin leer.
+              const unreadCount = directUnreadCount(conversation.conversationId);
               return (
                 <NavLink
                   className={({ isActive }) =>
-                    `direct-conversation-link${isActive ? ' selected' : ''}`
+                    `direct-conversation-link${
+                      isActive ? ' selected' : unreadCount > 0 ? ' unread' : ''
+                    }`
                   }
                   key={conversation.conversationId}
                   to={`/messages/${conversation.conversationId}`}
                 >
-                  <span className="direct-avatar" aria-hidden="true">
-                    {profile?.avatar_url ? (
-                      <img src={profile.avatar_url} alt="" />
-                    ) : (
-                      name.slice(0, 1).toUpperCase()
-                    )}
-                  </span>
-                  <span>{name}</span>
+                  {({ isActive }) => (
+                    <>
+                      <DirectAvatar profile={profile} />
+                      <span className="direct-conversation-name">{directPeerName(profile)}</span>
+                      <MentionBadge
+                        className="direct-unread-badge"
+                        count={isActive ? 0 : unreadCount}
+                        label={unreadMessagesLabel}
+                      />
+                    </>
+                  )}
                 </NavLink>
               );
             })}
@@ -144,9 +151,7 @@ export function DirectMessagesPage() {
         </div>
         <div className="user-panel">
           <UserProfileMenu />
-          <button className="logout-button" type="button" onClick={() => void logout()}>
-            Salir
-          </button>
+          <LogoutButton />
         </div>
       </aside>
       {conversationId || recipientId ? (
@@ -304,7 +309,7 @@ function DirectConversationView({
 }) {
   const { user } = useAuth();
   const profiles = useUserProfiles([recipientId]);
-  const name = profiles[recipientId]?.name ?? 'Usuario';
+  const name = directPeerName(profiles[recipientId]);
   const block = useDirectBlock(recipientId, user?.id);
   const [restoredDraft, setRestoredDraft] = useState<{ content: string } | null>(null);
   const { markSendUnavailable } = block;
@@ -326,6 +331,24 @@ function DirectConversationView({
   useEffect(() => {
     if (realtime.syncVersion) reload();
   }, [realtime.syncVersion, reload]);
+
+  // Como en ChannelView: mientras está abierta, la conversación no cuenta como
+  // sin leer y se marca leída con el messageId del último mensaje cargado (nunca
+  // el reloj del cliente), con la pestaña visible y el mismo debounce. Una
+  // conversación nueva (sin id todavía) no tiene nada que marcar.
+  const { markDirectRead, setActiveConversation } = useUnread();
+  const isVisible = useDocumentVisible();
+  const lastMessageId = conversation.messages.at(-1)?.messageId;
+  useEffect(() => {
+    if (!conversationId) return;
+    setActiveConversation(conversationId);
+    return () => setActiveConversation(null);
+  }, [conversationId, setActiveConversation]);
+  useEffect(() => {
+    if (!conversationId || !lastMessageId || !isVisible) return;
+    const timer = setTimeout(() => markDirectRead(conversationId, lastMessageId), ACK_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [conversationId, lastMessageId, isVisible, markDirectRead]);
   const sendingUnavailable = block.canSend === false || block.blocked === true;
   const actions = (
     <DirectBlockActions

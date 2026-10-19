@@ -1483,6 +1483,38 @@ a {
   line-height: 1.5;
 }
 
+.settings-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #dfe0e5;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.settings-toggle input {
+  margin-top: 2px;
+  accent-color: #6266e8;
+}
+
+.settings-toggle:has(input:disabled) {
+  color: #8f93a0;
+  cursor: not-allowed;
+}
+
+.ownership-settings-zone .settings-hint {
+  margin: 10px 0 0;
+  color: #8f93a0;
+  font-size: 0.72rem;
+}
+
+.ownership-settings-zone .message-error {
+  margin: 10px 0 0;
+  color: #f08d91;
+  font-size: 0.72rem;
+}
+
 .transfer-recipient-summary {
   display: flex;
   align-items: center;

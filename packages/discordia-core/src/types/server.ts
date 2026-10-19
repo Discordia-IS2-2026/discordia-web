@@ -49,6 +49,17 @@ export interface ServerRolesResponse {
   data: ServerRole[];
 }
 
+/**
+ * `Server.defaultPermissions`: permisos que todo miembro tiene sin necesidad de
+ * rol (equivalente al rol `@everyone`). `canManage` indica si el usuario actual
+ * puede editarlos (owner o miembro con ADMINISTRATOR).
+ */
+export interface DefaultPermissions {
+  serverId: string;
+  permissions: string[];
+  canManage: boolean;
+}
+
 export interface CreateServerInput {
   name: string;
 }

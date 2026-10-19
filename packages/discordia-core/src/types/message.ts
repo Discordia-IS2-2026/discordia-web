@@ -66,3 +66,22 @@ export interface ReactionEvent {
   emoji: string;
   userId: string;
 }
+
+export interface MessageSearchFilters {
+  q?: string;
+  authorId?: string;
+}
+
+export interface MessageSearchResult {
+  messageId: string;
+  channelId: string;
+  authorId: string;
+  content: string;
+  edited: boolean;
+  createdAt: string;
+}
+
+export interface MessageSearchPage {
+  items: MessageSearchResult[];
+  nextCursor: string | null;
+}

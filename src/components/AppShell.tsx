@@ -81,6 +81,7 @@ function AppShellContent() {
     serverId?: string;
   } | null>(null);
   const serverRoute = useMatch('/servers/:serverId/*');
+  const isDirectMessages = Boolean(useMatch('/messages/*'));
   const serverId = serverRoute?.params.serverId;
   useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
@@ -168,7 +169,10 @@ function AppShellContent() {
     let pending = false;
     const refresh = async () => {
       if (controller.signal.aborted || document.visibilityState !== 'visible') return;
-      if (refreshing) { pending = true; return; }
+      if (refreshing) {
+        pending = true;
+        return;
+      }
       pending = false;
       refreshing = true;
       try {
@@ -244,7 +248,7 @@ function AppShellContent() {
 
   return (
     <div
-      className={`app-shell${currentServer && isMembersSidebarOpen ? ' members-panel-open' : ''}`}
+      className={`app-shell${!isDirectMessages && currentServer && isMembersSidebarOpen ? ' members-panel-open' : ''}${isDirectMessages ? ' direct-messages-mode' : ''}`}
     >
       <ServerRail
         error={serversError}
@@ -253,57 +257,59 @@ function AppShellContent() {
         onRetry={() => void loadServers()}
         servers={servers}
       />
-      <ServerSidebar
-        key={serverId ?? 'home'}
-        categories={categories}
-        channels={channels}
-        error={channelsError}
-        isLoading={isChannelsLoading}
-        onCreateChannel={(type, categoryId) => {
-          setCreateChannelType(type);
-          setCreateChannelCategoryId(categoryId);
-        }}
-        onCreateCategory={
-          currentServer?.ownerId === user?.id ? () => setIsCreateCategoryOpen(true) : undefined
-        }
-        onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
-        onMoveChannel={
-          currentServer?.ownerId === user?.id
-            ? async (movedChannel, categoryId, position) => {
-                if (movedChannel.serverId !== serverId) return;
-                await serversApi.updateChannel(movedChannel.serverId, movedChannel.id, {
-                  categoryId,
-                  position,
-                });
-                const loaded = await serversApi.listChannels(movedChannel.serverId);
-                setChannels(loaded);
-              }
-            : undefined
-        }
-        onMoveCategory={
-          currentServer?.ownerId === user?.id
-            ? async (category, position) => {
-                if (category.serverId !== serverId) return;
-                await serversApi.reorderCategory(category.serverId, category.id, position);
-                const loaded = await serversApi.listCategories(category.serverId);
-                setCategories(loaded);
-              }
-            : undefined
-        }
-        onInvitePeople={
-          serverId
-            ? () =>
-                setInviteTarget({
-                  id: serverId,
-                  name: displayedServer?.name ?? 'Servidor de Discordia',
-                })
-            : undefined
-        }
-        onRetry={() => serverId && void loadChannels(serverId)}
-        server={displayedServer}
-        onOpenSettings={currentServer ? () => setIsServerSettingsOpen(true) : undefined}
-        serverId={serverId}
-      />
+      {!isDirectMessages && (
+        <ServerSidebar
+          key={`channels:${serverId ?? 'home'}`}
+          categories={categories}
+          channels={channels}
+          error={channelsError}
+          isLoading={isChannelsLoading}
+          onCreateChannel={(type, categoryId) => {
+            setCreateChannelType(type);
+            setCreateChannelCategoryId(categoryId);
+          }}
+          onCreateCategory={
+            currentServer?.ownerId === user?.id ? () => setIsCreateCategoryOpen(true) : undefined
+          }
+          onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
+          onMoveChannel={
+            currentServer?.ownerId === user?.id
+              ? async (movedChannel, categoryId, position) => {
+                  if (movedChannel.serverId !== serverId) return;
+                  await serversApi.updateChannel(movedChannel.serverId, movedChannel.id, {
+                    categoryId,
+                    position,
+                  });
+                  const loaded = await serversApi.listChannels(movedChannel.serverId);
+                  setChannels(loaded);
+                }
+              : undefined
+          }
+          onMoveCategory={
+            currentServer?.ownerId === user?.id
+              ? async (category, position) => {
+                  if (category.serverId !== serverId) return;
+                  await serversApi.reorderCategory(category.serverId, category.id, position);
+                  const loaded = await serversApi.listCategories(category.serverId);
+                  setCategories(loaded);
+                }
+              : undefined
+          }
+          onInvitePeople={
+            serverId
+              ? () =>
+                  setInviteTarget({
+                    id: serverId,
+                    name: displayedServer?.name ?? 'Servidor de Discordia',
+                  })
+              : undefined
+          }
+          onRetry={() => serverId && void loadChannels(serverId)}
+          server={displayedServer}
+          onOpenSettings={currentServer ? () => setIsServerSettingsOpen(true) : undefined}
+          serverId={serverId}
+        />
+      )}
       <TopNavigation
         channels={channels}
         isMembersOpen={isMembersSidebarOpen}
@@ -330,10 +336,11 @@ function AppShellContent() {
         )}
         <Outlet context={shellContext} />
       </main>
-      {currentServer && (
+      {!isDirectMessages && currentServer && (
         <MembersSidebar
-          key={currentServer.id}
+          key={`members:${currentServer.id}`}
           currentUserId={user?.id}
+          onOpenDirectMessage={(member) => navigate(`/messages/new/${member.userId}`)}
           isOpen={isMembersSidebarOpen}
           onClose={() => setIsMembersSidebarOpen(false)}
           onTransferOwnership={

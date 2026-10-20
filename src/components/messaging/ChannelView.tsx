@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 
 import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
@@ -8,22 +8,9 @@ import { useServerMembers, useServerPermissions, useServerRoles } from '@discord
 import { useUserProfiles } from '@discordia/core';
 import type { Channel, MentionCandidate, RoleMentionCandidate } from '@discordia/core';
 
-/** Espera antes de marcar leído, para no mandar un ack por cada mensaje de una ráfaga. */
-export const ACK_DEBOUNCE_MS = 500;
+import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
 
-const isDocumentVisible = () => document.visibilityState === 'visible';
-
-function useDocumentVisible(): boolean {
-  const [isVisible, setIsVisible] = useState(isDocumentVisible);
-
-  useEffect(() => {
-    const update = () => setIsVisible(isDocumentVisible());
-    document.addEventListener('visibilitychange', update);
-    return () => document.removeEventListener('visibilitychange', update);
-  }, []);
-
-  return isVisible;
-}
+export { ACK_DEBOUNCE_MS };
 
 interface ChannelViewProps {
   channelId: string;

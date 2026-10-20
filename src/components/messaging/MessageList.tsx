@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 
 import { MessageItem } from './MessageItem';
-import type { UseChannelRealtimeResult } from '@discordia/core';
+import type { ConversationView } from '@discordia/core';
 import {
   extractMentionedUserIds,
   mentionLabel,
@@ -11,13 +11,22 @@ import {
 } from '@discordia/core';
 
 interface MessageListProps {
-  conversation: UseChannelRealtimeResult;
+  conversation: ConversationView;
   currentUserId: string | null;
-  /** Nombres de los roles mencionados (`<@&roleId>`) por id (CA2). */
   roleNames?: Record<string, string>;
 }
 
 export function MessageList({ conversation, currentUserId, roleNames = {} }: MessageListProps) {
+  emptyDescription?: string;
+  disableRetries?: boolean;
+}
+
+export function MessageList({
+  conversation,
+  currentUserId,
+  emptyDescription = 'Sé el primero en escribir en este canal.',
+  disableRetries = false,
+}: MessageListProps) {
   const {
     messages,
     pending,
@@ -110,7 +119,11 @@ export function MessageList({ conversation, currentUserId, roleNames = {} }: Mes
         <div className="message-empty" role="alert">
           <p>No se pudieron cargar los mensajes.</p>
           <span>{error}</span>
-          <button className="secondary-button" onClick={() => void reload()} type="button">
+          <button
+            className="secondary-button"
+            onClick={() => void reload().catch(() => {})}
+            type="button"
+          >
             Reintentar
           </button>
         </div>
@@ -146,7 +159,7 @@ export function MessageList({ conversation, currentUserId, roleNames = {} }: Mes
       {isEmpty ? (
         <div className="message-empty">
           <p>Todavía no hay mensajes.</p>
-          <span>Sé el primero en escribir en este canal.</span>
+          <span>{emptyDescription}</span>
         </div>
       ) : (
         <div className="message-list-items">
@@ -219,6 +232,7 @@ export function MessageList({ conversation, currentUserId, roleNames = {} }: Mes
                     {item.error ?? 'No se pudo enviar.'}
                     <button
                       className="message-action-button"
+                      disabled={disableRetries}
                       onClick={() => void retry(item.clientMsgId)}
                       type="button"
                     >

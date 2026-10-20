@@ -44,6 +44,7 @@ export type ConversationAction =
   | { type: 'send/start'; clientMsgId: string; content: string }
   | { type: 'send/success'; message: Message }
   | { type: 'send/error'; clientMsgId: string; error: string }
+  | { type: 'send/cancel'; clientMsgId: string }
   | { type: 'message/upsert'; message: Message }
   | {
       type: 'message/deleted';
@@ -200,6 +201,9 @@ export const conversationReducer = (
         messages: mergeMessages(state.messages, [action.message]),
         pending: removePending(state.pending, action.message.clientMsgId),
       };
+
+    case 'send/cancel':
+      return { ...state, pending: removePending(state.pending, action.clientMsgId) };
 
     case 'send/error':
       return {

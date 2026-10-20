@@ -62,16 +62,31 @@ export function AppPage() {
         </div>
       ) : servers.length > 0 ? (
         <div className="server-card-grid">
-          {servers.map((server) => (
-            <NavLink className="server-card" key={server.id} to={`/servers/${server.id}`}>
-              <div className="server-card-cover" />
-              <div className="server-card-avatar">{getInitials(server.name)}</div>
-              <div className="server-card-content">
-                <h2>{server.name}</h2>
-                <p>Open server · Ready to explore</p>
+          {servers.map((server) =>
+            server.status === 'suspended' ? (
+              <div
+                aria-disabled="true"
+                className="server-card server-card-suspended"
+                key={server.id}
+              >
+                <div className="server-card-cover" />
+                <div className="server-card-avatar">{getInitials(server.name)}</div>
+                <div className="server-card-content">
+                  <h2>{server.name}</h2>
+                  <p>Suspendido por el staff de Discordia</p>
+                </div>
               </div>
-            </NavLink>
-          ))}
+            ) : (
+              <NavLink className="server-card" key={server.id} to={`/servers/${server.id}`}>
+                <div className="server-card-cover" />
+                <div className="server-card-avatar">{getInitials(server.name)}</div>
+                <div className="server-card-content">
+                  <h2>{server.name}</h2>
+                  <p>Open server · Ready to explore</p>
+                </div>
+              </NavLink>
+            ),
+          )}
         </div>
       ) : !serversError ? (
         <section className="empty-servers">

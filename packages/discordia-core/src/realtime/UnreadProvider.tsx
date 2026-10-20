@@ -26,6 +26,8 @@ import type {
   MemberAddedEvent,
   MemberRemovedEvent,
   MembershipRevokedEvent,
+  ServerReactivatedEvent,
+  ServerSuspendedEvent,
 } from '../types/membershipEvents';
 import type { ChannelActivityEvent, ReadStateUpdatedEvent } from '../types/readState';
 
@@ -58,7 +60,8 @@ export interface UnreadProviderProps extends PropsWithChildren {
  * fallan, se loguea y la app sigue sin indicadores hasta la próxima conexión.
  *
  * El mismo socket trae los cambios de membresía (membership.revoked,
- * member.added y member.removed): se reparten a quien los escuche con
+ * member.added y member.removed) y de suspensión del servidor
+ * (server.suspended y server.reactivated): se reparten a quien los escuche con
  * useMembershipEvents.
  */
 export function UnreadProvider({
@@ -158,6 +161,19 @@ export function UnreadProvider({
       if (!hasServerId(event)) return;
       notifyMembership((listeners) => listeners.onMemberRemoved?.(event));
     };
+    const onServerSuspended = (event: ServerSuspendedEvent) => {
+      if (!hasServerId(event)) return;
+      // Mismo criterio que una baja: sus no leídos dejan de contar ya.
+      dispatch({ type: 'serverRemoved', serverId: event.serverId });
+      refresh();
+      notifyMembership((listeners) => listeners.onServerSuspended?.(event));
+    };
+    const onServerReactivated = (event: ServerReactivatedEvent) => {
+      if (!hasServerId(event)) return;
+      // Vuelven sus no leídos tal como estaban: el GET los trae de nuevo.
+      refresh();
+      notifyMembership((listeners) => listeners.onServerReactivated?.(event));
+    };
     const onConnectError = (error: Error) => {
       logError('notifications socket connection failed', error);
       // Rechazo del servidor (token vencido, membresías no disponibles): Socket.IO
@@ -177,6 +193,8 @@ export function UnreadProvider({
       socket.off('membership.revoked', onMembershipRevoked);
       socket.off('member.added', onMemberAdded);
       socket.off('member.removed', onMemberRemoved);
+      socket.off('server.suspended', onServerSuspended);
+      socket.off('server.reactivated', onServerReactivated);
       socket.disconnect();
       socket = null;
     };
@@ -196,6 +214,8 @@ export function UnreadProvider({
       socket.on('membership.revoked', onMembershipRevoked);
       socket.on('member.added', onMemberAdded);
       socket.on('member.removed', onMemberRemoved);
+      socket.on('server.suspended', onServerSuspended);
+      socket.on('server.reactivated', onServerReactivated);
     }
 
     refresh();

@@ -454,6 +454,62 @@ describe('server leave flow', () => {
       expect(screen.queryByText(/Fuiste vetado/)).not.toBeInTheDocument();
     });
 
+    it('a suspended server stays listed but disabled, the user is taken out and gets it back on reactivation', async () => {
+      const user = userEvent.setup();
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+
+      act(() => auth.membershipListeners!.onServerSuspended!({ serverId: server.id }));
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      expect(
+        screen.getByText(`${server.name} está suspendido por el staff de Discordia.`),
+      ).toBeVisible();
+      // Sigue siendo miembro: aparece, marcado, pero sin enlace.
+      expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
+      expect(screen.getByText(`${server.name} (suspendido)`).closest('.server-button')).toHaveAttribute(
+        'aria-disabled',
+        'true',
+      );
+
+      act(() => auth.membershipListeners!.onServerReactivated!({ serverId: server.id }));
+
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      expect(screen.getByText(`${server.name} volvió a estar disponible.`)).toBeVisible();
+      await user.click(screen.getByRole('link', { name: server.name }));
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+    });
+
+    it('a 403 "server is suspended" from servers also takes the user out (socket fallback)', async () => {
+      const original = global.fetch;
+      global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        input.toString().endsWith(`/servers/${server.id}/channels`)
+          ? jsonResponse({ status: 403, detail: 'server is suspended' }, 403)
+          : original(input, init),
+      ) as typeof fetch;
+      renderApp();
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      expect(
+        screen.getByText('Este servidor está suspendido por el staff de Discordia.'),
+      ).toBeVisible();
+    });
+
+    it('the background refresh triggered by realtime also detects the suspension', async () => {
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      const original = global.fetch;
+      global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        input.toString().endsWith(`/servers/${server.id}/channels`)
+          ? jsonResponse({ status: 403, detail: 'server is suspended' }, 403)
+          : original(input, init),
+      ) as typeof fetch;
+
+      await act(async () => auth.refreshOrder!());
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+    });
+
     it('removes another server without a notice when the membership was left elsewhere', async () => {
       const otherServer = { ...server, id: 'server-2', name: 'Other server' };
       extraServers = [otherServer];

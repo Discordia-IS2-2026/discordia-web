@@ -20,3 +20,13 @@ export interface MemberRemovedEvent {
   userId: string;
   reason: MembershipRevokedReason;
 }
+
+/** Socket de notificaciones (room server:{id}): el staff suspendió el servidor. */
+export interface ServerSuspendedEvent {
+  serverId: string;
+}
+
+/** Socket de notificaciones (room server:{id}): el staff levantó la suspensión. */
+export interface ServerReactivatedEvent {
+  serverId: string;
+}

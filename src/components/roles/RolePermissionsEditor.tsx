@@ -139,6 +139,7 @@ export function RolePermissionsEditor({
                   type="checkbox"
                   checked={draft.includes(permission)}
                   disabled={required || !selectable}
+                  aria-labelledby={`permission-${permission}-title`}
                   aria-describedby={`permission-${permission}-description`}
                   onChange={(event) => {
                     setDraft((current) =>
@@ -150,9 +151,15 @@ export function RolePermissionsEditor({
                     setNotice(null);
                   }}
                 />
-                <span>
-                  <strong>{permissionLabels[permission].title}</strong>
-                  <span id={`permission-${permission}-description`}>
+                <span className="role-permission-content">
+                  <strong className="role-permission-title" id={`permission-${permission}-title`}>
+                    {permissionLabels[permission].title}
+                  </strong>
+                  {required && <span className="role-permission-required">Obligatorio</span>}
+                  <span
+                    className="role-permission-description"
+                    id={`permission-${permission}-description`}
+                  >
                     {permissionLabels[permission].description}
                     {required
                       ? ' Este permiso debe permanecer en tu rol.'
@@ -167,7 +174,7 @@ export function RolePermissionsEditor({
           {unknown.map((permission) => (
             <label className="role-permission-option" key={permission}>
               <input type="checkbox" checked disabled readOnly />
-              <span>Permiso no reconocido: {permission}</span>
+              <span className="role-permission-content">Permiso no reconocido: {permission}</span>
             </label>
           ))}
         </fieldset>

@@ -1891,8 +1891,7 @@ a {
 }
 
 .server-role-list span,
-.server-role-list small,
-.role-permission-option span span {
+.server-role-list small {
   color: #b8bcc7;
   font-size: 0.85rem;
 }
@@ -1913,32 +1912,106 @@ a {
   padding: 0;
 }
 
-.role-permission-option {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 12px 0;
+.role-permissions-editor .role-permission-option {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 12px;
+  margin: 0;
+  padding: 11px 0;
   border-bottom: 1px solid #343942;
+  color: #f2f3f5;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
 }
 
-.role-permission-option > span,
-.role-permission-option span span {
+.role-permission-content {
   display: grid;
-  gap: 5px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.role-permission-title {
+  font-weight: 500;
+}
+
+.role-permission-description {
+  grid-column: 1 / -1;
+  color: #b8bcc7;
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.role-permission-required {
+  align-self: start;
+  padding: 1px 6px;
+  border: 1px solid #494d68;
+  border-radius: 4px;
+  color: #d9daff;
+  font-size: 0.7rem;
 }
 
 .role-permissions-editor .role-permission-option input[type='checkbox'] {
+  appearance: none;
   width: 18px;
   height: 18px;
-  flex: 0 0 18px;
   padding: 0;
-  margin-top: 4px;
-  accent-color: #6266e8;
+  margin: 2px 0 0;
+  border: 1px solid #727887;
+  border-radius: 4px;
+  background: #101318;
+  box-shadow: none;
+  cursor: inherit;
 }
 
-.role-permissions-editor input[type='checkbox']:focus-visible {
+.role-permissions-editor .role-permission-option input:checked {
+  border-color: #6266e8;
+  background: #6266e8
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m4 9 3 3 7-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 18px 18px no-repeat;
+}
+
+.role-permissions-editor .role-permission-option:has(input:enabled):hover input {
+  border-color: #a6adff;
+}
+
+.role-permissions-editor .role-permission-option input:focus-visible {
   outline: 2px solid #8491ed;
-  outline-offset: 2px;
+  outline-offset: 3px;
+}
+
+.role-permissions-editor .role-permission-option:has(input:disabled) {
+  color: #b8bcc7;
+  cursor: not-allowed;
+}
+
+.role-permissions-editor .role-permission-option input:disabled {
+  border-color: #555b68;
+}
+
+.role-permissions-editor .role-permission-option input:disabled:checked {
+  border-color: #55598c;
+  background-color: #55598c;
+}
+
+.role-permissions-editor > p:not(.form-error) {
+  color: #b8bcc7;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+@media (forced-colors: active) {
+  .role-permissions-editor .role-permission-option input[type='checkbox'] {
+    appearance: auto;
+    background: none;
+  }
 }
 
 .role-permissions-editor h3 {

@@ -14,9 +14,6 @@ interface MessageListProps {
   conversation: ConversationView;
   currentUserId: string | null;
   roleNames?: Record<string, string>;
-}
-
-export function MessageList({ conversation, currentUserId, roleNames = {} }: MessageListProps) {
   emptyDescription?: string;
   disableRetries?: boolean;
 }
@@ -24,6 +21,7 @@ export function MessageList({ conversation, currentUserId, roleNames = {} }: Mes
 export function MessageList({
   conversation,
   currentUserId,
+  roleNames = {},
   emptyDescription = 'Sé el primero en escribir en este canal.',
   disableRetries = false,
 }: MessageListProps) {

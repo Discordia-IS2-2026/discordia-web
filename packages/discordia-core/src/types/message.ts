@@ -9,14 +9,16 @@ export interface Message {
   mentions: string[];
   /**
    * roleIds mencionados (`<@&roleId>` en `content`); validados por el backend (CA2).
-   * `mentions` ya incluye a los miembros expandidos de estos roles.
+   * `mentions` ya incluye a los miembros expandidos de estos roles. Puede faltar
+   * en mensajes directos o contra un backend viejo.
    */
-  mentionedRoles: string[];
+  mentionedRoles?: string[];
   /**
    * `true` si el backend aceptó `@everyone` (CA3). `mentions` ya incluye a todos
    * los miembros expandidos; este flag sirve para renderizar el chip `@everyone`.
+   * Puede faltar en mensajes directos o contra un backend viejo.
    */
-  mentionsEveryone: boolean;
+  mentionsEveryone?: boolean;
   edited: boolean;
   deleted: boolean;
   createdAt: string;

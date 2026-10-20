@@ -119,8 +119,19 @@ async function request<T>(
       responseBody !== null && typeof responseBody === 'object'
         ? (responseBody as ApiErrorBody)
         : null;
+    const nestedError = errorBody?.error;
+    const nestedMessage =
+      nestedError &&
+      typeof nestedError === 'object' &&
+      'message' in nestedError &&
+      typeof nestedError.message === 'string'
+        ? nestedError.message
+        : undefined;
     const message =
-      errorBody?.detail ?? errorBody?.message ?? `Request failed with status ${response.status}`;
+      errorBody?.detail ??
+      errorBody?.message ??
+      nestedMessage ??
+      `La solicitud falló con el estado ${response.status}`;
 
     // Un 401 en un request que llevaba Authorization significa que el access token ya no sirve
     // diferente de un 401 de /auth/login por credenciales incorrectas, que no

@@ -23,11 +23,13 @@ export interface DiscordiaConfig {
    */
   messagingSocketUrl?: string;
   /**
-   * URL base del socket de notificaciones (path /notifications/socket.io). Si se
-   * omite, usa la misma base que el socket de mensajería (`messagingSocketUrl`,
-   * o el mismo origen).
+   * URL del socket de notificaciones (`discordia-notifications`). Si se omite,
+   * conecta al mismo origen (proxy de Vite en dev de la web) usando
+   * `notificationsSocketPath`.
    */
   notificationsSocketUrl?: string;
+  /** Path del socket de notificaciones. Por defecto `/notifications/socket.io`. */
+  notificationsSocketPath?: string;
   /** Direct RabbitMQ Web STOMP endpoint for server list notifications. */
   rabbitmqWsUrl?: string;
   rabbitmqOptions?: Pick<StompConfig, 'forceBinaryWSFrames' | 'appendMissingNULLonIncoming'>;
@@ -36,7 +38,7 @@ export interface DiscordiaConfig {
    * (proxy de Vite en la web). En mobile: la URL del gateway, que rutea /voice-socket.
    */
   voiceSocketUrl?: string;
-  /** Opciones extra para el socket de mensajería (ej: transports: ['websocket'] en React Native). */
+  /** Opciones extra para los sockets (ej: transports: ['websocket'] en React Native). */
   socketOptions?: Partial<ManagerOptions & SocketOptions>;
 }
 

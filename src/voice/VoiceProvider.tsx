@@ -159,7 +159,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
           setIsMuted(false);
         } catch {
           setIsMuted(true);
-          setMicError('No pudimos usar tu micrófono. Entraste como oyente: revisá el permiso del navegador.');
+          setMicError('No pudimos usar tu micrófono. Entraste como oyente: revisa el permiso del navegador.');
         }
 
         syncMuted(room);
@@ -172,10 +172,10 @@ export function VoiceProvider({ children }: PropsWithChildren) {
         setError(
           // 403 = no tenes acceso o falta el permiso de conectar: mensaje propio y claro.
           caught instanceof ApiError && caught.status === 403
-            ? 'No tenés permiso para conectarte a este canal de voz.'
+            ? 'No tienes permiso para conectarte a este canal de voz.'
             : caught instanceof ApiError || step === 'permiso'
               ? getUserErrorMessage(caught, 'No pudimos conectarte al canal de voz.')
-              : 'No pudimos conectar con el servidor de audio. Revisá que LiveKit esté activo y accesible.',
+              : 'No pudimos conectar con el servidor de audio. Revisa que LiveKit esté activo y accesible.',
         );
       } finally {
         joiningRef.current = false;
@@ -205,7 +205,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       setMicError(null);
       syncMuted(room);
     } catch {
-      setMicError('No pudimos usar tu micrófono. Revisá el permiso del navegador.');
+      setMicError('No pudimos usar tu micrófono. Revisa el permiso del navegador.');
     }
   }, [syncMuted]);
 

@@ -4,8 +4,8 @@ import { PageShell } from '../components/PageShell';
 
 export function NotFoundPage() {
   return (
-    <PageShell title="Page not found" description="The requested page does not exist.">
-      <Link to="/">Go home</Link>
+    <PageShell title="Página no encontrada" description="La página solicitada no existe.">
+      <Link to="/">Ir al inicio</Link>
     </PageShell>
   );
 }

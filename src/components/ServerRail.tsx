@@ -5,6 +5,9 @@ import { NavLink } from 'react-router-dom';
 import { useUnread } from '@discordia/core';
 import type { ServerSummary } from '@discordia/core';
 
+import { MentionBadge } from './MentionBadge';
+import { unreadMessagesLabel } from './mentionCount';
+
 interface ServerRailProps {
   servers: ServerSummary[];
   isLoading: boolean;
@@ -37,7 +40,11 @@ export function ServerRail({
   onCreateServer,
   onRetry,
 }: ServerRailProps) {
-  const { unreadServerIds } = useUnread();
+  const { unreadServerIds, serverMentionCount, totalDirectUnreadCount } = useUnread();
+  const directsLabel =
+    totalDirectUnreadCount > 0
+      ? `Mensajes directos, ${unreadMessagesLabel(totalDirectUnreadCount)}`
+      : 'Mensajes directos';
   // El rail recorta lo que sobresale (overflow): el aviso va con position fixed,
   // calculado desde el ícono, para que se vea al costado como el resto de Discord.
   const [tooltip, setTooltip] = useState<RailTooltip | null>(null);
@@ -48,21 +55,29 @@ export function ServerRail({
   const hideTooltip = () => setTooltip(null);
 
   return (
-    <aside className="server-rail" aria-label="Servers">
-      <NavLink className="rail-home" to="/app" aria-label="Discordia home">
+    <aside className="server-rail" aria-label="Servidores">
+      <NavLink className="rail-home" to="/app" aria-label="Inicio de Discordia">
         <span aria-hidden="true">D</span>
       </NavLink>
       <div className="rail-divider" />
-      <nav className="server-list" aria-label="Your servers">
+      <NavLink className="server-button" to="/messages" aria-label={directsLabel} title={directsLabel}>
+        <span aria-hidden="true">✉</span>
+        <MentionBadge
+          className="server-mention-badge"
+          count={totalDirectUnreadCount}
+          label={unreadMessagesLabel}
+        />
+      </NavLink>
+      <nav className="server-list" aria-label="Tus servidores">
         {isLoading && servers.length === 0 && (
-          <span aria-label="Loading servers" className="rail-status rail-spinner" role="status" />
+          <span aria-label="Cargando servidores" className="rail-status rail-spinner" role="status" />
         )}
         {error && servers.length === 0 && (
           <button
-            aria-label={`Could not load servers: ${error}. Retry`}
+            aria-label={`No se pudieron cargar los servidores: ${error}. Reintentar`}
             className="rail-status rail-error"
             onClick={onRetry}
-            title={`${error} Click to retry.`}
+            title={`${error} Haz clic para reintentar.`}
             type="button"
           >
             !
@@ -110,6 +125,7 @@ export function ServerRail({
               {unreadServerIds.has(server.id) && (
                 <span aria-label="tiene mensajes sin leer" className="unread-badge" role="img" />
               )}
+              <MentionBadge className="server-mention-badge" count={serverMentionCount(server.id)} />
             </NavLink>
           );
         })}
@@ -127,11 +143,11 @@ export function ServerRail({
       <button
         className="create-server-rail-button"
         onClick={onCreateServer}
-        title="Create a server"
+        title="Crear un servidor"
         type="button"
       >
         <span aria-hidden="true">+</span>
-        <span className="visually-hidden">Create a server</span>
+        <span className="visually-hidden">Crear un servidor</span>
       </button>
     </aside>
   );

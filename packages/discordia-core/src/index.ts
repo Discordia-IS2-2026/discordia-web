@@ -9,6 +9,26 @@ export type { StorageAdapter } from './storage';
 // Utilidades compartidas.
 export { newUUID } from './uuid';
 
+// Menciones: parseo/render de `<@userId>` y `<@&roleId>`, resaltado y autocompletado.
+export {
+  activeMentionQuery,
+  applyMention,
+  applyRoleMention,
+  buildMentionToken,
+  buildRoleMentionToken,
+  extractMentionedRoleIds,
+  extractMentionedUserIds,
+  filterMentionCandidates,
+  filterRoleCandidates,
+  isEveryoneMentionQuery,
+  isMentioned,
+  mentionLabel,
+  mentionsUser,
+  roleMentionLabel,
+  splitMessageContent,
+} from './mentions/mentions';
+export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './mentions/mentions';
+
 // Tipos compartidos.
 export * from './types/api';
 export * from './types/auth';
@@ -19,8 +39,10 @@ export * from './types/ownershipTransfer';
 export * from './types/profile';
 export * from './types/membershipEvents';
 export * from './types/readState';
+export * from './types/push';
 export * from './types/server';
 export * from './types/user';
+export * from './types/direct';
 export * from './types/voice';
 
 // Sesión persistida de auth.
@@ -43,9 +65,25 @@ export { authApi } from './api/auth';
 export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
 export { clearUserProfilesCache, useUserProfiles } from './users/useUserProfiles';
+export {
+  DEFAULT_NOTIFICATIONS_SOCKET_PATH,
+  getNotificationsSocketPath,
+  getNotificationsSocketUrl,
+} from './api/notificationsClient';
+export { clearServerMembersCache, useServerMembers } from './servers/useServerMembers';
+export type { UseServerMembersResult } from './servers/useServerMembers';
+export { clearServerRolesCache, useServerRoles } from './servers/useServerRoles';
+export type { UseServerRolesResult } from './servers/useServerRoles';
+export { clearServerPermissionsCache, useServerPermissions } from './servers/useServerPermissions';
+export type { UseServerPermissionsResult } from './servers/useServerPermissions';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
+export { useMessageSearch, useSearchMembers } from './search/useMessageSearch';
+export { directMessagesApi } from './api/directMessages';
 export { readStatesApi } from './api/readStates';
+export { useNotificationHistory } from './notifications/useNotificationHistory';
+export type { NotificationHistoryState } from './notifications/useNotificationHistory';
+export { pushApi } from './api/push';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';
 export { profileApi } from './api/profile';
@@ -56,12 +94,32 @@ export { getUserErrorMessage, isServerSuspendedError } from './api/userError';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';
+export { useDirectConversation } from './realtime/useDirectConversation';
+export { useDirectBlock } from './realtime/useDirectBlock';
+export { useDirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
+export type { DirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
+export type { ConversationView } from './realtime/useDirectConversation';
 export type { UseChannelConversationResult } from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
 export { useServerOrderRealtime } from './realtime/useServerOrderRealtime';
 export type { UseChannelRealtimeResult } from './realtime/useChannelRealtime';
-export { conversationReducer, initialConversationState, mergeMessages } from './realtime/conversationReducer';
-export type { ConversationAction, ConversationState, PendingMessage } from './realtime/conversationReducer';
+export { useMentionNotifications } from './realtime/useMentionNotifications';
+export type {
+  MentionNotification,
+  UseMentionNotificationsResult,
+} from './realtime/useMentionNotifications';
+export { MentionEventsContext } from './realtime/MentionEventsContext';
+export type { MentionEventsContextValue, MentionListener } from './realtime/MentionEventsContext';
+export {
+  conversationReducer,
+  initialConversationState,
+  mergeMessages,
+} from './realtime/conversationReducer';
+export type {
+  ConversationAction,
+  ConversationState,
+  PendingMessage,
+} from './realtime/conversationReducer';
 
 // Voz: presencia en tiempo real (SCRUM-24). La conexion de AUDIO es especifica de cada
 // plataforma (livekit-client en web, @livekit/react-native en mobile) y vive en cada app.
@@ -91,12 +149,23 @@ export type {
 } from './realtime/notificationsSocket';
 export {
   ackAllWatermark,
+  ackDirectWatermark,
   ackWatermark,
+  channelMentionCount,
+  directUnreadCount,
   groupUnread,
   initialUnreadState,
   isUnread,
+  serverMentionCounts,
+  totalDirectUnread,
+  unreadDirects,
   unreadReducer,
   unreadServerIds,
 } from './realtime/unreadReducer';
-export type { ActivityContext, UnreadAction, UnreadState } from './realtime/unreadReducer';
+export type {
+  ActivityContext,
+  DirectActivityContext,
+  UnreadAction,
+  UnreadState,
+} from './realtime/unreadReducer';
 export { timeuuidToMillis } from './realtime/timeuuid';

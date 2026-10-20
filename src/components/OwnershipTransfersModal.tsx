@@ -27,7 +27,7 @@ const actionCopy: Record<
   accept: {
     title: 'Aceptar transferencia',
     description: (transfer) =>
-      `Pasarás a ser owner de ${transfer.serverName}. El owner anterior seguirá siendo miembro.`,
+      `Pasarás a ser propietario de ${transfer.serverName}. El propietario anterior seguirá siendo miembro.`,
     button: 'Aceptar transferencia',
   },
   reject: {
@@ -38,7 +38,7 @@ const actionCopy: Record<
   cancel: {
     title: 'Cancelar transferencia',
     description: (transfer) =>
-      `La solicitud pendiente de ${transfer.serverName} se cancelará sin cambiar el owner.`,
+      `La solicitud pendiente de ${transfer.serverName} se cancelará sin cambiar el propietario.`,
     button: 'Cancelar solicitud',
   },
 };
@@ -179,7 +179,7 @@ export function OwnershipTransfersModal({
             {serverId ? 'Transferencias del servidor' : 'Transferencias pendientes'}
           </h2>
           <p>
-            Revisá las solicitudes que enviaste o recibiste. La propiedad cambia únicamente al
+            Revisa las solicitudes que enviaste o recibiste. La propiedad cambia únicamente al
             aceptar una transferencia.
           </p>
 

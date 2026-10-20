@@ -44,6 +44,7 @@ export type ConversationAction =
   | { type: 'send/start'; clientMsgId: string; content: string }
   | { type: 'send/success'; message: Message }
   | { type: 'send/error'; clientMsgId: string; error: string }
+  | { type: 'send/cancel'; clientMsgId: string }
   | { type: 'message/upsert'; message: Message }
   | {
       type: 'message/deleted';
@@ -102,6 +103,11 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
   channelId: event.channelId,
   authorId: event.authorId,
   content: event.content,
+  mentions: event.deleted ? [] : (event.mentions ?? existing?.mentions ?? []),
+  mentionedRoles: event.deleted ? [] : (event.mentionedRoles ?? existing?.mentionedRoles ?? []),
+  mentionsEveryone: event.deleted
+    ? false
+    : (event.mentionsEveryone ?? existing?.mentionsEveryone ?? false),
   edited: event.edited,
   deleted: event.deleted,
   createdAt: event.createdAt,
@@ -196,6 +202,9 @@ export const conversationReducer = (
         pending: removePending(state.pending, action.message.clientMsgId),
       };
 
+    case 'send/cancel':
+      return { ...state, pending: removePending(state.pending, action.clientMsgId) };
+
     case 'send/error':
       return {
         ...state,
@@ -219,6 +228,9 @@ export const conversationReducer = (
         channelId: existing?.channelId ?? '',
         authorId: action.authorId,
         content: '',
+        mentions: [],
+        mentionedRoles: [],
+        mentionsEveryone: false,
         edited: action.edited,
         deleted: true,
         createdAt: action.createdAt,

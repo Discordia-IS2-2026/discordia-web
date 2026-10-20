@@ -25,20 +25,20 @@ export function AppPage() {
     <div className="servers-overview">
       <div className="overview-heading">
         <div>
-          <p className="section-kicker">Community hub</p>
-          <h1>Your servers</h1>
-          <p>Create a space for every group, project, or community you belong to.</p>
+          <p className="section-kicker">Centro de la comunidad</p>
+          <h1>Tus servidores</h1>
+          <p>Crea un espacio para cada grupo, proyecto o comunidad a la que perteneces.</p>
         </div>
         <div className="overview-actions">
           <button className="secondary-button" onClick={openJoinServer} type="button">
-            Join server
+            Unirse a un servidor
           </button>
           <button
             className="primary-button create-overview-button"
             onClick={openCreateServer}
             type="button"
           >
-            <span aria-hidden="true">+</span> Create server
+            <span aria-hidden="true">+</span> Crear servidor
           </button>
         </div>
       </div>
@@ -46,11 +46,11 @@ export function AppPage() {
       {serversError && (
         <div className="content-error" role="alert">
           <div>
-            <strong>We could not load your servers</strong>
+            <strong>No pudimos cargar tus servidores</strong>
             <span>{serversError}</span>
           </div>
           <button className="secondary-button" onClick={() => void reloadServers()} type="button">
-            Try again
+            Inténtalo de nuevo
           </button>
         </div>
       )}
@@ -58,7 +58,7 @@ export function AppPage() {
       {isServersLoading && servers.length === 0 ? (
         <div className="content-loading" role="status">
           <span className="spinner" aria-hidden="true" />
-          Loading your servers...
+          Cargando tus servidores...
         </div>
       ) : servers.length > 0 ? (
         <div className="server-card-grid">
@@ -82,7 +82,7 @@ export function AppPage() {
                 <div className="server-card-avatar">{getInitials(server.name)}</div>
                 <div className="server-card-content">
                   <h2>{server.name}</h2>
-                  <p>Open server · Ready to explore</p>
+                  <p>Servidor abierto · Listo para explorar</p>
                 </div>
               </NavLink>
             ),
@@ -95,14 +95,14 @@ export function AppPage() {
             <span>⌁</span>
             <span>✦</span>
           </div>
-          <h2>Build your first community</h2>
-          <p>Your servers will appear here. Create one to get conversations started.</p>
+          <h2>Crea tu primera comunidad</h2>
+          <p>Tus servidores aparecerán aquí. Crea uno para empezar las conversaciones.</p>
           <div className="empty-server-actions">
             <button className="secondary-button" onClick={openJoinServer} type="button">
-              Join a server
+              Unirse a un servidor
             </button>
             <button className="primary-button" onClick={openCreateServer} type="button">
-              Create a server
+              Crear un servidor
             </button>
           </div>
         </section>

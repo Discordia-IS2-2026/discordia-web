@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getUserErrorMessage, serversApi, useUserProfiles } from '@discordia/core';
 import type { ServerMember, ServerSummary } from '@discordia/core';
+import { DirectBlockControl } from './DirectBlockControl';
 
 interface MembersSidebarProps {
   server: ServerSummary;
@@ -9,6 +10,7 @@ interface MembersSidebarProps {
   isOpen: boolean;
   onClose: () => void;
   onTransferOwnership?: (member: ServerMember) => void;
+  onOpenDirectMessage?: (member: ServerMember) => void;
   onBanMember?: (member: ServerMember) => void;
   refreshKey?: number;
 }
@@ -18,12 +20,35 @@ function mergeMembers(current: ServerMember[], incoming: ServerMember[]): Server
   return [...current, ...incoming.filter((member) => !membershipIds.has(member.membershipId))];
 }
 
+function memberActions(
+  member: ServerMember,
+  server: ServerSummary,
+  currentUserId: string | undefined,
+  hasDirectMessage: boolean,
+  hasTransfer: boolean,
+  hasBan: boolean,
+) {
+  const actorId = currentUserId?.toLowerCase();
+  const memberId = member.userId.toLowerCase();
+  const ownerId = server.ownerId.toLowerCase();
+  const isOther = Boolean(actorId && actorId !== memberId);
+  // Por ahora solo el owner modera; con roles esto pasa a depender de los permisos.
+  // Con isOther y actor === owner, el miembro nunca es el owner ni uno mismo.
+  const isOwnerActing = isOther && actorId === ownerId;
+  return {
+    canMessage: isOther && hasDirectMessage,
+    canTransfer: isOwnerActing && hasTransfer,
+    canBan: isOwnerActing && hasBan,
+  };
+}
+
 export function MembersSidebar({
   server,
   currentUserId,
   isOpen,
   onClose,
   onTransferOwnership,
+  onOpenDirectMessage,
   onBanMember,
   refreshKey = 0,
 }: MembersSidebarProps) {
@@ -35,6 +60,8 @@ export function MembersSidebar({
   const [reloadKey, setReloadKey] = useState(0);
   const [contextMenu, setContextMenu] = useState<{
     member: ServerMember;
+    serverId: string;
+    actorId?: string;
     x: number;
     y: number;
   } | null>(null);
@@ -43,11 +70,30 @@ export function MembersSidebar({
   const contextActionRef = useRef<HTMLButtonElement>(null);
   const memberIds = useMemo(() => members.map((member) => member.userId), [members]);
   const profiles = useUserProfiles(memberIds);
+  const menuMember =
+    isOpen && contextMenu?.serverId === server.id && contextMenu.actorId === currentUserId
+      ? members.find((member) => member.membershipId === contextMenu.member.membershipId)
+      : undefined;
+  const actionsFor = (member: ServerMember) =>
+    memberActions(
+      member,
+      server,
+      currentUserId,
+      !!onOpenDirectMessage,
+      !!onTransferOwnership,
+      !!onBanMember,
+    );
+  const menuActions = menuMember
+    ? actionsFor(menuMember)
+    : { canMessage: false, canTransfer: false, canBan: false };
+  const activeMenu =
+    menuActions.canMessage || menuActions.canTransfer || menuActions.canBan ? contextMenu : null;
 
   useEffect(() => {
     const controller = new AbortController();
     loadMoreController.current?.abort();
     setMembers([]);
+    setContextMenu(null);
     setNextCursor(null);
     setError(null);
     setIsLoading(true);
@@ -75,39 +121,46 @@ export function MembersSidebar({
   }, [refreshKey, reloadKey, server.id]);
 
   useEffect(() => {
-    if (!contextMenu) return;
+    if (!isOpen) setContextMenu(null);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!activeMenu) return;
 
     const focusFrame = window.requestAnimationFrame(() => contextActionRef.current?.focus());
     const closeOnPointer = (event: MouseEvent) => {
       if (!contextMenuRef.current?.contains(event.target as Node)) setContextMenu(null);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setContextMenu(null);
+      if (event.key === 'Escape' || event.key === 'Tab') setContextMenu(null);
     };
+    const closeOnResize = () => setContextMenu(null);
     document.addEventListener('mousedown', closeOnPointer);
     document.addEventListener('keydown', closeOnEscape);
+    window.addEventListener('resize', closeOnResize);
     return () => {
       window.cancelAnimationFrame(focusFrame);
       document.removeEventListener('mousedown', closeOnPointer);
       document.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener('resize', closeOnResize);
     };
-  }, [contextMenu]);
-
-  // Por ahora solo el owner modera; con roles esto pasa a depender de los permisos.
-  const isCurrentUserOwner = currentUserId === server.ownerId;
-  const canTransferTo = (member: ServerMember) =>
-    isCurrentUserOwner && member.userId !== server.ownerId && !!onTransferOwnership;
-  const canBan = (member: ServerMember) =>
-    isCurrentUserOwner &&
-    member.userId !== server.ownerId &&
-    member.userId !== currentUserId &&
-    !!onBanMember;
+  }, [activeMenu]);
 
   const openMemberMenu = (member: ServerMember, x: number, y: number) => {
+    const actions = actionsFor(member);
+    // "Mandar MD" suma también el control de bloqueo: dos filas.
+    const actionCount =
+      Number(actions.canMessage) * 2 + Number(actions.canTransfer) + Number(actions.canBan);
+    if (!actionCount) {
+      setContextMenu(null);
+      return;
+    }
     setContextMenu({
       member,
+      serverId: server.id,
+      actorId: currentUserId,
       x: Math.max(8, Math.min(x, window.innerWidth - 196)),
-      y: Math.max(8, Math.min(y, window.innerHeight - 96)),
+      y: Math.max(8, Math.min(y, window.innerHeight - (actionCount * 36 + 20))),
     });
   };
 
@@ -184,22 +237,24 @@ export function MembersSidebar({
           {members.length > 0 && (
             <ul className="members-list">
               {members.map((member) => {
-                const isOwner = member.userId === server.ownerId;
+                const isOwner = member.userId.toLowerCase() === server.ownerId.toLowerCase();
                 const profile = profiles[member.userId];
-                const hasActions = canTransferTo(member) || canBan(member);
+                const { canMessage, canTransfer, canBan } = actionsFor(member);
+                const hasActions = canMessage || canTransfer || canBan;
                 return (
                   <li
                     aria-haspopup={hasActions ? 'menu' : undefined}
-                    className={`member-row${hasActions ? ' member-row-actionable' : ''}`}
-                    key={member.membershipId}
-                    onContextMenu={
+                    aria-expanded={
                       hasActions
-                        ? (event) => {
-                            event.preventDefault();
-                            openMemberMenu(member, event.clientX, event.clientY);
-                          }
+                        ? activeMenu?.member.membershipId === member.membershipId
                         : undefined
                     }
+                    className={`member-row${hasActions ? ' member-row-actionable' : ''}`}
+                    key={member.membershipId}
+                    onContextMenu={(event) => {
+                      if (hasActions) event.preventDefault();
+                      openMemberMenu(member, event.clientX, event.clientY);
+                    }}
                     onKeyDown={
                       hasActions
                         ? (event) => {
@@ -236,7 +291,7 @@ export function MembersSidebar({
                         Identificador completo: {member.userId}
                       </span>
                     </span>
-                    {isOwner && <span className="member-owner-badge">Owner</span>}
+                    {isOwner && <span className="member-owner-badge">Propietario</span>}
                   </li>
                 );
               })}
@@ -261,35 +316,72 @@ export function MembersSidebar({
           )}
         </div>
       </aside>
-      {contextMenu && (
+      {activeMenu && menuMember && (
         <div
-          aria-label={`Acciones para ${profiles[contextMenu.member.userId]?.name ?? contextMenu.member.userId}`}
+          aria-label={`Acciones para ${profiles[menuMember.userId]?.name ?? menuMember.userId}`}
           className="member-context-menu"
           ref={contextMenuRef}
           role="menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
+          style={{ left: activeMenu.x, top: activeMenu.y }}
+          onKeyDown={(event) => {
+            if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+            event.preventDefault();
+            const buttons = Array.from(
+              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+            ).filter((button) => !button.disabled);
+            const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+            const next =
+              event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? buttons.length - 1
+                  : (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) %
+                    buttons.length;
+            buttons[next]?.focus();
+          }}
         >
-          {canTransferTo(contextMenu.member) && (
+          {menuActions.canMessage && (
             <button
               onClick={() => {
-                onTransferOwnership?.(contextMenu.member);
                 setContextMenu(null);
+                onOpenDirectMessage?.(menuMember);
               }}
               ref={contextActionRef}
+              role="menuitem"
+              type="button"
+            >
+              Mandar MD
+            </button>
+          )}
+          {menuActions.canTransfer && (
+            <button
+              onClick={() => {
+                setContextMenu(null);
+                onTransferOwnership?.(menuMember);
+              }}
+              ref={menuActions.canMessage ? undefined : contextActionRef}
               role="menuitem"
               type="button"
             >
               Transferir propiedad
             </button>
           )}
-          {canBan(contextMenu.member) && (
+          {menuActions.canMessage && (
+            <DirectBlockControl
+              userId={menuMember.userId}
+              actorId={currentUserId}
+              userName={profiles[menuMember.userId]?.name}
+              inMenu
+            />
+          )}
+          {menuActions.canBan && (
             <button
               className="member-context-danger"
               onClick={() => {
-                onBanMember?.(contextMenu.member);
                 setContextMenu(null);
+                onBanMember?.(menuMember);
               }}
-              ref={canTransferTo(contextMenu.member) ? undefined : contextActionRef}
+              ref={menuActions.canMessage || menuActions.canTransfer ? undefined : contextActionRef}
               role="menuitem"
               type="button"
             >

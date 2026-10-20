@@ -35,6 +35,42 @@ export interface ServerMembersPage {
   nextCursor: string | null;
 }
 
+/**
+ * Rol de un servidor (`GET /servers/{serverId}/roles`). `permissions` es el
+ * catálogo de servidores (ADMINISTRATOR, VIEW_CHANNEL, SEND_MESSAGES,
+ * CONNECT_VOICE, MENTION_ROLES, MENTION_EVERYONE).
+ */
+export interface ServerRole {
+  id: string;
+  serverId: string;
+  name: string;
+  position: number;
+  permissions: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServerRolesResponse {
+  data: ServerRole[];
+}
+
+/**
+ * `Server.defaultPermissions`: permisos que todo miembro tiene sin necesidad de
+ * rol (equivalente al rol `@everyone`). `canManage` indica si el usuario actual
+ * puede editarlos (owner o miembro con ADMINISTRATOR).
+ */
+export interface DefaultPermissions {
+  serverId: string;
+  permissions: string[];
+  canManage: boolean;
+  /**
+   * Permisos efectivos del usuario actual (defaults + roles, todo el catálogo
+   * para owner/ADMINISTRATOR). Puede faltar contra un servidor viejo; en ese
+   * caso la UI no ofrece `@everyone`.
+   */
+  actorPermissions?: string[];
+}
+
 export interface CreateServerInput {
   name: string;
 }

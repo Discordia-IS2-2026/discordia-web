@@ -79,7 +79,7 @@ describe('sidebar reordering', () => {
     Object.defineProperty(hover, 'clientY', { value: 105 });
     fireEvent(row, hover);
     expect(row).toHaveClass('reorder-drop-before');
-    expect(screen.getByRole('status')).toHaveTextContent('Before #Channel 0');
+    expect(screen.getByRole('status')).toHaveTextContent('Antes de #Channel 0');
     const drop = createEvent.drop(row, { dataTransfer });
     Object.defineProperty(drop, 'clientY', { value: 105 });
     fireEvent(row, drop);
@@ -148,7 +148,7 @@ describe('sidebar reordering', () => {
     fireEvent.drop(screen.getByRole('button', { name: 'Category 1' }).closest('section')!, {
       dataTransfer,
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save the new order.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar el nuevo orden.');
     await waitFor(() =>
       expect(screen.getByRole('link', { name: 'Channel 0' })).toHaveAttribute('draggable', 'true'),
     );

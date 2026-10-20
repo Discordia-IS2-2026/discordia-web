@@ -53,15 +53,15 @@ export function EditChannelModal({
       }}
       ref={dialogRef}
     >
-      <h2 id="edit-channel-title">Edit Channel</h2>
-      <p>Update the channel name, topic and category.</p>
+      <h2 id="edit-channel-title">Editar canal</h2>
+      <p>Actualiza el nombre, el tema y la categoría del canal.</p>
       <form
         onSubmit={async (event) => {
           event.preventDefault();
           if (savingRef.current || !hasChanges) return;
           const trimmedName = name.trim();
           if (!trimmedName || trimmedName.length > 100 || topic.length > 1024) {
-            setError('Enter a name of 1–100 characters and a topic of at most 1024 characters.');
+            setError('Escribe un nombre de 1 a 100 caracteres y un tema de como máximo 1024 caracteres.');
             return;
           }
           const input: UpdateChannelInput = {};
@@ -75,7 +75,7 @@ export function EditChannelModal({
             onSaved(await onSave(input));
           } catch (caughtError) {
             setError(
-              getUserErrorMessage(caughtError, 'Could not update the channel.'),
+              getUserErrorMessage(caughtError, 'No se pudo actualizar el canal.'),
             );
           } finally {
             savingRef.current = false;
@@ -83,7 +83,7 @@ export function EditChannelModal({
           }
         }}
       >
-        <label htmlFor="edit-channel-name">Channel name</label>
+        <label htmlFor="edit-channel-name">Nombre del canal</label>
         <input
           autoComplete="off"
           disabled={isSaving}
@@ -93,7 +93,7 @@ export function EditChannelModal({
           required
           value={name}
         />
-        <label htmlFor="edit-channel-topic">Channel topic</label>
+        <label htmlFor="edit-channel-topic">Tema del canal</label>
         <textarea
           aria-describedby="edit-channel-topic-hint"
           disabled={isSaving}
@@ -103,15 +103,15 @@ export function EditChannelModal({
           rows={4}
           value={topic}
         />
-        <p id="edit-channel-topic-hint">Leave empty to remove the topic. {topic.length}/1024</p>
-        <label htmlFor="edit-channel-category">Category</label>
+        <p id="edit-channel-topic-hint">Déjalo vacío para quitar el tema. {topic.length}/1024</p>
+        <label htmlFor="edit-channel-category">Categoría</label>
         <select
           id="edit-channel-category"
           disabled={isSaving}
           value={categoryId}
           onChange={(event) => setCategoryId(event.target.value)}
         >
-          <option value="">No category</option>
+          <option value="">Sin categoría</option>
           {categories.map((category) => (
             <option key={category.id} value={category.id}>
               {category.name}
@@ -125,20 +125,20 @@ export function EditChannelModal({
         )}
         <div className="modal-actions">
           <button className="secondary-button" disabled={isSaving} onClick={onClose} type="button">
-            Cancel
+            Cancelar
           </button>
           <button
             className="primary-button"
             disabled={isSaving || !name.trim() || !hasChanges}
             type="submit"
           >
-            {isSaving ? 'Saving...' : 'Save changes'}
+            {isSaving ? 'Guardando...' : 'Guardar cambios'}
           </button>
         </div>
       </form>
       <div className="channel-danger-zone">
         <button className="danger-button" disabled={isSaving} onClick={onDelete} type="button">
-          Delete channel
+          Eliminar canal
         </button>
       </div>
     </dialog>

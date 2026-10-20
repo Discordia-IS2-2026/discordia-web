@@ -66,8 +66,8 @@ export function JoinServerModal({ onClose, onContinue }: JoinServerModalProps) {
         <div className="modal-icon join-modal-icon" aria-hidden="true">
           ↗
         </div>
-        <h2 id="join-server-title">Join a Server</h2>
-        <p>Enter an invite code or paste an invite link to preview the server.</p>
+        <h2 id="join-server-title">Unirse a un servidor</h2>
+        <p>Escribe un código de invitación o pega un enlace de invitación para ver el servidor.</p>
 
         <form
           onSubmit={(event) => {
@@ -75,14 +75,14 @@ export function JoinServerModal({ onClose, onContinue }: JoinServerModalProps) {
             const code = extractInviteCode(invite);
 
             if (!code) {
-              setError('Enter a valid Discordia invite code or URL.');
+              setError('Escribe un código o URL de invitación de Discordia válido.');
               return;
             }
 
             onContinue(code);
           }}
         >
-          <label htmlFor="invite-code">Invite code or URL</label>
+          <label htmlFor="invite-code">Código o URL de invitación</label>
           <input
             aria-invalid={error ? true : undefined}
             autoCapitalize="none"
@@ -92,7 +92,7 @@ export function JoinServerModal({ onClose, onContinue }: JoinServerModalProps) {
               setInvite(event.target.value);
               setError(null);
             }}
-            placeholder="Invite code or https://.../invite/code"
+            placeholder="Código de invitación o https://.../invite/code"
             ref={inputRef}
             spellCheck={false}
             value={invite}
@@ -105,10 +105,10 @@ export function JoinServerModal({ onClose, onContinue }: JoinServerModalProps) {
 
           <div className="modal-actions">
             <button className="secondary-button" onClick={onClose} type="button">
-              Cancel
+              Cancelar
             </button>
             <button className="primary-button" disabled={!invite.trim()} type="submit">
-              Preview invite
+              Vista previa
             </button>
           </div>
         </form>

@@ -15,7 +15,84 @@ npm install
 npm run dev
 ```
 
-Set `VITE_API_URL` in `.env` to the base URL of the Discordia API.
+Set `VITE_API_URL` in `.env` to the Gateway base URL (for example
+`http://localhost:3000`). The Gateway routes requests to Users, Servers,
+Messaging and the other backend services.
+
+## Direct messages
+
+Open **Messages** in the top navigation, or the envelope on the server rail.
+This area lists existing private conversations only. To start a private chat,
+open a server, right-click another user in the members sidebar and select
+**Mandar MD**. The same context menu offers **Transferir propiedad** only when
+you own the server and select another member. Your own account offers neither
+action. Selecting a user resumes their existing conversation, including one on
+a later inbox page. Existing private conversations remain available independently
+of shared servers.
+
+The first send creates the conversation. Replies always use `POST /direct-messages`
+with `recipientId`, `content` and a unique `clientMsgId`. Failed sends stay visible
+and their retry preserves that ID. History, pagination, own-message edit/delete
+and reactions use the private conversation endpoints. All REST calls go through
+the authenticated Gateway configured by `VITE_API_URL`; no new frontend env is needed.
+
+Web keeps one authenticated Socket.IO connection to the `/direct` namespace for
+the session, through the existing Gateway WebSocket route. The connection remains
+active when navigating between servers, channels and Messages, and closes on
+logout. The Messages page subscribes to that shared connection; other session
+consumers can use `useSessionDirectMessagesRealtime().subscribe` to receive events
+without opening another socket. Visual notifications are not implemented here.
+Messaging publishes private events
+to RabbitMQ; its fanout consumer delivers them exclusively to the two participants'
+user rooms, including their other tabs. New conversations, messages, edits, deletes
+and reactions appear automatically, without update buttons or periodic polling.
+On initial connection, reconnection and return to the tab, REST reconciles the
+inbox and the open chat, including edits and deletes missed while disconnected.
+History responses preserve newer events received while the request was in flight.
+The shared core listens to `dm.created`, `dm.updated`, `dm.deleted`,
+`dm.reaction.added` and `dm.reaction.removed`, matching Messaging's RabbitMQ and
+Socket.IO event names. The RabbitMQ creation event contains no text; Messaging
+loads the stored message before forwarding the full snapshot to the private chat.
+Deploy Messaging and Web together and rebuild Mobile with the updated core.
+Existing clients listening to `direct.*` must be updated. Web offers **Bloquear
+usuario** and **Desbloquear usuario** in the private chat header and the member
+context menu. Both actions require confirmation; canceling leaves the block unchanged.
+The controls load the current user's block and send availability through the
+authenticated Messaging endpoints. A block in either direction prevents new DMs
+for both participants and preserves history. The chat shows **Bloqueaste a este
+usuario** with an unblock action for your own block; otherwise it shows **No se
+puede enviar el mensaje** when sending is unavailable. The composer and failed-send
+retry buttons remain disabled while sending is unavailable or its state is unknown.
+If a send discovers a block, Web shows the informational notice and restores the
+text to the draft, without a failed-message row or an error retry button. Network
+and service failures retain their existing error and idempotent retry behavior.
+Unblocking removes only your block; another participant's block still prevents sending.
+Status is checked when opening the chat, on socket connection/reconnection and
+returning to a connected tab, and after a blocked send. No block-change RabbitMQ
+event or periodic polling is added; a remote change in an already focused chat
+is detected on the next send or reconciliation.
+Failed changes keep the last confirmed state and can be retried. Read state and
+Mobile also provides confirmed block controls and informational chat notices,
+sharing `useDirectBlock` from `@discordia/core`. Read state remains a separate step.
+Deploy the updated Messaging
+response `{ blocked, canSend }` together with this Web version.
+
+The member menu shows block actions only after their state is loaded. If the
+lookup fails, reopening the menu retries it; lookup errors remain available in
+the private chat header. After updating backend code, rebuild the local Messaging
+container so the running image includes the block endpoints.
+
+Before manual testing, apply the additive Cassandra schema and rebuild Messaging
+and Gateway from their `feat/direct-messages-between-users` branches. See
+`discordia-messaging/docs/contracts/direct-messages.contract.md` for setup.
+With two Web sessions on Messages, send a first message: the conversation appears
+in the recipient's inbox automatically. Open it and reply, then test live edits,
+deletes and reactions. Disconnect a recipient, send and edit messages, then
+reconnect: the history must reconcile automatically. A third user must neither
+receive private events nor be allowed to open the conversation.
+
+`npm test` includes the new UI tests with mocked HTTP responses; `npm run build`
+and `npm run lint` validate the client and shared core.
 
 ## Server order events
 
@@ -30,27 +107,41 @@ notification or reconnection. List updates do not use periodic polling.
 
 ## Messaging
 
-The channel view talks to the Discordia Messaging service. Set `VITE_MESSAGING_URL` in `.env` to its
-base URL (for example `http://localhost:4030`).
+Channel messages and direct messages use the authenticated REST API through the
+Gateway configured by `VITE_API_URL`. The Gateway forwards `/channels`,
+`/messages`, `/direct-messages` and `/direct-conversations` to Messaging.
 
 In development, Vite proxies the browser traffic so no CORS setup is needed:
 
-- `/messaging/*` is rewritten to the Messaging REST API (`VITE_MESSAGING_URL`).
-- `/socket.io/*` (WebSocket upgrade included) is forwarded to the same service for realtime events.
+- `/api/*` is forwarded to `VITE_API_URL`, with the `/api` prefix removed.
+- `/socket.io/*` is forwarded to that same Gateway, with WebSocket upgrades enabled.
 
-Realtime uses one Socket.IO connection per channel. If the connection drops, the UI shows a
-"reconnecting" banner while REST sending keeps working, and catches up missed messages once the
-socket is back.
+The Gateway authenticates the WebSocket upgrade and forwards it to Messaging.
+Web uses WebSocket transport for Socket.IO. The channel view connects for the
+active channel; Messages shares one connection to the `/direct` namespace across
+its private conversations. If a connection drops, REST sending remains available
+while the backend is reachable, and the client reconciles history on reconnection.
 
-## Temporary demo authentication
+`VITE_MESSAGING_URL` remains in the example env and shared-core configuration,
+but these message APIs use `VITE_API_URL`; Vite does not define a `/messaging`
+proxy. In production, the hosting reverse proxy must forward same-origin
+`/socket.io/*` WebSocket traffic to the Gateway.
 
-Until the Users service, JWT authentication, and API Gateway are available, the login screen
-accepts a user UUID and stores it in the browser's local storage. Requests to the Servers service
-automatically send that UUID through the temporary `X-User-Id` contract.
+## Authentication
 
-To test with multiple users, open one normal browser window and one incognito window, then enter a
-different valid UUID in each session. This flow is development-only and must not be treated as real
-authentication.
+Login uses email and password through `POST /auth/login`; registration uses
+`POST /auth/register`. The Gateway forwards these requests to Users, which
+returns the user profile, an access token and a refresh token. Web stores the
+session in local storage and sends `Authorization: Bearer <access_token>` on
+authenticated REST requests. On a `401`, the shared client attempts token renewal
+through `/auth/refresh` and retries the request.
+
+Socket.IO connections also carry the access token. The Gateway validates the
+WebSocket upgrade, and Messaging authenticates the socket. Where backend routes
+require `X-User-Id`, the Gateway derives it from the validated token.
+
+To test with multiple users, open a normal browser window and an incognito
+window, then sign in with different registered accounts in each session.
 
 ## Scripts
 

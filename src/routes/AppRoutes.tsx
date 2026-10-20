@@ -11,6 +11,7 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 import { RegisterPage } from '../pages/RegisterPage';
 import { ResetPasswordPage } from '../pages/ResetPasswordPage';
 import { ServerPage } from '../pages/ServerPage';
+import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 
 function HomeRedirect() {
   const { isAuthenticated } = useAuth();
@@ -29,6 +30,9 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="app" element={<AppPage />} />
+          <Route path="messages" element={<DirectMessagesPage />} />
+          <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />
+          <Route path="messages/:conversationId" element={<DirectMessagesPage />} />
           <Route path="invite/:code" element={<InvitePage />} />
           <Route path="servers/:serverId" element={<ServerPage />} />
           <Route path="servers/:serverId/channels/:channelId" element={<ServerPage />} />

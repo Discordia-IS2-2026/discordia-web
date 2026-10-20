@@ -1,13 +1,44 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 
+import { mentionLabel, mentionsUser, roleMentionLabel, splitMessageContent } from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
 
-const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉', '😮', '😢', '🔥', '✅'];
+import { quickSuggestions, rememberReaction, useRecentReactions } from './recentEmojis';
+
+// El selector de emojis (y su catálogo completo) se carga sólo al abrirlo.
+const EmojiPicker = lazy(() =>
+  import('./EmojiPicker').then((module) => ({ default: module.EmojiPicker })),
+);
+
 const ACTIONS_MENU_WIDTH = 150;
 const ACTIONS_MENU_HEIGHT = 104;
 const ACTION_MENU_GAP = 6;
+const EMOJI_PICKER_WIDTH = 340;
+const EMOJI_PICKER_HEIGHT = 420;
+const EMOJI_PICKER_GAP = 8;
+
+/** Icono gris (carita con un "+") para indicar que se puede reaccionar. */
+const AddReactionIcon = () => (
+  <svg
+    aria-hidden="true"
+    fill="none"
+    focusable="false"
+    height={18}
+    stroke="currentColor"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    strokeWidth={1.8}
+    viewBox="0 0 24 24"
+    width={18}
+  >
+    <path d="M20.5 13.5A9 9 0 1 1 11.5 3.2" />
+    <path d="M8.5 14.5s1.4 1.7 3.5 1.7c.6 0 1.1-.1 1.6-.3" />
+    <path d="M9 9.5h.01M15 9.5h.01" />
+    <path d="M18.5 3v5M16 5.5h5" />
+  </svg>
+);
 
 const formatTime = (iso: string): string => {
   const date = new Date(iso);
@@ -30,6 +61,10 @@ interface MessageItemProps {
   currentUserId: string | null;
   /** Perfil publico del autor; si todavia no se resolvio se usa el id. */
   author?: PublicUser;
+  /** Perfiles de los usuarios mencionados en el contenido (id -> perfil). */
+  mentionedUsers?: Record<string, PublicUser>;
+  /** Nombres de los roles mencionados (`<@&roleId>`) por id (CA2). */
+  roleNames?: Record<string, string>;
   reactionDetail: Record<string, string[]>;
   onEdit: (messageId: string, content: string) => Promise<void>;
   onRemove: (messageId: string) => Promise<void>;
@@ -41,6 +76,8 @@ export function MessageItem({
   message,
   currentUserId,
   author,
+  mentionedUsers = {},
+  roleNames = {},
   reactionDetail,
   onEdit,
   onRemove,
@@ -55,13 +92,19 @@ export function MessageItem({
   const [isActionsOpen, setIsActionsOpen] = useState(false);
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const [actionsMenuPos, setActionsMenuPos] = useState<{ top: number; left: number } | null>(null);
-  const pickerRef = useRef<HTMLSpanElement>(null);
+  const [pickerMenuPos, setPickerMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const pickerMenuRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLSpanElement>(null);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
   const editRef = useRef<HTMLTextAreaElement>(null);
   const loadedReactionsRef = useRef(new Set<string>());
+  const recentReactions = useRecentReactions();
 
   const isOwn = Boolean(currentUserId && message.authorId === currentUserId);
+  const mentionsCurrentUser =
+    !message.deleted &&
+    mentionsUser(message.content, message.mentions, message.authorId, currentUserId);
   const detailEntries = Object.entries(reactionDetail).filter(([, users]) => users.length > 0);
   const hasUnloadedReactions = message.reactionsCount > 0 && detailEntries.length === 0;
 
@@ -95,11 +138,14 @@ export function MessageItem({
     const handlePointerDown = (event: MouseEvent) => {
       const target = event.target as Node;
       const insidePicker = Boolean(pickerRef.current && pickerRef.current.contains(target));
+      const insidePickerMenu = Boolean(
+        pickerMenuRef.current && pickerMenuRef.current.contains(target),
+      );
       const insideActions = Boolean(actionsRef.current && actionsRef.current.contains(target));
       const insideActionsMenu = Boolean(
         actionsMenuRef.current && actionsMenuRef.current.contains(target),
       );
-      if (!insidePicker && !insideActions && !insideActionsMenu) {
+      if (!insidePicker && !insidePickerMenu && !insideActions && !insideActionsMenu) {
         setIsPickerOpen(false);
         setIsActionsOpen(false);
       }
@@ -149,11 +195,47 @@ export function MessageItem({
     };
   }, [isActionsOpen, updateActionsMenuPosition]);
 
+  const updatePickerMenuPosition = useCallback(() => {
+    const anchor = pickerRef.current;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp = spaceBelow < EMOJI_PICKER_HEIGHT + EMOJI_PICKER_GAP && rect.top > spaceBelow;
+    const top = openUp
+      ? Math.max(8, rect.top - EMOJI_PICKER_HEIGHT - EMOJI_PICKER_GAP)
+      : rect.bottom + EMOJI_PICKER_GAP;
+    // Alinear a la derecha del botón si el selector se saldría por la derecha.
+    let left = rect.left;
+    if (left + EMOJI_PICKER_WIDTH > window.innerWidth - 8) {
+      left = rect.right - EMOJI_PICKER_WIDTH;
+    }
+    left = Math.max(8, Math.min(left, window.innerWidth - EMOJI_PICKER_WIDTH - 8));
+    setPickerMenuPos({ top, left });
+  }, []);
+
+  useEffect(() => {
+    if (!isPickerOpen) {
+      setPickerMenuPos(null);
+      return;
+    }
+    updatePickerMenuPosition();
+    const reposition = () => updatePickerMenuPosition();
+    window.addEventListener('scroll', reposition, true);
+    window.addEventListener('resize', reposition);
+    return () => {
+      window.removeEventListener('scroll', reposition, true);
+      window.removeEventListener('resize', reposition);
+    };
+  }, [isPickerOpen, updatePickerMenuPosition]);
+
   const handleToggleReaction = (emoji: string) => {
     setIsPickerOpen(false);
-    void onToggleReaction(message.messageId, emoji).catch((error: unknown) => {
-      setActionError(error instanceof Error ? error.message : 'No se pudo reaccionar.');
-    });
+    void onToggleReaction(message.messageId, emoji).then(
+      () => rememberReaction(emoji),
+      (error: unknown) => {
+        setActionError(error instanceof Error ? error.message : 'No se pudo reaccionar.');
+      },
+    );
   };
 
   const handleEditKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -189,7 +271,7 @@ export function MessageItem({
   };
 
   return (
-    <article className="message-row">
+    <article className={`message-row${mentionsCurrentUser ? ' mentioned' : ''}`}>
       <div className="message-avatar" aria-hidden="true">
         {author?.avatar_url && !avatarLoadFailed ? (
           <img alt="" onError={() => setAvatarLoadFailed(true)} src={author.avatar_url} />
@@ -204,54 +286,6 @@ export function MessageItem({
           </span>
           <span className="message-time">{formatTime(message.createdAt)}</span>
           {message.edited && !message.deleted && <span className="message-edited">(editado)</span>}
-          {isOwn && !message.deleted && (
-            <span className="message-actions-wrap" ref={actionsRef}>
-              <button
-                aria-expanded={isActionsOpen}
-                aria-haspopup="menu"
-                aria-label="Acciones del mensaje"
-                className="message-actions-toggle"
-                onClick={() => setIsActionsOpen((open) => !open)}
-                type="button"
-              >
-                ⋯
-              </button>
-              {isActionsOpen &&
-                actionsMenuPos &&
-                createPortal(
-                  <div
-                    className="message-actions-menu"
-                    ref={actionsMenuRef}
-                    role="menu"
-                    style={{ left: actionsMenuPos.left, top: actionsMenuPos.top }}
-                  >
-                    <button
-                      onClick={() => {
-                        setDraft(message.content);
-                        setIsEditing(true);
-                        setIsActionsOpen(false);
-                      }}
-                      role="menuitem"
-                      type="button"
-                    >
-                      Editar
-                    </button>
-                    <button
-                      className="danger"
-                      onClick={() => {
-                        setIsActionsOpen(false);
-                        void handleRemove();
-                      }}
-                      role="menuitem"
-                      type="button"
-                    >
-                      Eliminar
-                    </button>
-                  </div>,
-                  document.body,
-                )}
-            </span>
-          )}
         </div>
 
         {message.deleted ? (
@@ -281,10 +315,44 @@ export function MessageItem({
             </div>
           </div>
         ) : (
-          <p className="message-content">{message.content}</p>
+          <p className={`message-content${mentionsCurrentUser ? ' mentioned' : ''}`}>
+            {splitMessageContent(
+              message.content,
+              message.mentions,
+              message.authorId,
+              message.mentionedRoles,
+              message.mentionsEveryone,
+            ).map((segment, index) => {
+              if (segment.type === 'mention') {
+                return (
+                  <span
+                    className={`mention${segment.userId === currentUserId ? ' mention-own' : ''}`}
+                    key={`mention-${index}`}
+                  >
+                    @{mentionLabel(segment.userId, mentionedUsers)}
+                  </span>
+                );
+              }
+              if (segment.type === 'role') {
+                return (
+                  <span className="mention mention-role" key={`role-${index}`}>
+                    @{roleMentionLabel(segment.roleId, roleNames)}
+                  </span>
+                );
+              }
+              if (segment.type === 'everyone') {
+                return (
+                  <span className="mention mention-everyone" key={`everyone-${index}`}>
+                    @everyone
+                  </span>
+                );
+              }
+              return <span key={`text-${index}`}>{segment.value}</span>;
+            })}
+          </p>
         )}
 
-        {!message.deleted && (
+        {detailEntries.length > 0 && (
           <div className="message-reactions">
             {detailEntries.map(([emoji, users]) => {
               const mine = Boolean(currentUserId && users.includes(currentUserId));
@@ -301,34 +369,105 @@ export function MessageItem({
                 </button>
               );
             })}
-            <span className="reaction-add-wrap" ref={pickerRef}>
-              <button
-                aria-label="Agregar reacción"
-                className="reaction-add"
-                onClick={() => setIsPickerOpen((open) => !open)}
-                type="button"
-              >
-                <span aria-hidden="true">🙂</span>
-                <span className="reaction-add-plus" aria-hidden="true">
-                  +
-                </span>
-              </button>
-              {isPickerOpen && (
-                <span className="reaction-picker" role="menu">
-                  {QUICK_EMOJIS.map((emoji) => (
-                    <button
-                      aria-label={`Reaccionar con ${emoji}`}
-                      autoFocus={emoji === QUICK_EMOJIS[0]}
-                      key={emoji}
-                      onClick={() => handleToggleReaction(emoji)}
-                      type="button"
+          </div>
+        )}
+
+        {!message.deleted && (
+          <div
+            className={`message-hover-reactions${isPickerOpen || isActionsOpen ? ' open' : ''}`}
+            ref={pickerRef}
+          >
+            {isOwn && (
+              <span className="message-actions-wrap" ref={actionsRef}>
+                <button
+                  aria-expanded={isActionsOpen}
+                  aria-haspopup="menu"
+                  aria-label="Acciones del mensaje"
+                  className="message-actions-toggle"
+                  onClick={() => setIsActionsOpen((open) => !open)}
+                  type="button"
+                >
+                  ⋯
+                </button>
+                {isActionsOpen &&
+                  actionsMenuPos &&
+                  createPortal(
+                    <div
+                      className="message-actions-menu"
+                      ref={actionsMenuRef}
+                      role="menu"
+                      style={{ left: actionsMenuPos.left, top: actionsMenuPos.top }}
                     >
-                      {emoji}
-                    </button>
-                  ))}
-                </span>
-              )}
+                      <button
+                        onClick={() => {
+                          setDraft(message.content);
+                          setIsEditing(true);
+                          setIsActionsOpen(false);
+                        }}
+                        role="menuitem"
+                        type="button"
+                      >
+                        Editar
+                      </button>
+                      <button
+                        className="danger"
+                        onClick={() => {
+                          setIsActionsOpen(false);
+                          void handleRemove();
+                        }}
+                        role="menuitem"
+                        type="button"
+                      >
+                        Eliminar
+                      </button>
+                    </div>,
+                    document.body,
+                  )}
+              </span>
+            )}
+            <span className="reaction-quick" aria-label="Reacciones rápidas">
+              {quickSuggestions(recentReactions).map((emoji) => (
+                <button
+                  aria-label={`Reaccionar con ${emoji}`}
+                  className="reaction-quick-button"
+                  key={emoji}
+                  onClick={() => handleToggleReaction(emoji)}
+                  title={`Reaccionar con ${emoji}`}
+                  type="button"
+                >
+                  <span aria-hidden="true">{emoji}</span>
+                </button>
+              ))}
             </span>
+            <button
+              aria-expanded={isPickerOpen}
+              aria-haspopup="dialog"
+              aria-label="Agregar reacción"
+              className={`reaction-add${isPickerOpen ? ' open' : ''}`}
+              onClick={() => setIsPickerOpen((open) => !open)}
+              title="Agregar reacción"
+              type="button"
+            >
+              <AddReactionIcon />
+            </button>
+            {isPickerOpen &&
+              pickerMenuPos &&
+              createPortal(
+                <div
+                  className="reaction-picker-portal"
+                  ref={pickerMenuRef}
+                  style={{ left: pickerMenuPos.left, top: pickerMenuPos.top }}
+                >
+                  <Suspense fallback={null}>
+                    <EmojiPicker
+                      onClose={() => setIsPickerOpen(false)}
+                      onSelect={handleToggleReaction}
+                      recentEmojis={recentReactions}
+                    />
+                  </Suspense>
+                </div>,
+                document.body,
+              )}
           </div>
         )}
 

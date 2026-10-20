@@ -23,6 +23,6 @@ describe('server suspended errors', () => {
     expect(getUserErrorMessage(suspended, 'fallback')).toBe(
       'Este servidor está suspendido por el staff de Discordia.',
     );
-    expect(getUserErrorMessage(forbidden, 'fallback')).toBe('No tenés permiso para hacer esto.');
+    expect(getUserErrorMessage(forbidden, 'fallback')).toBe('No tienes permiso para hacer esto.');
   });
 });

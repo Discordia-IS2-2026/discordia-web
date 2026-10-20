@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,6 +32,8 @@ vi.mock('@discordia/core', async (importOriginal) => {
     ...actual,
     useAuth: () => ({ user: auth.user, logout: vi.fn() }),
     useVoicePresence: () => ({ presence: {}, isConnected: false }),
+    // Usa el useAuth interno del paquete, que este mock no reemplaza.
+    useServerPermissions: () => ({ permissions: null, isLoading: false, error: null }),
     useChannelRealtime: () => ({
       messages: [],
       pending: [],
@@ -229,6 +231,61 @@ describe('ServerRail direct messages badge', () => {
 
     const bell = screen.getByRole('button', { name: 'Notificaciones' });
     expect(bell.querySelector('.notifications-toggle-dot')).toBeNull();
+  });
+});
+
+describe('ServerRail with a suspended server', () => {
+  it('shows it marked and without a link, even if it had unread messages', () => {
+    renderWith(
+      unreadValue({ unreadServerIds: new Set(['s2']) }),
+      <ServerRail
+        error={null}
+        isLoading={false}
+        onCreateServer={vi.fn()}
+        onRetry={vi.fn()}
+        servers={servers.map((server) =>
+          server.id === 's2' ? { ...server, status: 'suspended' as const } : server,
+        )}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: 'Alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Beta/ })).toBeNull();
+    const suspended = screen.getByText('Beta (suspendido)').closest('.server-button')!;
+    expect(suspended).toHaveAttribute('aria-disabled', 'true');
+    expect(
+      within(suspended as HTMLElement).queryByRole('img', { name: 'tiene mensajes sin leer' }),
+    ).toBeNull();
+  });
+
+  it('explains the suspension in a tooltip on hover and on keyboard focus', () => {
+    renderWith(
+      unreadValue(),
+      <ServerRail
+        error={null}
+        isLoading={false}
+        onCreateServer={vi.fn()}
+        onRetry={vi.fn()}
+        servers={servers.map((server) =>
+          server.id === 's2' ? { ...server, status: 'suspended' as const } : server,
+        )}
+      />,
+    );
+    const suspended = screen.getByText('Beta (suspendido)').closest('.server-button')!;
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    fireEvent.mouseEnter(suspended);
+    const tooltip = screen.getByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Beta está suspendido por el staff de Discordia');
+    expect(suspended).toHaveAttribute('aria-describedby', tooltip.id);
+
+    fireEvent.mouseLeave(suspended);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    fireEvent.focus(suspended);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    fireEvent.blur(suspended);
+    expect(screen.queryByRole('tooltip')).toBeNull();
   });
 });
 

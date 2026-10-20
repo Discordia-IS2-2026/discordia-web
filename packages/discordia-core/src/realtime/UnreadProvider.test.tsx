@@ -511,6 +511,33 @@ describe('UnreadProvider', () => {
       await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     });
 
+    it('server.suspended notifies, drops the server unread and refetches', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse, { servers: [] }]);
+      const onServerSuspended = vi.fn();
+      renderWithMembership({ api, createSocket }, { onServerSuspended });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      sockets[0]!.emit('server.suspended', { serverId: 's1' });
+      sockets[0]!.emit('server.suspended', {});
+
+      expect(onServerSuspended).toHaveBeenCalledTimes(1);
+      expect(onServerSuspended).toHaveBeenCalledWith({ serverId: 's1' });
+      expect(text('servers')).toBe('');
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    });
+
+    it('server.reactivated notifies and refetches to bring its unread back', async () => {
+      const { api, createSocket, sockets, list } = setup([{ servers: [] }, unreadResponse]);
+      const onServerReactivated = vi.fn();
+      renderWithMembership({ api, createSocket }, { onServerReactivated });
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(1));
+
+      sockets[0]!.emit('server.reactivated', { serverId: 's1' });
+
+      expect(onServerReactivated).toHaveBeenCalledWith({ serverId: 's1' });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+    });
+
     it('member.removed notifies without touching the unread state', async () => {
       const { api, createSocket, sockets, list } = setup([unreadResponse]);
       const onMemberRemoved = vi.fn();

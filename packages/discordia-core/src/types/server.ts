@@ -1,8 +1,13 @@
+/** suspended: el staff bloqueó el servidor; sus endpoints responden 403 hasta que lo reactive. */
+export type ServerStatus = 'active' | 'suspended';
+
 export interface ServerSummary {
   id: string;
   name: string;
   iconUrl: string | null;
   ownerId: string;
+  /** GET /servers/me siempre lo manda; ausente (p. ej. al crear) equivale a active. */
+  status?: ServerStatus;
 }
 
 export interface Server extends ServerSummary {

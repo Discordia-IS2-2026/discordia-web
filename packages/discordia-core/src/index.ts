@@ -43,6 +43,7 @@ export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
 export { clearUserProfilesCache, useUserProfiles } from './users/useUserProfiles';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
+export { useMessageSearch, useSearchMembers } from './search/useMessageSearch';
 export { directMessagesApi } from './api/directMessages';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';

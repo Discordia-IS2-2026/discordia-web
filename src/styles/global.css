@@ -3419,6 +3419,8 @@ code {
   padding: 0 4px;
   color: #f0d38b;
   background: rgb(214 158 89 / 20%);
+}
+
 .chat-composer textarea::-webkit-scrollbar {
   width: 6px;
 }

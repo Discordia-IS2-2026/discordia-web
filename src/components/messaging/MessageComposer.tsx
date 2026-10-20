@@ -1,8 +1,12 @@
 import { useRef, useState } from 'react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 
-import { filterMentionCandidates } from '@discordia/core';
-import type { MentionCandidate } from '@discordia/core';
+import {
+  filterMentionCandidates,
+  filterRoleCandidates,
+  isEveryoneMentionQuery,
+} from '@discordia/core';
+import type { MentionCandidate, RoleMentionCandidate } from '@discordia/core';
 
 const MAX_CONTENT_LENGTH = 2000;
 
@@ -12,7 +16,17 @@ interface MessageComposerProps {
   onSend: (content: string) => Promise<void>;
   /** A quiénes se puede mencionar con `@` en este canal (miembros del servidor). */
   mentionCandidates?: MentionCandidate[];
+  /** Roles del servidor que se pueden mencionar con `@` (CA2). */
+  roleCandidates?: RoleMentionCandidate[];
+  /** `true` si el usuario tiene MENTION_EVERYONE (CA3). */
+  canMentionEveryone?: boolean;
 }
+
+/** Opción del autocompletado: un miembro, un rol o `@everyone`. */
+type MentionSuggestion =
+  | { kind: 'user'; candidate: MentionCandidate }
+  | { kind: 'role'; candidate: RoleMentionCandidate }
+  | { kind: 'everyone' };
 
 /**
  * Composer tipo Discord: un editor `contenteditable` donde las menciones se ven como
@@ -21,7 +35,7 @@ interface MessageComposerProps {
  * persiste el backend.
  */
 
-/** Serializa el editor a la representación de alambre (`<@userId>`). */
+/** Serializa el editor a la representación de alambre (`<@userId>` / `<@&roleId>`). */
 const serializeEditor = (editor: HTMLElement | null): string => {
   if (!editor) return '';
   let out = '';
@@ -30,6 +44,7 @@ const serializeEditor = (editor: HTMLElement | null): string => {
       out += node.nodeValue ?? '';
     } else if (node instanceof HTMLElement) {
       if (node.dataset.userId) out += `<@${node.dataset.userId}>`;
+      else if (node.dataset.roleId) out += `<@&${node.dataset.roleId}>`;
       else if (node.tagName === 'BR') out += '\n';
       else out += serializeEditor(node);
     }
@@ -79,6 +94,19 @@ const buildChip = (candidate: MentionCandidate): HTMLSpanElement => {
   return chip;
 };
 
+/** Construye el chip visible de una mención de rol (`@Nombre`). */
+const buildRoleChip = (candidate: RoleMentionCandidate): HTMLSpanElement => {
+  const chip = document.createElement('span');
+  chip.className = 'mention-chip mention-chip-role';
+  chip.contentEditable = 'false';
+  chip.dataset.roleId = candidate.roleId;
+  const label = document.createElement('span');
+  label.className = 'mention-chip-label';
+  label.textContent = `@${candidate.name}`;
+  chip.appendChild(label);
+  return chip;
+};
+
 const placeCaretAfter = (node: Node): void => {
   const selection = window.getSelection();
   if (!selection) return;
@@ -104,6 +132,8 @@ export function MessageComposer({
   disabled = false,
   onSend,
   mentionCandidates = [],
+  roleCandidates = [],
+  canMentionEveryone = false,
 }: MessageComposerProps) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -114,7 +144,19 @@ export function MessageComposer({
   const trimmed = text.trim();
   const canSend = !disabled && trimmed.length > 0 && trimmed.length <= MAX_CONTENT_LENGTH;
 
-  const candidates = mention ? filterMentionCandidates(mentionCandidates, mention.query) : [];
+  const candidates: MentionSuggestion[] = mention
+    ? [
+        ...filterMentionCandidates(mentionCandidates, mention.query).map(
+          (candidate): MentionSuggestion => ({ kind: 'user', candidate }),
+        ),
+        ...filterRoleCandidates(roleCandidates, mention.query).map(
+          (candidate): MentionSuggestion => ({ kind: 'role', candidate }),
+        ),
+        ...(canMentionEveryone && isEveryoneMentionQuery(mention.query)
+          ? [{ kind: 'everyone' } as const]
+          : []),
+      ]
+    : [];
   const isMentionOpen = !disabled && mention !== null && candidates.length > 0;
   const highlighted = Math.min(activeIndex, Math.max(0, candidates.length - 1));
 
@@ -126,7 +168,7 @@ export function MessageComposer({
     setActiveIndex(0);
   };
 
-  const insertMention = (candidate: MentionCandidate) => {
+  const insertMention = (suggestion: MentionSuggestion) => {
     const editor = editorRef.current;
     const active = readActiveMention(editor);
     if (!editor || !active) return;
@@ -135,11 +177,21 @@ export function MessageComposer({
     range.setEnd(active.node, active.end);
     range.deleteContents();
 
-    const chip = buildChip(candidate);
-    range.insertNode(chip);
-    const space = document.createTextNode(' ');
-    chip.after(space);
-    placeCaretAfter(space);
+    if (suggestion.kind === 'everyone') {
+      // `@everyone` viaja como texto plano: no tiene token de alambre propio.
+      const node = document.createTextNode('@everyone ');
+      range.insertNode(node);
+      placeCaretAfter(node);
+    } else {
+      const chip =
+        suggestion.kind === 'user'
+          ? buildChip(suggestion.candidate)
+          : buildRoleChip(suggestion.candidate);
+      range.insertNode(chip);
+      const space = document.createTextNode(' ');
+      chip.after(space);
+      placeCaretAfter(space);
+    }
     editor.focus();
 
     setText(serializeEditor(editor));
@@ -214,26 +266,47 @@ export function MessageComposer({
     <div className="chat-composer">
       {isMentionOpen && (
         <ul aria-label="Menciones" className="mention-autocomplete" role="listbox">
-          {candidates.map((candidate, index) => (
-            <li key={candidate.userId}>
+          {candidates.map((suggestion, index) => (
+            <li
+              key={
+                suggestion.kind === 'user'
+                  ? `user-${suggestion.candidate.userId}`
+                  : suggestion.kind === 'role'
+                    ? `role-${suggestion.candidate.roleId}`
+                    : 'everyone'
+              }
+            >
               <button
                 aria-selected={index === highlighted}
                 className={`mention-option${index === highlighted ? ' active' : ''}`}
                 onMouseDown={(event) => {
                   event.preventDefault();
-                  insertMention(candidate);
+                  insertMention(suggestion);
                 }}
                 role="option"
                 type="button"
               >
-                <span aria-hidden="true" className="mention-option-avatar">
-                  {candidate.avatarUrl ? (
-                    <img alt="" height={24} src={candidate.avatarUrl} width={24} />
-                  ) : (
-                    candidate.name.slice(0, 1).toUpperCase()
-                  )}
+                {suggestion.kind === 'user' ? (
+                  <span aria-hidden="true" className="mention-option-avatar">
+                    {suggestion.candidate.avatarUrl ? (
+                      <img alt="" height={24} src={suggestion.candidate.avatarUrl} width={24} />
+                    ) : (
+                      suggestion.candidate.name.slice(0, 1).toUpperCase()
+                    )}
+                  </span>
+                ) : (
+                  <span aria-hidden="true" className="mention-option-avatar mention-option-role">
+                    @
+                  </span>
+                )}
+                <span className="mention-option-name">
+                  @{suggestion.kind === 'everyone' ? 'everyone' : suggestion.candidate.name}
                 </span>
-                <span className="mention-option-name">@{candidate.name}</span>
+                {suggestion.kind !== 'user' && (
+                  <span aria-hidden="true" className="mention-option-kind">
+                    {suggestion.kind === 'role' ? 'rol' : 'todos'}
+                  </span>
+                )}
               </button>
             </li>
           ))}

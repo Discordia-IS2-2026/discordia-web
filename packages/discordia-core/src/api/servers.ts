@@ -6,10 +6,12 @@ import type {
   Channel,
   CreateChannelInput,
   CreateServerInput,
+  DefaultPermissions,
   LeaveServerResponse,
   Server,
   ServerListResponse,
   ServerMembersPage,
+  ServerRolesResponse,
   ServerSummary,
   UpdateChannelInput,
   ServerBansPage,
@@ -39,6 +41,24 @@ export const serversApi = {
     apiClient.delete<LeaveServerResponse>(`/servers/${encodeURIComponent(serverId)}/members/me`, {
       headers: getAuthHeaders(),
     }),
+  listRoles: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<ServerRolesResponse>(`/servers/${encodeURIComponent(serverId)}/roles`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+  /** Permisos base de los miembros (`Server.defaultPermissions`). Cualquier miembro. */
+  getDefaultPermissions: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<DefaultPermissions>(`/servers/${encodeURIComponent(serverId)}/permissions`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+  /** Reemplaza los permisos base. Owner o ADMINISTRATOR. */
+  updateDefaultPermissions: (serverId: string, permissions: string[]) =>
+    apiClient.put<DefaultPermissions>(
+      `/servers/${encodeURIComponent(serverId)}/permissions`,
+      { permissions },
+      { headers: getAuthHeaders() },
+    ),
   delete: (serverId: string, confirmationName: string) =>
     apiClient.delete<void>(`/servers/${encodeURIComponent(serverId)}`, {
       headers: getAuthHeaders(),

@@ -1698,6 +1698,38 @@ a {
   line-height: 1.5;
 }
 
+.settings-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #dfe0e5;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.settings-toggle input {
+  margin-top: 2px;
+  accent-color: #6266e8;
+}
+
+.settings-toggle:has(input:disabled) {
+  color: #8f93a0;
+  cursor: not-allowed;
+}
+
+.ownership-settings-zone .settings-hint {
+  margin: 10px 0 0;
+  color: #8f93a0;
+  font-size: 0.72rem;
+}
+
+.ownership-settings-zone .message-error {
+  margin: 10px 0 0;
+  color: #f08d91;
+  font-size: 0.72rem;
+}
+
 .transfer-recipient-summary {
   display: flex;
   align-items: center;
@@ -3383,6 +3415,12 @@ code {
   object-fit: cover;
 }
 
+.mention-chip-role {
+  padding: 0 4px;
+  color: #f0d38b;
+  background: rgb(214 158 89 / 20%);
+}
+
 .chat-composer textarea::-webkit-scrollbar {
   width: 6px;
 }
@@ -3785,6 +3823,17 @@ code {
   background: #595dd6;
 }
 
+.message-content .mention-role {
+  color: #f0d38b;
+  background: rgb(214 158 89 / 20%);
+}
+
+.message-content .mention-everyone {
+  color: #ffd166;
+  background: rgb(217 140 36 / 22%);
+  font-weight: 700;
+}
+
 .mention-autocomplete {
   position: relative;
   z-index: 20;
@@ -3836,6 +3885,20 @@ code {
   width: 24px;
   height: 24px;
   object-fit: cover;
+}
+
+.mention-option-role {
+  border-radius: 6px;
+  color: #f0d38b;
+  background: rgb(214 158 89 / 20%);
+}
+
+.mention-option-kind {
+  margin-left: auto;
+  color: #8f93a0;
+  font-size: 0.66rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .mention-option.active,
@@ -3935,7 +3998,7 @@ code {
   align-items: center;
   gap: 8px;
   min-height: 24px;
-  color: #b4b8c2; 
+  color: #b4b8c2;
   font-size: 0.8rem;
 }
 .voice-participant-avatar {
@@ -3955,7 +4018,9 @@ code {
 }
 .voice-participant-speaking .voice-participant-avatar {
   /* aro verde: esta hablando ahora */
-  box-shadow: 0 0 0 2px #16191f, 0 0 0 4px #3ba55d;
+  box-shadow:
+    0 0 0 2px #16191f,
+    0 0 0 4px #3ba55d;
 }
 .voice-participant-name {
   overflow: hidden;

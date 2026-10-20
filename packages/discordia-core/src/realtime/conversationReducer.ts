@@ -104,6 +104,10 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
   authorId: event.authorId,
   content: event.content,
   mentions: event.deleted ? [] : (event.mentions ?? existing?.mentions ?? []),
+  mentionedRoles: event.deleted ? [] : (event.mentionedRoles ?? existing?.mentionedRoles ?? []),
+  mentionsEveryone: event.deleted
+    ? false
+    : (event.mentionsEveryone ?? existing?.mentionsEveryone ?? false),
   edited: event.edited,
   deleted: event.deleted,
   createdAt: event.createdAt,
@@ -225,6 +229,8 @@ export const conversationReducer = (
         authorId: action.authorId,
         content: '',
         mentions: [],
+        mentionedRoles: [],
+        mentionsEveryone: false,
         edited: action.edited,
         deleted: true,
         createdAt: action.createdAt,

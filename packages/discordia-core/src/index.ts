@@ -9,19 +9,25 @@ export type { StorageAdapter } from './storage';
 // Utilidades compartidas.
 export { newUUID } from './uuid';
 
-// Menciones: parseo/render de `<@userId>`, resaltado y autocompletado.
+// Menciones: parseo/render de `<@userId>` y `<@&roleId>`, resaltado y autocompletado.
 export {
   activeMentionQuery,
   applyMention,
+  applyRoleMention,
   buildMentionToken,
+  buildRoleMentionToken,
+  extractMentionedRoleIds,
   extractMentionedUserIds,
   filterMentionCandidates,
+  filterRoleCandidates,
+  isEveryoneMentionQuery,
   isMentioned,
   mentionLabel,
   mentionsUser,
+  roleMentionLabel,
   splitMessageContent,
 } from './mentions/mentions';
-export type { MentionCandidate, MessageSegment } from './mentions/mentions';
+export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './mentions/mentions';
 
 // Tipos compartidos.
 export * from './types/api';
@@ -65,6 +71,10 @@ export {
 } from './api/notificationsClient';
 export { clearServerMembersCache, useServerMembers } from './servers/useServerMembers';
 export type { UseServerMembersResult } from './servers/useServerMembers';
+export { clearServerRolesCache, useServerRoles } from './servers/useServerRoles';
+export type { UseServerRolesResult } from './servers/useServerRoles';
+export { clearServerPermissionsCache, useServerPermissions } from './servers/useServerPermissions';
+export type { UseServerPermissionsResult } from './servers/useServerPermissions';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
 export { directMessagesApi } from './api/directMessages';

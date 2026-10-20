@@ -118,14 +118,14 @@ describe('VoiceProvider — unirse (SCRUM-21)', () => {
   });
 
   it('CA2: sin permiso (403) NO abre ninguna conexión y muestra el motivo', async () => {
-    voiceApi.join.mockRejectedValue(new ApiError('No tenés permiso para conectarte a este canal de voz', 403, null));
+    voiceApi.join.mockRejectedValue(new ApiError('No tienes permiso para conectarte a este canal de voz', 403, null));
     const { result } = setup();
 
     await act(() => result.current.join(A));
 
     expect(lk.instances).toHaveLength(0);
     expect(result.current.status).toBe('idle');
-    expect(result.current.error).toBe('No tenés permiso para conectarte a este canal de voz.');
+    expect(result.current.error).toBe('No tienes permiso para conectarte a este canal de voz.');
   });
 
   it('si el SFU no responde al conectar: limpia todo y avisa (no queda "conectando" para siempre)', async () => {

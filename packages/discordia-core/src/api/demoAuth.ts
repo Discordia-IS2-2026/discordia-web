@@ -5,7 +5,7 @@ export function getDemoAuthHeaders(): HeadersInit {
   const user = getStoredUser();
 
   if (!user) {
-    throw new ApiError('Session expired.', 401, null);
+    throw new ApiError('La sesión expiró.', 401, null);
   }
 
   return {

@@ -32,10 +32,13 @@ function memberActions(
   const memberId = member.userId.toLowerCase();
   const ownerId = server.ownerId.toLowerCase();
   const isOther = Boolean(actorId && actorId !== memberId);
+  // Por ahora solo el owner modera; con roles esto pasa a depender de los permisos.
+  // Con isOther y actor === owner, el miembro nunca es el owner ni uno mismo.
+  const isOwnerActing = isOther && actorId === ownerId;
   return {
     canMessage: isOther && hasDirectMessage,
-    canTransfer: isOther && actorId === ownerId && hasTransfer,
-    canBan: isOther && memberId !== ownerId && actorId === ownerId && hasBan,
+    canTransfer: isOwnerActing && hasTransfer,
+    canBan: isOwnerActing && hasBan,
   };
 }
 
@@ -71,15 +74,17 @@ export function MembersSidebar({
     isOpen && contextMenu?.serverId === server.id && contextMenu.actorId === currentUserId
       ? members.find((member) => member.membershipId === contextMenu.member.membershipId)
       : undefined;
+  const actionsFor = (member: ServerMember) =>
+    memberActions(
+      member,
+      server,
+      currentUserId,
+      !!onOpenDirectMessage,
+      !!onTransferOwnership,
+      !!onBanMember,
+    );
   const menuActions = menuMember
-    ? memberActions(
-        menuMember,
-        server,
-        currentUserId,
-        !!onOpenDirectMessage,
-        !!onTransferOwnership,
-        !!onBanMember,
-      )
+    ? actionsFor(menuMember)
     : { canMessage: false, canTransfer: false, canBan: false };
   const activeMenu =
     menuActions.canMessage || menuActions.canTransfer || menuActions.canBan ? contextMenu : null;
@@ -142,14 +147,8 @@ export function MembersSidebar({
   }, [activeMenu]);
 
   const openMemberMenu = (member: ServerMember, x: number, y: number) => {
-    const actions = memberActions(
-      member,
-      server,
-      currentUserId,
-      !!onOpenDirectMessage,
-      !!onTransferOwnership,
-      !!onBanMember,
-    );
+    const actions = actionsFor(member);
+    // "Mandar MD" suma también el control de bloqueo: dos filas.
     const actionCount =
       Number(actions.canMessage) * 2 + Number(actions.canTransfer) + Number(actions.canBan);
     if (!actionCount) {
@@ -240,14 +239,7 @@ export function MembersSidebar({
               {members.map((member) => {
                 const isOwner = member.userId.toLowerCase() === server.ownerId.toLowerCase();
                 const profile = profiles[member.userId];
-                const { canMessage, canTransfer, canBan } = memberActions(
-                  member,
-                  server,
-                  currentUserId,
-                  !!onOpenDirectMessage,
-                  !!onTransferOwnership,
-                  !!onBanMember,
-                );
+                const { canMessage, canTransfer, canBan } = actionsFor(member);
                 const hasActions = canMessage || canTransfer || canBan;
                 return (
                   <li
@@ -299,7 +291,7 @@ export function MembersSidebar({
                         Identificador completo: {member.userId}
                       </span>
                     </span>
-                    {isOwner && <span className="member-owner-badge">Owner</span>}
+                    {isOwner && <span className="member-owner-badge">Propietario</span>}
                   </li>
                 );
               })}
@@ -374,6 +366,14 @@ export function MembersSidebar({
               Transferir propiedad
             </button>
           )}
+          {menuActions.canMessage && (
+            <DirectBlockControl
+              userId={menuMember.userId}
+              actorId={currentUserId}
+              userName={profiles[menuMember.userId]?.name}
+              inMenu
+            />
+          )}
           {menuActions.canBan && (
             <button
               className="member-context-danger"
@@ -387,14 +387,6 @@ export function MembersSidebar({
             >
               Vetar miembro
             </button>
-          )}
-          {menuActions.canMessage && (
-            <DirectBlockControl
-              userId={menuMember.userId}
-              actorId={currentUserId}
-              userName={profiles[menuMember.userId]?.name}
-              inMenu
-            />
           )}
         </div>
       )}

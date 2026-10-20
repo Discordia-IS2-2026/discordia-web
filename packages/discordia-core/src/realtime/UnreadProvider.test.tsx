@@ -6,6 +6,8 @@ import { AuthContext } from '../auth/AuthContext';
 import { removeStoredSession, storeSession } from '../auth/authStorage';
 import { UnreadProvider } from './UnreadProvider';
 import { useUnread } from './useUnread';
+import { useMembershipEvents } from './useMembershipEvents';
+import type { MembershipEventListeners } from './MembershipEventsContext';
 import type { NotificationsSocket } from './notificationsSocket';
 import type { UnreadProviderProps } from './UnreadProvider';
 import type { AuthContextValue, RegisteredUser } from '../types/auth';
@@ -61,17 +63,30 @@ function setup(responses: ReadStatesResponse[] = [{ servers: [] }]) {
   const list = vi.fn(async () => responses.shift() ?? { servers: [] });
   const ack = vi.fn(async () => undefined);
   const ackAll = vi.fn(async () => undefined);
-  const api: NonNullable<UnreadProviderProps['api']> = { list, ack, ackAll };
-  return { sockets, createSocket, api, list, ack, ackAll };
+  const ackDirect = vi.fn(async () => undefined);
+  const api: NonNullable<UnreadProviderProps['api']> = { list, ack, ackAll, ackDirect };
+  return { sockets, createSocket, api, list, ack, ackAll, ackDirect };
 }
 
 let auth: Pick<AuthContextValue, 'user' | 'accessToken'>;
+
+const DM_ID = '581d3c50-bccb-11f1-8de9-0242ac120002';
+
+const dmActivity = (conversationId: string, messageId: string, minute: number) => ({
+  conversationId,
+  senderId: 'someone',
+  messageId,
+  createdAt: at(minute),
+});
 
 function Probe() {
   const unread = useUnread();
   return (
     <div>
       <span data-testid="servers">{[...unread.unreadServerIds].sort().join(',')}</span>
+      <span data-testid="mentions">
+        {`c1=${unread.channelMentionCount('c1')} s1=${unread.serverMentionCount('s1')} total=${unread.totalMentionCount}`}
+      </span>
       <span data-testid="channels">
         {unread.unreadByServer
           .flatMap((server) => server.channels.map((c) => c.channelId))
@@ -85,6 +100,18 @@ function Probe() {
       </button>
       <button onClick={() => unread.setActiveChannel('c2')} type="button">
         open c2
+      </button>
+      <span data-testid="directs">
+        {`d1=${unread.directUnreadCount('d1')} d2=${unread.directUnreadCount('d2')} total=${unread.totalDirectUnreadCount}`}
+      </span>
+      <span data-testid="direct-list">
+        {unread.unreadDirects.map((d) => `${d.conversationId}=${d.unreadCount}`).join(',')}
+      </span>
+      <button onClick={() => unread.markDirectRead('d1', DM_ID)} type="button">
+        read d1
+      </button>
+      <button onClick={() => unread.setActiveConversation('d2')} type="button">
+        open d2
       </button>
     </div>
   );
@@ -113,7 +140,9 @@ const unreadResponse: ReadStatesResponse = {
   servers: [
     {
       serverId: 's1',
-      channels: [{ channelId: 'c1', lastMessageId: 'msg-c1', lastMessageAt: at(1) }],
+      channels: [
+        { channelId: 'c1', lastMessageId: 'msg-c1', lastMessageAt: at(1), mentionCount: 2 },
+      ],
     },
   ],
 };
@@ -140,6 +169,129 @@ describe('UnreadProvider', () => {
     expect(text('servers')).toBe('s1');
     expect(createSocket).toHaveBeenCalledWith('token-1');
     expect(sockets).toHaveLength(1);
+  });
+
+  it('loads mentionCount and follows mention.received and read_state.updated', async () => {
+    const { api, createSocket, sockets } = setup([unreadResponse]);
+    renderProvider({ api, createSocket, isVisible: () => true });
+    await waitFor(() => expect(text('mentions')).toBe('c1=2 s1=2 total=2'));
+
+    sockets[0]!.emit('mention.received', {
+      serverId: 's1',
+      channelId: 'c1',
+      messageId: 'm3',
+      authorId: 'someone',
+      createdAt: at(3),
+    });
+    expect(text('mentions')).toBe('c1=3 s1=3 total=3');
+
+    // Un payload que no cumple el contrato se ignora.
+    sockets[0]!.emit('mention.received', { serverId: 's1', channelId: 'c1' });
+    expect(text('mentions')).toBe('c1=3 s1=3 total=3');
+
+    sockets[0]!.emit('read_state.updated', {
+      channelId: 'c1',
+      lastReadAt: at(0),
+      mentionCount: 1,
+    });
+    expect(text('mentions')).toBe('c1=1 s1=1 total=1');
+
+    sockets[0]!.emit('read_state.updated', { readAllAt: at(9) });
+    expect(text('mentions')).toBe('c1=0 s1=0 total=0');
+  });
+
+  it('a mention in the open channel does not count while visible', async () => {
+    const { api, createSocket, sockets } = setup();
+    renderProvider({ api, createSocket, isVisible: () => true });
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+
+    act(() => screen.getByText('open c2').click());
+    sockets[0]!.emit('mention.received', {
+      serverId: 's1',
+      channelId: 'c2',
+      messageId: 'm2',
+      authorId: 'someone',
+      createdAt: at(2),
+    });
+
+    expect(text('mentions')).toBe('c1=0 s1=0 total=0');
+    expect(text('channels')).toBe('');
+  });
+
+  it('loads `directs` and follows dm.activity and dm_read_state.updated', async () => {
+    const { api, createSocket, sockets } = setup([
+      {
+        servers: [],
+        directs: [{ conversationId: 'd1', lastMessageAt: at(1), unreadCount: 2 }],
+      },
+    ]);
+    renderProvider({ api, createSocket, isVisible: () => true });
+    await waitFor(() => expect(text('directs')).toBe('d1=2 d2=0 total=2'));
+
+    sockets[0]!.emit('dm.activity', dmActivity('d1', 'm3', 3));
+    sockets[0]!.emit('dm.activity', dmActivity('d2', 'm4', 4));
+    expect(text('directs')).toBe('d1=3 d2=1 total=4');
+    // La lista del panel, de la más reciente a la más vieja.
+    expect(text('direct-list')).toBe('d2=1,d1=3');
+
+    // Payloads que no cumplen el contrato se ignoran.
+    sockets[0]!.emit('dm.activity', { conversationId: 'd1' });
+    sockets[0]!.emit('dm_read_state.updated', { conversationId: 'd1', lastReadAt: at(9) });
+    sockets[0]!.emit('dm_read_state.updated', {
+      conversationId: 'd1',
+      lastReadAt: at(9),
+      unreadCount: -1,
+    });
+    expect(text('directs')).toBe('d1=3 d2=1 total=4');
+
+    sockets[0]!.emit('dm_read_state.updated', {
+      conversationId: 'd1',
+      lastReadAt: at(3),
+      unreadCount: 0,
+    });
+    expect(text('directs')).toBe('d1=0 d2=1 total=1');
+
+    // ack-all desde otro dispositivo: todo en 0.
+    sockets[0]!.emit('read_state.updated', { readAllAt: at(9) });
+    expect(text('directs')).toBe('d1=0 d2=0 total=0');
+  });
+
+  it('a DM in the open conversation does not count while visible', async () => {
+    const { api, createSocket, sockets } = setup();
+    renderProvider({ api, createSocket, isVisible: () => true });
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+
+    act(() => screen.getByText('open d2').click());
+    sockets[0]!.emit('dm.activity', dmActivity('d2', 'm2', 2));
+
+    expect(text('directs')).toBe('d1=0 d2=0 total=0');
+  });
+
+  it('markDirectRead acks once, optimistically, and restores on failure', async () => {
+    const { api, createSocket, ackDirect, list } = setup([
+      { servers: [], directs: [{ conversationId: 'd1', lastMessageAt: at(1), unreadCount: 2 }] },
+      { servers: [], directs: [{ conversationId: 'd1', lastMessageAt: at(1), unreadCount: 2 }] },
+    ]);
+    ackDirect.mockRejectedValueOnce(new Error('network down'));
+    renderProvider({ api, createSocket });
+    await waitFor(() => expect(text('directs')).toBe('d1=2 d2=0 total=2'));
+
+    act(() => screen.getByText('read d1').click());
+    expect(ackDirect).toHaveBeenCalledWith('d1', DM_ID);
+
+    // Falló: se loguea, se repite el GET y la conversación vuelve a contar.
+    await waitFor(() => expect(text('directs')).toBe('d1=2 d2=0 total=2'));
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(
+      '[unread] could not mark the conversation as read',
+      expect.any(Error),
+    );
+
+    // Después del fallo se puede reintentar el mismo messageId; si sale bien, no se repite.
+    act(() => screen.getByText('read d1').click());
+    act(() => screen.getByText('read d1').click());
+    expect(ackDirect).toHaveBeenCalledTimes(2);
+    expect(text('directs')).toBe('d1=0 d2=0 total=0');
   });
 
   it('applies channel.activity and read_state.updated from the socket', async () => {
@@ -312,5 +464,135 @@ describe('UnreadProvider', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+  describe('membership events', () => {
+    function MembershipProbe({ listeners }: { listeners: MembershipEventListeners }) {
+      useMembershipEvents(listeners);
+      return null;
+    }
+
+    function renderWithMembership(
+      props: Omit<UnreadProviderProps, 'children'>,
+      listeners: MembershipEventListeners,
+    ) {
+      const wrapper = ({ children }: PropsWithChildren) => (
+        <AuthContext.Provider
+          value={{
+            ...auth,
+            isAuthenticated: auth.user !== null,
+            login: vi.fn(),
+            logout: vi.fn(),
+            updateUser: vi.fn(),
+          }}
+        >
+          <UnreadProvider {...props}>{children}</UnreadProvider>
+        </AuthContext.Provider>
+      );
+      return render(
+        <>
+          <Probe />
+          <MembershipProbe listeners={listeners} />
+        </>,
+        { wrapper },
+      );
+    }
+
+    it('membership.revoked notifies, drops the server unread and refetches', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse, { servers: [] }]);
+      const onRevoked = vi.fn();
+      renderWithMembership({ api, createSocket }, { onRevoked });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      const event = { serverId: 's1', reason: 'BANNED', revokedAt: at(5) };
+      sockets[0]!.emit('membership.revoked', event);
+
+      expect(onRevoked).toHaveBeenCalledWith(event);
+      expect(text('servers')).toBe('');
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    });
+
+    it('member.removed notifies without touching the unread state', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse]);
+      const onMemberRemoved = vi.fn();
+      renderWithMembership({ api, createSocket }, { onMemberRemoved });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      const event = { serverId: 's1', userId: 'other-user', reason: 'BANNED' };
+      sockets[0]!.emit('member.removed', event);
+
+      expect(onMemberRemoved).toHaveBeenCalledWith(event);
+      expect(text('servers')).toBe('s1');
+      expect(list).toHaveBeenCalledTimes(1);
+    });
+
+    it('member.added notifies without touching the unread state', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse]);
+      const onMemberAdded = vi.fn();
+      renderWithMembership({ api, createSocket }, { onMemberAdded });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      const event = { serverId: 's1', userId: 'new-member' };
+      sockets[0]!.emit('member.added', event);
+      sockets[0]!.emit('member.added', { userId: 'missing-server' });
+
+      expect(onMemberAdded).toHaveBeenCalledTimes(1);
+      expect(onMemberAdded).toHaveBeenCalledWith(event);
+      expect(text('servers')).toBe('s1');
+      expect(list).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores malformed events and keeps notifying when a listener throws', async () => {
+      const { api, createSocket, sockets } = setup();
+      const onRevoked = vi.fn();
+      const failing = () => {
+        throw new Error('listener bug');
+      };
+      const wrapper = ({ children }: PropsWithChildren) => (
+        <AuthContext.Provider
+          value={{
+            ...auth,
+            isAuthenticated: true,
+            login: vi.fn(),
+            logout: vi.fn(),
+            updateUser: vi.fn(),
+          }}
+        >
+          <UnreadProvider api={api} createSocket={createSocket}>
+            {children}
+          </UnreadProvider>
+        </AuthContext.Provider>
+      );
+      render(
+        <>
+          <MembershipProbe listeners={{ onRevoked: failing }} />
+          <MembershipProbe listeners={{ onRevoked }} />
+        </>,
+        { wrapper },
+      );
+      await waitFor(() => expect(sockets).toHaveLength(1));
+
+      sockets[0]!.emit('membership.revoked', { reason: 'BANNED' });
+      expect(onRevoked).not.toHaveBeenCalled();
+
+      sockets[0]!.emit('membership.revoked', { serverId: 's1', reason: 'LEFT', revokedAt: at(1) });
+      expect(onRevoked).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        '[unread] membership event listener failed',
+        expect.any(Error),
+      );
+    });
+
+    it('stops notifying a listener after it unmounts', async () => {
+      const { api, createSocket, sockets } = setup();
+      const onMemberRemoved = vi.fn();
+      const view = renderWithMembership({ api, createSocket }, { onMemberRemoved });
+      await waitFor(() => expect(sockets).toHaveLength(1));
+      const socket = sockets[0]!;
+
+      view.unmount();
+      socket.emit('member.removed', { serverId: 's1', userId: 'u', reason: 'LEFT' });
+
+      expect(onMemberRemoved).not.toHaveBeenCalled();
+    });
   });
 });

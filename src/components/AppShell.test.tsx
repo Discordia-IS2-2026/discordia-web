@@ -1,16 +1,18 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { storeSession, removeStoredSession } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
+import type { MembershipEventListeners } from '@discordia/core';
 import { AppShell } from './AppShell';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 
 const auth = vi.hoisted(() => ({
   refreshOrder: null as (() => void) | null,
+  membershipListeners: null as MembershipEventListeners | null,
   user: {
     id: 'member-id',
     name: 'Member',
@@ -43,6 +45,9 @@ vi.mock('@discordia/core', async (importOriginal) => {
       syncVersion: 0,
       subscribe: () => () => {},
     }),
+    useMembershipEvents: (listeners: MembershipEventListeners) => {
+      auth.membershipListeners = listeners;
+    },
     // La presencia de voz abre un socket: este test no la ejercita (tiene los suyos propios).
     useVoicePresence: () => ({ presence: {}, isConnected: false }),
     useAuth: () => ({
@@ -52,6 +57,7 @@ vi.mock('@discordia/core', async (importOriginal) => {
       logout: vi.fn(),
       updateUser: vi.fn(),
     }),
+    useMentionNotifications: () => ({ mentions: [], dismiss: vi.fn(), dismissAll: vi.fn() }),
   };
 });
 
@@ -119,8 +125,8 @@ describe('server leave flow', () => {
     await screen.findByRole('link', { name: 'general' });
     expect(document.querySelector('.server-sidebar')).toBeInTheDocument();
     await user.click(
-      within(screen.getByRole('navigation', { name: 'Primary' })).getByRole('link', {
-        name: /Messages/,
+      within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', {
+        name: /Mensajes/,
       }),
     );
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
@@ -139,6 +145,7 @@ describe('server leave flow', () => {
   let listedMembers: Array<{ membershipId: string; userId: string; joinedAt: string }>;
   let pendingTransfers: unknown[];
   let listedBans: Array<Record<string, unknown>>;
+  let extraServers: Array<typeof server>;
   let listedChannels: Array<typeof channel>;
 
   it('opens a private chat from a member context menu without requesting ownership transfer', async () => {
@@ -174,6 +181,8 @@ describe('server leave flow', () => {
     listedMembers = [];
     pendingTransfers = [];
     listedBans = [];
+    extraServers = [];
+    auth.membershipListeners = null;
     listedChannels = [channel];
     storeSession({
       user: auth.user,
@@ -191,7 +200,7 @@ describe('server leave flow', () => {
 
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
-      if (url.endsWith('/servers/me')) return jsonResponse({ data: [server] });
+      if (url.endsWith('/servers/me')) return jsonResponse({ data: [server, ...extraServers] });
       if (url.includes('/direct-conversations?'))
         return jsonResponse({ items: [], nextCursor: null });
       if (url.includes('/direct-messages/blocks/'))
@@ -293,11 +302,11 @@ describe('server leave flow', () => {
     const user = userEvent.setup();
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
-    const settings = screen.getByRole('dialog', { name: /server settings/i });
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
+    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
     expect(within(settings).getByRole('button', { name: 'Abandonar servidor' })).toBeVisible();
     expect(
-      within(settings).queryByRole('button', { name: /delete server/i }),
+      within(settings).queryByRole('button', { name: /eliminar servidor/i }),
     ).not.toBeInTheDocument();
 
     await user.click(within(settings).getByRole('button', { name: 'Abandonar servidor' }));
@@ -334,9 +343,9 @@ describe('server leave flow', () => {
     server.ownerId = auth.user.id;
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
-    const settings = screen.getByRole('dialog', { name: /server settings/i });
-    expect(within(settings).getByRole('button', { name: /delete server/i })).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
+    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
+    expect(within(settings).getByRole('button', { name: /eliminar servidor/i })).toBeVisible();
     expect(
       within(settings).queryByRole('button', { name: 'Abandonar servidor' }),
     ).not.toBeInTheDocument();
@@ -383,10 +392,10 @@ describe('server leave flow', () => {
     expect(JSON.parse(requestCall?.[1]?.body as string)).toEqual({ recipientId });
 
     await user.click(within(pendingDialog).getByRole('button', { name: 'Cerrar' }));
-    await user.click(screen.getByRole('button', { name: /server settings/i }));
+    await user.click(screen.getByRole('button', { name: /ajustes del servidor/i }));
     expect(
-      within(screen.getByRole('dialog', { name: /server settings/i })).getByRole('button', {
-        name: /delete server/i,
+      within(screen.getByRole('dialog', { name: /ajustes del servidor/i })).getByRole('button', {
+        name: /eliminar servidor/i,
       }),
     ).toBeVisible();
   });
@@ -466,7 +475,7 @@ describe('server leave flow', () => {
     ];
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
     await user.click(screen.getByRole('button', { name: 'Ver vetados' }));
     const bansDialog = await screen.findByRole('dialog', { name: `Vetos de ${server.name}` });
     await user.click(
@@ -492,8 +501,156 @@ describe('server leave flow', () => {
     const user = userEvent.setup();
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
     expect(screen.queryByRole('button', { name: 'Ver vetados' })).not.toBeInTheDocument();
+  });
+
+  describe('live membership events from the notifications socket', () => {
+    const emitRevoked = (serverId: string, reason: string) =>
+      act(() =>
+        auth.membershipListeners!.onRevoked!({
+          serverId,
+          reason,
+          revokedAt: '2026-10-15T00:00:00.000Z',
+        }),
+      );
+
+    it('removes the open server, leaves it and shows a notice when the user is banned', async () => {
+      const user = userEvent.setup();
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+
+      emitRevoked(server.id, 'BANNED');
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
+      expect(screen.getByText(`Fuiste vetado de ${server.name}.`)).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+      expect(screen.queryByText(/Fuiste vetado/)).not.toBeInTheDocument();
+    });
+
+    it('removes another server without a notice when the membership was left elsewhere', async () => {
+      const otherServer = { ...server, id: 'server-2', name: 'Other server' };
+      extraServers = [otherServer];
+      renderApp();
+      expect(await screen.findByRole('link', { name: otherServer.name })).toBeVisible();
+
+      emitRevoked(otherServer.id, 'LEFT');
+
+      await waitFor(() =>
+        expect(screen.queryByRole('link', { name: otherServer.name })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole('link', { name: server.name })).toBeVisible();
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+      expect(screen.queryByText(/Fuiste vetado/)).not.toBeInTheDocument();
+    });
+
+    it('refreshes the members list when another member is removed', async () => {
+      const removedId = 'removed-member-id';
+      listedMembers = [
+        {
+          membershipId: 'membership-owner',
+          userId: 'owner-id',
+          joinedAt: '2026-09-25T00:00:00.000Z',
+        },
+        {
+          membershipId: 'membership-removed',
+          userId: removedId,
+          joinedAt: '2026-09-25T00:00:01.000Z',
+        },
+      ];
+      renderApp();
+      expect(await screen.findByText(removedId.slice(0, 8))).toBeVisible();
+      const membersCalls = () =>
+        vi
+          .mocked(global.fetch)
+          .mock.calls.filter(([input]) =>
+            input.toString().endsWith(`/servers/${server.id}/members?limit=50`),
+          ).length;
+      const callsBefore = membersCalls();
+
+      act(() =>
+        auth.membershipListeners!.onMemberRemoved!({
+          serverId: server.id,
+          userId: auth.user.id,
+          reason: 'BANNED',
+        }),
+      );
+      expect(membersCalls()).toBe(callsBefore);
+
+      listedMembers = listedMembers.filter((member) => member.userId !== removedId);
+      act(() =>
+        auth.membershipListeners!.onMemberRemoved!({
+          serverId: server.id,
+          userId: removedId,
+          reason: 'BANNED',
+        }),
+      );
+
+      await waitFor(() =>
+        expect(screen.queryByText(removedId.slice(0, 8))).not.toBeInTheDocument(),
+      );
+      expect(membersCalls()).toBe(callsBefore + 1);
+    });
+
+    it('refreshes the members list when someone joins the open server', async () => {
+      const joinedId = 'joined-member-id';
+      listedMembers = [
+        {
+          membershipId: 'membership-owner',
+          userId: 'owner-id',
+          joinedAt: '2026-09-25T00:00:00.000Z',
+        },
+      ];
+      renderApp();
+      await waitFor(() => expect(auth.membershipListeners).not.toBeNull());
+      expect(await screen.findByText('owner-id')).toBeVisible();
+      expect(screen.queryByText(joinedId.slice(0, 8))).not.toBeInTheDocument();
+
+      listedMembers = [
+        ...listedMembers,
+        {
+          membershipId: 'membership-joined',
+          userId: joinedId,
+          joinedAt: '2026-09-25T00:00:02.000Z',
+        },
+      ];
+      act(() =>
+        auth.membershipListeners!.onMemberAdded!({ serverId: server.id, userId: joinedId }),
+      );
+
+      expect(await screen.findByText(joinedId.slice(0, 8))).toBeVisible();
+    });
+
+    it('ignores member.added for a server that is not open', async () => {
+      renderApp();
+      await screen.findByRole('link', { name: server.name });
+      await waitFor(() => expect(auth.membershipListeners).not.toBeNull());
+      const fetchCalls = vi.mocked(global.fetch).mock.calls.length;
+
+      act(() => auth.membershipListeners!.onMemberAdded!({ serverId: 'server-2', userId: 'x' }));
+
+      expect(vi.mocked(global.fetch).mock.calls.length).toBe(fetchCalls);
+    });
+
+    it('ignores member.removed for a server that is not open', async () => {
+      renderApp();
+      await screen.findByRole('link', { name: server.name });
+      await waitFor(() => expect(auth.membershipListeners).not.toBeNull());
+      const fetchCalls = vi.mocked(global.fetch).mock.calls.length;
+
+      act(() =>
+        auth.membershipListeners!.onMemberRemoved!({
+          serverId: 'server-2',
+          userId: 'someone',
+          reason: 'LEFT',
+        }),
+      );
+
+      expect(vi.mocked(global.fetch).mock.calls.length).toBe(fetchCalls);
+    });
   });
 
   it('keeps the server and current route when the backend rejects the leave', async () => {
@@ -501,15 +658,15 @@ describe('server leave flow', () => {
     leaveStatus = 409;
     renderApp();
 
-    await user.click(await screen.findByRole('button', { name: /server settings/i }));
-    const settings = screen.getByRole('dialog', { name: /server settings/i });
+    await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
+    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
     await user.click(within(settings).getByRole('button', { name: 'Abandonar servidor' }));
     const confirmation = screen.getByRole('dialog', { name: 'Abandonar servidor' });
     await user.click(within(confirmation).getByRole('button', { name: 'Abandonar servidor' }));
 
     expect(
       await within(confirmation).findByText(
-        'El owner debe transferir la propiedad o eliminar el servidor antes de abandonarlo.',
+        'El propietario debe transferir la propiedad o eliminar el servidor antes de abandonarlo.',
       ),
     ).toBeVisible();
     expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);

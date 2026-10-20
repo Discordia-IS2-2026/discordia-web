@@ -6,7 +6,13 @@ import { getUserErrorMessage, useServerOrderRealtime } from '@discordia/core';
 import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
 import { serversApi } from '@discordia/core';
-import { UnreadProvider, useAuth } from '@discordia/core';
+import {
+  UnreadProvider,
+  useAuth,
+  useMembershipEvents,
+  useMentionNotifications,
+  useUnread,
+} from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
 import { BanMemberModal } from './BanMemberModal';
@@ -21,6 +27,7 @@ import { EditChannelModal } from './EditChannelModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MembersSidebar } from './MembersSidebar';
+import { MentionToaster } from './MentionToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
 import { ServerRail } from './ServerRail';
@@ -44,6 +51,8 @@ export function AppShell() {
 function AppShellContent() {
   const orderRefresh = useRef<() => void>(() => {});
   const { user } = useAuth();
+  const { mentions, dismiss } = useMentionNotifications();
+  const { totalMentionCount } = useUnread();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
   const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
   const [leavingServer, setLeavingServer] = useState<ServerSummary | null>(null);
@@ -67,6 +76,7 @@ function AppShellContent() {
   const [transferRecipient, setTransferRecipient] = useState<ServerMember | null>(null);
   const [banningMember, setBanningMember] = useState<ServerMember | null>(null);
   const [isBansOpen, setIsBansOpen] = useState(false);
+  const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
     serverId?: string;
   } | null>(null);
@@ -78,7 +88,7 @@ function AppShellContent() {
   const currentServer = servers.find((server) => server.id === serverId);
   const displayedServer =
     currentServer ??
-    (serverId ? { name: isServersLoading ? 'Loading server...' : 'Discordia Server' } : undefined);
+    (serverId ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' } : undefined);
 
   const loadServers = useCallback(async (signal?: AbortSignal) => {
     setIsServersLoading(true);
@@ -88,7 +98,7 @@ function AppShellContent() {
       setServers(await serversApi.list(signal));
     } catch (error) {
       if (signal?.aborted) return;
-      setServersError(getUserErrorMessage(error, 'Could not load your servers.'));
+      setServersError(getUserErrorMessage(error, 'No se pudieron cargar tus servidores.'));
     } finally {
       if (!signal?.aborted) setIsServersLoading(false);
     }
@@ -117,7 +127,7 @@ function AppShellContent() {
     } catch (error) {
       if (signal?.aborted) return;
       setChannels([]);
-      setChannelsError(getUserErrorMessage(error, 'Could not load channels and categories.'));
+      setChannelsError(getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'));
     } finally {
       if (!signal?.aborted) setIsChannelsLoading(false);
     }
@@ -201,6 +211,31 @@ function AppShellContent() {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [currentServer, isMembersSidebarOpen]);
 
+  // Avisos en vivo del socket de notificaciones: sin refrescar la página.
+  useMembershipEvents({
+    onRevoked: (event) => {
+      const revokedServer = servers.find((server) => server.id === event.serverId);
+      setServers((current) => current.filter((server) => server.id !== event.serverId));
+      if (event.reason === 'BANNED') {
+        setMembershipNotice(
+          revokedServer
+            ? `Fuiste vetado de ${revokedServer.name}.`
+            : 'Fuiste vetado de un servidor.',
+        );
+      }
+      if (event.serverId === serverId) navigate('/app', { replace: true });
+    },
+    onMemberAdded: (event) => {
+      if (event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+    onMemberRemoved: (event) => {
+      // El propio usuario lo resuelve onRevoked.
+      if (event.userId === user?.id || event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+  });
+
   const shellContext: AppShellContextValue = {
     servers,
     channels,
@@ -265,7 +300,7 @@ function AppShellContent() {
               ? () =>
                   setInviteTarget({
                     id: serverId,
-                    name: displayedServer?.name ?? 'Discordia Server',
+                    name: displayedServer?.name ?? 'Servidor de Discordia',
                   })
               : undefined
           }
@@ -278,6 +313,7 @@ function AppShellContent() {
       <TopNavigation
         channels={channels}
         isMembersOpen={isMembersSidebarOpen}
+        mentionCount={totalMentionCount}
         onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}
         onToggleMembers={
           currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined
@@ -286,6 +322,18 @@ function AppShellContent() {
         servers={servers}
       />
       <main className="app-content">
+        {membershipNotice && (
+          <div className="membership-notice" role="status">
+            <span>{membershipNotice}</span>
+            <button
+              aria-label="Cerrar aviso"
+              onClick={() => setMembershipNotice(null)}
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+        )}
         <Outlet context={shellContext} />
       </main>
       {!isDirectMessages && currentServer && (
@@ -540,6 +588,8 @@ function AppShellContent() {
           type={createChannelType}
         />
       )}
+
+      <MentionToaster mentions={mentions} onDismiss={dismiss} />
     </div>
   );
 }

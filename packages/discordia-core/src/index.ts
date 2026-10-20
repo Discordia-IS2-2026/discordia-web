@@ -9,6 +9,26 @@ export type { StorageAdapter } from './storage';
 // Utilidades compartidas.
 export { newUUID } from './uuid';
 
+// Menciones: parseo/render de `<@userId>` y `<@&roleId>`, resaltado y autocompletado.
+export {
+  activeMentionQuery,
+  applyMention,
+  applyRoleMention,
+  buildMentionToken,
+  buildRoleMentionToken,
+  extractMentionedRoleIds,
+  extractMentionedUserIds,
+  filterMentionCandidates,
+  filterRoleCandidates,
+  isEveryoneMentionQuery,
+  isMentioned,
+  mentionLabel,
+  mentionsUser,
+  roleMentionLabel,
+  splitMessageContent,
+} from './mentions/mentions';
+export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './mentions/mentions';
+
 // Tipos compartidos.
 export * from './types/api';
 export * from './types/auth';
@@ -17,7 +37,9 @@ export * from './types/media';
 export * from './types/message';
 export * from './types/ownershipTransfer';
 export * from './types/profile';
+export * from './types/membershipEvents';
 export * from './types/readState';
+export * from './types/push';
 export * from './types/server';
 export * from './types/user';
 export * from './types/direct';
@@ -43,11 +65,25 @@ export { authApi } from './api/auth';
 export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
 export { clearUserProfilesCache, useUserProfiles } from './users/useUserProfiles';
+export {
+  DEFAULT_NOTIFICATIONS_SOCKET_PATH,
+  getNotificationsSocketPath,
+  getNotificationsSocketUrl,
+} from './api/notificationsClient';
+export { clearServerMembersCache, useServerMembers } from './servers/useServerMembers';
+export type { UseServerMembersResult } from './servers/useServerMembers';
+export { clearServerRolesCache, useServerRoles } from './servers/useServerRoles';
+export type { UseServerRolesResult } from './servers/useServerRoles';
+export { clearServerPermissionsCache, useServerPermissions } from './servers/useServerPermissions';
+export type { UseServerPermissionsResult } from './servers/useServerPermissions';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
 export { useMessageSearch, useSearchMembers } from './search/useMessageSearch';
 export { directMessagesApi } from './api/directMessages';
 export { readStatesApi } from './api/readStates';
+export { useNotificationHistory } from './notifications/useNotificationHistory';
+export type { NotificationHistoryState } from './notifications/useNotificationHistory';
+export { pushApi } from './api/push';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';
 export { profileApi } from './api/profile';
@@ -67,6 +103,13 @@ export type { UseChannelConversationResult } from './realtime/useChannelConversa
 export { useChannelRealtime } from './realtime/useChannelRealtime';
 export { useServerOrderRealtime } from './realtime/useServerOrderRealtime';
 export type { UseChannelRealtimeResult } from './realtime/useChannelRealtime';
+export { useMentionNotifications } from './realtime/useMentionNotifications';
+export type {
+  MentionNotification,
+  UseMentionNotificationsResult,
+} from './realtime/useMentionNotifications';
+export { MentionEventsContext } from './realtime/MentionEventsContext';
+export type { MentionEventsContextValue, MentionListener } from './realtime/MentionEventsContext';
 export {
   conversationReducer,
   initialConversationState,
@@ -91,6 +134,11 @@ export type { UnreadProviderProps } from './realtime/UnreadProvider';
 export { UnreadContext } from './realtime/UnreadContext';
 export type { UnreadContextValue } from './realtime/UnreadContext';
 export { useUnread } from './realtime/useUnread';
+export { useMembershipEvents } from './realtime/useMembershipEvents';
+export type {
+  MembershipEventListeners,
+  MembershipEventsContextValue,
+} from './realtime/MembershipEventsContext';
 export {
   NOTIFICATIONS_SOCKET_PATH,
   createNotificationsSocket,
@@ -101,12 +149,23 @@ export type {
 } from './realtime/notificationsSocket';
 export {
   ackAllWatermark,
+  ackDirectWatermark,
   ackWatermark,
+  channelMentionCount,
+  directUnreadCount,
   groupUnread,
   initialUnreadState,
   isUnread,
+  serverMentionCounts,
+  totalDirectUnread,
+  unreadDirects,
   unreadReducer,
   unreadServerIds,
 } from './realtime/unreadReducer';
-export type { ActivityContext, UnreadAction, UnreadState } from './realtime/unreadReducer';
+export type {
+  ActivityContext,
+  DirectActivityContext,
+  UnreadAction,
+  UnreadState,
+} from './realtime/unreadReducer';
 export { timeuuidToMillis } from './realtime/timeuuid';

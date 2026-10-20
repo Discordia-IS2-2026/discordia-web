@@ -1,7 +1,7 @@
 import { getUserErrorMessage } from '@discordia/core';
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
-import { useAuth, useUnread, useVoicePresence } from '@discordia/core';
+import { useUnread, useVoicePresence } from '@discordia/core';
 import type {
   Category,
   Channel,
@@ -10,6 +10,8 @@ import type {
   VoicePresenceState,
 } from '@discordia/core';
 import { ChannelTopicModal } from './ChannelTopicModal';
+import { LogoutButton } from './LogoutButton';
+import { MentionBadge } from './MentionBadge';
 import { UserProfileMenu } from './UserProfileMenu';
 import { VoiceBar } from './voice/VoiceBar';
 import { VoiceParticipantList } from './voice/VoiceParticipantList';
@@ -58,7 +60,6 @@ export function ServerSidebar({
   onInvitePeople,
   onOpenSettings,
 }: ServerSidebarProps) {
-  const { logout } = useAuth();
   // Presencia de voz en tiempo real de los canales de ESTE servidor.
   const voiceChannelIds = useMemo(
     () => channels.filter((channel) => channel.type === 'VOICE').map((channel) => channel.id),
@@ -99,7 +100,7 @@ export function ServerSidebar({
           return next;
         });
     } catch (error) {
-      setMoveError(getUserErrorMessage(error, 'Could not save the new order.'));
+      setMoveError(getUserErrorMessage(error, 'No se pudo guardar el nuevo orden.'));
     } finally {
       movingRef.current = false;
       setIsMoving(false);
@@ -109,7 +110,7 @@ export function ServerSidebar({
   const topicChannel = channels.find((channel) => channel.id === topicChannelId);
   const [collapsedCategories, setCollapsedCategories] = useState<Set<string | null>>(new Set());
   const groups = [
-    { id: null, name: 'No category' },
+    { id: null, name: 'Sin categoría' },
     ...[...categories].sort(
       (first, second) => first.position - second.position || first.id.localeCompare(second.id),
     ),
@@ -142,7 +143,7 @@ export function ServerSidebar({
           kind: 'channel',
           id: channel.id,
           edge,
-          label: `${edge === 'before' ? 'Before' : 'After'} #${channel.name}`,
+          label: `${edge === 'before' ? 'Antes de' : 'Después de'} #${channel.name}`,
         });
       }}
       onDropChannel={async (event, target) => {
@@ -186,8 +187,8 @@ export function ServerSidebar({
     >
       <div className="sidebar-title">
         <div>
-          <span className="sidebar-kicker">Server</span>
-          <strong>{server?.name ?? 'Your servers'}</strong>
+          <span className="sidebar-kicker">Servidor</span>
+          <strong>{server?.name ?? 'Tus servidores'}</strong>
         </div>
         <span aria-hidden="true">⌄</span>
       </div>
@@ -195,18 +196,18 @@ export function ServerSidebar({
       <div className="sidebar-scroll">
         {server && onOpenSettings && (
           <button className="sidebar-action" onClick={onOpenSettings} type="button">
-            <span aria-hidden="true">⚙</span> Server settings
+            <span aria-hidden="true">⚙</span> Ajustes del servidor
           </button>
         )}
         {server ? (
           <>
             <button className="sidebar-action" type="button">
               <span aria-hidden="true">◉</span>
-              Server Guide
+              Guía del servidor
             </button>
             <button className="sidebar-action" type="button">
               <span aria-hidden="true">☷</span>
-              Channels &amp; Roles
+              Canales y roles
             </button>
             {onInvitePeople && (
               <button
@@ -215,7 +216,7 @@ export function ServerSidebar({
                 type="button"
               >
                 <span aria-hidden="true">＋</span>
-                Invite People
+                Invitar a personas
               </button>
             )}
 
@@ -226,38 +227,38 @@ export function ServerSidebar({
                 onClick={onCreateCategory}
                 type="button"
               >
-                <span aria-hidden="true">+</span> Create category
+                <span aria-hidden="true">+</span> Crear categoría
               </button>
             )}
             {isLoading && channels.length === 0 && (
               <div className="sidebar-load-state" role="status">
                 <span className="spinner" aria-hidden="true" />
-                Loading channels and categories...
+                Cargando canales y categorías...
               </div>
             )}
 
             {error && (
               <div className="sidebar-error" role="alert">
-                <strong>Channels and categories unavailable</strong>
+                <strong>Canales y categorías no disponibles</strong>
                 <span>{error}</span>
                 <button onClick={onRetry} type="button">
-                  Try again
+                  Inténtalo de nuevo
                 </button>
               </div>
             )}
 
             {!isLoading && !error && channels.length === 0 && (
-              <div className="sidebar-empty-state">This server does not have any channels yet.</div>
+              <div className="sidebar-empty-state">Este servidor todavía no tiene canales.</div>
             )}
             {(draggedChannel || draggedCategory) && (
               <div className="reorder-preview" role="status" aria-live="polite">
                 <strong>
-                  Moving {draggedChannel ? `#${draggedChannel.name}` : draggedCategory?.name}
+                  Moviendo {draggedChannel ? `#${draggedChannel.name}` : draggedCategory?.name}
                 </strong>
-                <span>{dropHint?.label ?? 'Drag to a new position'}</span>
+                <span>{dropHint?.label ?? 'Arrastra a una nueva posición'}</span>
               </div>
             )}
-            {isMoving && <p role="status">Saving order...</p>}
+            {isMoving && <p role="status">Guardando el orden...</p>}
             {moveError && (
               <p className="form-error" role="alert">
                 {moveError}
@@ -290,14 +291,14 @@ export function ServerSidebar({
                         kind: 'category',
                         id: target.id,
                         edge,
-                        label: `${edge === 'before' ? 'Before' : 'After'} ${target.name}`,
+                        label: `${edge === 'before' ? 'Antes de' : 'Después de'} ${target.name}`,
                       });
                     } else {
                       setDropHint({
                         kind: 'append',
                         id: group.id,
                         edge: 'after',
-                        label: `At the end of ${group.name}`,
+                        label: `Al final de ${group.name}`,
                       });
                     }
                   }}
@@ -335,7 +336,7 @@ export function ServerSidebar({
                       draggable={!!group.id && !!onMoveCategory && canMove}
                       title={
                         group.id && onMoveCategory
-                          ? 'Drag to reorder category; click to collapse'
+                          ? 'Arrastra para reordenar la categoría; haz clic para contraer'
                           : undefined
                       }
                       onDragStart={(event) => {
@@ -373,8 +374,8 @@ export function ServerSidebar({
                     {onEditChannel && (
                       <button
                         className="channel-add-button"
-                        aria-label={`Create channel in ${group.name}`}
-                        title={`Create channel in ${group.name}`}
+                        aria-label={`Crear canal en ${group.name}`}
+                        title={`Crear canal en ${group.name}`}
                         onClick={() => onCreateChannel('TEXT', group.id)}
                         type="button"
                       >
@@ -385,7 +386,7 @@ export function ServerSidebar({
                   <div id={`category-${group.id}`} hidden={collapsedCategories.has(group.id)}>
                     {renderChannels(group.id)}
                     {!channels.some((channel) => channel.categoryId === group.id) && (
-                      <p className="category-empty-state">No channels yet.</p>
+                      <p className="category-empty-state">Todavía no hay canales.</p>
                     )}
                   </div>
                 </section>
@@ -393,7 +394,7 @@ export function ServerSidebar({
           </>
         ) : (
           <div className="sidebar-empty-state sidebar-home-state">
-            Select a server from the rail or create a new one to see its channels.
+            Selecciona un servidor de la barra lateral o crea uno nuevo para ver sus canales.
           </div>
         )}
       </div>
@@ -403,24 +404,7 @@ export function ServerSidebar({
 
       <div className="user-panel">
         <UserProfileMenu />
-        <button className="logout-button" onClick={logout} title="Log out" type="button">
-          <svg
-            aria-hidden="true"
-            fill="none"
-            height="18"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth="2"
-            viewBox="0 0 24 24"
-            width="18"
-          >
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <polyline points="16 17 21 12 16 7" />
-            <line x1="21" x2="9" y1="12" y2="12" />
-          </svg>
-          <span className="visually-hidden">Log out</span>
-        </button>
+        <LogoutButton />
       </div>
       {topicChannel && (
         <ChannelTopicModal channel={topicChannel} onClose={() => setTopicChannelId(null)} />
@@ -458,7 +442,7 @@ function ChannelGroup({
   serverId,
   voicePresence,
 }: ChannelGroupProps) {
-  const { isChannelUnread } = useUnread();
+  const { isChannelUnread, channelMentionCount } = useUnread();
   const voice = useVoice();
 
   return (
@@ -467,6 +451,7 @@ function ChannelGroup({
         // isChannelUnread ya excluye el canal abierto en ChannelView; `selected`
         // cubre además el instante antes de que la vista lo registre.
         const unread = isChannelUnread(channel.id);
+        const mentions = channelMentionCount(channel.id);
         const renderContent = (showUnread: boolean) => (
           <>
             {showUnread && (
@@ -483,6 +468,7 @@ function ChannelGroup({
               {channel.type === 'VOICE' ? '◖' : '#'}
             </span>
             {channel.name}
+            {showUnread && <MentionBadge className="channel-mention-badge" count={mentions} />}
           </>
         );
 
@@ -557,10 +543,10 @@ function ChannelGroup({
             )}
 
             <button
-              aria-label={`View topic for ${channel.name}`}
+              aria-label={`Ver tema de ${channel.name}`}
               className="channel-topic-button"
               onClick={() => onViewTopic(channel)}
-              title="View channel topic"
+              title="Ver el tema del canal"
               type="button"
             >
               <span aria-hidden="true">ⓘ</span>
@@ -568,10 +554,10 @@ function ChannelGroup({
 
             {onEdit && (
               <button
-                aria-label={`Edit ${channel.name}`}
+                aria-label={`Editar ${channel.name}`}
                 className="channel-edit-button"
                 onClick={() => onEdit(channel)}
-                title={`Edit ${channel.name}`}
+                title={`Editar ${channel.name}`}
                 type="button"
               >
                 <span aria-hidden="true">✎</span>

@@ -44,10 +44,10 @@ export function DeleteServerModal({
         if (!deletingRef.current) onClose();
       }}
     >
-      <h2 id="delete-server-title">Delete server</h2>
+      <h2 id="delete-server-title">Eliminar servidor</h2>
       <p id="delete-server-description">
-        Permanently delete <strong>{server.name}</strong> and its channels? This action cannot be
-        undone.
+        ¿Eliminar <strong>{server.name}</strong> y sus canales de forma permanente? Esta acción no
+        se puede deshacer.
       </p>
       <form
         onSubmit={async (event) => {
@@ -61,7 +61,7 @@ export function DeleteServerModal({
             onDeleted();
           } catch (caughtError) {
             setError(
-              getUserErrorMessage(caughtError, 'Could not delete the server.'),
+              getUserErrorMessage(caughtError, 'No se pudo eliminar el servidor.'),
             );
           } finally {
             deletingRef.current = false;
@@ -69,7 +69,7 @@ export function DeleteServerModal({
           }
         }}
       >
-        <label htmlFor="delete-server-confirmation">Type the exact server name to confirm</label>
+        <label htmlFor="delete-server-confirmation">Escribe el nombre exacto del servidor para confirmar</label>
         <input
           id="delete-server-confirmation"
           autoComplete="off"
@@ -91,14 +91,14 @@ export function DeleteServerModal({
             disabled={isDeleting}
             onClick={onClose}
           >
-            Cancel
+            Cancelar
           </button>
           <button
             className="danger-button"
             type="submit"
             disabled={isDeleting || confirmationName !== server.name}
           >
-            {isDeleting ? 'Deleting...' : 'Delete server permanently'}
+            {isDeleting ? 'Eliminando...' : 'Eliminar servidor de forma permanente'}
           </button>
         </div>
       </form>

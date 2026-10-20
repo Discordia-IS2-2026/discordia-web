@@ -43,9 +43,7 @@ export function ServerPage() {
 
   if (channelId) {
     return (
-      <div className="server-workspace">
-        <ChannelView channel={channel} channelId={channelId} key={channelId} />
-      </div>
+      <ChannelView channel={channel} channelId={channelId} key={channelId} serverId={serverId} />
     );
   }
 
@@ -84,7 +82,7 @@ export function ServerPage() {
         </div>
 
         <div className="channel-spacer" />
-        <span className="server-id-hint">Server {serverId}</span>
+        <span className="server-id-hint">Servidor {serverId}</span>
       </div>
     </div>
   );

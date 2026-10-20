@@ -14,7 +14,13 @@ vi.mock('../../hooks/useAppShell', () => ({
     channels: [{ id: 'channel-a', name: 'general', serverId: 'server-a', type: 'TEXT' }],
   }),
 }));
-vi.mock('../messaging/ChannelView', () => ({ ChannelView: () => <p>Historial del canal</p> }));
+vi.mock('../messaging/ChannelView', () => ({
+  ChannelView: ({ serverId, channelId }: { serverId?: string; channelId: string }) => (
+    <p data-server-id={serverId} data-channel-id={channelId}>
+      Historial del canal
+    </p>
+  ),
+}));
 
 const result = {
   messageId: 'message-a',
@@ -69,6 +75,8 @@ describe('message search from the top navigation', () => {
   it('uses the existing top search, shows channel results and closes back to the same channel', async () => {
     mount();
     expect(screen.getByText('Historial del canal')).toBeInTheDocument();
+    expect(screen.getByText('Historial del canal')).toHaveAttribute('data-server-id', 'server-a');
+    expect(screen.getByText('Historial del canal')).toHaveAttribute('data-channel-id', 'channel-a');
     expect(
       screen.queryByRole('button', { name: 'Buscar mensajes en este servidor' }),
     ).not.toBeInTheDocument();
@@ -90,6 +98,7 @@ describe('message search from the top navigation', () => {
     );
     fireEvent.click(screen.getByRole('link', { name: 'Cerrar búsqueda' }));
     expect(await screen.findByText('Historial del canal')).toBeInTheDocument();
+    expect(screen.getByText('Historial del canal')).toHaveAttribute('data-server-id', 'server-a');
   });
 
   it('opens author-only search and combines that author with text submitted at the top', async () => {

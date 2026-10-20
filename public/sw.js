@@ -1,0 +1,64 @@
+// Service Worker de Discordia: solo notificaciones push (sin caché offline).
+// Vite lo sirve tal cual desde la raíz (/sw.js), así su scope es toda la app.
+// Payload: discordia-notifications docs/contracts/push-notifications.md
+//   { type, title, body, tag, url, ...ids }
+
+const ICON = '/notification-icon.png';
+
+// Toma el control apenas se instala, así una versión nueva no espera a que se
+// cierren todas las pestañas y las abiertas quedan controladas (para navigate()).
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+/** Ventanas de la app abiertas en este navegador (incluidas las que no controla todavía). */
+const appWindows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+
+/** Solo rutas de la app: una url que no empiece con "/" se ignora y abre la raíz. */
+const appUrl = (url) =>
+  new URL(typeof url === 'string' && url.startsWith('/') ? url : '/', self.location.origin).href;
+
+self.addEventListener('push', (event) => {
+  let payload;
+  try {
+    payload = event.data ? event.data.json() : null;
+  } catch {
+    payload = null;
+  }
+  if (!payload || typeof payload.title !== 'string') return;
+
+  event.waitUntil(
+    appWindows().then((windows) => {
+      // El usuario ya está mirando la app: los indicadores en vivo alcanzan.
+      const isWatching = windows.some((win) => win.visibilityState === 'visible' && win.focused);
+      if (isWatching) return undefined;
+      return self.registration.showNotification(payload.title, {
+        body: payload.body,
+        tag: payload.tag,
+        // Con el mismo tag, una notificación nueva reemplaza a la anterior y vuelve a avisar.
+        renotify: Boolean(payload.tag),
+        icon: ICON,
+        data: { url: payload.url },
+      });
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = appUrl(event.notification.data && event.notification.data.url);
+
+  event.waitUntil(
+    appWindows().then(async (windows) => {
+      const win = windows.find((candidate) => candidate.focused) || windows[0];
+      if (!win) return self.clients.openWindow(url);
+      await win.focus();
+      try {
+        // navigate() solo anda en ventanas que controla este Service Worker.
+        await win.navigate(url);
+      } catch {
+        await self.clients.openWindow(url);
+      }
+      return undefined;
+    }),
+  );
+});

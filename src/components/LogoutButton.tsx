@@ -1,12 +1,26 @@
+import { useState } from 'react';
+
 import { useAuth } from '@discordia/core';
+import { unsubscribeThisBrowser } from '../hooks/usePushNotifications';
 
 /** Botón de cerrar sesión del panel de usuario (servidores y DMs). */
 export function LogoutButton() {
   const { logout } = useAuth();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  // Antes de cerrar sesión (el DELETE necesita el token): este navegador deja de
+  // recibir push de esta cuenta. Best effort: si falla o tarda, el logout sigue.
+  async function handleLogout() {
+    setIsLoggingOut(true);
+    await unsubscribeThisBrowser();
+    logout();
+  }
+
   return (
     <button
       className="logout-button"
-      onClick={() => void logout()}
+      disabled={isLoggingOut}
+      onClick={() => void handleLogout()}
       title="Cerrar sesión"
       type="button"
     >

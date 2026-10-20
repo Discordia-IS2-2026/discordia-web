@@ -6,6 +6,7 @@ import { profileApi } from '@discordia/core';
 import { ApiError } from '@discordia/core';
 import { useAuth } from '@discordia/core';
 import type { UserProfile } from '@discordia/core';
+import { PushNotificationsToggle } from './PushNotificationsToggle';
 
 function formatJoinDate(isoDate: string): string {
   const date = new Date(isoDate);
@@ -191,6 +192,7 @@ export function UserProfileMenu() {
               <button className="user-profile-edit-button" onClick={() => setIsEditing(true)} type="button">
                 Editar perfil
               </button>
+              <PushNotificationsToggle />
             </>
           ) : (
             <form className="user-profile-edit-form" onSubmit={handleSubmit}>

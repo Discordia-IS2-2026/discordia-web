@@ -27,6 +27,15 @@ export default tseslint.config(
     },
   },
   {
+    // Service Worker de push: JS plano servido tal cual por Vite.
+    files: ['public/sw.js'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'script',
+      globals: globals.serviceworker,
+    },
+  },
+  {
     files: ['scripts/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,

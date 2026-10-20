@@ -400,6 +400,38 @@ describe('MembersSidebar', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('combina mensajes directos, bloqueo, transferencia y veto en el mismo menu', async () => {
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-member', memberId)],
+      nextCursor: null,
+    });
+    const onOpenDirectMessage = vi.fn();
+    const onTransferOwnership = vi.fn();
+    const onBanMember = vi.fn();
+    render(
+      <MembersSidebar
+        currentUserId={ownerId}
+        isOpen
+        onClose={vi.fn()}
+        onOpenDirectMessage={onOpenDirectMessage}
+        onTransferOwnership={onTransferOwnership}
+        onBanMember={onBanMember}
+        server={server}
+      />,
+    );
+    fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
+    const menu = await screen.findByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Mandar MD', 'Transferir propiedad', 'Bloquear usuario', 'Vetar miembro']);
+    await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Vetar miembro' }));
+    expect(onBanMember).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
+    expect(onOpenDirectMessage).not.toHaveBeenCalled();
+    expect(onTransferOwnership).not.toHaveBeenCalled();
+  });
+
   it('muestra transferir y vetar juntos cuando el owner tiene ambas acciones', async () => {
     mocks.listMembers.mockResolvedValue({
       data: [member('membership-owner', ownerId), member('membership-member', memberId)],

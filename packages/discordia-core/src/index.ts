@@ -78,6 +78,7 @@ export { clearServerPermissionsCache, useServerPermissions } from './servers/use
 export type { UseServerPermissionsResult } from './servers/useServerPermissions';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
+export { useMessageSearch, useSearchMembers } from './search/useMessageSearch';
 export { directMessagesApi } from './api/directMessages';
 export { readStatesApi } from './api/readStates';
 export { useNotificationHistory } from './notifications/useNotificationHistory';

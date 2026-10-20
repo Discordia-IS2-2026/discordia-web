@@ -151,6 +151,23 @@ describe('UserProfileMenu', () => {
     expect(screen.getAllByText('Ana Perez').length).toBeGreaterThan(0);
   });
 
+  it.each(['http', 'network'])('no repite GET /users/me en un bucle ante un error %s', async (failure) => {
+    const user = userEvent.setup();
+    mockFetch(() => {
+      if (failure === 'network') throw new TypeError('Failed to fetch');
+      return jsonResponse({ detail: 'Servicio no disponible' }, 500);
+    });
+
+    const view = render(<UserProfileMenu />);
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(screen.getAllByText('Ana Perez').length).toBeGreaterThan(0);
+
+    view.rerender(<UserProfileMenu />);
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('muestra la fecha de registro ("registrado en...")', async () => {
     const user = userEvent.setup();
     mockFetch(() =>

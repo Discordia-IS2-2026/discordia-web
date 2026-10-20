@@ -1,17 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 
-import {
-  directMessagesApi,
-  getUserErrorMessage,
-  serversApi,
-  useAuth,
-  useUnread,
-} from '@discordia/core';
+import { directMessagesApi, getUserErrorMessage, useAuth, useUnread } from '@discordia/core';
 import type { Channel, ServerSummary } from '@discordia/core';
+import { useChannelNames } from '../hooks/useChannelNames';
 import { directPeerId, directPeerName, useDirectPeerProfiles } from '../hooks/useDirectPeers';
 import { DirectAvatar } from './DirectAvatar';
 import { MentionBadge } from './MentionBadge';
+import { NotificationHistory } from './NotificationHistory';
 import { unreadMessagesLabel } from './mentionCount';
 
 interface NotificationsPanelProps {
@@ -26,46 +23,103 @@ function formatTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 }
 
+type Tab = 'unread' | 'history';
+
+const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
+  { id: 'unread', label: 'No leídos' },
+  { id: 'history', label: 'Historial' },
+];
+
+/**
+ * Panel de la campana con dos pestañas: "No leídos" (canales y DMs sin leer, con
+ * "marcar todo como leído") e "Historial" (menciones y DMs de los últimos días).
+ * Cada pestaña se monta al elegirla: el historial se recarga cada vez.
+ */
+export function NotificationsPanel({ id, servers, channels, onClose }: NotificationsPanelProps) {
+  const [tab, setTab] = useState<Tab>('unread');
+  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
+
+  // Patrón de pestañas de WAI-ARIA: flechas, Inicio y Fin mueven el foco y eligen.
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    const index = TABS.findIndex((candidate) => candidate.id === tab);
+    const next =
+      event.key === 'ArrowRight'
+        ? TABS[(index + 1) % TABS.length]
+        : event.key === 'ArrowLeft'
+          ? TABS[(index - 1 + TABS.length) % TABS.length]
+          : event.key === 'Home'
+            ? TABS[0]
+            : event.key === 'End'
+              ? TABS[TABS.length - 1]
+              : undefined;
+    if (!next) return;
+    event.preventDefault();
+    setTab(next.id);
+    tabRefs.current[next.id]?.focus();
+  }
+
+  return (
+    <section aria-label="Notificaciones" className="notifications-panel" id={id} role="dialog">
+      <div aria-label="Secciones de notificaciones" className="notifications-tabs" role="tablist">
+        {TABS.map((candidate) => (
+          <button
+            aria-controls={`${id}-${candidate.id}`}
+            aria-selected={tab === candidate.id}
+            className={`notifications-tab${tab === candidate.id ? ' active' : ''}`}
+            id={`${id}-${candidate.id}-tab`}
+            key={candidate.id}
+            onClick={() => setTab(candidate.id)}
+            onKeyDown={handleTabKeyDown}
+            ref={(element) => {
+              tabRefs.current[candidate.id] = element;
+            }}
+            role="tab"
+            tabIndex={tab === candidate.id ? 0 : -1}
+            type="button"
+          >
+            {candidate.label}
+          </button>
+        ))}
+      </div>
+      <div
+        aria-labelledby={`${id}-${tab}-tab`}
+        className="notifications-tabpanel"
+        id={`${id}-${tab}`}
+        role="tabpanel"
+      >
+        {tab === 'unread' ? (
+          <UnreadNotifications channels={channels} onClose={onClose} servers={servers} />
+        ) : (
+          <NotificationHistory channels={channels} onClose={onClose} servers={servers} />
+        )}
+      </div>
+    </section>
+  );
+}
+
 /**
  * Canales sin leer agrupados por servidor y DMs sin leer, con link a cada uno y
  * "marcar todo como leído" (el ack-all limpia los dos).
  */
-export function NotificationsPanel({ id, servers, channels, onClose }: NotificationsPanelProps) {
+function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsPanelProps, 'id'>) {
   const { user } = useAuth();
   const { unreadByServer, unreadDirects, markAllRead } = useUnread();
-  const [channelNames, setChannelNames] = useState<Record<string, string>>({});
   const [participants, setParticipants] = useState<Record<string, string[]>>({});
   const [isMarking, setIsMarking] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const knownNames: Record<string, string> = { ...channelNames };
-  for (const channel of channels) knownNames[channel.id] = channel.name;
-
   // Nombres de canales de servidores que no están abiertos: uno por servidor.
-  const missingServerIds = unreadByServer
-    .filter((server) => server.channels.some((channel) => !(channel.channelId in knownNames)))
-    .map((server) => server.serverId)
-    .join(',');
-
-  useEffect(() => {
-    if (!missingServerIds) return;
-    const controller = new AbortController();
-    for (const serverId of missingServerIds.split(',')) {
-      serversApi
-        .listChannels(serverId, controller.signal)
-        .then((loaded) =>
-          setChannelNames((current) => {
-            const next = { ...current };
-            for (const channel of loaded) next[channel.id] = channel.name;
-            return next;
-          }),
-        )
-        .catch(() => {
-          // Sin el nombre se muestra un genérico: el link sigue funcionando.
-        });
-    }
-    return () => controller.abort();
-  }, [missingServerIds]);
+  const unreadChannels = useMemo(
+    () =>
+      unreadByServer.flatMap((server) =>
+        server.channels.map((channel) => ({
+          serverId: server.serverId,
+          channelId: channel.channelId,
+        })),
+      ),
+    [unreadByServer],
+  );
+  const channelName = useChannelNames(channels, unreadChannels);
 
   // Participantes de las conversaciones sin leer: el read-state solo trae el id.
   const missingConversationIds = unreadDirects
@@ -116,7 +170,7 @@ export function NotificationsPanel({ id, servers, channels, onClose }: Notificat
   const isEmpty = unreadByServer.length === 0 && unreadDirects.length === 0;
 
   return (
-    <section aria-label="Mensajes sin leer" className="notifications-panel" id={id} role="dialog">
+    <>
       <header className="notifications-panel-header">
         <strong>Mensajes sin leer</strong>
         <button
@@ -184,7 +238,7 @@ export function NotificationsPanel({ id, servers, channels, onClose }: Notificat
                         #
                       </span>
                       <span className="notifications-channel-name">
-                        {knownNames[channel.channelId] ?? 'canal'}
+                        {channelName(channel.channelId) ?? 'canal'}
                       </span>
                       <time dateTime={channel.lastMessageAt}>
                         {formatTime(channel.lastMessageAt)}
@@ -197,6 +251,6 @@ export function NotificationsPanel({ id, servers, channels, onClose }: Notificat
           ))}
         </ul>
       )}
-    </section>
+    </>
   );
 }

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { serversApi } from '../api/servers';
 import { getUserErrorMessage } from '../api/userError';
 import type { DefaultPermissions } from '../types/server';
+import { serverCacheKey } from './serverCacheScope';
 
 /**
  * Permisos por defecto y efectivos del usuario actual en un servidor. Se usa en
@@ -19,20 +20,38 @@ export interface UseServerPermissionsResult {
 const EMPTY: UseServerPermissionsResult = { permissions: null, isLoading: false, error: null };
 
 const stateByServer = new Map<string, UseServerPermissionsResult>();
+const revisions = new Map<string, number>();
+let epoch = 0;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
 export function clearServerPermissionsCache(): void {
+  epoch++;
+  revisions.clear();
   stateByServer.clear();
   notify();
 }
 
+export async function refreshServerPermissions(serverId: string): Promise<void> {
+  const key = serverCacheKey(serverId);
+  revisions.set(key, (revisions.get(key) ?? 0) + 1);
+  stateByServer.set(key, { permissions: null, isLoading: true, error: null });
+  notify();
+  await load(serverId);
+}
+
 const load = async (serverId: string): Promise<void> => {
+  const key = serverCacheKey(serverId);
+  const startedEpoch = epoch,
+    revision = revisions.get(key) ?? 0;
+  const current = () => startedEpoch === epoch && revision === (revisions.get(key) ?? 0);
   try {
     const permissions = await serversApi.getDefaultPermissions(serverId);
-    stateByServer.set(serverId, { permissions, isLoading: false, error: null });
+    if (!current()) return;
+    stateByServer.set(key, { permissions, isLoading: false, error: null });
   } catch (loadError) {
-    stateByServer.set(serverId, {
+    if (!current()) return;
+    stateByServer.set(key, {
       permissions: null,
       isLoading: false,
       error: getUserErrorMessage(loadError, 'No se pudieron cargar los permisos.'),
@@ -43,6 +62,7 @@ const load = async (serverId: string): Promise<void> => {
 
 export function useServerPermissions(serverId: string | undefined): UseServerPermissionsResult {
   const [, setVersion] = useState(0);
+  const key = serverId ? serverCacheKey(serverId) : undefined;
 
   useEffect(() => {
     const listener = () => setVersion((current) => current + 1);
@@ -54,12 +74,13 @@ export function useServerPermissions(serverId: string | undefined): UseServerPer
 
   useEffect(() => {
     if (!serverId) return;
-    const existing = stateByServer.get(serverId);
+    const existing = stateByServer.get(key!);
     // Reintenta si la carga anterior falló; no repite si ya está lista o en vuelo.
     if (existing && !existing.error) return;
-    stateByServer.set(serverId, { permissions: null, isLoading: true, error: null });
+    stateByServer.set(key!, { permissions: null, isLoading: true, error: null });
+    notify();
     void load(serverId);
-  }, [serverId]);
+  }, [serverId, key]);
 
-  return serverId ? (stateByServer.get(serverId) ?? EMPTY) : EMPTY;
+  return key ? (stateByServer.get(key) ?? EMPTY) : EMPTY;
 }

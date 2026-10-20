@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { serversApi } from '../api/servers';
 import { getUserErrorMessage } from '../api/userError';
 import type { ServerRole } from '../types/server';
+import { serverCacheKey } from './serverCacheScope';
 
 /**
  * Roles de un servidor para el autocompletado de menciones y para resolver el
@@ -21,20 +22,54 @@ export interface UseServerRolesResult {
 const EMPTY: UseServerRolesResult = { roles: [], isLoading: false, error: null };
 
 const stateByServer = new Map<string, UseServerRolesResult>();
+const revisions = new Map<string, number>();
+let epoch = 0;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
 export function clearServerRolesCache(): void {
+  epoch++;
+  revisions.clear();
   stateByServer.clear();
   notify();
 }
 
+/** Authoritative management responses feed the SAME cache used by mentions. */
+export function setServerRolesCache(serverId: string, roles: ServerRole[]): void {
+  const key = serverCacheKey(serverId);
+  revisions.set(key, (revisions.get(key) ?? 0) + 1);
+  stateByServer.set(key, {
+    roles: roles
+      .filter((role) => role.serverId === serverId)
+      .sort((a, b) => b.position - a.position || a.id.localeCompare(b.id)),
+    isLoading: false,
+    error: null,
+  });
+  notify();
+}
+
+export function upsertServerRoleCache(serverId: string, role: ServerRole): void {
+  if (role.serverId !== serverId) throw new Error('role belongs to another server');
+  const current = stateByServer.get(serverCacheKey(serverId))?.roles ?? [];
+  setServerRolesCache(serverId, [...current.filter((item) => item.id !== role.id), role]);
+}
+
 const load = async (serverId: string): Promise<void> => {
+  const key = serverCacheKey(serverId);
+  const startedEpoch = epoch,
+    revision = revisions.get(key) ?? 0;
+  const current = () => startedEpoch === epoch && revision === (revisions.get(key) ?? 0);
   try {
     const result = await serversApi.listRoles(serverId);
-    stateByServer.set(serverId, { roles: result.data, isLoading: false, error: null });
+    if (!current()) return;
+    stateByServer.set(key, {
+      roles: result.data.filter((role) => role.serverId === serverId),
+      isLoading: false,
+      error: null,
+    });
   } catch (loadError) {
-    stateByServer.set(serverId, {
+    if (!current()) return;
+    stateByServer.set(key, {
       roles: [],
       isLoading: false,
       error: getUserErrorMessage(loadError, 'No se pudieron cargar los roles.'),
@@ -43,8 +78,12 @@ const load = async (serverId: string): Promise<void> => {
   notify();
 };
 
-export function useServerRoles(serverId: string | undefined): UseServerRolesResult {
+export function useServerRoles(
+  serverId: string | undefined,
+  loadOnMount = true,
+): UseServerRolesResult {
   const [, setVersion] = useState(0);
+  const key = serverId ? serverCacheKey(serverId) : undefined;
 
   useEffect(() => {
     const listener = () => setVersion((current) => current + 1);
@@ -55,13 +94,14 @@ export function useServerRoles(serverId: string | undefined): UseServerRolesResu
   }, []);
 
   useEffect(() => {
-    if (!serverId) return;
-    const existing = stateByServer.get(serverId);
+    if (!serverId || !loadOnMount) return;
+    const existing = stateByServer.get(key!);
     // Reintenta si la carga anterior falló; no repite si ya está lista o en vuelo.
     if (existing && !existing.error) return;
-    stateByServer.set(serverId, { roles: [], isLoading: true, error: null });
+    stateByServer.set(key!, { roles: [], isLoading: true, error: null });
+    notify();
     void load(serverId);
-  }, [serverId]);
+  }, [serverId, key, loadOnMount]);
 
-  return serverId ? (stateByServer.get(serverId) ?? EMPTY) : EMPTY;
+  return key ? (stateByServer.get(key) ?? EMPTY) : EMPTY;
 }

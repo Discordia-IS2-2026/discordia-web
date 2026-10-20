@@ -9,6 +9,7 @@ import type { MembershipEventListeners } from '@discordia/core';
 import { AppShell } from './AppShell';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
+import { managementContext } from '../test/roleFixtures';
 
 const auth = vi.hoisted(() => ({
   refreshOrder: null as (() => void) | null,
@@ -201,6 +202,10 @@ describe('server leave flow', () => {
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
       if (url.endsWith('/servers/me')) return jsonResponse({ data: [server, ...extraServers] });
+      if (url.endsWith(`/servers/${server.id}/roles/management-context`))
+        return jsonResponse(managementContext(server.id));
+      if (url.endsWith(`/servers/${server.id}/permissions`))
+        return jsonResponse({ serverId: server.id, permissions: [], canManage: false });
       if (url.includes('/direct-conversations?'))
         return jsonResponse({ items: [], nextCursor: null });
       if (url.includes('/direct-messages/blocks/'))
@@ -273,6 +278,21 @@ describe('server leave flow', () => {
   afterEach(() => {
     removeStoredSession();
     vi.restoreAllMocks();
+  });
+
+  it('opens Roles from the server placeholder inside the existing settings dialog', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(await screen.findByRole('button', { name: /Canales y roles/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ajustes del servidor' });
+    expect(within(dialog).getByRole('button', { name: 'Roles' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await within(dialog).findByRole('button', { name: /^Miembros/ });
+    expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+    await user.click(within(dialog).getByRole('button', { name: 'General' }));
+    expect(within(dialog).getByRole('heading', { name: 'Menciones a roles' })).toBeVisible();
   });
 
   it('refreshes shared channel order on focus and realtime notifications without polling', async () => {

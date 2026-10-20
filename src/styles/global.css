@@ -1846,6 +1846,123 @@ a {
   line-height: 1.5;
 }
 
+.modal.server-settings-modal.roles-settings-modal {
+  width: min(980px, calc(100% - 32px));
+}
+
+.server-settings-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.server-settings-tabs [aria-pressed='true'],
+.server-role-list [aria-pressed='true'] {
+  background: #383f58;
+  outline: 2px solid #8491ed;
+  outline-offset: -2px;
+}
+
+.roles-settings-layout {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
+  gap: 24px;
+}
+
+.role-list-pane,
+.role-permissions-editor {
+  min-width: 0;
+}
+
+.server-role-list {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+}
+
+.server-role-list button {
+  display: grid;
+  width: 100%;
+  gap: 6px;
+  padding: 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-radius: 6px;
+}
+
+.server-role-list span,
+.server-role-list small,
+.role-permission-option span span {
+  color: #b8bcc7;
+  font-size: 0.85rem;
+}
+
+.role-create-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.role-create-form .modal-actions {
+  flex-wrap: wrap;
+}
+
+.role-permissions-editor fieldset {
+  border: 0;
+  margin: 16px 0;
+  padding: 0;
+}
+
+.role-permission-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #343942;
+}
+
+.role-permission-option > span,
+.role-permission-option span span {
+  display: grid;
+  gap: 5px;
+}
+
+.role-permissions-editor .role-permission-option input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  padding: 0;
+  margin-top: 4px;
+  accent-color: #6266e8;
+}
+
+.role-permissions-editor input[type='checkbox']:focus-visible {
+  outline: 2px solid #8491ed;
+  outline-offset: 2px;
+}
+
+.role-permissions-editor h3 {
+  overflow-wrap: anywhere;
+}
+.roles-mobile-back {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .roles-settings-layout {
+    display: block;
+  }
+  .roles-settings-panel[data-mobile-editor='true'] .role-list-pane {
+    display: none;
+  }
+  .roles-mobile-back {
+    display: inline-block;
+  }
+  .role-editor-empty {
+    display: none;
+  }
+}
+
 .settings-toggle {
   display: flex;
   align-items: flex-start;

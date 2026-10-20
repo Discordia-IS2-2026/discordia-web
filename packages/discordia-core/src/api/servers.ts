@@ -16,9 +16,28 @@ import type {
   UpdateChannelInput,
   ServerBansPage,
   ServerBan,
+  RoleManagementContext,
+  ServerRole,
 } from '../types/server';
 
 export const serversApi = {
+  getRoleManagementContext: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<RoleManagementContext>(
+      `/servers/${encodeURIComponent(serverId)}/roles/management-context`,
+      { headers: getAuthHeaders(), signal },
+    ),
+  createRole: (serverId: string, name: string) =>
+    apiClient.post<ServerRole>(
+      `/servers/${encodeURIComponent(serverId)}/roles`,
+      { name },
+      { headers: getAuthHeaders() },
+    ),
+  updateRolePermissions: (serverId: string, roleId: string, permissions: string[]) =>
+    apiClient.put<ServerRole>(
+      `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}/permissions`,
+      { permissions },
+      { headers: getAuthHeaders() },
+    ),
   reorderCategory: (serverId: string, categoryId: string, position: number) =>
     apiClient.patch<Category>(
       `/servers/${encodeURIComponent(serverId)}/categories/${encodeURIComponent(categoryId)}`,

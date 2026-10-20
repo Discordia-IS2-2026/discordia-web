@@ -74,6 +74,7 @@ export { clearServerMembersCache, useServerMembers } from './servers/useServerMe
 export type { UseServerMembersResult } from './servers/useServerMembers';
 export { clearServerRolesCache, useServerRoles } from './servers/useServerRoles';
 export type { UseServerRolesResult } from './servers/useServerRoles';
+export { useRoleManagement, getRoleManagementErrorMessage } from './servers/useRoleManagement';
 export { clearServerPermissionsCache, useServerPermissions } from './servers/useServerPermissions';
 export type { UseServerPermissionsResult } from './servers/useServerPermissions';
 export { ownershipTransfersApi } from './api/ownershipTransfers';

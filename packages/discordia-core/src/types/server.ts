@@ -32,7 +32,7 @@ export interface ServerMembersPage {
 
 /**
  * Rol de un servidor (`GET /servers/{serverId}/roles`). `permissions` es el
- * catálogo de servidores (ADMINISTRATOR, VIEW_CHANNEL, SEND_MESSAGES,
+ * catálogo de servidores (ADMINISTRATOR, MANAGE_ROLES, CREATE_INVITES, VIEW_CHANNEL, SEND_MESSAGES,
  * CONNECT_VOICE, MENTION_ROLES, MENTION_EVERYONE).
  */
 export interface ServerRole {
@@ -43,6 +43,41 @@ export interface ServerRole {
   permissions: string[];
   createdAt: string;
   updatedAt: string;
+}
+
+export const SERVER_PERMISSIONS = [
+  'ADMINISTRATOR',
+  'MANAGE_ROLES',
+  'CREATE_INVITES',
+  'VIEW_CHANNEL',
+  'SEND_MESSAGES',
+  'CONNECT_VOICE',
+  'MENTION_ROLES',
+  'MENTION_EVERYONE',
+] as const;
+export type ServerPermission = (typeof SERVER_PERMISSIONS)[number];
+
+export interface RoleManagementCapabilities {
+  canEditPermissions: boolean;
+  selectablePermissions: string[];
+  requiredPermissions: string[];
+  canAssignToEligibleMembers: boolean;
+  canRemoveFromEligibleMembers: boolean;
+  canReorder: boolean;
+}
+
+export interface RoleManagementContext {
+  serverId: string;
+  actor: {
+    isOwner: boolean;
+    hasAdministratorRole: boolean;
+    hasManageRolesPermission: boolean;
+    highestRolePosition: number | null;
+    canCreateRoles: boolean;
+    grantablePermissions: string[];
+    reorderablePositions: number[];
+  };
+  roles: (ServerRole & { assignedToActor: boolean; capabilities: RoleManagementCapabilities })[];
 }
 
 export interface ServerRolesResponse {

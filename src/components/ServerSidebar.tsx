@@ -42,6 +42,7 @@ interface ServerSidebarProps {
   onMoveCategory?: (category: Category, position: number) => Promise<void>;
   onInvitePeople?: () => void;
   onOpenSettings?: () => void;
+  onOpenRoles?: () => void;
 }
 
 export function ServerSidebar({
@@ -59,6 +60,7 @@ export function ServerSidebar({
   onMoveCategory,
   onInvitePeople,
   onOpenSettings,
+  onOpenRoles,
 }: ServerSidebarProps) {
   // Presencia de voz en tiempo real de los canales de ESTE servidor.
   const voiceChannelIds = useMemo(
@@ -205,7 +207,12 @@ export function ServerSidebar({
               <span aria-hidden="true">◉</span>
               Guía del servidor
             </button>
-            <button className="sidebar-action" type="button">
+            <button
+              className="sidebar-action"
+              type="button"
+              disabled={!onOpenRoles}
+              onClick={onOpenRoles}
+            >
               <span aria-hidden="true">☷</span>
               Canales y roles
             </button>

@@ -54,6 +54,9 @@ function AppShellContent() {
   const { mentions, dismiss } = useMentionNotifications();
   const { totalMentionCount } = useUnread();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+  const [serverSettingsSection, setServerSettingsSection] = useState<'general' | 'roles'>(
+    'general',
+  );
   const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
   const [leavingServer, setLeavingServer] = useState<ServerSummary | null>(null);
   const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
@@ -88,7 +91,9 @@ function AppShellContent() {
   const currentServer = servers.find((server) => server.id === serverId);
   const displayedServer =
     currentServer ??
-    (serverId ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' } : undefined);
+    (serverId
+      ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' }
+      : undefined);
 
   const loadServers = useCallback(async (signal?: AbortSignal) => {
     setIsServersLoading(true);
@@ -127,7 +132,9 @@ function AppShellContent() {
     } catch (error) {
       if (signal?.aborted) return;
       setChannels([]);
-      setChannelsError(getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'));
+      setChannelsError(
+        getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'),
+      );
     } finally {
       if (!signal?.aborted) setIsChannelsLoading(false);
     }
@@ -306,7 +313,22 @@ function AppShellContent() {
           }
           onRetry={() => serverId && void loadChannels(serverId)}
           server={displayedServer}
-          onOpenSettings={currentServer ? () => setIsServerSettingsOpen(true) : undefined}
+          onOpenSettings={
+            currentServer
+              ? () => {
+                  setServerSettingsSection('general');
+                  setIsServerSettingsOpen(true);
+                }
+              : undefined
+          }
+          onOpenRoles={
+            currentServer
+              ? () => {
+                  setServerSettingsSection('roles');
+                  setIsServerSettingsOpen(true);
+                }
+              : undefined
+          }
           serverId={serverId}
         />
       )}
@@ -354,6 +376,8 @@ function AppShellContent() {
 
       {isServerSettingsOpen && currentServer && (
         <ServerSettingsModal
+          key={currentServer.id}
+          initialSection={serverSettingsSection}
           isOwner={currentServer.ownerId === user?.id}
           server={currentServer}
           onClose={() => setIsServerSettingsOpen(false)}

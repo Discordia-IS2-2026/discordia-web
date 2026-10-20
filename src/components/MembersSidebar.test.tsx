@@ -2,20 +2,32 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearUserProfilesCache, usersApi } from '@discordia/core';
+import {
+  clearUserProfilesCache,
+  configureDiscordia,
+  createMemoryStorage,
+  usersApi,
+} from '@discordia/core';
 import type { ServerMembersPage, ServerSummary } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 import type * as DirectApiModule from '../../packages/discordia-core/src/api/directMessages';
+import type * as ServersApiModule from '../../packages/discordia-core/src/api/servers';
 import { MembersSidebar } from './MembersSidebar';
 
 const mocks = vi.hoisted(() => {
   vi.resetModules();
   return {
     listMembers: vi.fn(),
+    getMemberRoles: vi.fn(),
     getBlock: vi.fn(),
     block: vi.fn(),
     unblock: vi.fn(),
   };
+});
+
+vi.mock('../../packages/discordia-core/src/api/servers', async (importOriginal) => {
+  const actual = await importOriginal<typeof ServersApiModule>();
+  return { ...actual, serversApi: { ...actual.serversApi, getMemberRoles: mocks.getMemberRoles } };
 });
 
 vi.mock('../../packages/discordia-core/src/api/directMessages', async (importOriginal) => {
@@ -56,6 +68,17 @@ const member = (membershipId: string, userId: string) => ({
 });
 
 beforeEach(() => {
+  configureDiscordia({
+    apiUrl: 'http://localhost:3000',
+    messagingUrl: 'http://localhost:4030',
+    storage: createMemoryStorage(),
+  });
+  clearUserProfilesCache();
+  mocks.getMemberRoles.mockImplementation(async (serverId: string, membershipId: string) => ({
+    serverId,
+    membershipId,
+    roles: [],
+  }));
   HTMLDialogElement.prototype.showModal = function () {
     this.setAttribute('open', '');
   };
@@ -69,6 +92,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe('MembersSidebar', () => {
@@ -141,7 +165,7 @@ describe('MembersSidebar', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Enviar mensaje a/ })).not.toBeInTheDocument();
     fireEvent.contextMenu(screen.getByText('Ana').closest('li')!);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Mandar MD' })).not.toBeInTheDocument();
     getByIds.mockRestore();
     clearUserProfilesCache();
   });
@@ -204,16 +228,22 @@ describe('MembersSidebar', () => {
     const row = (await screen.findByText(target.slice(0, 8))).closest('li')!;
     fireEvent.contextMenu(row);
     if (actions.length) await screen.findByRole('menuitem', { name: 'Bloquear usuario' });
-    expect(screen.queryAllByRole('menuitem').map((item) => item.textContent)).toEqual(actions);
+    expect(screen.queryAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      ...actions,
+      ...(actor ? ['Dar rol ›', 'Quitar rol ›'] : []),
+    ]);
     expect(onOpenDirectMessage).not.toHaveBeenCalled();
     expect(onTransferOwnership).not.toHaveBeenCalled();
     if (actions.length) {
       await userEvent.setup().click(screen.getByRole('menuitem', { name: 'Mandar MD' }));
       expect(onOpenDirectMessage).toHaveBeenCalledWith(expect.objectContaining({ userId: target }));
       expect(onTransferOwnership).not.toHaveBeenCalled();
-    } else {
+    } else if (!actor) {
       expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       expect(row).not.toHaveAttribute('tabindex');
+    } else {
+      expect(screen.getByRole('menuitem', { name: /^Dar rol/ })).toBeDisabled();
+      expect(screen.getByRole('menuitem', { name: /^Quitar rol/ })).toBeDisabled();
     }
   });
 
@@ -263,7 +293,7 @@ describe('MembersSidebar', () => {
     const row = (await screen.findByText(memberId.slice(0, 8))).closest('li')!;
     fireEvent.contextMenu(row, { clientX: window.innerWidth, clientY: window.innerHeight });
     await screen.findByRole('menuitem', { name: 'Bloquear usuario' });
-    expect(screen.getAllByRole('menuitem')).toHaveLength(3);
+    expect(screen.getAllByRole('menuitem')).toHaveLength(5);
     const menu = screen.getByRole('menu');
     expect(parseFloat(menu.style.top)).toBeLessThanOrEqual(window.innerHeight - 92);
     const newServer = { ...server, ownerId: secondMemberId };
@@ -335,7 +365,9 @@ describe('MembersSidebar', () => {
     const memberRow = screen.getByText(memberId.slice(0, 8)).closest('li')!;
 
     fireEvent.contextMenu(ownerRow);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Transferir propiedad' }),
+    ).not.toBeInTheDocument();
 
     memberRow.focus();
     await user.keyboard('{Shift>}{F10}{/Shift}');
@@ -352,7 +384,9 @@ describe('MembersSidebar', () => {
       />,
     );
     fireEvent.contextMenu(memberRow);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Transferir propiedad' }),
+    ).not.toBeInTheDocument();
   });
 
   it('ofrece vetar solo al owner y nunca sobre su propia fila', async () => {
@@ -376,7 +410,7 @@ describe('MembersSidebar', () => {
     const memberRow = screen.getByText(memberId.slice(0, 8)).closest('li')!;
 
     fireEvent.contextMenu(ownerRow);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
 
     fireEvent.contextMenu(memberRow, { clientX: 40, clientY: 40 });
     const menu = await screen.findByRole('menu');
@@ -397,7 +431,7 @@ describe('MembersSidebar', () => {
       />,
     );
     fireEvent.contextMenu(ownerRow);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
   });
 
   it('combina mensajes directos, bloqueo, transferencia y veto en el mismo menu', async () => {
@@ -425,7 +459,14 @@ describe('MembersSidebar', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Mandar MD', 'Transferir propiedad', 'Bloquear usuario', 'Vetar miembro']);
+    ).toEqual([
+      'Mandar MD',
+      'Transferir propiedad',
+      'Bloquear usuario',
+      'Dar rol ›',
+      'Quitar rol ›',
+      'Vetar miembro',
+    ]);
     await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Vetar miembro' }));
     expect(onBanMember).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
     expect(onOpenDirectMessage).not.toHaveBeenCalled();
@@ -453,6 +494,8 @@ describe('MembersSidebar', () => {
     const items = within(await screen.findByRole('menu')).getAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual([
       'Transferir propiedad',
+      'Dar rol ›',
+      'Quitar rol ›',
       'Vetar miembro',
     ]);
   });
@@ -477,6 +520,63 @@ describe('MembersSidebar', () => {
     expect(await screen.findByText(secondMemberId.slice(0, 8))).toBeVisible();
     resolveOldPage?.({ data: [member('membership-old', memberId)], nextCursor: null });
     await waitFor(() => expect(screen.queryByText(memberId.slice(0, 8))).not.toBeInTheDocument());
+  });
+
+  it('loads roles only for the open recipient, discards stale responses and closes submenus before the member menu', async () => {
+    mocks.listMembers.mockResolvedValue({
+      data: [member('first', memberId), member('second', secondMemberId)],
+      nextCursor: null,
+    });
+    let resolveFirst!: (context: unknown) => void;
+    mocks.getMemberRoles
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+      )
+      .mockImplementation(async (serverId: string, membershipId: string) => ({
+        serverId,
+        membershipId,
+        roles: [
+          {
+            roleId: 'reader',
+            name: 'Lector',
+            position: 0,
+            assigned: false,
+            canAssign: true,
+            canRemove: false,
+            assignUnavailableReason: null,
+            removeUnavailableReason: 'ROLE_NOT_ASSIGNED',
+          },
+        ],
+      }));
+    const props = { server, currentUserId: ownerId, isOpen: true, onClose: vi.fn() };
+    const view = render(<MembersSidebar {...props} />);
+    const first = (await screen.findByText(memberId.slice(0, 8))).closest('li')!;
+    const second = screen.getByText(secondMemberId.slice(0, 8)).closest('li')!;
+    expect(mocks.getMemberRoles).not.toHaveBeenCalled();
+    fireEvent.contextMenu(first);
+    expect(mocks.getMemberRoles).toHaveBeenCalledWith(server.id, 'first', expect.any(AbortSignal));
+    const firstSignal = mocks.getMemberRoles.mock.calls[0][2] as AbortSignal;
+    fireEvent.contextMenu(second);
+    expect(firstSignal.aborted).toBe(true);
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: /^Dar rol/ })).toBeEnabled());
+    resolveFirst({ serverId: server.id, membershipId: 'first', roles: [] });
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('menuitem', { name: /^Dar rol/ }));
+    expect(screen.getByRole('menuitem', { name: 'Lector' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu', { name: 'Dar rol' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^Dar rol/ })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(second).toHaveFocus();
+    fireEvent.contextMenu(second);
+    await waitFor(() => expect(mocks.getMemberRoles).toHaveBeenCalledTimes(3));
+    const lastSignal = mocks.getMemberRoles.mock.calls[2][2] as AbortSignal;
+    view.rerender(<MembersSidebar {...props} server={{ ...server, id: 'another-server' }} />);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(lastSignal.aborted).toBe(true);
   });
 
   it('appends a second page without duplicating memberships', async () => {

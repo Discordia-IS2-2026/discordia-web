@@ -19,14 +19,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('role APIs use Gateway, Bearer identity, exact bodies, encoding and abortable reads', async () => {
   const responses = [managementContext(), serverRole(), serverRole()];
-  const fetch = vi
-    .fn()
-    .mockImplementation(
-      async () =>
-        new Response(JSON.stringify(responses.shift()), {
-          headers: { 'content-type': 'application/json' },
-        }),
-    );
+  const fetch = vi.fn().mockImplementation(
+    async () =>
+      new Response(JSON.stringify(responses.shift()), {
+        headers: { 'content-type': 'application/json' },
+      }),
+  );
   vi.stubGlobal('fetch', fetch);
   const controller = new AbortController();
   await serversApi.getRoleManagementContext('server/a', controller.signal);
@@ -57,14 +55,12 @@ it.each([400, 403, 404, 500])(
     };
     vi.stubGlobal(
       'fetch',
-      vi
-        .fn()
-        .mockResolvedValue(
-          new Response(JSON.stringify(problem), {
-            status,
-            headers: { 'content-type': 'application/problem+json' },
-          }),
-        ),
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(problem), {
+          status,
+          headers: { 'content-type': 'application/problem+json' },
+        }),
+      ),
     );
     await expect(serversApi.createRole('a', 'Role')).rejects.toMatchObject({
       status,
@@ -72,3 +68,36 @@ it.each([400, 403, 404, 500])(
     });
   },
 );
+
+it('member role APIs use membershipId, encoded paths, bodyless writes and accept 204', async () => {
+  const context = { serverId: 'server/a', membershipId: 'membership/b', roles: [] };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response(JSON.stringify(context), { headers: { 'content-type': 'application/json' } }),
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', fetch);
+  const controller = new AbortController();
+  await expect(
+    serversApi.getMemberRoles('server/a', 'membership/b', controller.signal),
+  ).resolves.toEqual(context);
+  await expect(
+    serversApi.assignMemberRole('server/a', 'membership/b', 'role/c', controller.signal),
+  ).resolves.toBeUndefined();
+  await expect(
+    serversApi.removeMemberRole('server/a', 'membership/b', 'role/c', controller.signal),
+  ).resolves.toBeUndefined();
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+    'https://gateway.example/servers/server%2Fa/members/membership%2Fb/roles',
+    'https://gateway.example/servers/server%2Fa/members/membership%2Fb/roles/role%2Fc',
+    'https://gateway.example/servers/server%2Fa/members/membership%2Fb/roles/role%2Fc',
+  ]);
+  expect(fetch.mock.calls.map(([, options]) => options.method)).toEqual(['GET', 'PUT', 'DELETE']);
+  for (const [, options] of fetch.mock.calls) {
+    expect(options.body).toBeUndefined();
+    expect(options.signal).toBe(controller.signal);
+    expect(new Headers(options.headers).get('authorization')).toBe('Bearer access');
+  }
+});

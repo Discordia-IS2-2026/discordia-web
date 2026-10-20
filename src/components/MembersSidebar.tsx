@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getUserErrorMessage, serversApi, useUserProfiles } from '@discordia/core';
 import type { ServerMember, ServerSummary } from '@discordia/core';
 import { DirectBlockControl } from './DirectBlockControl';
+import { MemberRoleMenu } from './roles/MemberRoleMenu';
 
 interface MembersSidebarProps {
   server: ServerSummary;
@@ -68,6 +69,7 @@ export function MembersSidebar({
   const loadMoreController = useRef<AbortController | null>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const contextActionRef = useRef<HTMLButtonElement>(null);
+  const menuOriginRef = useRef<HTMLElement | null>(null);
   const memberIds = useMemo(() => members.map((member) => member.userId), [members]);
   const profiles = useUserProfiles(memberIds);
   const menuMember =
@@ -87,7 +89,12 @@ export function MembersSidebar({
     ? actionsFor(menuMember)
     : { canMessage: false, canTransfer: false, canBan: false };
   const activeMenu =
-    menuActions.canMessage || menuActions.canTransfer || menuActions.canBan ? contextMenu : null;
+    menuActions.canMessage ||
+    menuActions.canTransfer ||
+    menuActions.canBan ||
+    (menuMember && currentUserId)
+      ? contextMenu
+      : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -127,12 +134,20 @@ export function MembersSidebar({
   useEffect(() => {
     if (!activeMenu) return;
 
-    const focusFrame = window.requestAnimationFrame(() => contextActionRef.current?.focus());
+    const origin = menuOriginRef.current;
+    const menu = contextMenuRef.current;
+    const focusFrame = window.requestAnimationFrame(() =>
+      (contextActionRef.current ?? menu)?.focus(),
+    );
     const closeOnPointer = (event: MouseEvent) => {
       if (!contextMenuRef.current?.contains(event.target as Node)) setContextMenu(null);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === 'Tab') setContextMenu(null);
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        origin?.focus();
+        setContextMenu(null);
+      } else if (event.key === 'Tab') setContextMenu(null);
     };
     const closeOnResize = () => setContextMenu(null);
     document.addEventListener('mousedown', closeOnPointer);
@@ -143,14 +158,19 @@ export function MembersSidebar({
       document.removeEventListener('mousedown', closeOnPointer);
       document.removeEventListener('keydown', closeOnEscape);
       window.removeEventListener('resize', closeOnResize);
+      if (menu?.contains(document.activeElement)) origin?.focus();
     };
   }, [activeMenu]);
 
-  const openMemberMenu = (member: ServerMember, x: number, y: number) => {
+  const openMemberMenu = (member: ServerMember, x: number, y: number, origin: HTMLElement) => {
+    menuOriginRef.current = origin;
     const actions = actionsFor(member);
     // "Mandar MD" suma también el control de bloqueo: dos filas.
     const actionCount =
-      Number(actions.canMessage) * 2 + Number(actions.canTransfer) + Number(actions.canBan);
+      Number(actions.canMessage) * 2 +
+      Number(actions.canTransfer) +
+      Number(actions.canBan) +
+      (currentUserId ? 3 : 0);
     if (!actionCount) {
       setContextMenu(null);
       return;
@@ -240,7 +260,7 @@ export function MembersSidebar({
                 const isOwner = member.userId.toLowerCase() === server.ownerId.toLowerCase();
                 const profile = profiles[member.userId];
                 const { canMessage, canTransfer, canBan } = actionsFor(member);
-                const hasActions = canMessage || canTransfer || canBan;
+                const hasActions = canMessage || canTransfer || canBan || !!currentUserId;
                 return (
                   <li
                     aria-haspopup={hasActions ? 'menu' : undefined}
@@ -253,7 +273,7 @@ export function MembersSidebar({
                     key={member.membershipId}
                     onContextMenu={(event) => {
                       if (hasActions) event.preventDefault();
-                      openMemberMenu(member, event.clientX, event.clientY);
+                      openMemberMenu(member, event.clientX, event.clientY, event.currentTarget);
                     }}
                     onKeyDown={
                       hasActions
@@ -265,7 +285,12 @@ export function MembersSidebar({
                               return;
                             event.preventDefault();
                             const bounds = event.currentTarget.getBoundingClientRect();
-                            openMemberMenu(member, bounds.left + 16, bounds.bottom);
+                            openMemberMenu(
+                              member,
+                              bounds.left + 16,
+                              bounds.bottom,
+                              event.currentTarget,
+                            );
                           }
                         : undefined
                     }
@@ -322,13 +347,21 @@ export function MembersSidebar({
           className="member-context-menu"
           ref={contextMenuRef}
           role="menu"
-          style={{ left: activeMenu.x, top: activeMenu.y }}
+          tabIndex={-1}
+          style={{
+            left: activeMenu.x,
+            top: activeMenu.y,
+            maxHeight: `calc(100dvh - ${activeMenu.y + 8}px)`,
+          }}
           onKeyDown={(event) => {
             if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
             event.preventDefault();
             const buttons = Array.from(
               event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
-            ).filter((button) => !button.disabled);
+            ).filter(
+              (button) =>
+                !button.disabled && button.closest('[role="menu"]') === event.currentTarget,
+            );
             const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
             const next =
               event.key === 'Home'
@@ -372,6 +405,14 @@ export function MembersSidebar({
               actorId={currentUserId}
               userName={profiles[menuMember.userId]?.name}
               inMenu
+            />
+          )}
+          {currentUserId && (
+            <MemberRoleMenu
+              key={`${server.id}:${menuMember.membershipId}:${currentUserId}`}
+              serverId={server.id}
+              membershipId={menuMember.membershipId}
+              actorId={currentUserId}
             />
           )}
           {menuActions.canBan && (

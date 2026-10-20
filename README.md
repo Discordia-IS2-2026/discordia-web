@@ -19,6 +19,27 @@ Set `VITE_API_URL` in `.env` to the Gateway base URL (for example
 `http://localhost:3000`). The Gateway routes requests to Users, Servers,
 Messaging and the other backend services.
 
+## Member role assignments
+
+Right-click a member (or use Shift+F10 on their focused row) to open **Dar rol**
+and **Quitar rol**. Each cascading submenu lists every server role in the backend's
+hierarchical order, with unavailable actions disabled and explained in Spanish.
+Entries without any eligible role remain disabled. Click, Enter or ArrowRight
+opens a submenu; arrows/Home/End navigate, Escape/ArrowLeft returns to the parent.
+The submenu flips sides or overlays the parent on narrow viewports.
+
+The menu loads `GET /servers/:serverId/members/:membershipId/roles` on demand.
+It uses the returned recipient-specific capabilities, not client-side hierarchy
+calculations. PUT/DELETE on the role assignment accept a bodyless 204. Writes are
+not optimistic; after confirmation, Web reloads the recipient snapshot and the
+existing current-actor permissions cache. Role definitions and the membership
+list do not change, so their mention caches are preserved. Closing the menu or
+changing identity/server/member aborts requests and discards obsolete responses.
+Canceling a request does not guarantee server-side rollback; reopening always
+loads authoritative state. Permission changes elsewhere are rechecked on reopen
+and by every mutation; a 403/404/409 also refreshes the open snapshot. No realtime
+assignment invalidation or new backend endpoint is introduced here.
+
 ## Direct messages
 
 Open **Messages** in the top navigation, or the envelope on the server rail.

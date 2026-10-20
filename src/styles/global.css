@@ -1648,6 +1648,8 @@ a {
   position: fixed;
   z-index: 30;
   width: 188px;
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
   border: 1px solid #3a3e49;
   border-radius: 8px;
   padding: 5px;
@@ -1680,6 +1682,72 @@ a {
 .member-context-menu button.member-context-danger:focus-visible {
   color: #fff;
   background: #b52d3c;
+}
+
+.member-context-menu button:disabled {
+  color: #b8bcc7;
+  background: transparent;
+  opacity: 1;
+  cursor: not-allowed;
+}
+
+.member-context-menu button:focus-visible {
+  outline: 2px solid #8491ed;
+  outline-offset: -2px;
+}
+
+.member-role-actions {
+  border-top: 1px solid #343942;
+  margin-top: 4px;
+  padding-top: 4px;
+}
+
+.member-role-actions > button {
+  display: flex;
+  justify-content: space-between;
+}
+
+.member-role-feedback {
+  padding: 4px 10px;
+  margin: 4px 0;
+  color: #b8bcc7;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.member-role-feedback p {
+  margin: 0;
+}
+
+.member-role-feedback[role='alert'] {
+  color: #ffb2bc;
+}
+
+.member-role-submenu {
+  width: min(300px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  z-index: 31;
+}
+
+.member-role-submenu button {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.member-role-submenu button small {
+  color: #b8bcc7;
+  font-size: 0.72rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.member-role-submenu-heading {
+  padding: 6px 10px;
+  color: #b8bcc7;
+  font-size: 0.75rem;
+  border-bottom: 1px solid #343942;
 }
 
 .servers-overview {

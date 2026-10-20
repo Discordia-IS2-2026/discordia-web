@@ -18,9 +18,36 @@ import type {
   ServerBan,
   RoleManagementContext,
   ServerRole,
+  MemberRolesContext,
 } from '../types/server';
 
 export const serversApi = {
+  getMemberRoles: (serverId: string, membershipId: string, signal?: AbortSignal) =>
+    apiClient.get<MemberRolesContext>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles`,
+      { headers: getAuthHeaders(), signal },
+    ),
+  assignMemberRole: (
+    serverId: string,
+    membershipId: string,
+    roleId: string,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.put<void>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles/${encodeURIComponent(roleId)}`,
+      undefined,
+      { headers: getAuthHeaders(), signal },
+    ),
+  removeMemberRole: (
+    serverId: string,
+    membershipId: string,
+    roleId: string,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles/${encodeURIComponent(roleId)}`,
+      { headers: getAuthHeaders(), signal },
+    ),
   getRoleManagementContext: (serverId: string, signal?: AbortSignal) =>
     apiClient.get<RoleManagementContext>(
       `/servers/${encodeURIComponent(serverId)}/roles/management-context`,

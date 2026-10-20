@@ -84,6 +84,29 @@ export interface ServerRolesResponse {
   data: ServerRole[];
 }
 
+export type MemberRoleUnavailableReason =
+  | 'MISSING_MANAGE_ROLES_PERMISSION'
+  | 'TARGET_PROTECTED'
+  | 'INSUFFICIENT_ROLE_HIERARCHY'
+  | 'ROLE_PERMISSIONS_OUT_OF_SCOPE'
+  | 'ROLE_ALREADY_ASSIGNED'
+  | 'ROLE_NOT_ASSIGNED';
+
+export interface MemberRolesContext {
+  serverId: string;
+  membershipId: string;
+  roles: {
+    roleId: string;
+    name: string;
+    position: number;
+    assigned: boolean;
+    canAssign: boolean;
+    canRemove: boolean;
+    assignUnavailableReason: MemberRoleUnavailableReason | null;
+    removeUnavailableReason: MemberRoleUnavailableReason | null;
+  }[];
+}
+
 /**
  * `Server.defaultPermissions`: permisos que todo miembro tiene sin necesidad de
  * rol (equivalente al rol `@everyone`). `canManage` indica si el usuario actual

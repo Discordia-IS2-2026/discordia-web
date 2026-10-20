@@ -84,3 +84,42 @@ export interface DmReadStateUpdatedEvent {
   /** DMs que siguen sin leer en la conversación. */
   unreadCount: number;
 }
+
+/** Ítem del centro de notificaciones (GET /read-states/history). Sin contenido ni nombres. */
+export type NotificationHistoryItem =
+  | {
+      /** `mention:<messageId>`: estable y único entre tipos. */
+      id: string;
+      type: 'mention';
+      createdAt: string;
+      /** Según el punto de lectura del canal (ack, ack-all, ingreso al servidor). */
+      read: boolean;
+      serverId: string;
+      channelId: string;
+      messageId: string;
+      authorId: string;
+    }
+  | {
+      /** `dm:<messageId>`. */
+      id: string;
+      type: 'dm';
+      createdAt: string;
+      /** Según el punto de lectura de la conversación (ack de DM, ack-all). */
+      read: boolean;
+      conversationId: string;
+      messageId: string;
+      senderId: string;
+    };
+
+/** GET /read-states/history: del más nuevo al más viejo; nextCursor null en la última página. */
+export interface NotificationHistoryResponse {
+  items: NotificationHistoryItem[];
+  nextCursor: string | null;
+}
+
+export interface NotificationHistoryParams {
+  /** 1 a 50; el backend usa 20 si no se manda. */
+  limit?: number;
+  /** nextCursor de la página anterior (opaco). */
+  cursor?: string | null;
+}

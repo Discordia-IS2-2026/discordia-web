@@ -1,6 +1,10 @@
 import { apiClient } from './client';
 import { getAuthHeaders } from './authHeaders';
-import type { ReadStatesResponse } from '../types/readState';
+import type {
+  NotificationHistoryParams,
+  NotificationHistoryResponse,
+  ReadStatesResponse,
+} from '../types/readState';
 
 /** discordia-notifications a través del gateway (/read-states). */
 export const readStatesApi = {
@@ -26,6 +30,21 @@ export const readStatesApi = {
       { lastMessageId },
       { headers: getAuthHeaders() },
     ),
+
+  /**
+   * Centro de notificaciones: menciones y DMs recibidos en los últimos días (30 por
+   * defecto en el backend), paginados por cursor.
+   */
+  history: ({ limit, cursor }: NotificationHistoryParams = {}, signal?: AbortSignal) => {
+    const query = new URLSearchParams();
+    if (limit !== undefined) query.set('limit', String(limit));
+    if (cursor) query.set('cursor', cursor);
+    const search = query.toString() ? `?${query}` : '';
+    return apiClient.get<NotificationHistoryResponse>(`/read-states/history${search}`, {
+      headers: getAuthHeaders(),
+      signal,
+    });
+  },
 
   ackAll: () =>
     apiClient.post<void>('/read-states/ack-all', undefined, {

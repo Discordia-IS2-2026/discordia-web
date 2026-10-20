@@ -454,7 +454,7 @@ describe('notifications panel', () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
-    const panel = screen.getByRole('dialog', { name: 'Mensajes sin leer' });
+    const panel = screen.getByRole('dialog', { name: 'Notificaciones' });
     expect(within(panel).getByText('Beta')).toBeInTheDocument();
     expect(within(panel).getByText('Alpha')).toBeInTheDocument();
     expect(within(panel).getByRole('link', { name: /general/ })).toHaveAttribute(
@@ -509,7 +509,7 @@ describe('notifications panel', () => {
     renderNavigation(withDirects());
 
     await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
-    const panel = screen.getByRole('dialog', { name: 'Mensajes sin leer' });
+    const panel = screen.getByRole('dialog', { name: 'Notificaciones' });
     const directs = within(panel).getByText('Mensajes directos').closest('li')!;
     const links = within(directs).getAllByRole('link');
     expect(links.map((link) => link.getAttribute('href'))).toEqual([
@@ -532,7 +532,7 @@ describe('notifications panel', () => {
 
     await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
 
-    const panel = screen.getByRole('dialog', { name: 'Mensajes sin leer' });
+    const panel = screen.getByRole('dialog', { name: 'Notificaciones' });
     expect(within(panel).queryByText('Mensajes directos')).toBeNull();
     expect(within(panel).queryByRole('link', { name: /mensajes? sin leer/ })).toBeNull();
   });
@@ -569,7 +569,7 @@ describe('notifications panel', () => {
 
     await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
 
-    const panel = screen.getByRole('dialog', { name: 'Mensajes sin leer' });
+    const panel = screen.getByRole('dialog', { name: 'Notificaciones' });
     expect(within(panel).getByText('Mensajes directos')).toBeInTheDocument();
     expect(within(panel).getByRole('link', { name: /general/ })).toBeInTheDocument();
     expect(within(panel).queryByText('No tienes mensajes sin leer.')).toBeNull();

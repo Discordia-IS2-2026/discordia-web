@@ -80,6 +80,8 @@ export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
 export { directMessagesApi } from './api/directMessages';
 export { readStatesApi } from './api/readStates';
+export { useNotificationHistory } from './notifications/useNotificationHistory';
+export type { NotificationHistoryState } from './notifications/useNotificationHistory';
 export { pushApi } from './api/push';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';

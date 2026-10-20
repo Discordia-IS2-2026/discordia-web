@@ -355,6 +355,108 @@ describe('MembersSidebar', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 
+  it('ofrece vetar solo al owner y nunca sobre su propia fila', async () => {
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-owner', ownerId), member('membership-member', memberId)],
+      nextCursor: null,
+    });
+    const onBanMember = vi.fn();
+    const user = userEvent.setup();
+
+    const view = render(
+      <MembersSidebar
+        currentUserId={ownerId}
+        isOpen
+        onBanMember={onBanMember}
+        onClose={vi.fn()}
+        server={server}
+      />,
+    );
+    const ownerRow = (await screen.findByText(ownerId.slice(0, 8))).closest('li')!;
+    const memberRow = screen.getByText(memberId.slice(0, 8)).closest('li')!;
+
+    fireEvent.contextMenu(ownerRow);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    fireEvent.contextMenu(memberRow, { clientX: 40, clientY: 40 });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Transferir propiedad' })).toBeNull();
+    const banItem = within(menu).getByRole('menuitem', { name: 'Vetar miembro' });
+    await waitFor(() => expect(banItem).toHaveFocus());
+    await user.click(banItem);
+    expect(onBanMember).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+    view.rerender(
+      <MembersSidebar
+        currentUserId={memberId}
+        isOpen
+        onBanMember={onBanMember}
+        onClose={vi.fn()}
+        server={server}
+      />,
+    );
+    fireEvent.contextMenu(ownerRow);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('combina mensajes directos, bloqueo, transferencia y veto en el mismo menu', async () => {
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-member', memberId)],
+      nextCursor: null,
+    });
+    const onOpenDirectMessage = vi.fn();
+    const onTransferOwnership = vi.fn();
+    const onBanMember = vi.fn();
+    render(
+      <MembersSidebar
+        currentUserId={ownerId}
+        isOpen
+        onClose={vi.fn()}
+        onOpenDirectMessage={onOpenDirectMessage}
+        onTransferOwnership={onTransferOwnership}
+        onBanMember={onBanMember}
+        server={server}
+      />,
+    );
+    fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
+    const menu = await screen.findByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Mandar MD', 'Transferir propiedad', 'Vetar miembro', 'Bloquear usuario']);
+    await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Vetar miembro' }));
+    expect(onBanMember).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
+    expect(onOpenDirectMessage).not.toHaveBeenCalled();
+    expect(onTransferOwnership).not.toHaveBeenCalled();
+  });
+
+  it('muestra transferir y vetar juntos cuando el owner tiene ambas acciones', async () => {
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-owner', ownerId), member('membership-member', memberId)],
+      nextCursor: null,
+    });
+
+    render(
+      <MembersSidebar
+        currentUserId={ownerId}
+        isOpen
+        onBanMember={vi.fn()}
+        onClose={vi.fn()}
+        onTransferOwnership={vi.fn()}
+        server={server}
+      />,
+    );
+    fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
+
+    const items = within(await screen.findByRole('menu')).getAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      'Transferir propiedad',
+      'Vetar miembro',
+    ]);
+  });
+
   it('discards a late response when the selected server changes', async () => {
     let resolveOldPage: ((page: ServerMembersPage) => void) | undefined;
     const oldPage = new Promise<ServerMembersPage>((resolve) => {

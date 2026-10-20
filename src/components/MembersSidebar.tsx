@@ -11,6 +11,7 @@ interface MembersSidebarProps {
   onClose: () => void;
   onTransferOwnership?: (member: ServerMember) => void;
   onOpenDirectMessage?: (member: ServerMember) => void;
+  onBanMember?: (member: ServerMember) => void;
   refreshKey?: number;
 }
 
@@ -25,6 +26,7 @@ function memberActions(
   currentUserId: string | undefined,
   hasDirectMessage: boolean,
   hasTransfer: boolean,
+  hasBan: boolean,
 ) {
   const actorId = currentUserId?.toLowerCase();
   const memberId = member.userId.toLowerCase();
@@ -33,6 +35,7 @@ function memberActions(
   return {
     canMessage: isOther && hasDirectMessage,
     canTransfer: isOther && actorId === ownerId && hasTransfer,
+    canBan: isOther && memberId !== ownerId && actorId === ownerId && hasBan,
   };
 }
 
@@ -43,6 +46,7 @@ export function MembersSidebar({
   onClose,
   onTransferOwnership,
   onOpenDirectMessage,
+  onBanMember,
   refreshKey = 0,
 }: MembersSidebarProps) {
   const [members, setMembers] = useState<ServerMember[]>([]);
@@ -68,9 +72,17 @@ export function MembersSidebar({
       ? members.find((member) => member.membershipId === contextMenu.member.membershipId)
       : undefined;
   const menuActions = menuMember
-    ? memberActions(menuMember, server, currentUserId, !!onOpenDirectMessage, !!onTransferOwnership)
-    : { canMessage: false, canTransfer: false };
-  const activeMenu = menuActions.canMessage || menuActions.canTransfer ? contextMenu : null;
+    ? memberActions(
+        menuMember,
+        server,
+        currentUserId,
+        !!onOpenDirectMessage,
+        !!onTransferOwnership,
+        !!onBanMember,
+      )
+    : { canMessage: false, canTransfer: false, canBan: false };
+  const activeMenu =
+    menuActions.canMessage || menuActions.canTransfer || menuActions.canBan ? contextMenu : null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -136,8 +148,10 @@ export function MembersSidebar({
       currentUserId,
       !!onOpenDirectMessage,
       !!onTransferOwnership,
+      !!onBanMember,
     );
-    const actionCount = Number(actions.canMessage) * 2 + Number(actions.canTransfer);
+    const actionCount =
+      Number(actions.canMessage) * 2 + Number(actions.canTransfer) + Number(actions.canBan);
     if (!actionCount) {
       setContextMenu(null);
       return;
@@ -226,14 +240,15 @@ export function MembersSidebar({
               {members.map((member) => {
                 const isOwner = member.userId.toLowerCase() === server.ownerId.toLowerCase();
                 const profile = profiles[member.userId];
-                const { canMessage, canTransfer } = memberActions(
+                const { canMessage, canTransfer, canBan } = memberActions(
                   member,
                   server,
                   currentUserId,
                   !!onOpenDirectMessage,
                   !!onTransferOwnership,
+                  !!onBanMember,
                 );
-                const hasActions = canMessage || canTransfer;
+                const hasActions = canMessage || canTransfer || canBan;
                 return (
                   <li
                     aria-haspopup={hasActions ? 'menu' : undefined}
@@ -357,6 +372,20 @@ export function MembersSidebar({
               type="button"
             >
               Transferir propiedad
+            </button>
+          )}
+          {menuActions.canBan && (
+            <button
+              className="member-context-danger"
+              onClick={() => {
+                setContextMenu(null);
+                onBanMember?.(menuMember);
+              }}
+              ref={menuActions.canMessage || menuActions.canTransfer ? undefined : contextActionRef}
+              role="menuitem"
+              type="button"
+            >
+              Vetar miembro
             </button>
           )}
           {menuActions.canMessage && (

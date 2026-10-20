@@ -21,6 +21,21 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       ws: true,
     };
+
+    // Socket de discordia-notifications: el gateway lo rutea por este path.
+    proxy['/notifications/socket.io'] = {
+      target: apiTarget,
+      changeOrigin: true,
+      ws: true,
+    };
+
+    // El gateway autentica el upgrade y rutea /voice-socket hacia discordia-voice.
+    // Sin rewrite: el path tiene que llegar tal cual.
+    proxy['/voice-socket'] = {
+      target: apiTarget,
+      changeOrigin: true,
+      ws: true,
+    };
   }
 
   return {

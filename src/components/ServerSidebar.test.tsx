@@ -8,8 +8,25 @@ import { ServerSidebar } from './ServerSidebar';
 vi.mock('@discordia/core', async (importOriginal) => ({
   ...(await importOriginal<typeof CoreNamespace>()),
   useAuth: () => ({ logout: vi.fn() }),
+  useVoicePresence: () => ({ presence: {}, isConnected: false }),
 }));
 vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
+// La voz (VoiceProvider / presencia por socket) se prueba en sus propios tests.
+vi.mock('../voice/useVoice', () => ({
+  useVoice: () => ({
+    status: 'idle',
+    activeChannel: null,
+    isMuted: false,
+    liveMuted: {},
+    speaking: {},
+    error: null,
+    micError: null,
+    join: vi.fn(),
+    leave: vi.fn(),
+    toggleMute: vi.fn(),
+    dismissError: vi.fn(),
+  }),
+}));
 
 const categories: Category[] = [0, 1].map((position) => ({
   id: `category-${position}`,

@@ -5,6 +5,10 @@ import { getUserErrorMessage } from '@discordia/core';
 
 import { ApiError } from '@discordia/core';
 import { invitesApi } from '@discordia/core';
+import {
+  BANNED_FROM_SERVER_MESSAGE,
+  BANNED_FROM_SERVER_TITLE,
+} from '../components/banErrorMessages';
 import { useAppShell } from '../hooks/useAppShell';
 import type { InvitePreview } from '@discordia/core';
 
@@ -26,7 +30,7 @@ function getInviteError(error: unknown): InviteErrorState {
   if (error instanceof ApiError && error.status === 403) {
     return {
       kind: 'banned',
-      message: 'You cannot join this server because this user is banned.',
+      message: BANNED_FROM_SERVER_MESSAGE,
     };
   }
 
@@ -144,7 +148,7 @@ export function InvitePage() {
             <div className={`invite-join-error ${joinError.kind}`} role="alert">
               <strong>
                 {joinError.kind === 'banned'
-                  ? 'Unable to join'
+                  ? BANNED_FROM_SERVER_TITLE
                   : joinError.kind === 'invalid'
                     ? 'Invite unavailable'
                     : 'Could not join server'}

@@ -32,6 +32,8 @@ vi.mock('@discordia/core', async (importOriginal) => {
     ...actual,
     useAuth: () => ({ user: auth.user, logout: vi.fn() }),
     useVoicePresence: () => ({ presence: {}, isConnected: false }),
+    // Usa el useAuth interno del paquete, que este mock no reemplaza.
+    useServerPermissions: () => ({ permissions: null, isLoading: false, error: null }),
     useChannelRealtime: () => ({
       messages: [],
       pending: [],

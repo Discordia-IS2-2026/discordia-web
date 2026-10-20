@@ -1,4 +1,4 @@
-import { NavLink, useMatch } from 'react-router-dom';
+import { NavLink, useMatch, useSearchParams } from 'react-router-dom';
 
 interface TopNavigationProps {
   serverName?: string;
@@ -14,6 +14,8 @@ export function TopNavigation({
   onOpenOwnershipTransfers,
 }: TopNavigationProps) {
   const isDirectMessages = Boolean(useMatch('/messages/*'));
+  const serverId = useMatch('/servers/:serverId/*')?.params.serverId;
+  const [searchParams, setSearchParams] = useSearchParams();
   return (
     <header className="top-navigation">
       <div className="channel-heading">
@@ -41,11 +43,43 @@ export function TopNavigation({
 
       <div className="top-tools">
         {!isDirectMessages && (
-          <label className="search-field">
-            <span className="visually-hidden">Search channels</span>
-            <input placeholder="Search channels..." type="search" />
-            <span aria-hidden="true">⌕</span>
-          </label>
+          <form
+            className="search-field"
+            role="search"
+            aria-label="Buscar mensajes en este servidor"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!serverId) return;
+              const text = String(new FormData(event.currentTarget).get('q') ?? '').trim();
+              const next = new URLSearchParams({ search: 'messages' });
+              if (text) next.set('q', text);
+              const authorId = searchParams.get('authorId');
+              if (authorId) next.set('authorId', authorId);
+              setSearchParams(next);
+            }}
+          >
+            <label className="visually-hidden" htmlFor="server-message-search">
+              Buscar mensajes
+            </label>
+            <input
+              id="server-message-search"
+              key={`${serverId ?? ''}:${searchParams.get('q') ?? ''}`}
+              name="q"
+              placeholder={serverId ? 'Buscar mensajes...' : 'Elegí un servidor para buscar'}
+              type="search"
+              maxLength={200}
+              defaultValue={searchParams.get('q') ?? ''}
+              disabled={!serverId}
+            />
+            <button
+              type="submit"
+              aria-label="Buscar mensajes o filtrar por autor"
+              title="Buscar mensajes o filtrar por autor"
+              disabled={!serverId}
+            >
+              <span aria-hidden="true">⌕</span>
+            </button>
+          </form>
         )}
         {onToggleMembers && (
           <button

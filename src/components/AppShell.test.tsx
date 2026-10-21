@@ -531,6 +531,34 @@ describe('server leave flow', () => {
       expect(screen.queryByText(/Fuiste vetado/)).not.toBeInTheDocument();
     });
 
+    it('a server deleted by the staff disappears, the user is taken out and gets a notice', async () => {
+      const user = userEvent.setup();
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+
+      act(() => auth.membershipListeners!.onServerDeleted!({ serverId: server.id }));
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      // A diferencia de la suspensión, no queda en la lista: ya no existe.
+      expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
+      expect(screen.queryByText(`${server.name} (suspendido)`)).not.toBeInTheDocument();
+      expect(screen.getByText(`${server.name} fue eliminado.`)).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+      expect(screen.queryByText(/fue eliminado/)).not.toBeInTheDocument();
+    });
+
+    it('a server.deleted for a server that is no longer listed shows no notice', async () => {
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+
+      act(() => auth.membershipListeners!.onServerDeleted!({ serverId: 'otro-servidor' }));
+
+      expect(screen.queryByText(/fue eliminado/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+    });
+
     it('a suspended server stays listed but disabled, the user is taken out and gets it back on reactivation', async () => {
       const user = userEvent.setup();
       renderApp();

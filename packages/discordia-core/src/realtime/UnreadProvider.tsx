@@ -34,6 +34,7 @@ import type {
   MemberAddedEvent,
   MemberRemovedEvent,
   MembershipRevokedEvent,
+  ServerDeletedEvent,
   ServerReactivatedEvent,
   ServerSuspendedEvent,
 } from '../types/membershipEvents';
@@ -245,6 +246,13 @@ export function UnreadProvider({
       refresh();
       notifyMembership((listeners) => listeners.onServerReactivated?.(event));
     };
+    const onServerDeleted = (event: ServerDeletedEvent) => {
+      if (!hasServerId(event)) return;
+      // Sus canales ya no existen: dejan de contar ya y el GET lo confirma.
+      dispatch({ type: 'serverRemoved', serverId: event.serverId });
+      refresh();
+      notifyMembership((listeners) => listeners.onServerDeleted?.(event));
+    };
     const onConnectError = (error: Error) => {
       logError('notifications socket connection failed', error);
       // Rechazo del servidor (token vencido, membresías no disponibles): Socket.IO
@@ -269,6 +277,7 @@ export function UnreadProvider({
       socket.off('member.removed', onMemberRemoved);
       socket.off('server.suspended', onServerSuspended);
       socket.off('server.reactivated', onServerReactivated);
+      socket.off('server.deleted', onServerDeleted);
       socket.disconnect();
       socket = null;
     };
@@ -293,6 +302,7 @@ export function UnreadProvider({
       socket.on('member.removed', onMemberRemoved);
       socket.on('server.suspended', onServerSuspended);
       socket.on('server.reactivated', onServerReactivated);
+      socket.on('server.deleted', onServerDeleted);
     }
 
     refresh();

@@ -275,6 +275,14 @@ function AppShellContent() {
       setServerStatus(event.serverId, 'active');
       if (reactivated) setMembershipNotice(`${reactivated.name} volvió a estar disponible.`);
     },
+    // Lo borró el staff (o el owner desde otra sesión). Si el owner lo borró desde
+    // acá, ya no está en la lista cuando llega el evento y no se muestra el aviso.
+    onServerDeleted: (event) => {
+      const deleted = servers.find((server) => server.id === event.serverId);
+      setServers((current) => current.filter((server) => server.id !== event.serverId));
+      if (deleted) setMembershipNotice(`${deleted.name} fue eliminado.`);
+      if (event.serverId === serverId) navigate('/app', { replace: true });
+    },
     onMemberAdded: (event) => {
       if (event.serverId !== serverId) return;
       setMembersRefreshKey((current) => current + 1);

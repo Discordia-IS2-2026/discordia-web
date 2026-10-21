@@ -30,3 +30,8 @@ export interface ServerSuspendedEvent {
 export interface ServerReactivatedEvent {
   serverId: string;
 }
+
+/** Socket de notificaciones (room server:{id}): el servidor se borró para siempre (owner o staff). */
+export interface ServerDeletedEvent {
+  serverId: string;
+}

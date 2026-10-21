@@ -526,6 +526,21 @@ describe('UnreadProvider', () => {
       await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     });
 
+    it('server.deleted notifies, drops the server unread and refetches', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse, { servers: [] }]);
+      const onServerDeleted = vi.fn();
+      renderWithMembership({ api, createSocket }, { onServerDeleted });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      sockets[0]!.emit('server.deleted', { serverId: 's1' });
+      sockets[0]!.emit('server.deleted', {});
+
+      expect(onServerDeleted).toHaveBeenCalledTimes(1);
+      expect(onServerDeleted).toHaveBeenCalledWith({ serverId: 's1' });
+      expect(text('servers')).toBe('');
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    });
+
     it('server.reactivated notifies and refetches to bring its unread back', async () => {
       const { api, createSocket, sockets, list } = setup([{ servers: [] }, unreadResponse]);
       const onServerReactivated = vi.fn();

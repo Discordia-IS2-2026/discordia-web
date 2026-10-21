@@ -33,6 +33,17 @@ a write. The selected role is preserved by ID. Permission drafts are retained,
 but editing/saving permissions and creating roles are paused while an order
 draft is pending. Closing or navigating away uses the existing unsaved-change guard.
 
+The floating card follows the pointer while preserving its original grab offset,
+width and height. Position updates use a single pending animation frame and a CSS
+transform, not per-move React state. The overlay is a non-interactive, aria-hidden
+body portal in the browser top layer (manual Popover API), so it stays above the
+modal and outside overflow clipping. Browsers without that API use a fixed overlay
+portaled directly into the dialog, outside the scrollable list wrappers. Drop hints
+remain in the list, independently of the overlay. Escape, cancellation, release,
+window blur/resize, server changes and unmount clear the overlay, pending frames,
+pointer capture and gesture listeners. The 6px threshold and touch-action policy
+on movable cards are unchanged; unrelated page scrolling is not intercepted.
+
 Eligibility comes only from `management-context`: `capabilities.canReorder` and
 `actor.reorderablePositions`. Controls move through eligible slots, skipping
 protected positions instead of shifting them. Discontinuous slots remain supported;

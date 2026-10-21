@@ -95,27 +95,19 @@ export function ServerRolesSettings({
         <p role="status">{context ? 'Actualizando capacidades…' : 'Cargando roles…'}</p>
       )}
       {notice && <p role="status">{notice}</p>}
-      <p className="role-order-announcement" role="status" aria-live="polite">
+      <p
+        className={`role-order-announcement${order.dirty ? ' visually-hidden' : ''}`}
+        role="status"
+        aria-live="polite"
+      >
         {order.announcement}
       </p>
       {order.dirty && (
         <div className="role-order-draft">
-          <p>
-            Orden sin guardar. Cambiar la jerarquía puede modificar los permisos efectivos de los
-            miembros.
-          </p>
-          <p>Guardá o cancelá el orden para continuar editando permisos o creando roles.</p>
-          {order.stale && !order.saving && (
-            <p className="form-error" role="alert">
-              Los roles o sus capacidades cambiaron en el servidor. Cargá el orden actualizado antes
-              de guardar.
-            </p>
-          )}
-          {order.error && (
-            <p className="form-error" role="alert">
-              {order.error}
-            </p>
-          )}
+          <div className="role-order-copy">
+            <strong>Tenés cambios de orden sin guardar.</strong>
+            <span>La jerarquía puede afectar los permisos efectivos.</span>
+          </div>
           <div className="modal-actions">
             <button
               type="button"
@@ -133,15 +125,30 @@ export function ServerRolesSettings({
             >
               {order.saving ? 'Guardando orden…' : 'Guardar orden'}
             </button>
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={busy || isLoading}
-              onClick={() => void order.recover()}
-            >
-              Cargar orden actualizado
-            </button>
           </div>
+          {(order.error || order.stale || error) && (
+            <div className="role-order-recovery">
+              {order.stale && !order.saving && (
+                <p className="form-error" role="alert">
+                  Los roles o sus capacidades cambiaron en el servidor. Cargá el orden actualizado
+                  antes de guardar.
+                </p>
+              )}
+              {order.error && (
+                <p className="form-error" role="alert">
+                  {order.error}
+                </p>
+              )}
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={busy || isLoading}
+                onClick={() => void order.recover()}
+              >
+                Cargar orden actualizado
+              </button>
+            </div>
+          )}
         </div>
       )}
       <div className="roles-settings-layout">

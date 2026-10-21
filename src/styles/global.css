@@ -1959,6 +1959,7 @@ a {
 }
 
 .role-hierarchy-row {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -2001,29 +2002,130 @@ a {
 .role-hierarchy-row.is-dragging {
   border-style: dashed;
   border-color: #8491ed;
+  z-index: 1;
+}
+.role-hierarchy-row.is-dragging > .role-select-button,
+.role-hierarchy-row.is-dragging > .role-order-controls {
+  opacity: 0.35;
+}
+.role-drag-ghost {
+  position: fixed;
+  inset: auto;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  box-sizing: border-box;
+  margin: 0;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #8491ed;
+  border-radius: 6px;
+  color: #f2f3f5;
+  background: #292e40;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 35%);
+  opacity: 0.9;
+  will-change: transform;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  user-select: none;
+}
+.role-drag-ghost strong {
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+.role-drag-ghost span {
+  color: #b8bcc7;
+  font-size: 0.85rem;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 .role-hierarchy-row.is-drop-target {
+  border-style: dashed;
   border-color: #a6adff;
-  box-shadow: inset 0 3px #8491ed;
+  background: rgb(98 102 232 / 10%);
+}
+.role-hierarchy-row.is-drop-target::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 3px;
+  border-radius: 3px;
+  background: #a6adff;
+  pointer-events: none;
+}
+.role-hierarchy-row.is-drop-target[data-drop-edge='after']::after {
+  top: auto;
+  bottom: 0;
 }
 .server-role-list .role-drop-label {
-  grid-column: 1 / -1;
-  padding: 4px 10px;
+  position: absolute;
+  inset-inline-end: 6px;
+  top: 5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #383f58;
   color: #d9daff;
+  font-size: 0.7rem;
+  pointer-events: none;
+}
+.role-hierarchy-row[data-drop-edge='after'] .role-drop-label {
+  top: auto;
+  bottom: 5px;
 }
 .role-order-draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
   margin: 12px 0;
-  padding: 12px;
+  padding: 10px 12px;
   border: 1px solid #494d68;
   border-radius: 6px;
+  background: #171a20;
 }
-.role-order-draft > p {
-  margin: 0 0 10px;
+.role-order-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.role-order-copy strong {
   font-size: 0.85rem;
+  font-weight: 500;
   line-height: 1.5;
 }
+.role-order-copy span {
+  color: #b8bcc7;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
 .role-order-draft .modal-actions {
+  margin: 0;
   flex-wrap: wrap;
+}
+.role-order-recovery {
+  grid-column: 1 / -1;
+}
+.role-order-recovery p {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+}
+.role-order-recovery button {
+  font-size: 0.75rem;
+}
+@media (max-width: 640px) {
+  .role-order-draft {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .role-order-draft .modal-actions {
+    justify-content: flex-start;
+  }
 }
 .role-order-announcement {
   margin: 0;

@@ -63,7 +63,11 @@ it('keeps multiple moves local, preserves selection and Cancel restores the back
   expect(names()).toEqual(['Superior', 'Alto', 'Bajo', 'Protegido', 'Medio']);
   expect(screen.getByRole('button', { name: /^Bajo/ })).toHaveAttribute('aria-pressed', 'true');
   expect(serversApi.reorderRoles).not.toHaveBeenCalled();
-  expect(screen.getByText(/Bajo: posición 3 de 5/)).toBeVisible();
+  expect(screen.getByText(/Bajo: posición 3 de 5/)).toHaveClass('visually-hidden');
+  expect(screen.getAllByText('Tenés cambios de orden sin guardar.')).toHaveLength(1);
+  expect(
+    screen.queryByRole('button', { name: 'Cargar orden actualizado' }),
+  ).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Cancelar' }));
   expect(names()).toEqual(['Superior', 'Alto', 'Protegido', 'Medio', 'Bajo']);
   expect(screen.queryByRole('button', { name: 'Guardar orden' })).not.toBeInTheDocument();
@@ -80,7 +84,8 @@ it('supports whole-card drag/drop without selecting the dragged role and saves t
   fireEvent.pointerMove(source, { clientX: 10, clientY: 20 });
   const destination = screen.getByRole('button', { name: /^Superior/ }).closest('li')!;
   fireEvent.pointerMove(destination, { clientX: 10, clientY: 40 });
-  expect(screen.getByText('Mover a esta posición')).toBeVisible();
+  expect(screen.getByText('Soltar aquí')).toBeVisible();
+  expect(destination).toHaveAttribute('data-drop-edge', 'before');
   fireEvent.pointerUp(destination, { clientX: 10, clientY: 40 });
   expect(names()).toEqual(['Bajo', 'Superior', 'Alto', 'Protegido', 'Medio']);
   expect(screen.queryByRole('heading', { name: 'Bajo' })).not.toBeInTheDocument();
@@ -106,6 +111,7 @@ it('supports moving exclusively with keyboard buttons and returns to a clean ord
   screen.getByRole('button', { name: 'Bajar Bajo' }).focus();
   await user.keyboard('{Enter}');
   expect(names()).toEqual(['Superior', 'Alto', 'Protegido', 'Medio', 'Bajo']);
+  expect(screen.getByText('Orden restaurado.')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Guardar orden' })).not.toBeInTheDocument();
   expect(serversApi.reorderRoles).not.toHaveBeenCalled();
 });

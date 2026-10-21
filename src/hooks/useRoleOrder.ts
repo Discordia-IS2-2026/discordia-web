@@ -56,13 +56,14 @@ export function useRoleOrder(
     const original = [...base.roles]
       .sort((a, b) => b.position - a.position || a.id.localeCompare(b.id))
       .map((role) => role.id);
-    setDraft(
-      next.every((id, index) => id === original[index]) ? null : { serverId, base, ids: next },
-    );
+    const restored = next.every((id, index) => id === original[index]);
+    setDraft(restored ? null : { serverId, base, ids: next });
     setError(null);
     const role = base.roles.find((role) => role.id === from)!;
     setAnnouncement(
-      `${role.name}: posición ${next.indexOf(from) + 1} de ${next.length}, de mayor a menor jerarquía. Orden sin guardar.`,
+      restored
+        ? 'Orden restaurado.'
+        : `${role.name}: posición ${next.indexOf(from) + 1} de ${next.length}, de mayor a menor jerarquía. Orden sin guardar.`,
     );
   };
   const cancel = () => {

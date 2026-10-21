@@ -4,6 +4,7 @@ import { getRoleManagementErrorMessage, useRoleManagement } from '@discordia/cor
 import { RolePermissionsEditor } from './RolePermissionsEditor';
 import { RoleHierarchyList } from './RoleHierarchyList';
 import { useRoleOrder } from '../../hooks/useRoleOrder';
+import { useRoleSuccessToast } from '../../hooks/useRoleSuccessToast';
 
 export function ServerRolesSettings({
   serverId,
@@ -19,10 +20,18 @@ export function ServerRolesSettings({
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const toast = useRoleSuccessToast(serverId);
   const [editorStatus, setEditorStatus] = useState({ dirty: false, busy: false });
   const creatingRef = useRef(false);
   const mounted = useRef(true);
+  const refreshing = isLoading && context !== null;
+  const [refreshIndicatorServer, setRefreshIndicatorServer] = useState<string | null>(null);
+  useEffect(() => {
+    setRefreshIndicatorServer(null);
+    if (!refreshing) return;
+    const timer = window.setTimeout(() => setRefreshIndicatorServer(serverId), 300);
+    return () => window.clearTimeout(timer);
+  }, [refreshing, serverId]);
   const order = useRoleOrder(
     serverId,
     context,
@@ -30,6 +39,8 @@ export function ServerRolesSettings({
     editorStatus.busy || creating || isLoading || !!error,
     reorderRoles,
     reload,
+    toast.clear,
+    toast.show,
   );
   const editorDirty = editorStatus.dirty || (showCreate && name.length > 0);
   const dirty = editorDirty || order.dirty;
@@ -77,7 +88,22 @@ export function ServerRolesSettings({
       aria-labelledby="roles-settings-title"
       data-mobile-editor={Boolean(selected)}
     >
-      <h3 id="roles-settings-title">Roles del servidor</h3>
+      <div className="roles-settings-heading">
+        <h3 id="roles-settings-title">Roles del servidor</h3>
+        <span
+          className="role-capabilities-status"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {refreshing && refreshIndicatorServer === serverId && (
+            <>
+              <span className="role-capabilities-spinner" aria-hidden="true" />
+              <span className="visually-hidden">Actualizando capacidades…</span>
+            </>
+          )}
+        </span>
+      </div>
       {error && (
         <div className="form-error" role="alert">
           <p>{error}</p>
@@ -91,17 +117,22 @@ export function ServerRolesSettings({
           </button>
         </div>
       )}
-      {isLoading && (
-        <p role="status">{context ? 'Actualizando capacidades…' : 'Cargando roles…'}</p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      <p
-        className={`role-order-announcement${order.dirty ? ' visually-hidden' : ''}`}
-        role="status"
-        aria-live="polite"
-      >
+      {isLoading && !context && <p role="status">Cargando roles…</p>}
+      <p className="role-order-announcement visually-hidden" role="status" aria-live="polite">
         {order.announcement}
       </p>
+      <div
+        className="role-order-toast-container"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {toast.notification && (
+          <div key={toast.notification.id} className="mention-toast role-order-toast">
+            {toast.notification.message}
+          </div>
+        )}
+      </div>
       {order.dirty && (
         <div className="role-order-draft">
           <div className="role-order-copy">
@@ -151,7 +182,7 @@ export function ServerRolesSettings({
           )}
         </div>
       )}
-      <div className="roles-settings-layout">
+      <div className="roles-settings-layout" aria-busy={isLoading}>
         <div className="role-list-pane">
           {context?.actor.canCreateRoles && (
             <button
@@ -164,7 +195,7 @@ export function ServerRolesSettings({
                 setEditorStatus({ dirty: false, busy: false });
                 setShowCreate(true);
                 setName('');
-                setNotice(null);
+                toast.clear();
                 setCreateError(null);
               }}
             >
@@ -176,6 +207,7 @@ export function ServerRolesSettings({
               className="role-create-form"
               onSubmit={async (event) => {
                 event.preventDefault();
+                toast.clear();
                 const trimmed = name.trim();
                 if (!trimmed || trimmed.length > 100) {
                   setCreateError('El nombre debe tener entre 1 y 100 caracteres.');
@@ -198,7 +230,7 @@ export function ServerRolesSettings({
                   setName('');
                   setShowCreate(false);
                   setSelectedId(role.id);
-                  setNotice('Rol creado.');
+                  toast.show('Rol creado');
                 } catch (caught) {
                   if (mounted.current)
                     setCreateError(
@@ -271,7 +303,6 @@ export function ServerRolesSettings({
               setShowCreate(false);
               setName('');
               setCreateError(null);
-              setNotice(null);
               setEditorStatus({ dirty: false, busy: false });
             }}
           />
@@ -283,6 +314,8 @@ export function ServerRolesSettings({
             capabilities={managed?.capabilities}
             unavailable={isLoading || Boolean(error) || order.dirty || order.saving}
             onSave={(permissions) => updatePermissions(selected.id, permissions)}
+            onSuccess={() => toast.show('Permisos guardados')}
+            onInteraction={toast.clear}
             onStatusChange={statusChanged}
             onBack={() => {
               if (canChangeEditor()) {

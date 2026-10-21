@@ -1931,6 +1931,41 @@ a {
   outline-offset: -2px;
 }
 
+.roles-settings-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-capabilities-status {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+
+.role-capabilities-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #343942;
+  border-top-color: #8491ed;
+  border-radius: 50%;
+  animation: role-capabilities-spin 0.8s linear infinite;
+}
+
+@keyframes role-capabilities-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .role-capabilities-spinner {
+    animation: none;
+  }
+}
+
 .roles-settings-layout {
   display: grid;
   grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
@@ -2133,6 +2168,22 @@ a {
   font-size: 0.8rem;
 }
 
+.role-order-toast-container {
+  position: fixed;
+  z-index: 4000;
+  right: 20px;
+  bottom: 20px;
+  width: min(320px, calc(100vw - 40px));
+  pointer-events: none;
+}
+
+.role-order-toast {
+  color: #dfe0e5;
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
 .server-role-list span,
 .server-role-list small {
   color: #b8bcc7;
@@ -2141,12 +2192,35 @@ a {
 
 .role-create-form {
   display: grid;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.role-list-pane .role-create-form label {
+  margin-bottom: 0;
+}
+
+.role-create-form ~ nav .server-role-list {
+  margin-top: 12px;
 }
 
 .role-create-form .modal-actions {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.role-create-form .modal-actions button {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 8px;
+}
+
+@media (max-width: 640px) {
+  .role-create-form .modal-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .role-permissions-editor fieldset {

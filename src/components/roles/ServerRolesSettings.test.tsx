@@ -81,6 +81,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -116,13 +117,16 @@ it('uses selectable and required permissions and submits the COMPLETE replacemen
   await user.click(send());
   expect(screen.getByText('Tenés cambios sin guardar.')).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Guardar permisos' }));
-  await screen.findByText('Permisos guardados.');
+  await screen.findByText('Permisos guardados');
   expect(serversApi.updateRolePermissions).toHaveBeenCalledWith(server.id, 'members', [
     'MANAGE_ROLES',
     'SEND_MESSAGES',
     'VIEW_CHANNEL',
   ]);
   expect(screen.getByRole('button', { name: 'Guardar permisos' })).toBeDisabled();
+  const toast = screen.getByText('Permisos guardados');
+  expect(toast.closest('.role-order-toast-container')).toHaveAttribute('role', 'status');
+  expect(screen.getAllByText('Permisos guardados')).toHaveLength(1);
 });
 
 it('cancel restores the full current configuration without writing', async () => {
@@ -161,6 +165,11 @@ it('creates with only a trimmed name, selects the new role and updates the open 
   await user.type(screen.getByRole('textbox', { name: 'Nombre del nuevo rol' }), '  Moderadores  ');
   await user.click(screen.getByRole('button', { name: 'Confirmar creación' }));
   await screen.findByRole('heading', { name: 'Moderadores' });
+  const toast = screen.getByText('Rol creado');
+  expect(toast).toHaveClass('role-order-toast');
+  expect(toast.closest('.role-order-toast-container')).toHaveAttribute('aria-live', 'polite');
+  expect(screen.getAllByText('Rol creado')).toHaveLength(1);
+  expect(screen.queryByText('Rol creado.')).not.toBeInTheDocument();
   expect(serversApi.createRole).toHaveBeenCalledWith(server.id, 'Moderadores');
   expect(mentions.result.current.roles.find((role) => role.id === 'new')?.name).toBe('Moderadores');
   expect(screen.getByRole('button', { name: /^Moderadores/ })).toHaveAttribute(
@@ -208,7 +217,10 @@ it.each([400, 403, 500])('HTTP %s preserves the draft and shows a safe error', a
   await waitFor(() => expect(screen.getByRole('alert')).toBeVisible());
   expect(send()).toBeChecked();
   expect(screen.queryByText(/private SQL and tokens/)).not.toBeInTheDocument();
-  expect(screen.queryByText('Permisos guardados.')).not.toBeInTheDocument();
+  expect(screen.queryByText('Permisos guardados')).not.toBeInTheDocument();
+  vi.useFakeTimers();
+  act(() => vi.advanceTimersByTime(10000));
+  expect(screen.getByRole('alert')).toBeVisible();
 });
 
 it('a rejected creation refreshes capability and never silently retries the POST', async () => {
@@ -224,6 +236,10 @@ it('a rejected creation refreshes capability and never silently retries the POST
   await screen.findByText(/No podés hacer este cambio/);
   expect(screen.getByRole('button', { name: 'Confirmar creación' })).toBeDisabled();
   expect(serversApi.createRole).toHaveBeenCalledTimes(1);
+  vi.useFakeTimers();
+  act(() => vi.advanceTimersByTime(10000));
+  expect(screen.getByRole('alert')).toBeVisible();
+  expect(screen.queryByText('Rol creado')).not.toBeInTheDocument();
 });
 
 it('unknown future permissions are visible and cannot be silently dropped by PUT', async () => {
@@ -282,7 +298,57 @@ it('in-flight saves block accidental closing and duplicate submissions', async (
   expect(serversApi.updateRolePermissions).toHaveBeenCalledTimes(1);
   context.roles[2].permissions.push('SEND_MESSAGES');
   await act(async () => pending.resolve(context.roles[2]));
-  await screen.findByText('Permisos guardados.');
+  await screen.findByText('Permisos guardados');
+});
+
+it('creation uses the shared four-second toast and cancelling the compact form never writes', async () => {
+  const view = open();
+  await screen.findByRole('button', { name: 'Crear rol' });
+  vi.useFakeTimers();
+  fireEvent.click(screen.getByRole('button', { name: 'Crear rol' }));
+  const cancel = screen.getByRole('button', { name: 'Cancelar creación' });
+  const confirm = screen.getByRole('button', { name: 'Confirmar creación' });
+  expect(cancel.parentElement).toBe(confirm.parentElement);
+  expect(cancel).toHaveClass('secondary-button');
+  expect(confirm).toHaveClass('primary-button');
+  fireEvent.click(cancel);
+  expect(serversApi.createRole).not.toHaveBeenCalled();
+  expect(screen.queryByText('Rol creado')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Crear rol' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'Nombre del nuevo rol' }), {
+    target: { value: 'Moderadores' },
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar creación' }));
+  });
+  expect(screen.getByText('Rol creado')).toBeVisible();
+  act(() => vi.advanceTimersByTime(3999));
+  expect(screen.getByText('Rol creado')).toBeVisible();
+  act(() => vi.advanceTimersByTime(1));
+  expect(screen.queryByText('Rol creado')).not.toBeInTheDocument();
+  expect(vi.getTimerCount()).toBe(0);
+  view.unmount();
+});
+
+it('permission success expires, and starting another edit clears the preceding confirmation', async () => {
+  open();
+  await selectMembers();
+  vi.useFakeTimers();
+  fireEvent.click(send());
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+  });
+  expect(screen.getByText('Permisos guardados')).toBeVisible();
+  act(() => vi.advanceTimersByTime(4000));
+  expect(screen.queryByText('Permisos guardados')).not.toBeInTheDocument();
+  fireEvent.click(send());
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+  });
+  expect(screen.getAllByText('Permisos guardados')).toHaveLength(1);
+  fireEvent.click(send());
+  expect(screen.queryByText('Permisos guardados')).not.toBeInTheDocument();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
 it('server changes reset selection and discard delayed old responses', async () => {

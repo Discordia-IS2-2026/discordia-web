@@ -13,6 +13,8 @@ export function RolePermissionsEditor({
   onSave,
   onStatusChange,
   onBack,
+  onSuccess,
+  onInteraction,
 }: {
   role: ServerRole;
   capabilities?: RoleManagementCapabilities;
@@ -20,11 +22,12 @@ export function RolePermissionsEditor({
   onSave: (permissions: string[]) => Promise<ServerRole>;
   onStatusChange: (status: { dirty: boolean; busy: boolean }) => void;
   onBack: () => void;
+  onSuccess?: () => void;
+  onInteraction?: () => void;
 }) {
   const [baseline, setBaseline] = useState(role.permissions);
   const [draft, setDraft] = useState(role.permissions);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const mounted = useRef(true);
@@ -107,13 +110,13 @@ export function RolePermissionsEditor({
           savingRef.current = true;
           setSaving(true);
           setError(null);
-          setNotice(null);
+          onInteraction?.();
           try {
             const updated = await onSave([...new Set(draft)].sort());
             if (!mounted.current) return;
             setBaseline(updated.permissions);
             setDraft(updated.permissions);
-            setNotice('Permisos guardados.');
+            onSuccess?.();
           } catch (caught) {
             if (mounted.current)
               setError(
@@ -148,7 +151,7 @@ export function RolePermissionsEditor({
                         : current.filter((item) => item !== permission),
                     );
                     setError(null);
-                    setNotice(null);
+                    onInteraction?.();
                   }}
                 />
                 <span className="role-permission-content">
@@ -183,7 +186,6 @@ export function RolePermissionsEditor({
             {error}
           </p>
         )}
-        {notice && <p role="status">{notice}</p>}
         <div className="modal-actions">
           <button
             className="secondary-button"
@@ -193,7 +195,7 @@ export function RolePermissionsEditor({
               setDraft(role.permissions);
               setBaseline(role.permissions);
               setError(null);
-              setNotice(null);
+              onInteraction?.();
             }}
           >
             Cancelar cambios

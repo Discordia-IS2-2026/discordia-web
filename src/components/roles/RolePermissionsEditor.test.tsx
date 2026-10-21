@@ -109,12 +109,14 @@ it('does not overwrite a concurrent remote permission change; Cancel loads the n
 it('permits a deliberately empty full set when there are no required permissions', async () => {
   const role = serverRole('members', 'server-a', ['VIEW_CHANNEL']);
   const save = vi.fn().mockResolvedValue({ ...role, permissions: [] });
+  const onSuccess = vi.fn();
   render(
     <RolePermissionsEditor
       role={role}
       capabilities={capabilities}
       unavailable={false}
       onSave={save}
+      onSuccess={onSuccess}
       onStatusChange={vi.fn()}
       onBack={vi.fn()}
     />,
@@ -122,6 +124,7 @@ it('permits a deliberately empty full set when there are no required permissions
   const user = userEvent.setup();
   await user.click(screen.getByRole('checkbox', { name: /^Ver canales/ }));
   await user.click(screen.getByRole('button', { name: 'Guardar permisos' }));
-  await screen.findByText('Permisos guardados.');
+  expect(onSuccess).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText(/Permisos guardados/)).not.toBeInTheDocument();
   expect(save).toHaveBeenCalledWith([]);
 });

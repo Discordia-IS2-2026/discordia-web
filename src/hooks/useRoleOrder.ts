@@ -13,6 +13,8 @@ export function useRoleOrder(
   blocked: boolean,
   persist: (ids: string[], revision: string) => Promise<ServerRolesResponse>,
   reload: () => Promise<RoleManagementContext | null>,
+  clearSuccess: () => void,
+  onSuccess: (message: string) => void,
 ) {
   const [draft, setDraft] = useState<{
     serverId: string;
@@ -59,6 +61,7 @@ export function useRoleOrder(
     const restored = next.every((id, index) => id === original[index]);
     setDraft(restored ? null : { serverId, base, ids: next });
     setError(null);
+    clearSuccess();
     const role = base.roles.find((role) => role.id === from)!;
     setAnnouncement(
       restored
@@ -71,6 +74,7 @@ export function useRoleOrder(
     setDraft(null);
     setError(null);
     setAnnouncement('Orden restaurado.');
+    clearSuccess();
   };
   const recover = async () => {
     if (
@@ -88,11 +92,13 @@ export function useRoleOrder(
     const version = generation.current;
     setSaving(true);
     setError(null);
+    clearSuccess();
+    setAnnouncement('');
     try {
       await persist([...current.ids], roleManagementRevision(current.base));
       if (scope.current !== serverId || generation.current !== version) return;
       setDraft(null);
-      setAnnouncement('Orden guardado.');
+      onSuccess('Orden de roles guardado');
     } catch (caught) {
       if (scope.current === serverId && generation.current === version)
         setError(

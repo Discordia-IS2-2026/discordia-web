@@ -147,6 +147,32 @@ export interface Channel {
   createdAt: string;
 }
 
+export interface ChannelRoleOverride {
+  channelId: string;
+  roleId: string;
+  name: string;
+  position: number;
+  configured: boolean;
+  allow: string[];
+  deny: string[];
+}
+
+export interface ChannelPermissionsSnapshot {
+  channelId: string;
+  channelType: ChannelType;
+  availablePermissions: string[];
+  version: number;
+  data: ChannelRoleOverride[];
+}
+
+export type ChannelPermissionChange =
+  { roleId: string; reset: true } | { roleId: string; allow: string[]; deny: string[] };
+
+export interface BatchChannelPermissionsInput {
+  expectedVersion: number;
+  changes: ChannelPermissionChange[];
+}
+
 export interface UpdateChannelInput {
   name?: string;
   topic?: string | null;

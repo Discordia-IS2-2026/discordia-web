@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-// One transient confirmation for the server's Roles section; errors stay in their forms.
+// One transient confirmation per scoped settings section; errors stay in their forms.
 export function useRoleSuccessToast(serverId: string) {
   const [notification, setNotification] = useState<{
     serverId: string;

@@ -176,3 +176,23 @@ export type {
   UnreadState,
 } from './realtime/unreadReducer';
 export { timeuuidToMillis } from './realtime/timeuuid';
+export { useChannelPermissions } from './servers/useChannelPermissions';
+export {
+  permissionDecision,
+  changePermissionDecision,
+  draftOverride,
+  channelPermissionChanges,
+  channelPermissionsValidation,
+  hasUnknownChannelPermissions,
+} from './servers/channelPermissionDrafts';
+export type {
+  PermissionDecision,
+  ChannelPermissionDraft,
+  ChannelPermissionDrafts,
+} from './servers/channelPermissionDrafts';
+export type {
+  ChannelRoleOverride,
+  ChannelPermissionsSnapshot,
+  ChannelPermissionChange,
+  BatchChannelPermissionsInput,
+} from './types/server';

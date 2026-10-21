@@ -1657,6 +1657,138 @@ a {
   box-shadow: 0 14px 36px rgb(0 0 0 / 48%);
 }
 
+.channel-context-menu {
+  z-index: 50;
+  max-height: calc(100dvh - 16px);
+}
+
+.channel-settings-summary {
+  overflow-wrap: anywhere;
+}
+
+.channel-permissions-preview {
+  border-top: 1px solid #343942;
+  padding-top: 16px;
+}
+
+.channel-permissions-editor .roles-settings-heading {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.channel-permissions-progress {
+  display: inline-block;
+  min-width: 6em;
+  min-height: 1.5em;
+  color: #b8bcc7;
+  font-size: 0.75rem;
+  text-align: right;
+}
+
+.channel-permissions-editor select {
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid #3b3f49;
+  border-radius: 7px;
+  padding: 10px 12px;
+  color: #f2f3f5;
+  background: #101318;
+}
+
+.channel-permission-row {
+  min-width: 0;
+  margin: 16px 0;
+  border: 0;
+  border-bottom: 1px solid #343942;
+  padding: 0 0 14px;
+}
+
+.channel-permission-row legend {
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.channel-permission-row p {
+  margin: 6px 0 10px;
+  color: #b8bcc7;
+  font-size: 0.8rem;
+}
+
+.channel-permission-segments {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.channel-permission-segments label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 40px;
+  border: 1px solid #3b3f49;
+  border-radius: 6px;
+  padding: 6px;
+  color: #c3c6cd;
+  background: #20232b;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.channel-permission-segments input {
+  margin: 0;
+  accent-color: #8491ed;
+}
+
+.channel-permission-segments [data-selected='true'] {
+  border-color: #8491ed;
+  color: #fff;
+  background: #34375c;
+  font-weight: 700;
+}
+
+.channel-permission-segments label:focus-within {
+  outline: 2px solid #8491ed;
+  outline-offset: 2px;
+}
+
+.channel-permission-row:disabled label {
+  color: #b8bcc7;
+  cursor: not-allowed;
+}
+
+.channel-permissions-actions .modal-actions {
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.channel-permissions-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.channel-permissions-views {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.channel-permissions-views > div {
+  border: 1px solid #343942;
+  border-radius: 7px;
+  padding: 12px;
+}
+
+.channel-permissions-views h4 {
+  margin: 0 0 8px;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
 .member-context-menu button {
   width: 100%;
   border-radius: 5px;

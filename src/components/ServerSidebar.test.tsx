@@ -5,6 +5,7 @@ import type { Category, Channel } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 import { ServerSidebar } from './ServerSidebar';
 
+const voiceActions = vi.hoisted(() => ({ join: vi.fn() }));
 vi.mock('@discordia/core', async (importOriginal) => ({
   ...(await importOriginal<typeof CoreNamespace>()),
   useAuth: () => ({ logout: vi.fn() }),
@@ -21,7 +22,7 @@ vi.mock('../voice/useVoice', () => ({
     speaking: {},
     error: null,
     micError: null,
-    join: vi.fn(),
+    join: voiceActions.join,
     leave: vi.fn(),
     toggleMute: vi.fn(),
     dismissError: vi.fn(),
@@ -148,9 +149,129 @@ describe('sidebar reordering', () => {
     fireEvent.drop(screen.getByRole('button', { name: 'Category 1' }).closest('section')!, {
       dataTransfer,
     });
-    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo guardar el nuevo orden.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo guardar el nuevo orden.',
+    );
     await waitFor(() =>
       expect(screen.getByRole('link', { name: 'Channel 0' })).toHaveAttribute('draggable', 'true'),
     );
+  });
+});
+
+describe('channel settings menu', () => {
+  function open(canEdit = true) {
+    voiceActions.join.mockClear();
+    const onEditChannel = vi.fn();
+    const onMoveChannel = vi.fn();
+    const props = {
+      server: { name: 'Server' },
+      serverId: 'server',
+      channels: [
+        ...channels,
+        { ...channels[0], id: 'voice', name: 'Sala de voz', type: 'VOICE' as const },
+      ],
+      categories,
+      isLoading: false,
+      error: null,
+      onRetry: vi.fn(),
+      onCreateChannel: vi.fn(),
+      onEditChannel: canEdit ? onEditChannel : undefined,
+      onMoveChannel,
+    };
+    const view = render(
+      <MemoryRouter>
+        <ServerSidebar {...props} />
+      </MemoryRouter>,
+    );
+    return { ...view, props, onEditChannel, onMoveChannel };
+  }
+
+  it.each(['Channel 0', 'Sala de voz'])(
+    'offers both settings sections for %s without navigating or joining',
+    (name) => {
+      const { onEditChannel, onMoveChannel } = open();
+      const item =
+        name === 'Sala de voz'
+          ? screen.getByRole('button', { name: `Unirse al canal de voz ${name}` })
+          : screen.getByRole('link', { name });
+      item.focus();
+      fireEvent.contextMenu(item, { clientX: 100, clientY: 100 });
+      expect(voiceActions.join).not.toHaveBeenCalled();
+      expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+      expect(screen.getByRole('menuitem', { name: 'Editar canal' })).toHaveFocus();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Editar permisos' }));
+      expect(onEditChannel).toHaveBeenCalledWith(expect.objectContaining({ name }), 'permissions');
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(item).toHaveFocus();
+      expect(onMoveChannel).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: `Opciones de ${name}` }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Editar canal' }));
+      expect(onEditChannel).toHaveBeenLastCalledWith(expect.objectContaining({ name }), 'general');
+    },
+  );
+
+  it('supports keyboard opening, arrow navigation, Escape and focus restoration', () => {
+    open();
+    const channel = screen.getByRole('link', { name: 'Channel 0' });
+    channel.focus();
+    fireEvent.keyDown(channel, { key: 'F10', shiftKey: true });
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(screen.getByRole('menuitem', { name: 'Editar permisos' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(screen.getByRole('menuitem', { name: 'Editar canal' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(channel).toHaveFocus();
+  });
+
+  it('preserves normal voice joining and the existing channel topic action', () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Unirse al canal de voz Sala de voz' }));
+    expect(voiceActions.join).toHaveBeenCalledWith({
+      id: 'voice',
+      name: 'Sala de voz',
+      serverId: 'server',
+    });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    });
+    HTMLDialogElement.prototype.close = vi.fn();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver tema de Channel 0' }));
+    expect(screen.getByRole('dialog', { name: /Channel 0/ })).toBeInTheDocument();
+  });
+
+  it('does not expose management to members without the existing editing capability', () => {
+    open(false);
+    fireEvent.contextMenu(screen.getByRole('link', { name: 'Channel 0' }));
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Opciones de Channel 0' })).not.toBeInTheDocument();
+  });
+
+  it('clamps the menu at viewport edges, closes on outside click, drag and server changes', () => {
+    const { props, rerender } = open();
+    const channel = screen.getByRole('link', { name: 'Channel 0' });
+    const bounds = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ width: 188, height: 88 } as DOMRect);
+    fireEvent.contextMenu(channel, { clientX: window.innerWidth, clientY: window.innerHeight });
+    expect(screen.getByRole('menu')).toHaveStyle({
+      left: `${window.innerWidth - 196}px`,
+      top: `${window.innerHeight - 96}px`,
+    });
+    bounds.mockRestore();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    fireEvent.contextMenu(channel);
+    fireEvent.dragStart(channel, { dataTransfer: { setData: vi.fn() } });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    fireEvent.dragEnd(channel);
+    fireEvent.contextMenu(channel);
+    rerender(
+      <MemoryRouter>
+        <ServerSidebar {...props} serverId="other" channels={[]} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });

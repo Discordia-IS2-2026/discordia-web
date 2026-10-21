@@ -19,9 +19,27 @@ import type {
   RoleManagementContext,
   ServerRole,
   MemberRolesContext,
+  ChannelPermissionsSnapshot,
+  BatchChannelPermissionsInput,
 } from '../types/server';
 
 export const serversApi = {
+  getChannelPermissions: (serverId: string, channelId: string, signal?: AbortSignal) =>
+    apiClient.get<ChannelPermissionsSnapshot>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}/permissions`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
+  batchChannelPermissions: (
+    serverId: string,
+    channelId: string,
+    input: BatchChannelPermissionsInput,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.put<ChannelPermissionsSnapshot>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}/permissions/batch`,
+      input,
+      { headers: getAuthHeaders(), signal },
+    ),
   reorderRoles: (serverId: string, roleIds: string[], signal?: AbortSignal) =>
     apiClient.put<ServerRolesResponse>(
       `/servers/${encodeURIComponent(serverId)}/roles/order`,

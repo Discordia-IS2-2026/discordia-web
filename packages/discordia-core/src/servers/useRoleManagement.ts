@@ -6,6 +6,7 @@ import type { RoleManagementContext, ServerRole } from '../types/server';
 import { serverCacheKey, serverCacheScope } from './serverCacheScope';
 import { setServerRolesCache, upsertServerRoleCache, useServerRoles } from './useServerRoles';
 import { refreshServerPermissions } from './useServerPermissions';
+import { isRoleOrderAllowed, roleManagementRevision } from './roleOrder';
 
 export function getRoleManagementErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
@@ -34,6 +35,7 @@ export function useRoleManagement(serverId: string) {
   const pending = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const activeKey = useRef(key);
+  const orderWrite = useRef<AbortController | null>(null);
   const cancelPending = useCallback(() => {
     pending.current?.abort();
     generation.current++;
@@ -99,6 +101,8 @@ export function useRoleManagement(serverId: string) {
     void reload();
     return () => {
       cancelPending();
+      orderWrite.current?.abort();
+      orderWrite.current = null;
       activeKey.current = '';
     };
   }, [reload, key, cancelPending]);
@@ -140,6 +144,45 @@ export function useRoleManagement(serverId: string) {
       mutate(() => serversApi.updateRolePermissions(serverId, roleId, permissions)),
     [mutate, serverId],
   );
+  const reorderRoles = useCallback(
+    async (roleIds: string[], expectedRevision: string) => {
+      if (orderWrite.current || activeKey.current !== key)
+        throw new Error('role reordering unavailable');
+      const controller = new AbortController();
+      orderWrite.current = controller;
+      const isCurrent = () =>
+        !controller.signal.aborted && activeKey.current === key && serverCacheScope() === account;
+      try {
+        // Detect additions, reorders, permission and capability changes before sending a full-set PUT.
+        const fresh = await reload();
+        if (!fresh || !isCurrent()) throw new Error('could not refresh role order');
+        if (roleManagementRevision(fresh) !== expectedRevision)
+          throw new ApiError('role context changed; reload before saving', 409, null);
+        if (!isRoleOrderAllowed(fresh, roleIds))
+          throw new ApiError('invalid role order', 400, null);
+        const result = await serversApi.reorderRoles(serverId, roleIds, controller.signal);
+        if (!isCurrent()) return result;
+        if (
+          result.data.length !== roleIds.length ||
+          result.data.some(
+            (role, index) => role.serverId !== serverId || role.id !== roleIds[index],
+          )
+        )
+          throw new Error('unexpected role order response');
+        setServerRolesCache(serverId, result.data);
+        void refreshServerPermissions(serverId);
+        await reload();
+        return result;
+      } catch (error) {
+        if (isCurrent() && error instanceof ApiError && [400, 403, 404, 409].includes(error.status))
+          await reload();
+        throw error;
+      } finally {
+        if (orderWrite.current === controller) orderWrite.current = null;
+      }
+    },
+    [key, account, serverId, reload],
+  );
   const current = state.key === key ? state : { context: null, isLoading: true, error: null };
   return {
     context: current.context,
@@ -149,5 +192,6 @@ export function useRoleManagement(serverId: string) {
     reload,
     createRole,
     updatePermissions,
+    reorderRoles,
   };
 }

@@ -22,6 +22,12 @@ import type {
 } from '../types/server';
 
 export const serversApi = {
+  reorderRoles: (serverId: string, roleIds: string[], signal?: AbortSignal) =>
+    apiClient.put<ServerRolesResponse>(
+      `/servers/${encodeURIComponent(serverId)}/roles/order`,
+      { roleIds },
+      { headers: getAuthHeaders(), signal },
+    ),
   getMemberRoles: (serverId: string, membershipId: string, signal?: AbortSignal) =>
     apiClient.get<MemberRolesContext>(
       `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles`,

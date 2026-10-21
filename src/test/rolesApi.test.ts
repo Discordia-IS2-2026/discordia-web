@@ -101,3 +101,24 @@ it('member role APIs use membershipId, encoded paths, bodyless writes and accept
     expect(new Headers(options.headers).get('authorization')).toBe('Bearer access');
   }
 });
+
+it('reorders using a complete ordered roleIds body and reads the data envelope', async () => {
+  const response = { data: [serverRole()] };
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(
+      new Response(JSON.stringify(response), { headers: { 'content-type': 'application/json' } }),
+    );
+  vi.stubGlobal('fetch', fetch);
+  await expect(serversApi.reorderRoles('server/a', ['highest', 'lowest'])).resolves.toEqual(
+    response,
+  );
+  expect(fetch).toHaveBeenCalledWith(
+    'https://gateway.example/servers/server%2Fa/roles/order',
+    expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ roleIds: ['highest', 'lowest'] }),
+    }),
+  );
+  expect(new Headers(fetch.mock.calls[0][1].headers).get('authorization')).toBe('Bearer access');
+});

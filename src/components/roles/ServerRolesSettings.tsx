@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
-import {
-  getRoleManagementErrorMessage,
-  SERVER_PERMISSIONS,
-  useRoleManagement,
-} from '@discordia/core';
-import type { ServerPermission } from '@discordia/core';
+import { getRoleManagementErrorMessage, useRoleManagement } from '@discordia/core';
 import { RolePermissionsEditor } from './RolePermissionsEditor';
-import { permissionLabels } from './permissionLabels';
+import { RoleHierarchyList } from './RoleHierarchyList';
+import { useRoleOrder } from '../../hooks/useRoleOrder';
 
 export function ServerRolesSettings({
   serverId,
@@ -16,7 +12,7 @@ export function ServerRolesSettings({
   serverId: string;
   leaveGuard: MutableRefObject<() => boolean>;
 }) {
-  const { context, roles, isLoading, error, reload, createRole, updatePermissions } =
+  const { context, roles, isLoading, error, reload, createRole, updatePermissions, reorderRoles } =
     useRoleManagement(serverId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -27,8 +23,17 @@ export function ServerRolesSettings({
   const [editorStatus, setEditorStatus] = useState({ dirty: false, busy: false });
   const creatingRef = useRef(false);
   const mounted = useRef(true);
-  const dirty = editorStatus.dirty || (showCreate && name.length > 0);
-  const busy = editorStatus.busy || creating;
+  const order = useRoleOrder(
+    serverId,
+    context,
+    roles,
+    editorStatus.busy || creating || isLoading || !!error,
+    reorderRoles,
+    reload,
+  );
+  const editorDirty = editorStatus.dirty || (showCreate && name.length > 0);
+  const dirty = editorDirty || order.dirty;
+  const busy = editorStatus.busy || creating || order.saving;
   const statusChanged = useCallback(
     (status: { dirty: boolean; busy: boolean }) => setEditorStatus(status),
     [],
@@ -37,6 +42,9 @@ export function ServerRolesSettings({
     () => !busy && (!dirty || window.confirm('Tenés cambios sin guardar. ¿Querés descartarlos?')),
     [busy, dirty],
   );
+  // Selecting another role keeps the order draft; only the editor's own draft can be lost.
+  const canChangeEditor = () =>
+    !busy && (!editorDirty || window.confirm('Tenés cambios sin guardar. ¿Querés descartarlos?'));
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -87,15 +95,64 @@ export function ServerRolesSettings({
         <p role="status">{context ? 'Actualizando capacidades…' : 'Cargando roles…'}</p>
       )}
       {notice && <p role="status">{notice}</p>}
+      <p className="role-order-announcement" role="status" aria-live="polite">
+        {order.announcement}
+      </p>
+      {order.dirty && (
+        <div className="role-order-draft">
+          <p>
+            Orden sin guardar. Cambiar la jerarquía puede modificar los permisos efectivos de los
+            miembros.
+          </p>
+          <p>Guardá o cancelá el orden para continuar editando permisos o creando roles.</p>
+          {order.stale && !order.saving && (
+            <p className="form-error" role="alert">
+              Los roles o sus capacidades cambiaron en el servidor. Cargá el orden actualizado antes
+              de guardar.
+            </p>
+          )}
+          {order.error && (
+            <p className="form-error" role="alert">
+              {order.error}
+            </p>
+          )}
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy}
+              onClick={order.cancel}
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="primary-button"
+              disabled={busy || isLoading || !!error || order.stale}
+              onClick={() => void order.save()}
+            >
+              {order.saving ? 'Guardando orden…' : 'Guardar orden'}
+            </button>
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={busy || isLoading}
+              onClick={() => void order.recover()}
+            >
+              Cargar orden actualizado
+            </button>
+          </div>
+        </div>
+      )}
       <div className="roles-settings-layout">
         <div className="role-list-pane">
           {context?.actor.canCreateRoles && (
             <button
               className="primary-button"
               type="button"
-              disabled={busy || isLoading || Boolean(error)}
+              disabled={busy || isLoading || Boolean(error) || order.dirty}
               onClick={() => {
-                if (!canLeave()) return;
+                if (!canChangeEditor()) return;
                 setSelectedId(null);
                 setEditorStatus({ dirty: false, busy: false });
                 setShowCreate(true);
@@ -117,7 +174,13 @@ export function ServerRolesSettings({
                   setCreateError('El nombre debe tener entre 1 y 100 caracteres.');
                   return;
                 }
-                if (creatingRef.current || !context?.actor.canCreateRoles || isLoading || error)
+                if (
+                  creatingRef.current ||
+                  order.dirty ||
+                  !context?.actor.canCreateRoles ||
+                  isLoading ||
+                  error
+                )
                   return;
                 creatingRef.current = true;
                 setCreating(true);
@@ -147,7 +210,7 @@ export function ServerRolesSettings({
                 required
                 maxLength={100}
                 value={name}
-                disabled={creating}
+                disabled={creating || order.dirty}
                 onChange={(event) => setName(event.target.value)}
               />
               {createError && (
@@ -161,7 +224,7 @@ export function ServerRolesSettings({
                   type="button"
                   disabled={creating}
                   onClick={() => {
-                    if (canLeave()) {
+                    if (canChangeEditor()) {
                       setShowCreate(false);
                       setName('');
                       setCreateError(null);
@@ -174,7 +237,11 @@ export function ServerRolesSettings({
                   className="primary-button"
                   type="submit"
                   disabled={
-                    creating || isLoading || Boolean(error) || !context?.actor.canCreateRoles
+                    creating ||
+                    order.dirty ||
+                    isLoading ||
+                    Boolean(error) ||
+                    !context?.actor.canCreateRoles
                   }
                 >
                   {creating ? 'Creando…' : 'Confirmar creación'}
@@ -183,57 +250,35 @@ export function ServerRolesSettings({
             </form>
           )}
           {!isLoading && !error && roles.length === 0 && <p>No hay roles en este servidor.</p>}
-          <nav aria-label="Roles del servidor">
-            <ul className="server-role-list">
-              {[...roles]
-                .sort((a, b) => b.position - a.position || a.id.localeCompare(b.id))
-                .map((role) => (
-                  <li key={role.id}>
-                    <button
-                      type="button"
-                      aria-pressed={role.id === selectedId}
-                      disabled={busy}
-                      onClick={() => {
-                        if (role.id === selectedId || !canLeave()) return;
-                        setSelectedId(role.id);
-                        setShowCreate(false);
-                        setName('');
-                        setCreateError(null);
-                        setNotice(null);
-                        setEditorStatus({ dirty: false, busy: false });
-                      }}
-                    >
-                      <strong>{role.name}</strong>
-                      <span>
-                        {role.permissions.length
-                          ? role.permissions
-                              .map((permission) =>
-                                SERVER_PERMISSIONS.some((known) => known === permission)
-                                  ? permissionLabels[permission as ServerPermission].title
-                                  : permission,
-                              )
-                              .join(' · ')
-                          : 'Sin permisos'}
-                      </span>
-                      {context &&
-                        !context.roles.find((item) => item.id === role.id)?.capabilities
-                          .canEditPermissions && <small>Solo lectura</small>}
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </nav>
+          <RoleHierarchyList
+            roles={order.dirty ? (order.base?.roles ?? roles) : roles}
+            context={context}
+            ids={order.ids}
+            selectedId={selectedId}
+            disabled={busy}
+            canMove={order.canMove}
+            onMove={order.move}
+            onSelect={(id) => {
+              if (id === selectedId || !canChangeEditor()) return;
+              setSelectedId(id);
+              setShowCreate(false);
+              setName('');
+              setCreateError(null);
+              setNotice(null);
+              setEditorStatus({ dirty: false, busy: false });
+            }}
+          />
         </div>
         {selected ? (
           <RolePermissionsEditor
             key={`${serverId}:${selected.id}`}
             role={selected}
             capabilities={managed?.capabilities}
-            unavailable={isLoading || Boolean(error)}
+            unavailable={isLoading || Boolean(error) || order.dirty || order.saving}
             onSave={(permissions) => updatePermissions(selected.id, permissions)}
             onStatusChange={statusChanged}
             onBack={() => {
-              if (canLeave()) {
+              if (canChangeEditor()) {
                 setSelectedId(null);
                 setEditorStatus({ dirty: false, busy: false });
               }

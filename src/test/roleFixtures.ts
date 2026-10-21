@@ -76,3 +76,24 @@ export function deferred<T>() {
   });
   return { promise, resolve };
 }
+
+export function hierarchyContext(owner = true, serverId = 'server-a'): RoleManagementContext {
+  const context = managementContext(serverId);
+  context.actor = {
+    ...context.actor,
+    isOwner: owner,
+    highestRolePosition: owner ? null : 4,
+    reorderablePositions: owner ? [4, 3, 2, 1, 0] : [3, 1, 0],
+  };
+  context.roles = ['Superior', 'Alto', 'Protegido', 'Medio', 'Bajo'].map((name, index) => ({
+    ...serverRole(name, serverId, []),
+    position: 4 - index,
+    assignedToActor: !owner && index === 0,
+    capabilities: {
+      ...context.roles[2]!.capabilities,
+      requiredPermissions: [],
+      canReorder: owner || [3, 1, 0].includes(4 - index),
+    },
+  }));
+  return context;
+}

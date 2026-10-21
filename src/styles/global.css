@@ -1948,7 +1948,7 @@ a {
   padding: 0;
 }
 
-.server-role-list button {
+.server-role-list .role-select-button {
   display: grid;
   width: 100%;
   gap: 6px;
@@ -1956,6 +1956,79 @@ a {
   text-align: left;
   overflow-wrap: anywhere;
   border-radius: 6px;
+}
+
+.role-hierarchy-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.role-order-controls {
+  display: grid;
+  gap: 2px;
+  padding: 4px;
+}
+
+.role-order-controls button {
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: #d9daff;
+}
+
+.role-order-controls button:not(:disabled):hover {
+  background: #383f58;
+}
+
+.role-order-controls button:focus-visible {
+  outline: 2px solid #8491ed;
+  outline-offset: 1px;
+}
+
+.role-hierarchy-row.is-movable,
+.role-hierarchy-row.is-movable .role-select-button {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.role-hierarchy-row.is-dragging,
+.role-hierarchy-row.is-dragging .role-select-button {
+  cursor: grabbing;
+}
+.role-hierarchy-row.is-dragging {
+  border-style: dashed;
+  border-color: #8491ed;
+}
+.role-hierarchy-row.is-drop-target {
+  border-color: #a6adff;
+  box-shadow: inset 0 3px #8491ed;
+}
+.server-role-list .role-drop-label {
+  grid-column: 1 / -1;
+  padding: 4px 10px;
+  color: #d9daff;
+}
+.role-order-draft {
+  margin: 12px 0;
+  padding: 12px;
+  border: 1px solid #494d68;
+  border-radius: 6px;
+}
+.role-order-draft > p {
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+.role-order-draft .modal-actions {
+  flex-wrap: wrap;
+}
+.role-order-announcement {
+  margin: 0;
+  color: #b8bcc7;
+  font-size: 0.8rem;
 }
 
 .server-role-list span,

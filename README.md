@@ -19,6 +19,40 @@ Set `VITE_API_URL` in `.env` to the Gateway base URL (for example
 `http://localhost:3000`). The Gateway routes requests to Users, Servers,
 Messaging and the other backend services.
 
+## Role hierarchy
+
+In **Server settings → Roles**, drag from anywhere on a movable role card, or use its labelled
+**Subir/Bajar** buttons with mouse or keyboard. Pointer dragging supports mouse,
+pen and touch, starts after 6 pixels of movement and suppresses the residual click
+so dragging never changes role selection. A normal click still selects the role;
+the Subir/Bajar controls remain independent of dragging. Higher in the list means greater
+authority (`position DESC`). Movement is provisional: **Guardar orden** sends
+the complete `roleIds` list to `PUT /servers/:serverId/roles/order`, which returns
+`{ data: ServerRole[] }`; **Cancelar** restores the latest received order without
+a write. The selected role is preserved by ID. Permission drafts are retained,
+but editing/saving permissions and creating roles are paused while an order
+draft is pending. Closing or navigating away uses the existing unsaved-change guard.
+
+Eligibility comes only from `management-context`: `capabilities.canReorder` and
+`actor.reorderablePositions`. Controls move through eligible slots, skipping
+protected positions instead of shifting them. Discontinuous slots remain supported;
+protected roles keep their absolute positions. Roles without eligibility are
+still visible and selectable in the permissions editor.
+
+Saving first reloads the management context and compares it with the draft's
+snapshot (roles, order, permissions and capabilities). Changed snapshots block
+the PUT and offer **Cargar orden actualizado**; errors preserve the draft. The
+confirmed response updates the shared mention cache, then capabilities are
+reloaded. No parallel role cache or optimistic permanent update is introduced.
+Server changes abort pending reorder requests and discard obsolete completions.
+
+The backend does not currently accept an expected revision/ETag for the PUT.
+Preflight detects changes already visible before saving, but cannot atomically
+prevent another writer between GET and PUT; concurrent authorized reorders may
+still be last-write-wins. Strong optimistic concurrency requires a future backend
+contract change. This delivery does not change that contract or add realtime
+hierarchy invalidation.
+
 ## Member role assignments
 
 Right-click a member (or use Shift+F10 on their focused row) to open **Dar rol**

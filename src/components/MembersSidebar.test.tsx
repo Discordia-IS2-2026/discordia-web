@@ -368,6 +368,10 @@ describe('MembersSidebar', () => {
     expect(
       screen.queryByRole('menuitem', { name: 'Transferir propiedad' }),
     ).not.toBeInTheDocument();
+    // The owner's own row now opens role actions too. Close that menu before
+    // focusing another row, otherwise its scheduled focus can steal Shift+F10.
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
 
     memberRow.focus();
     await user.keyboard('{Shift>}{F10}{/Shift}');

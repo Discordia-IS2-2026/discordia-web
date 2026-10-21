@@ -20,6 +20,7 @@ import {
 } from '@discordia/core';
 import { ServerSettingsModal } from '../ServerSettingsModal';
 import { deferred, managementContext, serverRole } from '../../test/roleFixtures';
+import { TestPointerEvent } from '../../test/pointerEvents';
 
 let context = managementContext();
 const server = { id: 'server-a', name: 'Comunidad A', ownerId: 'owner', iconUrl: null };
@@ -41,6 +42,7 @@ const selectMembers = async () => {
 const send = () => screen.getByRole('checkbox', { name: /^Enviar mensajes/ });
 
 beforeEach(() => {
+  vi.stubGlobal('PointerEvent', TestPointerEvent);
   clearServerRolesCache();
   clearServerPermissionsCache();
   context = managementContext();
@@ -83,6 +85,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it('lists descending roles, selects with native buttons and shows uneditable roles in read mode', async () => {
@@ -139,7 +142,7 @@ it('cancel restores the full current configuration without writing', async () =>
   expect(serversApi.updateRolePermissions).not.toHaveBeenCalled();
 });
 
-it('protects pending edits on role changes, General navigation, Close and Escape', async () => {
+it('protects pending edits on role changes, General navigation, Close, Escape and backdrop', async () => {
   open();
   const user = await selectMembers();
   await user.click(send());
@@ -150,8 +153,13 @@ it('protects pending edits on role changes, General navigation, Close and Escape
   expect(screen.getByRole('heading', { name: 'Miembros' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Cerrar' }));
   fireEvent(screen.getByRole('dialog'), new Event('cancel', { bubbles: true, cancelable: true }));
+  const dialog = screen.getByRole('dialog');
+  const point = { pointerId: 1, button: 0, clientX: -10, clientY: -10 };
+  fireEvent.pointerDown(dialog, point);
+  fireEvent.pointerUp(dialog, point);
+  fireEvent.click(dialog, point);
   expect(onClose).not.toHaveBeenCalled();
-  expect(window.confirm).toHaveBeenCalledTimes(4);
+  expect(window.confirm).toHaveBeenCalledTimes(5);
   vi.mocked(window.confirm).mockReturnValue(true);
   await user.click(screen.getByRole('button', { name: 'Cerrar' }));
   expect(onClose).toHaveBeenCalledTimes(1);

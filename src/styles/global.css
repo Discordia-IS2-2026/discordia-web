@@ -1758,8 +1758,40 @@ a {
   cursor: not-allowed;
 }
 
+.channel-permissions-role-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 24px;
+}
+
+.channel-permissions-role-actions button {
+  width: 100%;
+  margin: 0;
+}
+
+.channel-permissions-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  border: 1px solid #3b3f49;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 8px 0 24px;
+  background: #20232b;
+}
+
+.channel-permissions-actions-summary {
+  flex: 1 1 180px;
+  display: grid;
+  gap: 4px;
+  font-size: 0.85rem;
+}
+
 .channel-permissions-actions .modal-actions {
-  margin-top: 8px;
+  flex: 1 1 240px;
+  margin: 0;
   flex-wrap: wrap;
 }
 
@@ -1767,6 +1799,12 @@ a {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+@media (max-width: 480px) {
+  .channel-permissions-role-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .channel-permissions-views {

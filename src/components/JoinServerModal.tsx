@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface JoinServerModalProps {
   onClose: () => void;
@@ -36,6 +37,11 @@ export function JoinServerModal({ onClose, onContinue }: JoinServerModalProps) {
   const [invite, setInvite] = useState('');
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestClose = useCallback(() => {
+    if (!invite.trim() || window.confirm('Tenés cambios sin guardar. ¿Querés descartarlos?'))
+      onClose();
+  }, [invite, onClose]);
+  const lightDismiss = useLightDismiss<HTMLDivElement>(requestClose);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -43,20 +49,15 @@ export function JoinServerModal({ onClose, onContinue }: JoinServerModalProps) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') requestClose();
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, [requestClose]);
 
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.currentTarget === event.target) onClose();
-      }}
-    >
+    <div className="modal-backdrop" {...lightDismiss}>
       <section
         aria-labelledby="join-server-title"
         aria-modal="true"
@@ -104,7 +105,7 @@ export function JoinServerModal({ onClose, onContinue }: JoinServerModalProps) {
           )}
 
           <div className="modal-actions">
-            <button className="secondary-button" onClick={onClose} type="button">
+            <button className="secondary-button" onClick={requestClose} type="button">
               Cancelar
             </button>
             <button className="primary-button" disabled={!invite.trim()} type="submit">

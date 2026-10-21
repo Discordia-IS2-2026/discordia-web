@@ -70,7 +70,7 @@ it.each([400, 403, 404, 500])(
   },
 );
 
-it('keeps the baseline after 409 and consult; only explicit discard/reload adopts remote state', async () => {
+it('keeps conflict drafts and blocks refresh/retry until explicit discard and reload', async () => {
   vi.mocked(serversApi.batchChannelPermissions).mockRejectedValue(
     new ApiError('conflict', 409, { code: 'CHANNEL_PERMISSIONS_VERSION_CONFLICT' }),
   );
@@ -88,7 +88,7 @@ it('keeps the baseline after 409 and consult; only explicit discard/reload adopt
     await hook.result.current.refresh();
   });
   expect(hook.result.current.snapshot?.version).toBe(5);
-  expect(hook.result.current.remote?.version).toBe(7);
+  expect(serversApi.getChannelPermissions).toHaveBeenCalledTimes(1);
   expect(hook.result.current.drafts['role-0']).toEqual({ reset: true });
   await act(async () => {
     expect(await hook.result.current.save()).toBe(false);
@@ -126,6 +126,49 @@ it('blocks duplicate saves, aborts old scopes and ignores delayed old-channel re
   });
   expect(hook.result.current.snapshot?.channelId).toBe('channel-b');
   expect(hook.result.current.dirty).toBe(false);
+});
+
+it('does not misclassify unrelated 409 errors as version conflicts or retry automatically', async () => {
+  vi.mocked(serversApi.batchChannelPermissions).mockRejectedValueOnce(
+    new ApiError('conflict', 409, { code: 'OTHER_CONFLICT' }),
+  );
+  const hook = open();
+  await ready(hook);
+  act(() => hook.result.current.setDraft('role-0', { reset: true }));
+  await act(async () => {
+    await hook.result.current.save();
+  });
+  expect(hook.result.current.conflict).toBe(false);
+  expect(hook.result.current.snapshot?.version).toBe(5);
+  expect(hook.result.current.drafts['role-0']).toEqual({ reset: true });
+  expect(serversApi.batchChannelPermissions).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    await hook.result.current.save();
+  });
+  expect(serversApi.batchChannelPermissions).toHaveBeenCalledTimes(2);
+});
+
+it('retains the conflict and its draft if the confirmed reload fails', async () => {
+  vi.mocked(serversApi.batchChannelPermissions).mockRejectedValue(
+    new ApiError('conflict', 409, { code: 'CHANNEL_PERMISSIONS_VERSION_CONFLICT' }),
+  );
+  const hook = open();
+  await ready(hook);
+  act(() => hook.result.current.setDraft('role-0', { reset: true }));
+  await act(async () => {
+    await hook.result.current.save();
+  });
+  vi.mocked(serversApi.getChannelPermissions).mockRejectedValue(new TypeError('Failed to fetch'));
+  await act(async () => {
+    await hook.result.current.refresh(true);
+  });
+  expect(hook.result.current.conflict).toBe(true);
+  expect(hook.result.current.snapshot?.version).toBe(5);
+  expect(hook.result.current.drafts['role-0']).toEqual({ reset: true });
+  await act(async () => {
+    expect(await hook.result.current.save()).toBe(false);
+  });
+  expect(serversApi.batchChannelPermissions).toHaveBeenCalledTimes(1);
 });
 
 it('never loads for unauthorized actors; remote hierarchy refresh keeps drafts and detects vanished roles', async () => {

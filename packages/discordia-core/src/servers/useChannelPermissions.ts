@@ -8,7 +8,7 @@ import { channelPermissionChanges, channelPermissionsValidation } from './channe
 import type { ChannelPermissionDraft, ChannelPermissionDrafts } from './channelPermissionDrafts';
 
 const conflictMessage =
-  'Los permisos cambiaron en el servidor. Tu borrador se conserva. Consultá el estado actualizado o descartá tus cambios y cargalo.';
+  'Otro administrador modificó los permisos de este canal. Tus cambios no se guardaron';
 const errorMessage = (error: unknown) => {
   if (error instanceof ApiError) {
     if (error.status === 403)
@@ -100,6 +100,7 @@ export function useChannelPermissions(
   const load = useCallback(
     async (replace = false) => {
       if (!enabled || lock.current || active.current !== key) return;
+      if (latest.current.conflict && !replace) return;
       pending.current?.abort();
       const controller = new AbortController();
       pending.current = controller;
@@ -118,7 +119,8 @@ export function useChannelPermissions(
           ) {
             return { ...initial(key), snapshot: result };
           }
-          // Remote metadata can be displayed, but neither baseline version nor local decisions are rebased.
+          // Refresh role availability/order internally, never rebase local decisions
+          // or expose a second snapshot for a comparison editor.
           const conflict = s.conflict || s.snapshot.version !== result.version;
           return {
             ...s,
@@ -203,7 +205,10 @@ export function useChannelPermissions(
           ...previous,
           saving: false,
           error: errorMessage(error),
-          conflict: error instanceof ApiError && error.status === 409,
+          conflict:
+            error instanceof ApiError &&
+            error.status === 409 &&
+            error.body?.code === 'CHANNEL_PERMISSIONS_VERSION_CONFLICT',
           denied: error instanceof ApiError && [401, 403, 404].includes(error.status),
         }));
       return false;
@@ -213,7 +218,14 @@ export function useChannelPermissions(
   };
 
   return {
-    ...state,
+    key: state.key,
+    snapshot: state.snapshot,
+    drafts: state.drafts,
+    loading: state.loading,
+    saving: state.saving,
+    error: state.error,
+    conflict: state.conflict,
+    denied: state.denied,
     enabled,
     roles: state.remote?.data ?? state.snapshot?.data ?? [],
     dirty:

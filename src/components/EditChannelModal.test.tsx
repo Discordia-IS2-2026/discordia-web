@@ -70,7 +70,9 @@ it('opens Permissions directly with the simple editor and an explicitly unavaila
   const section = screen.getByRole('region', { name: 'Permisos del canal' });
   expect(within(section).getByText(/vista avanzada todavía no está disponible/)).toBeVisible();
   expect(await within(section).findByRole('combobox', { name: 'Rol del servidor' })).toBeVisible();
-  expect(within(section).getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+  expect(
+    within(section).queryByRole('button', { name: 'Guardar cambios' }),
+  ).not.toBeInTheDocument();
   expect(props.onSave).not.toHaveBeenCalled();
 });
 

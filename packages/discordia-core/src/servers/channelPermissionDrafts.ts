@@ -82,7 +82,7 @@ export function channelPermissionsValidation(
         (remote && !remote.data.some((r) => r.roleId === id)),
     )
   )
-    return 'Un rol que estabas editando ya no está disponible. Revisá el estado remoto antes de guardar.';
+    return 'Un rol que estabas editando ya no está disponible. Descartá los cambios y actualizá para continuar.';
   if (
     changes.some((change) => {
       const original = snapshot.data.find((r) => r.roleId === change.roleId)!;

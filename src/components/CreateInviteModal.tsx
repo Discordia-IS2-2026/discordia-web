@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { getUserErrorMessage } from '@discordia/core';
 
 import type { CreatedInvite } from '@discordia/core';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface CreateInviteModalProps {
   serverName: string;
@@ -20,6 +21,9 @@ export function CreateInviteModal({ serverName, onClose, onCreate }: CreateInvit
   const [copyState, setCopyState] = useState<CopyState>('idle');
   const invitePath = invite ? `/invite/${encodeURIComponent(invite.code)}` : '';
   const inviteUrl = invitePath ? `${window.location.origin}${invitePath}` : '';
+  const lightDismiss = useLightDismiss<HTMLDivElement>(() => {
+    if (!isLoading) onClose();
+  });
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -31,12 +35,7 @@ export function CreateInviteModal({ serverName, onClose, onCreate }: CreateInvit
   }, [isLoading, onClose]);
 
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.currentTarget === event.target && !isLoading) onClose();
-      }}
-    >
+    <div className="modal-backdrop" {...lightDismiss}>
       <section
         aria-labelledby="create-invite-title"
         aria-modal="true"

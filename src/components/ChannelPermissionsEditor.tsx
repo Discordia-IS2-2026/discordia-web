@@ -65,14 +65,16 @@ export function ChannelPermissionsEditor({
         <div className="form-error" role="alert">
           <p>{editor.error ?? editor.validation}</p>
           <div className="channel-permissions-recovery">
-            <button
-              type="button"
-              className="secondary-button"
-              disabled={blocked || editor.loading || editor.saving}
-              onClick={() => void editor.refresh()}
-            >
-              Consultar estado actualizado
-            </button>
+            {!editor.conflict && !editor.dirty && (
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={blocked || editor.loading || editor.saving}
+                onClick={() => void editor.refresh()}
+              >
+                Reintentar carga
+              </button>
+            )}
             {editor.dirty || editor.conflict ? (
               <button
                 type="button"
@@ -89,17 +91,11 @@ export function ChannelPermissionsEditor({
                   }
                 }}
               >
-                Descartar cambios y cargar estado remoto
+                Descartar cambios y actualizar
               </button>
             ) : null}
           </div>
         </div>
-      )}
-      {editor.remote && (
-        <p className="settings-hint" role="status">
-          Estado remoto consultado: versión {editor.remote.version}. Tu borrador sigue basado en la
-          versión {snapshot?.version}.
-        </p>
       )}
       {snapshot && (
         <>
@@ -175,68 +171,83 @@ export function ChannelPermissionsEditor({
                       </fieldset>
                     );
                   })}
-                  <button
-                    type="button"
-                    className="secondary-button"
-                    disabled={
-                      unavailable || unknown || (!baseline?.configured && !drafts[selectedId])
-                    }
-                    onClick={() => {
-                      onInteraction();
-                      editor.setDraft(selectedId, { reset: true });
-                    }}
+                  <div
+                    className="channel-permissions-role-actions"
+                    role="group"
+                    aria-label="Acciones del rol seleccionado"
                   >
-                    Restablecer permisos del rol
-                  </button>
-                  {drafts[selectedId] && (
                     <button
                       type="button"
                       className="secondary-button"
-                      disabled={unavailable}
+                      disabled={
+                        unavailable || unknown || (!baseline?.configured && !drafts[selectedId])
+                      }
                       onClick={() => {
                         onInteraction();
-                        editor.setDraft(selectedId, {
-                          allow: baseline!.allow,
-                          deny: baseline!.deny,
-                        });
+                        editor.setDraft(selectedId, { reset: true });
                       }}
                     >
-                      Deshacer cambios de este rol
+                      Restablecer permisos del rol
                     </button>
-                  )}
+                    {drafts[selectedId] && (
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        disabled={unavailable}
+                        onClick={() => {
+                          onInteraction();
+                          editor.setDraft(selectedId, {
+                            allow: baseline!.allow,
+                            deny: baseline!.deny,
+                          });
+                        }}
+                      >
+                        Deshacer cambios de este rol
+                      </button>
+                    )}
+                  </div>
                 </>
               )}
             </>
           )}
-          <div className="channel-permissions-actions">
-            <span className="settings-hint">
-              {editor.dirty ? 'Tenés cambios de permisos sin guardar.' : '\u00a0'}
-            </span>
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                disabled={blocked || editor.saving || !editor.dirty}
-                onClick={() => {
-                  onInteraction();
-                  editor.cancel();
-                }}
-              >
-                Cancelar cambios
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                disabled={unavailable || !editor.dirty || editor.conflict || !!editor.validation}
-                onClick={async () => {
-                  onInteraction();
-                  if (await editor.save()) onSaved();
-                }}
-              >
-                Guardar cambios
-              </button>
+          {editor.dirty && (
+            <div
+              className="channel-permissions-actions"
+              role="group"
+              aria-label="Cambios de permisos del canal"
+            >
+              <div className="channel-permissions-actions-summary">
+                <strong>Cambios sin guardar</strong>
+                <span className="settings-hint">
+                  Se guardarán los cambios de todos los roles modificados.
+                </span>
+              </div>
+              <div className="modal-actions">
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={blocked || editor.saving || !editor.dirty}
+                  onClick={() => {
+                    onInteraction();
+                    editor.cancel();
+                  }}
+                >
+                  Cancelar cambios
+                </button>
+                <button
+                  type="button"
+                  className="primary-button"
+                  disabled={unavailable || !editor.dirty || editor.conflict || !!editor.validation}
+                  onClick={async () => {
+                    onInteraction();
+                    if (await editor.save()) onSaved();
+                  }}
+                >
+                  Guardar cambios
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </>
       )}
     </section>

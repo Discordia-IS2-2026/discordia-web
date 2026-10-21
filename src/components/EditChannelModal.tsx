@@ -8,6 +8,7 @@ import type { MutableRefObject } from 'react';
 import type { ChannelSettingsSection } from './ChannelContextMenu';
 import { ChannelPermissionsEditor } from './ChannelPermissionsEditor';
 import { useRoleSuccessToast } from '../hooks/useRoleSuccessToast';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface EditChannelModalProps {
   channel: Channel;
@@ -131,9 +132,11 @@ export function EditChannelModal({
   const requestClose = () => {
     if (canLeaveGeneral()) onClose();
   };
+  const lightDismiss = useLightDismiss<HTMLDialogElement>(requestClose);
 
   return (
     <dialog
+      {...lightDismiss}
       aria-labelledby="edit-channel-title"
       className="modal edit-channel-modal"
       onCancel={(event) => {

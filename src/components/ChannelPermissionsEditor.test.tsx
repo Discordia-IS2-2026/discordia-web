@@ -5,6 +5,7 @@ import { ApiError, serversApi } from '@discordia/core';
 import { EditChannelModal } from './EditChannelModal';
 import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import { deferred } from '../test/roleFixtures';
+import { TestPointerEvent } from '../test/pointerEvents';
 
 let snapshot = channelPermissionsSnapshot();
 const channel = {
@@ -34,6 +35,7 @@ const open = (general = true, permissions = true) => {
 const radio = (permission: string, decision: string) =>
   within(screen.getByRole('group', { name: permission })).getByRole('radio', { name: decision });
 beforeEach(() => {
+  vi.stubGlobal('PointerEvent', TestPointerEvent);
   snapshot = channelPermissionsSnapshot();
   HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
@@ -63,6 +65,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it.each(['TEXT', 'VOICE'] as const)(
@@ -122,7 +125,7 @@ it('keeps drafts across roles and tabs, defers reset and sends exactly one compl
     },
     expect.any(AbortSignal),
   );
-  expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'General' }));
   expect(screen.getByRole('textbox', { name: 'Nombre del canal' })).toHaveValue('Nuevo');
 });
@@ -133,7 +136,7 @@ it('cancels only permissions, undo restores a reset and General saving does not 
   fireEvent.click(screen.getByRole('button', { name: 'Restablecer permisos del rol' }));
   fireEvent.click(screen.getByRole('button', { name: 'Deshacer cambios de este rol' }));
   expect(radio('Ver canales', 'Permitir')).toBeChecked();
-  expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Guardar cambios' })).not.toBeInTheDocument();
   fireEvent.click(radio('Enviar mensajes', 'Denegar'));
   fireEvent.click(screen.getByRole('button', { name: 'General' }));
   fireEvent.change(screen.getByRole('textbox', { name: 'Nombre del canal' }), {
@@ -151,7 +154,7 @@ it('cancels only permissions, undo restores a reset and General saving does not 
   expect(screen.getByRole('textbox', { name: 'Nombre del canal' })).toHaveValue('Nuevo');
 });
 
-it('retains conflict drafts after consulting remote data and explicitly discards/reloads only on confirmation', async () => {
+it('retains conflict drafts and reloads only after confirmed discard, without remote comparison or automatic writes', async () => {
   vi.mocked(serversApi.batchChannelPermissions).mockRejectedValue(
     new ApiError('conflict', 409, { code: 'CHANNEL_PERMISSIONS_VERSION_CONFLICT' }),
   );
@@ -159,20 +162,29 @@ it('retains conflict drafts after consulting remote data and explicitly discards
   await screen.findByRole('combobox', { name: 'Rol del servidor' });
   fireEvent.click(radio('Enviar mensajes', 'Denegar'));
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-  await screen.findByText(/Los permisos cambiaron en el servidor/);
+  await screen.findByText(
+    'Otro administrador modificó los permisos de este canal. Tus cambios no se guardaron',
+  );
   snapshot.version = 7;
-  fireEvent.click(screen.getByRole('button', { name: 'Consultar estado actualizado' }));
-  await screen.findByText(/Estado remoto consultado: versión 7/);
+  expect(
+    screen.queryByRole('button', { name: 'Consultar estado actualizado' }),
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText(/Estado remoto consultado/)).not.toBeInTheDocument();
+  expect(serversApi.getChannelPermissions).toHaveBeenCalledTimes(1);
   expect(radio('Enviar mensajes', 'Denegar')).toBeChecked();
   expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
   expect(screen.queryByText('Permisos del canal guardados')).not.toBeInTheDocument();
   vi.mocked(window.confirm).mockReturnValue(false);
-  fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios y cargar estado remoto' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios y actualizar' }));
   expect(radio('Enviar mensajes', 'Denegar')).toBeChecked();
+  expect(serversApi.getChannelPermissions).toHaveBeenCalledTimes(1);
+  expect(serversApi.batchChannelPermissions).toHaveBeenCalledTimes(1);
   vi.mocked(window.confirm).mockReturnValue(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios y cargar estado remoto' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Descartar cambios y actualizar' }));
   await waitFor(() => expect(radio('Enviar mensajes', 'Heredar')).toBeChecked());
-  expect(screen.queryByText(/Los permisos cambiaron/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/Otro administrador modificó/)).not.toBeInTheDocument();
+  expect(serversApi.getChannelPermissions).toHaveBeenCalledTimes(2);
+  expect(serversApi.batchChannelPermissions).toHaveBeenCalledTimes(1);
 });
 
 it('blocks duplicate saves and uses an expiring floating toast without changing the progress slot', async () => {
@@ -230,6 +242,82 @@ it('protects dirty modal closure and anchor navigation, but permits role/tab sel
   window.dispatchEvent(unload);
   expect(unload.defaultPrevented).toBe(true);
   expect(serversApi.batchChannelPermissions).not.toHaveBeenCalled();
+});
+
+it('routes backdrop closure through the same draft confirmation and prevents closure during batch saving', async () => {
+  const { props } = open();
+  await screen.findByRole('combobox', { name: 'Rol del servidor' });
+  const dialog = screen.getByRole('dialog');
+  const clickBackdrop = () => {
+    const point = { button: 0, pointerId: 1, clientX: -10, clientY: -10 };
+    fireEvent.pointerDown(dialog, point);
+    fireEvent.pointerUp(dialog, point);
+    fireEvent.click(dialog, point);
+  };
+  fireEvent.click(radio('Enviar mensajes', 'Denegar'));
+  vi.mocked(window.confirm).mockReturnValue(false);
+  clickBackdrop();
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(radio('Enviar mensajes', 'Denegar')).toBeChecked();
+  vi.mocked(window.confirm).mockReturnValue(true);
+  clickBackdrop();
+  expect(props.onClose).toHaveBeenCalledTimes(1);
+  props.onClose.mockClear();
+  vi.mocked(window.confirm).mockClear();
+  const pending = deferred<ReturnType<typeof channelPermissionsSnapshot>>();
+  vi.mocked(serversApi.batchChannelPermissions).mockReturnValue(pending.promise);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  clickBackdrop();
+  fireEvent(dialog, new Event('cancel', { bubbles: true, cancelable: true }));
+  expect(props.onClose).not.toHaveBeenCalled();
+  expect(window.confirm).not.toHaveBeenCalled();
+  await act(async () => pending.resolve({ ...snapshot, version: 6 }));
+});
+
+it('separates role actions from the pending channel toolbar, which disappears on cancellation', async () => {
+  open();
+  await screen.findByRole('combobox', { name: 'Rol del servidor' });
+  expect(
+    screen.queryByRole('group', { name: 'Cambios de permisos del canal' }),
+  ).not.toBeInTheDocument();
+  const roleActions = screen.getByRole('group', { name: 'Acciones del rol seleccionado' });
+  expect(
+    within(roleActions).getByRole('button', { name: 'Restablecer permisos del rol' }),
+  ).toBeVisible();
+  fireEvent.click(radio('Enviar mensajes', 'Denegar'));
+  expect(
+    within(roleActions).getByRole('button', { name: 'Deshacer cambios de este rol' }),
+  ).toBeVisible();
+  const toolbar = screen.getByRole('group', { name: 'Cambios de permisos del canal' });
+  expect(toolbar).not.toContainElement(roleActions);
+  expect(toolbar).not.toContainElement(screen.getByRole('button', { name: 'Cerrar' }));
+  expect(within(toolbar).getByText('Cambios sin guardar')).toBeVisible();
+  fireEvent.click(within(toolbar).getByRole('button', { name: 'Cancelar cambios' }));
+  expect(
+    screen.queryByRole('group', { name: 'Cambios de permisos del canal' }),
+  ).not.toBeInTheDocument();
+  expect(serversApi.batchChannelPermissions).not.toHaveBeenCalled();
+});
+
+it('keeps a network error and the draft visible, and permits a deliberate retry without reloading', async () => {
+  vi.mocked(serversApi.batchChannelPermissions).mockRejectedValueOnce(
+    new TypeError('Failed to fetch'),
+  );
+  open();
+  await screen.findByRole('combobox', { name: 'Rol del servidor' });
+  fireEvent.click(radio('Enviar mensajes', 'Denegar'));
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  await screen.findByRole('alert');
+  expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
+  expect(radio('Enviar mensajes', 'Denegar')).toBeChecked();
+  vi.useFakeTimers();
+  act(() => vi.advanceTimersByTime(5000));
+  expect(screen.getByRole('alert')).toBeVisible();
+  vi.useRealTimers();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  await screen.findByText('Permisos del canal guardados');
+  expect(serversApi.batchChannelPermissions).toHaveBeenCalledTimes(2);
+  expect(serversApi.getChannelPermissions).toHaveBeenCalledTimes(1);
 });
 
 it('blocks over-limit role batches without splitting requests or discarding drafts', async () => {

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { clearServerPermissionsCache, getUserErrorMessage, serversApi } from '@discordia/core';
 import type { DefaultPermissions, ServerSummary } from '@discordia/core';
 import { ServerRolesSettings } from './roles/ServerRolesSettings';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface ServerSettingsModalProps {
   server: ServerSummary;
@@ -43,8 +44,10 @@ export function ServerSettingsModal({
   const [section, setSection] = useState(initialSection);
   const rolesLeaveGuard = useRef<() => boolean>(() => true);
   const requestClose = () => {
+    if (isSavingPermissions) return;
     if (section !== 'roles' || rolesLeaveGuard.current()) onClose();
   };
+  const lightDismiss = useLightDismiss<HTMLDialogElement>(requestClose);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -103,6 +106,7 @@ export function ServerSettingsModal({
 
   return (
     <dialog
+      {...lightDismiss}
       ref={dialogRef}
       className={`modal server-settings-modal${section === 'roles' ? ' roles-settings-modal' : ''}`}
       aria-labelledby="server-settings-title"

@@ -81,7 +81,11 @@ export {
   moveRoleInAllowedSlots,
   roleManagementRevision,
 } from './servers/roleOrder';
-export { clearServerPermissionsCache, useServerPermissions } from './servers/useServerPermissions';
+export {
+  clearServerPermissionsCache,
+  refreshServerPermissions,
+  useServerPermissions,
+} from './servers/useServerPermissions';
 export type { UseServerPermissionsResult } from './servers/useServerPermissions';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
@@ -97,7 +101,7 @@ export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';
 export { voiceApi } from './api/voice';
-export { getUserErrorMessage } from './api/userError';
+export { getUserErrorMessage, isServerSuspendedError } from './api/userError';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';

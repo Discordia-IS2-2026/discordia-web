@@ -3,7 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { storeSession, removeStoredSession, clearServerPermissionsCache } from '@discordia/core';
+import {
+  AuthContext,
+  storeSession,
+  removeStoredSession,
+  clearServerPermissionsCache,
+} from '@discordia/core';
 import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import type * as CoreNamespace from '@discordia/core';
 import type { MembershipEventListeners } from '@discordia/core';
@@ -97,27 +102,38 @@ function LocationProbe() {
 
 function renderApp(initialEntry = `/servers/${server.id}`) {
   return render(
-    <DirectMessagesRealtimeProvider>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route path="servers/:serverId" element={<LocationProbe />} />
-            <Route path="servers/:serverId/channels/:channelId" element={<LocationProbe />} />
-            <Route path="app" element={<LocationProbe />} />
-            <Route path="messages/new/:recipientId" element={<LocationProbe />} />
-            <Route
-              path="messages"
-              element={
-                <>
-                  <LocationProbe />
-                  <DirectMessagesPage />
-                </>
-              }
-            />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </DirectMessagesRealtimeProvider>,
+    <AuthContext.Provider
+      value={{
+        user: auth.user,
+        accessToken: null,
+        isAuthenticated: true,
+        login: vi.fn(),
+        logout: vi.fn(),
+        updateUser: vi.fn(),
+      }}
+    >
+      <DirectMessagesRealtimeProvider>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="servers/:serverId" element={<LocationProbe />} />
+              <Route path="servers/:serverId/channels/:channelId" element={<LocationProbe />} />
+              <Route path="app" element={<LocationProbe />} />
+              <Route path="messages/new/:recipientId" element={<LocationProbe />} />
+              <Route
+                path="messages"
+                element={
+                  <>
+                    <LocationProbe />
+                    <DirectMessagesPage />
+                  </>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </DirectMessagesRealtimeProvider>
+    </AuthContext.Provider>,
   );
 }
 
@@ -242,7 +258,7 @@ describe('server leave flow', () => {
       `/servers/${server.id}/channels/${channel.id}`,
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.contextMenu(item);
+    fireEvent.contextMenu(await screen.findByRole('link', { name: 'general' }));
     await user.click(screen.getByRole('menuitem', { name: 'Editar permisos' }));
     await user.click(screen.getByRole('link', { name: 'Otro servidor' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -657,6 +673,89 @@ describe('server leave flow', () => {
 
       await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
       expect(screen.queryByText(/Fuiste vetado/)).not.toBeInTheDocument();
+    });
+
+    it('a server deleted by the staff disappears, the user is taken out and gets a notice', async () => {
+      const user = userEvent.setup();
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+
+      act(() => auth.membershipListeners!.onServerDeleted!({ serverId: server.id }));
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      // A diferencia de la suspensión, no queda en la lista: ya no existe.
+      expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
+      expect(screen.queryByText(`${server.name} (suspendido)`)).not.toBeInTheDocument();
+      expect(screen.getByText(`${server.name} fue eliminado.`)).toBeVisible();
+
+      await user.click(screen.getByRole('button', { name: 'Cerrar aviso' }));
+      expect(screen.queryByText(/fue eliminado/)).not.toBeInTheDocument();
+    });
+
+    it('a server.deleted for a server that is no longer listed shows no notice', async () => {
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+
+      act(() => auth.membershipListeners!.onServerDeleted!({ serverId: 'otro-servidor' }));
+
+      expect(screen.queryByText(/fue eliminado/)).not.toBeInTheDocument();
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+    });
+
+    it('a suspended server stays listed but disabled, the user is taken out and gets it back on reactivation', async () => {
+      const user = userEvent.setup();
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+
+      act(() => auth.membershipListeners!.onServerSuspended!({ serverId: server.id }));
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      expect(
+        screen.getByText(`${server.name} está suspendido por el staff de Discordia.`),
+      ).toBeVisible();
+      // Sigue siendo miembro: aparece, marcado, pero sin enlace.
+      expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
+      expect(
+        screen.getByText(`${server.name} (suspendido)`).closest('.server-button'),
+      ).toHaveAttribute('aria-disabled', 'true');
+
+      act(() => auth.membershipListeners!.onServerReactivated!({ serverId: server.id }));
+
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      expect(screen.getByText(`${server.name} volvió a estar disponible.`)).toBeVisible();
+      await user.click(screen.getByRole('link', { name: server.name }));
+      expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+    });
+
+    it('a 403 "server is suspended" from servers also takes the user out (socket fallback)', async () => {
+      const original = global.fetch;
+      global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        input.toString().endsWith(`/servers/${server.id}/channels`)
+          ? jsonResponse({ status: 403, detail: 'server is suspended' }, 403)
+          : original(input, init),
+      ) as typeof fetch;
+      renderApp();
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      expect(
+        screen.getByText('Este servidor está suspendido por el staff de Discordia.'),
+      ).toBeVisible();
+    });
+
+    it('the background refresh triggered by realtime also detects the suspension', async () => {
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      const original = global.fetch;
+      global.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        input.toString().endsWith(`/servers/${server.id}/channels`)
+          ? jsonResponse({ status: 403, detail: 'server is suspended' }, 403)
+          : original(input, init),
+      ) as typeof fetch;
+
+      await act(async () => auth.refreshOrder!());
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
     });
 
     it('removes another server without a notice when the membership was left elsewhere', async () => {

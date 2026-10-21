@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
-import { getUserErrorMessage, useServerOrderRealtime } from '@discordia/core';
+import {
+  getUserErrorMessage,
+  isServerSuspendedError,
+  useServerOrderRealtime,
+} from '@discordia/core';
 
 import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
@@ -15,7 +19,14 @@ import {
   useServerPermissions,
 } from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
-import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
+import type {
+  Category,
+  Channel,
+  ChannelType,
+  ServerMember,
+  ServerStatus,
+  ServerSummary,
+} from '@discordia/core';
 import { BanMemberModal } from './BanMemberModal';
 import { BansModal } from './BansModal';
 import { CreateCategoryModal } from './CreateCategoryModal';
@@ -134,30 +145,63 @@ function AppShellContent() {
     return () => controller.abort();
   }, [loadServers]);
 
-  const loadChannels = useCallback(async (selectedServerId: string, signal?: AbortSignal) => {
-    setIsChannelsLoading(true);
-    setChannelsError(null);
-    setChannels([]);
-    setCategories([]);
-
-    try {
-      const [loadedChannels, loadedCategories] = await Promise.all([
-        serversApi.listChannels(selectedServerId, signal),
-        serversApi.listCategories(selectedServerId, signal),
-      ]);
-      if (signal?.aborted) return;
-      setChannels(loadedChannels);
-      setCategories(loadedCategories);
-    } catch (error) {
-      if (signal?.aborted) return;
-      setChannels([]);
-      setChannelsError(
-        getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'),
-      );
-    } finally {
-      if (!signal?.aborted) setIsChannelsLoading(false);
-    }
+  // La suspensión no quita la membresía: el servidor sigue en la lista, marcado.
+  const setServerStatus = useCallback((id: string, status: ServerStatus) => {
+    setServers((current) =>
+      current.map((server) => (server.id === id ? { ...server, status } : server)),
+    );
   }, []);
+
+  // Respaldo si el aviso del socket no llegó: un 403 "server is suspended" de servers
+  // lo confirma. Se sale directo, sin depender de que /servers/me ya haya cargado.
+  const leaveSuspendedServer = useCallback(
+    (id: string) => {
+      setServerStatus(id, 'suspended');
+      setMembershipNotice('Este servidor está suspendido por el staff de Discordia.');
+      navigate('/app', { replace: true });
+    },
+    [navigate, setServerStatus],
+  );
+
+  const loadChannels = useCallback(
+    async (selectedServerId: string, signal?: AbortSignal) => {
+      setIsChannelsLoading(true);
+      setChannelsError(null);
+      setChannels([]);
+      setCategories([]);
+
+      try {
+        const [loadedChannels, loadedCategories] = await Promise.all([
+          serversApi.listChannels(selectedServerId, signal),
+          serversApi.listCategories(selectedServerId, signal),
+        ]);
+        if (signal?.aborted) return;
+        setChannels(loadedChannels);
+        setCategories(loadedCategories);
+      } catch (error) {
+        if (signal?.aborted) return;
+        setChannels([]);
+        if (isServerSuspendedError(error)) {
+          leaveSuspendedServer(selectedServerId);
+          return;
+        }
+        setChannelsError(
+          getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'),
+        );
+      } finally {
+        if (!signal?.aborted) setIsChannelsLoading(false);
+      }
+    },
+    [leaveSuspendedServer],
+  );
+
+  // Nadie puede estar adentro de un servidor suspendido (también si se llega por URL).
+  const isCurrentServerSuspended = currentServer?.status === 'suspended';
+  useEffect(() => {
+    if (!isCurrentServerSuspended || !currentServer) return;
+    setMembershipNotice(`${currentServer.name} está suspendido por el staff de Discordia.`);
+    navigate('/app', { replace: true });
+  }, [currentServer, isCurrentServerSuspended, navigate]);
 
   useEffect(() => {
     setEditingChannel(null);
@@ -209,8 +253,10 @@ function AppShellContent() {
         if (controller.signal.aborted) return;
         setChannels(loadedChannels);
         setCategories(loadedCategories);
-      } catch {
-        // Background refresh failures preserve the last successfully loaded list.
+      } catch (error) {
+        // Al suspenderse, servers avisa por realtime y este refresh recibe el 403.
+        if (isServerSuspendedError(error)) leaveSuspendedServer(serverId);
+        // Other background refresh failures preserve the last successfully loaded list.
       } finally {
         refreshing = false;
         if (pending) void refresh();
@@ -225,7 +271,7 @@ function AppShellContent() {
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [serverId]);
+  }, [leaveSuspendedServer, serverId]);
 
   useEffect(() => {
     if (!currentServer || !isMembersSidebarOpen) return;
@@ -249,6 +295,21 @@ function AppShellContent() {
             : 'Fuiste vetado de un servidor.',
         );
       }
+      if (event.serverId === serverId) navigate('/app', { replace: true });
+    },
+    // Si estaba adentro, el efecto de isCurrentServerSuspended lo saca con el aviso.
+    onServerSuspended: (event) => setServerStatus(event.serverId, 'suspended'),
+    onServerReactivated: (event) => {
+      const reactivated = servers.find((server) => server.id === event.serverId);
+      setServerStatus(event.serverId, 'active');
+      if (reactivated) setMembershipNotice(`${reactivated.name} volvió a estar disponible.`);
+    },
+    // Lo borró el staff (o el owner desde otra sesión). Si el owner lo borró desde
+    // acá, ya no está en la lista cuando llega el evento y no se muestra el aviso.
+    onServerDeleted: (event) => {
+      const deleted = servers.find((server) => server.id === event.serverId);
+      setServers((current) => current.filter((server) => server.id !== event.serverId));
+      if (deleted) setMembershipNotice(`${deleted.name} fue eliminado.`);
       if (event.serverId === serverId) navigate('/app', { replace: true });
     },
     onMemberAdded: (event) => {

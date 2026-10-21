@@ -19,6 +19,9 @@ export function useMembershipEvents(listeners: MembershipEventListeners): void {
         onRevoked: (event) => listenersRef.current.onRevoked?.(event),
         onMemberAdded: (event) => listenersRef.current.onMemberAdded?.(event),
         onMemberRemoved: (event) => listenersRef.current.onMemberRemoved?.(event),
+        onServerSuspended: (event) => listenersRef.current.onServerSuspended?.(event),
+        onServerReactivated: (event) => listenersRef.current.onServerReactivated?.(event),
+        onServerDeleted: (event) => listenersRef.current.onServerDeleted?.(event),
       }),
     [subscribe],
   );

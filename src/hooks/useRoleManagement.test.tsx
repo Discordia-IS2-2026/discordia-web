@@ -2,6 +2,7 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   ApiError,
+  AuthContext,
   clearServerRolesCache,
   clearServerPermissionsCache,
   removeStoredSession,
@@ -87,7 +88,30 @@ it('successful edits refresh mention roles and actor permissions, discarding old
       canManage: false,
       actorPermissions: ['MENTION_EVERYONE'],
     });
-  const permissions = renderHook(() => useServerPermissions('server-a'));
+  const actor = {
+    id: 'actor',
+    name: 'Actor',
+    email: 'actor@discordia.test',
+    role: 'user' as const,
+    created_at: '',
+  };
+  storeSession({ user: actor, access_token: 'access', refresh_token: 'refresh', expires_in: 3600 });
+  const permissions = renderHook(() => useServerPermissions('server-a'), {
+    wrapper: ({ children }) => (
+      <AuthContext.Provider
+        value={{
+          user: actor,
+          accessToken: 'access',
+          isAuthenticated: true,
+          login: vi.fn(),
+          logout: vi.fn(),
+          updateUser: vi.fn(),
+        }}
+      >
+        {children}
+      </AuthContext.Provider>
+    ),
+  });
   const context = managementContext();
   vi.spyOn(serversApi, 'getRoleManagementContext').mockImplementation(async () => context);
   const update = vi

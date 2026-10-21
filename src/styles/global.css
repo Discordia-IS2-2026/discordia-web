@@ -5123,3 +5123,65 @@ code {
   color: #e6c76a;
   font-size: 0.75rem;
 }
+
+/* Servidor suspendido por el staff: visible pero sin acceso. */
+.server-button-suspended,
+.server-card-suspended {
+  cursor: not-allowed;
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+.server-button.server-button-suspended:hover {
+  border-radius: 16px;
+  background: #20232a;
+}
+
+.suspended-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #da373c;
+  box-shadow: 0 0 0 2px #0a0c10;
+  color: white;
+  font-size: 0.6rem;
+  font-weight: 800;
+}
+
+/* Aviso al pasar el mouse (o enfocar) un servidor suspendido en el rail. */
+.rail-tooltip {
+  position: fixed;
+  z-index: 50;
+  max-width: 240px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #111214;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 45%);
+  color: #f2f3f5;
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.3;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.rail-tooltip::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  border-width: 5px 5px 5px 0;
+  border-style: solid;
+  border-color: transparent #111214 transparent transparent;
+  transform: translateY(-50%);
+}
+
+.server-button-suspended:focus-visible {
+  outline: 2px solid #da373c;
+  outline-offset: 2px;
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { getUserErrorMessage, serversApi } from '@discordia/core';
+import { clearServerPermissionsCache, getUserErrorMessage, serversApi } from '@discordia/core';
 import type { DefaultPermissions, ServerSummary } from '@discordia/core';
 import { ServerRolesSettings } from './roles/ServerRolesSettings';
 
@@ -90,6 +90,9 @@ export function ServerSettingsModal({
     setPermissionsError(null);
     try {
       setPermissions(await serversApi.updateDefaultPermissions(server.id, nextPermissions));
+      // El autocompletado de canales usa la caché de `useServerPermissions`;
+      // invalidarla para que tome el cambio sin recargar la página.
+      clearServerPermissionsCache();
     } catch (error) {
       setPermissions(previous);
       setPermissionsError(getUserErrorMessage(error, 'No pudimos guardar el cambio.'));

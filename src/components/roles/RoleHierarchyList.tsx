@@ -254,6 +254,9 @@ export function RoleHierarchyList({
                 onClick={() => onSelect(id)}
               >
                 <strong>{role.name}</strong>
+                {context?.defaultRoleId === role.id && (
+                  <span className="role-default-badge">Predeterminado</span>
+                )}
                 <span>{permissionSummary(role)}</span>
                 {capabilities && !capabilities.canEditPermissions && <small>Solo lectura</small>}
                 {capabilities && !capabilities.canReorder && <small>Posición protegida</small>}

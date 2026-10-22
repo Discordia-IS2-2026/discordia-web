@@ -2143,8 +2143,64 @@ a {
 }
 
 .role-list-pane,
+.role-editor-pane,
 .role-permissions-editor {
   min-width: 0;
+}
+
+.role-administration-actions {
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid #ffffff12;
+}
+.role-administration-actions .modal-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-block: 8px;
+}
+.role-administration-actions .settings-hint {
+  margin-block: 6px;
+}
+.role-default-badge,
+.server-role-list .role-default-badge {
+  display: inline-block;
+  width: fit-content;
+  padding: 2px 7px;
+  border: 1px solid #9b83db66;
+  border-radius: 5px;
+  background: #8b5cf619;
+  color: #d7cbf4;
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+.role-members-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.role-members-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.role-member-avatar {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: #8b5cf633;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.role-member-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .server-role-list {

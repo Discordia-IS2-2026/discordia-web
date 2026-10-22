@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MutableRefObject } from 'react';
-import { getRoleManagementErrorMessage, useRoleManagement } from '@discordia/core';
+import { ApiError, getRoleManagementErrorMessage, useRoleManagement } from '@discordia/core';
 import { RolePermissionsEditor } from './RolePermissionsEditor';
 import { RoleHierarchyList } from './RoleHierarchyList';
 import { useRoleOrder } from '../../hooks/useRoleOrder';
 import { useRoleSuccessToast } from '../../hooks/useRoleSuccessToast';
+import { RoleAdministrationActions } from './RoleAdministrationActions';
+import { RoleMembersPanel } from './RoleMembersPanel';
 
 export function ServerRolesSettings({
   serverId,
@@ -13,9 +15,26 @@ export function ServerRolesSettings({
   serverId: string;
   leaveGuard: MutableRefObject<() => boolean>;
 }) {
-  const { context, roles, isLoading, error, reload, createRole, updatePermissions, reorderRoles } =
-    useRoleManagement(serverId);
+  const {
+    context,
+    roles,
+    isLoading,
+    error,
+    reload,
+    createRole,
+    updatePermissions,
+    reorderRoles,
+    setDefaultRole,
+    deleteRole,
+  } = useRoleManagement(serverId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [roleTab, setRoleTab] = useState<'permissions' | 'members'>('permissions');
+  const [administrationBusy, setAdministrationBusy] = useState(false);
+  const [administrationError, setAdministrationError] = useState<string | null>(null);
+  const scope = useRef(serverId);
+  scope.current = serverId;
+  const latestRoles = useRef(roles);
+  latestRoles.current = roles;
   const [showCreate, setShowCreate] = useState(false);
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
@@ -36,7 +55,7 @@ export function ServerRolesSettings({
     serverId,
     context,
     roles,
-    editorStatus.busy || creating || isLoading || !!error,
+    editorStatus.busy || administrationBusy || creating || isLoading || !!error,
     reorderRoles,
     reload,
     toast.clear,
@@ -44,7 +63,7 @@ export function ServerRolesSettings({
   );
   const editorDirty = editorStatus.dirty || (showCreate && name.length > 0);
   const dirty = editorDirty || order.dirty;
-  const busy = editorStatus.busy || creating || order.saving;
+  const busy = editorStatus.busy || administrationBusy || creating || order.saving;
   const statusChanged = useCallback(
     (status: { dirty: boolean; busy: boolean }) => setEditorStatus(status),
     [],
@@ -81,6 +100,25 @@ export function ServerRolesSettings({
   const managed = context?.roles.find(
     (role) => role.id === selected?.id && role.serverId === serverId,
   );
+  const canReadMembers = Boolean(
+    context &&
+    (context.actor.isOwner ||
+      context.actor.hasAdministratorRole ||
+      context.actor.hasManageRolesPermission),
+  );
+
+  useEffect(() => {
+    if (!canReadMembers) setRoleTab('permissions');
+  }, [canReadMembers]);
+
+  useEffect(() => {
+    // External deletions/404 refreshes cannot leave an editor attached to a vanished role.
+    if (context && !isLoading && selectedId && !roles.some((role) => role.id === selectedId)) {
+      setSelectedId(roles[0]?.id ?? null);
+      setEditorStatus({ dirty: false, busy: false });
+      setRoleTab('permissions');
+    }
+  }, [context, isLoading, roles, selectedId]);
 
   return (
     <section
@@ -116,6 +154,11 @@ export function ServerRolesSettings({
             Reintentar carga de roles
           </button>
         </div>
+      )}
+      {administrationError && (
+        <p role="alert" className="form-error">
+          {administrationError}
+        </p>
       )}
       {isLoading && !context && <p role="status">Cargando roles…</p>}
       <p className="role-order-announcement visually-hidden" role="status" aria-live="polite">
@@ -230,6 +273,7 @@ export function ServerRolesSettings({
                   setName('');
                   setShowCreate(false);
                   setSelectedId(role.id);
+                  setRoleTab('permissions');
                   toast.show('Rol creado');
                 } catch (caught) {
                   if (mounted.current)
@@ -300,6 +344,8 @@ export function ServerRolesSettings({
             onSelect={(id) => {
               if (id === selectedId || !canChangeEditor()) return;
               setSelectedId(id);
+              setRoleTab('permissions');
+              setAdministrationError(null);
               setShowCreate(false);
               setName('');
               setCreateError(null);
@@ -308,22 +354,142 @@ export function ServerRolesSettings({
           />
         </div>
         {selected ? (
-          <RolePermissionsEditor
-            key={`${serverId}:${selected.id}`}
-            role={selected}
-            capabilities={managed?.capabilities}
-            unavailable={isLoading || Boolean(error) || order.dirty || order.saving}
-            onSave={(permissions) => updatePermissions(selected.id, permissions)}
-            onSuccess={() => toast.show('Permisos guardados')}
-            onInteraction={toast.clear}
-            onStatusChange={statusChanged}
-            onBack={() => {
-              if (canChangeEditor()) {
-                setSelectedId(null);
-                setEditorStatus({ dirty: false, busy: false });
-              }
-            }}
-          />
+          <div className="role-editor-pane" key={`${serverId}:${selected.id}`}>
+            {roleTab === 'members' && (
+              <button
+                type="button"
+                className="secondary-button roles-mobile-back"
+                disabled={busy}
+                onClick={() => {
+                  if (canChangeEditor()) {
+                    setSelectedId(null);
+                    setEditorStatus({ dirty: false, busy: false });
+                    setRoleTab('permissions');
+                  }
+                }}
+              >
+                Volver a roles
+              </button>
+            )}
+            <RoleAdministrationActions
+              role={selected}
+              isDefault={context?.defaultRoleId === selected.id}
+              isOwner={context?.actor.isOwner === true}
+              canDelete={managed?.capabilities.canEditPermissions === true}
+              unavailable={isLoading || !!error || editorStatus.busy || creating || order.saving}
+              pendingChanges={dirty}
+              setDefaultRole={setDefaultRole}
+              deleteRole={async (id) => {
+                setAdministrationError(null);
+                try {
+                  await deleteRole(id);
+                  if (!mounted.current || scope.current !== serverId) return;
+                  setSelectedId(latestRoles.current.find((role) => role.id !== id)?.id ?? null);
+                  setEditorStatus({ dirty: false, busy: false });
+                  setRoleTab('permissions');
+                  toast.show('Rol eliminado');
+                } catch (caught) {
+                  if (
+                    mounted.current &&
+                    scope.current === serverId &&
+                    caught instanceof ApiError &&
+                    caught.status === 404
+                  )
+                    setAdministrationError(
+                      getRoleManagementErrorMessage(caught, 'No pudimos eliminar el rol.'),
+                    );
+                  throw caught;
+                }
+              }}
+              onBusyChange={setAdministrationBusy}
+              onSuccess={toast.show}
+              onInteraction={toast.clear}
+            />
+            <nav
+              className="server-settings-tabs"
+              role="tablist"
+              aria-label="Secciones del rol"
+              onKeyDown={(event) => {
+                if (
+                  !canReadMembers ||
+                  !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+                )
+                  return;
+                event.preventDefault();
+                const next =
+                  event.key === 'Home'
+                    ? 'permissions'
+                    : event.key === 'End'
+                      ? 'members'
+                      : roleTab === 'permissions'
+                        ? 'members'
+                        : 'permissions';
+                setRoleTab(next);
+                event.currentTarget.querySelector<HTMLButtonElement>(`#role-${next}-tab`)?.focus();
+              }}
+            >
+              <button
+                id="role-permissions-tab"
+                role="tab"
+                aria-controls="role-permissions-panel"
+                tabIndex={roleTab === 'permissions' ? 0 : -1}
+                type="button"
+                className="secondary-button"
+                aria-selected={roleTab === 'permissions'}
+                onClick={() => setRoleTab('permissions')}
+              >
+                Permisos
+              </button>
+              {canReadMembers && (
+                <button
+                  id="role-members-tab"
+                  role="tab"
+                  aria-controls="role-members-panel"
+                  tabIndex={roleTab === 'members' ? 0 : -1}
+                  type="button"
+                  className="secondary-button"
+                  aria-selected={roleTab === 'members'}
+                  onClick={() => setRoleTab('members')}
+                >
+                  Miembros
+                </button>
+              )}
+            </nav>
+            <div
+              id="role-permissions-panel"
+              role="tabpanel"
+              aria-labelledby="role-permissions-tab"
+              hidden={roleTab !== 'permissions'}
+            >
+              <RolePermissionsEditor
+                role={selected}
+                capabilities={managed?.capabilities}
+                unavailable={
+                  isLoading || Boolean(error) || order.dirty || order.saving || administrationBusy
+                }
+                onSave={(permissions) => updatePermissions(selected.id, permissions)}
+                onSuccess={() => toast.show('Permisos guardados')}
+                onInteraction={toast.clear}
+                onStatusChange={statusChanged}
+                onBack={() => {
+                  if (canChangeEditor()) {
+                    setSelectedId(null);
+                    setEditorStatus({ dirty: false, busy: false });
+                  }
+                }}
+              />
+            </div>
+            {roleTab === 'members' && canReadMembers && (
+              <div id="role-members-panel" role="tabpanel" aria-labelledby="role-members-tab">
+                <RoleMembersPanel
+                  key={selected.id}
+                  serverId={serverId}
+                  roleId={selected.id}
+                  name={selected.name}
+                />
+              </div>
+            )}
+          </div>
         ) : (
           <p className="role-editor-empty">Seleccioná un rol para ver sus permisos generales.</p>
         )}

@@ -6,6 +6,7 @@ import type { ChannelPermissionsSnapshot, ChannelType } from '../types/server';
 import { serverCacheKey, serverCacheScope } from './serverCacheScope';
 import { channelPermissionChanges, channelPermissionsValidation } from './channelPermissionDrafts';
 import type { ChannelPermissionDraft, ChannelPermissionDrafts } from './channelPermissionDrafts';
+import { subscribeRoleChanges } from './roleChanges';
 
 const conflictMessage =
   'Otro administrador modificó los permisos de este canal. Tus cambios no se guardaron';
@@ -98,9 +99,9 @@ export function useChannelPermissions(
   );
 
   const load = useCallback(
-    async (replace = false) => {
+    async (replace = false, invalidated = false) => {
       if (!enabled || lock.current || active.current !== key) return;
-      if (latest.current.conflict && !replace) return;
+      if (latest.current.conflict && !replace && !invalidated) return;
       pending.current?.abort();
       const controller = new AbortController();
       pending.current = controller;
@@ -154,6 +155,20 @@ export function useChannelPermissions(
       cancelPending();
     };
   }, [key, enabled, load, cancelPending]);
+
+  useEffect(
+    () =>
+      subscribeRoleChanges(serverId, (change) => {
+        if (change.type !== 'deleted' || !enabled) return;
+        // A late GET/batch response must not restore the deleted role. Existing drafts
+        // remain intact; load records a remote snapshot and validation detects missing roles.
+        cancelPending();
+        lock.current = false;
+        setState((s) => ({ ...s, saving: false, loading: false }));
+        void load(false, true);
+      }),
+    [serverId, account, enabled, cancelPending, load],
+  );
 
   const setDraft = (roleId: string, draft: ChannelPermissionDraft) => {
     if (!enabled || lock.current || state.loading || state.denied || !state.snapshot) return;

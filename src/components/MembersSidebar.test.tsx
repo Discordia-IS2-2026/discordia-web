@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -401,6 +401,12 @@ describe('MembersSidebar', () => {
   });
 
   it('combina mensajes directos, bloqueo, transferencia y veto en el mismo menu', async () => {
+    let finishLookup!: (state: { blocked: boolean; canSend: boolean }) => void;
+    mocks.getBlock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishLookup = resolve;
+      }),
+    );
     mocks.listMembers.mockResolvedValue({
       data: [member('membership-member', memberId)],
       nextCursor: null,
@@ -420,7 +426,19 @@ describe('MembersSidebar', () => {
       />,
     );
     fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
-    const menu = await screen.findByRole('menu');
+    const menu = screen.getByRole('menu');
+    const initialItems = within(menu).getAllByRole('menuitem');
+    expect(initialItems.map((item) => item.textContent)).toEqual([
+      'Mandar MD',
+      'Transferir propiedad',
+      'Cargando bloqueo…',
+      'Vetar miembro',
+    ]);
+    expect(initialItems[2]).toBeDisabled();
+    await act(async () => {
+      finishLookup({ blocked: false, canSend: true });
+    });
+    expect(within(menu).getAllByRole('menuitem')).toEqual(initialItems);
     expect(
       within(menu)
         .getAllByRole('menuitem')

@@ -23,6 +23,8 @@ const EMPTY: UseServerRolesResult = { roles: [], isLoading: false, error: null }
 
 const stateByServer = new Map<string, UseServerRolesResult>();
 const revisions = new Map<string, number>();
+// Invalidation metadata, not role data: late committed PUT responses cannot resurrect deleted UUIDs.
+const removedByServer = new Map<string, Set<string>>();
 let epoch = 0;
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
@@ -30,6 +32,7 @@ const notify = () => listeners.forEach((listener) => listener());
 export function clearServerRolesCache(): void {
   epoch++;
   revisions.clear();
+  removedByServer.clear();
   stateByServer.clear();
   notify();
 }
@@ -40,7 +43,7 @@ export function setServerRolesCache(serverId: string, roles: ServerRole[]): void
   revisions.set(key, (revisions.get(key) ?? 0) + 1);
   stateByServer.set(key, {
     roles: roles
-      .filter((role) => role.serverId === serverId)
+      .filter((role) => role.serverId === serverId && !removedByServer.get(key)?.has(role.id))
       .sort((a, b) => b.position - a.position || a.id.localeCompare(b.id)),
     isLoading: false,
     error: null,
@@ -52,6 +55,19 @@ export function upsertServerRoleCache(serverId: string, role: ServerRole): void 
   if (role.serverId !== serverId) throw new Error('role belongs to another server');
   const current = stateByServer.get(serverCacheKey(serverId))?.roles ?? [];
   setServerRolesCache(serverId, [...current.filter((item) => item.id !== role.id), role]);
+}
+
+export function removeServerRoleCache(serverId: string, roleId: string): void {
+  const key = serverCacheKey(serverId);
+  const removed = removedByServer.get(key) ?? new Set();
+  removed.add(roleId);
+  removedByServer.set(key, removed);
+  const current = stateByServer.get(serverCacheKey(serverId))?.roles ?? [];
+  // Bump the revision even if empty: an older mention GET must not restore the role.
+  setServerRolesCache(
+    serverId,
+    current.filter((role) => role.id !== roleId),
+  );
 }
 
 const load = async (serverId: string): Promise<void> => {

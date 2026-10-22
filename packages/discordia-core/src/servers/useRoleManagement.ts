@@ -4,12 +4,20 @@ import { serversApi } from '../api/servers';
 import { getUserErrorMessage } from '../api/userError';
 import type { RoleManagementContext, ServerRole } from '../types/server';
 import { serverCacheKey, serverCacheScope } from './serverCacheScope';
-import { setServerRolesCache, upsertServerRoleCache, useServerRoles } from './useServerRoles';
+import {
+  removeServerRoleCache,
+  setServerRolesCache,
+  upsertServerRoleCache,
+  useServerRoles,
+} from './useServerRoles';
+import { notifyRoleChange, subscribeRoleChanges } from './roleChanges';
 import { refreshServerPermissions } from './useServerPermissions';
 import { isRoleOrderAllowed, roleManagementRevision } from './roleOrder';
 
 export function getRoleManagementErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
+    if (error.body?.code === 'DEFAULT_ROLE_CANNOT_BE_DELETED')
+      return 'Este rol es el predeterminado. Quitá o reemplazá esa configuración antes de eliminarlo.';
     if (error.status === 400)
       return 'La configuración no es válida. Revisá los datos e intentá de nuevo.';
     if (error.status === 403)
@@ -36,6 +44,7 @@ export function useRoleManagement(serverId: string) {
   const generation = useRef(0);
   const activeKey = useRef(key);
   const orderWrite = useRef<AbortController | null>(null);
+  const administrationWrite = useRef<AbortController | null>(null);
   const cancelPending = useCallback(() => {
     pending.current?.abort();
     generation.current++;
@@ -103,9 +112,19 @@ export function useRoleManagement(serverId: string) {
       cancelPending();
       orderWrite.current?.abort();
       orderWrite.current = null;
+      administrationWrite.current?.abort();
+      administrationWrite.current = null;
       activeKey.current = '';
     };
   }, [reload, key, cancelPending]);
+
+  useEffect(
+    () =>
+      subscribeRoleChanges(serverId, () => {
+        if (!administrationWrite.current) void reload();
+      }),
+    [serverId, account, reload],
+  );
 
   const mutate = useCallback(
     async (operation: () => Promise<ServerRole>) => {
@@ -139,6 +158,67 @@ export function useRoleManagement(serverId: string) {
     (name: string) => mutate(() => serversApi.createRole(serverId, name)),
     [mutate, serverId],
   );
+  const administer = useCallback(
+    async (action: 'default' | 'delete', roleId: string | null) => {
+      if (administrationWrite.current || activeKey.current !== key)
+        throw new Error('role administration unavailable');
+      cancelPending();
+      const controller = new AbortController();
+      administrationWrite.current = controller;
+      const current = () =>
+        !controller.signal.aborted && activeKey.current === key && serverCacheScope() === account;
+      try {
+        if (action === 'default') {
+          const result = await serversApi.setDefaultRole(serverId, roleId, controller.signal);
+          if (result.serverId !== serverId || result.defaultRoleId !== roleId)
+            throw new Error('unexpected default role response');
+          if (current())
+            setState((previous) => ({
+              ...previous,
+              context: previous.context
+                ? { ...previous.context, defaultRoleId: result.defaultRoleId }
+                : null,
+            }));
+        } else {
+          await serversApi.deleteRole(serverId, roleId!, controller.signal);
+          if (current()) {
+            removeServerRoleCache(serverId, roleId!);
+            setState((previous) => ({
+              ...previous,
+              context: previous.context
+                ? {
+                    ...previous.context,
+                    roles: previous.context.roles.filter((role) => role.id !== roleId),
+                  }
+                : null,
+            }));
+            notifyRoleChange(serverId, { type: 'deleted', roleId: roleId! });
+            void refreshServerPermissions(serverId);
+          }
+        }
+        if (!current()) throw new Error('role administration scope changed');
+        await reload();
+      } catch (error) {
+        if (current() && error instanceof ApiError && [403, 404, 409].includes(error.status)) {
+          if (action === 'delete' && error.status === 404) {
+            removeServerRoleCache(serverId, roleId!);
+            notifyRoleChange(serverId, { type: 'deleted', roleId: roleId! });
+            void refreshServerPermissions(serverId);
+          }
+          await reload();
+        }
+        throw error;
+      } finally {
+        if (administrationWrite.current === controller) administrationWrite.current = null;
+      }
+    },
+    [account, key, serverId, cancelPending, reload],
+  );
+  const setDefaultRole = useCallback(
+    (roleId: string | null) => administer('default', roleId),
+    [administer],
+  );
+  const deleteRole = useCallback((roleId: string) => administer('delete', roleId), [administer]);
   const updatePermissions = useCallback(
     (roleId: string, permissions: string[]) =>
       mutate(() => serversApi.updateRolePermissions(serverId, roleId, permissions)),
@@ -193,5 +273,7 @@ export function useRoleManagement(serverId: string) {
     createRole,
     updatePermissions,
     reorderRoles,
+    setDefaultRole,
+    deleteRole,
   };
 }

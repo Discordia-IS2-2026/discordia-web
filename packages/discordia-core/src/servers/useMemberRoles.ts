@@ -5,6 +5,7 @@ import type { MemberRolesContext } from '../types/server';
 import { serverCacheScope } from './serverCacheScope';
 import { refreshServerPermissions } from './useServerPermissions';
 import { getRoleManagementErrorMessage } from './useRoleManagement';
+import { notifyRoleChange, subscribeRoleChanges } from './roleChanges';
 
 /** Private recipient-specific snapshots, loaded only while the member menu is mounted. */
 export function useMemberRoles(serverId: string, membershipId: string, actorId: string) {
@@ -81,6 +82,7 @@ export function useMemberRoles(serverId: string, membershipId: string, actorId: 
       // Assignments do not change the role definitions cached for mentions or the member list.
       // Refresh the recipient snapshot and the existing current-actor permissions cache.
       void refreshServerPermissions(serverId);
+      notifyRoleChange(serverId, { type: 'assignments', roleId });
       setMutation({
         key,
         busy: true,
@@ -104,6 +106,14 @@ export function useMemberRoles(serverId: string, membershipId: string, actorId: 
       }
     }
   };
+
+  useEffect(
+    () =>
+      subscribeRoleChanges(serverId, (change) => {
+        if (change.type === 'deleted') void reload();
+      }),
+    [serverId, account, reload],
+  );
 
   return {
     ...(state.key === key ? state : { context: null, loading: true, error: null }),

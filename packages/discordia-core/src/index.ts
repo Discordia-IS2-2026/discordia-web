@@ -76,6 +76,7 @@ export { clearServerRolesCache, useServerRoles } from './servers/useServerRoles'
 export type { UseServerRolesResult } from './servers/useServerRoles';
 export { useRoleManagement, getRoleManagementErrorMessage } from './servers/useRoleManagement';
 export { useMemberRoles } from './servers/useMemberRoles';
+export { useRoleMembers } from './servers/useRoleMembers';
 export {
   isRoleOrderAllowed,
   moveRoleInAllowedSlots,

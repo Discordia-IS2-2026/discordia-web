@@ -15,6 +15,7 @@ export function RolePermissionsEditor({
   onBack,
   onSuccess,
   onInteraction,
+  embedded = false,
 }: {
   role: ServerRole;
   capabilities?: RoleManagementCapabilities;
@@ -24,6 +25,8 @@ export function RolePermissionsEditor({
   onBack: () => void;
   onSuccess?: () => void;
   onInteraction?: () => void;
+  /** The enclosing role settings editor supplies the shared title and mobile back button. */
+  embedded?: boolean;
 }) {
   const [baseline, setBaseline] = useState(role.permissions);
   const [draft, setDraft] = useState(role.permissions);
@@ -60,17 +63,21 @@ export function RolePermissionsEditor({
 
   return (
     <section className="role-permissions-editor" aria-labelledby="role-editor-title">
-      <button
-        className="secondary-button roles-mobile-back"
-        type="button"
-        disabled={saving}
-        onClick={onBack}
-      >
-        Volver a roles
-      </button>
-      <h3 id="role-editor-title" tabIndex={-1} ref={heading}>
-        {role.name}
-      </h3>
+      {!embedded && (
+        <>
+          <button
+            className="secondary-button roles-mobile-back"
+            type="button"
+            disabled={saving}
+            onClick={onBack}
+          >
+            Volver a roles
+          </button>
+          <h3 id="role-editor-title" tabIndex={-1} ref={heading}>
+            {role.name}
+          </h3>
+        </>
+      )}
       <p>
         Permisos generales del rol. Los permisos específicos de cada canal pueden cambiar el acceso
         final.

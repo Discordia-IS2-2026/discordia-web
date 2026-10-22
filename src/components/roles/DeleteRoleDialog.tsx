@@ -43,18 +43,23 @@ export function DeleteRoleDialog({
         if (!locked.current) onClose();
       }}
     >
-      <h2 id="delete-role-title">Eliminar rol «{role.name}»</h2>
+      <h2 id="delete-role-title">
+        Eliminar rol «<span className="role-delete-name">{role.name}</span>»
+      </h2>
       <div id="delete-role-description">
         {count.total !== null && (
           <p>
-            <strong>{count.total} miembros</strong> tienen este rol asignado directamente.
+            <strong>
+              {count.total} {count.total === 1 ? 'miembro' : 'miembros'}
+            </strong>{' '}
+            {count.total === 1 ? 'tiene' : 'tienen'} este rol asignado directamente.
           </p>
         )}
         <p>
           Perderán el rol y los permisos que reciban exclusivamente de él. También se eliminarán sus
           overrides de permisos por canal.
         </p>
-        <p>
+        <p className="role-delete-secondary">
           Esta acción no se puede deshacer. La cantidad es informativa y puede cambiar antes de
           confirmar.
         </p>

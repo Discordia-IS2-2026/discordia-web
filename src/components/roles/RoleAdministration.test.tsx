@@ -92,15 +92,18 @@ it('owner sets, directly replaces and clears the default; labels come only from 
   expect(screen.queryByText('Predeterminado')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Establecer como predeterminado' }));
   await screen.findByRole('button', { name: 'Quitar como predeterminado' });
+  await screen.findByText('Miembros es ahora el rol predeterminado');
   expect(screen.getAllByText('Predeterminado')).toHaveLength(2);
   expect(screen.getByRole('button', { name: 'Eliminar rol' })).toBeDisabled();
   await select('Gestores');
   fireEvent.click(screen.getByRole('button', { name: 'Establecer como predeterminado' }));
   await waitFor(() => expect(context.defaultRoleId).toBe('Gestores'));
   await screen.findByRole('button', { name: 'Quitar como predeterminado' });
+  await screen.findByText('Gestores es ahora el rol predeterminado');
   fireEvent.click(screen.getByRole('button', { name: 'Quitar como predeterminado' }));
   await waitFor(() => expect(context.defaultRoleId).toBeNull());
   await screen.findByRole('button', { name: 'Establecer como predeterminado' });
+  await screen.findByText('Gestores ya no es el rol predeterminado');
   expect(screen.queryByText('Predeterminado')).not.toBeInTheDocument();
   expect(vi.mocked(serversApi.setDefaultRole).mock.calls.map((call) => call.slice(0, 2))).toEqual([
     ['server-a', 'members'],
@@ -330,4 +333,67 @@ it('shows empty and recoverable members states without breaking permissions', as
   await screen.findByText('Este rol no tiene miembros asignados.');
   fireEvent.click(screen.getByRole('tab', { name: 'Permisos' }));
   expect(screen.getByRole('checkbox', { name: /^Gestionar roles/ })).toBeChecked();
+});
+
+it('keeps the title, default setting, tabs, content and a single destructive section in order', async () => {
+  open();
+  await select();
+  const heading = screen.getByRole('heading', { name: 'Miembros' });
+  const defaultSection = screen.getByRole('region', { name: 'Rol predeterminado' });
+  const tabs = screen.getByRole('tablist', { name: 'Secciones del rol' });
+  const permissions = screen.getByRole('tabpanel', { name: 'Permisos' });
+  const deletion = screen.getByRole('region', { name: 'Eliminar rol' });
+  for (const [before, after] of [
+    [heading, defaultSection],
+    [defaultSection, tabs],
+    [tabs, permissions],
+    [permissions, deletion],
+  ])
+    expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(
+    within(defaultSection).queryByRole('button', { name: 'Eliminar rol' }),
+  ).not.toBeInTheDocument();
+  expect(tabs).toHaveClass('role-editor-tabs');
+  expect(screen.getByRole('tab', { name: 'Permisos' })).not.toHaveClass('secondary-button');
+  fireEvent.click(screen.getByRole('tab', { name: 'Miembros' }));
+  await screen.findByText('Ana');
+  expect(screen.getByRole('region', { name: 'Eliminar rol' })).toBe(deletion);
+  expect(screen.getAllByRole('region', { name: 'Eliminar rol' })).toHaveLength(1);
+});
+
+it('tabs support arrows and Home/End while retaining permission drafts and focus', async () => {
+  open();
+  await select();
+  fireEvent.click(screen.getByRole('checkbox', { name: /^Enviar mensajes/ }));
+  const permissions = screen.getByRole('tab', { name: 'Permisos' });
+  permissions.focus();
+  fireEvent.keyDown(permissions, { key: 'ArrowRight' });
+  const members = screen.getByRole('tab', { name: 'Miembros' });
+  expect(members).toHaveFocus();
+  expect(members).toHaveAttribute('aria-selected', 'true');
+  await screen.findByText('Ana');
+  fireEvent.keyDown(members, { key: 'Home' });
+  expect(permissions).toHaveFocus();
+  expect(screen.getByRole('checkbox', { name: /^Enviar mensajes/ })).toBeChecked();
+  fireEvent.keyDown(permissions, { key: 'End' });
+  expect(members).toHaveFocus();
+  expect(window.confirm).not.toHaveBeenCalled();
+});
+
+it('keeps loaded member pages when switching between tabs, without repeating queries', async () => {
+  vi.mocked(serversApi.listRoleMembers)
+    .mockResolvedValueOnce({ ...page(), nextCursor: 'next', total: 2 })
+    .mockResolvedValueOnce({ ...page('u2'), total: 2 });
+  open();
+  await select();
+  fireEvent.click(screen.getByRole('tab', { name: 'Miembros' }));
+  await screen.findByText('Ana');
+  fireEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
+  await screen.findByText('Beto');
+  fireEvent.click(screen.getByRole('tab', { name: 'Permisos' }));
+  expect(screen.getByText('Ana')).not.toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: 'Miembros' }));
+  expect(screen.getByText('Ana')).toBeVisible();
+  expect(screen.getByText('Beto')).toBeVisible();
+  expect(serversApi.listRoleMembers).toHaveBeenCalledTimes(2);
 });

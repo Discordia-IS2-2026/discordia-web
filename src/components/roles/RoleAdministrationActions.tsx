@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { getRoleManagementErrorMessage } from '@discordia/core';
 import type { ServerRole } from '@discordia/core';
 import { DeleteRoleDialog } from './DeleteRoleDialog';
@@ -15,6 +16,7 @@ export function RoleAdministrationActions({
   onBusyChange,
   onSuccess,
   onInteraction,
+  children,
 }: {
   role: ServerRole;
   isDefault: boolean;
@@ -27,6 +29,7 @@ export function RoleAdministrationActions({
   onBusyChange: (busy: boolean) => void;
   onSuccess: (message: string) => void;
   onInteraction: () => void;
+  children: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -45,12 +48,12 @@ export function RoleAdministrationActions({
   }, [onBusyChange]);
   return (
     <div className="role-administration-actions">
-      {isDefault && <span className="role-default-badge">Predeterminado</span>}
-      <p className="settings-hint">
-        El rol predeterminado se asigna automáticamente a nuevos miembros. No cambia las
-        asignaciones actuales.
-      </p>
-      <div className="modal-actions">
+      <section className="role-default-section" aria-labelledby="role-default-title">
+        <div className="role-default-copy">
+          <h4 id="role-default-title">Rol predeterminado</h4>
+          <p className="settings-hint">Los nuevos miembros recibirán automáticamente este rol.</p>
+          {isDefault && <span className="role-default-badge">Predeterminado</span>}
+        </div>
         {isOwner && (
           <button
             type="button"
@@ -66,7 +69,9 @@ export function RoleAdministrationActions({
                 await setDefaultRole(isDefault ? null : role.id);
                 if (mounted.current)
                   onSuccess(
-                    isDefault ? 'Rol predeterminado quitado' : 'Rol predeterminado actualizado',
+                    isDefault
+                      ? `${role.name} ya no es el rol predeterminado`
+                      : `${role.name} es ahora el rol predeterminado`,
                   );
               } catch (caught) {
                 if (mounted.current)
@@ -89,13 +94,37 @@ export function RoleAdministrationActions({
                 : 'Establecer como predeterminado'}
           </button>
         )}
+        {pendingChanges && (
+          <p className="settings-hint role-default-notice">
+            Guardá o cancelá los cambios pendientes antes de cambiar el predeterminado.
+          </p>
+        )}
+        {error && (
+          <p className="form-error role-default-notice" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+      {children}
+      <section className="role-danger-section" aria-labelledby="role-danger-title">
+        <div>
+          <h4 id="role-danger-title">Eliminar rol</h4>
+          <p className="settings-hint" id="role-danger-description">
+            Elimina este rol, sus asignaciones y sus permisos específicos por canal. Esta acción no
+            se puede deshacer.
+          </p>
+        </div>
         <button
           className="danger-button"
           type="button"
           disabled={
             saving || confirming || unavailable || pendingChanges || isDefault || !canDelete
           }
-          aria-describedby="role-delete-hint"
+          aria-describedby={
+            isDefault || !canDelete || pendingChanges
+              ? 'role-delete-hint'
+              : 'role-danger-description'
+          }
           onClick={() => {
             onInteraction();
             setError(null);
@@ -104,25 +133,16 @@ export function RoleAdministrationActions({
         >
           Eliminar rol
         </button>
-      </div>
-      <p className="settings-hint" id="role-delete-hint">
-        {isDefault
-          ? 'Para eliminarlo, primero quitá o reemplazá el rol predeterminado.'
-          : !canDelete
-            ? 'No tenés autorización para eliminar este rol.'
-            : 'Eliminar un rol también quita sus asignaciones y overrides.'}
-      </p>
-      {pendingChanges && (
-        <p className="settings-hint">
-          Guardá o cancelá los cambios pendientes antes de configurar el predeterminado o eliminar
-          el rol.
-        </p>
-      )}
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
+        {(isDefault || !canDelete || pendingChanges) && (
+          <p className="settings-hint role-danger-notice" id="role-delete-hint">
+            {isDefault
+              ? 'Para eliminarlo, primero quitá o reemplazá el rol predeterminado.'
+              : !canDelete
+                ? 'No tenés autorización para eliminar este rol.'
+                : 'Guardá o cancelá los cambios pendientes antes de eliminar el rol.'}
+          </p>
+        )}
+      </section>
       {confirming && (
         <DeleteRoleDialog
           role={role}

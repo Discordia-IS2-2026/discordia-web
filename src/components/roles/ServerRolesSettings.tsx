@@ -8,6 +8,34 @@ import { useRoleSuccessToast } from '../../hooks/useRoleSuccessToast';
 import { RoleAdministrationActions } from './RoleAdministrationActions';
 import { RoleMembersPanel } from './RoleMembersPanel';
 
+/** Keep visited member pages mounted while switching tabs, just like the permissions draft. */
+function RoleMembersTab({
+  active,
+  serverId,
+  roleId,
+  name,
+}: {
+  active: boolean;
+  serverId: string;
+  roleId: string;
+  name: string;
+}) {
+  const [visited, setVisited] = useState(active);
+  useEffect(() => {
+    if (active) setVisited(true);
+  }, [active]);
+  return (
+    <div
+      id="role-members-panel"
+      role="tabpanel"
+      aria-labelledby="role-members-tab"
+      hidden={!active}
+    >
+      {(active || visited) && <RoleMembersPanel serverId={serverId} roleId={roleId} name={name} />}
+    </div>
+  );
+}
+
 export function ServerRolesSettings({
   serverId,
   leaveGuard,
@@ -97,6 +125,10 @@ export function ServerRolesSettings({
     return () => window.removeEventListener('beforeunload', prevent);
   }, [dirty]);
   const selected = roles.find((role) => role.serverId === serverId && role.id === selectedId);
+  const roleHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    roleHeading.current?.focus();
+  }, [selected?.id]);
   const managed = context?.roles.find(
     (role) => role.id === selected?.id && role.serverId === serverId,
   );
@@ -355,7 +387,7 @@ export function ServerRolesSettings({
         </div>
         {selected ? (
           <div className="role-editor-pane" key={`${serverId}:${selected.id}`}>
-            {roleTab === 'members' && (
+            <header className="role-editor-header">
               <button
                 type="button"
                 className="secondary-button roles-mobile-back"
@@ -370,7 +402,10 @@ export function ServerRolesSettings({
               >
                 Volver a roles
               </button>
-            )}
+              <h3 id="role-editor-title" tabIndex={-1} ref={roleHeading}>
+                {selected.name}
+              </h3>
+            </header>
             <RoleAdministrationActions
               role={selected}
               isDefault={context?.defaultRoleId === selected.id}
@@ -404,91 +439,91 @@ export function ServerRolesSettings({
               onBusyChange={setAdministrationBusy}
               onSuccess={toast.show}
               onInteraction={toast.clear}
-            />
-            <nav
-              className="server-settings-tabs"
-              role="tablist"
-              aria-label="Secciones del rol"
-              onKeyDown={(event) => {
-                if (
-                  !canReadMembers ||
-                  !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
-                )
-                  return;
-                event.preventDefault();
-                const next =
-                  event.key === 'Home'
-                    ? 'permissions'
-                    : event.key === 'End'
-                      ? 'members'
-                      : roleTab === 'permissions'
+            >
+              <nav
+                className="role-editor-tabs"
+                role="tablist"
+                aria-label="Secciones del rol"
+                onKeyDown={(event) => {
+                  if (
+                    !canReadMembers ||
+                    !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+                  )
+                    return;
+                  event.preventDefault();
+                  const next =
+                    event.key === 'Home'
+                      ? 'permissions'
+                      : event.key === 'End'
                         ? 'members'
-                        : 'permissions';
-                setRoleTab(next);
-                event.currentTarget.querySelector<HTMLButtonElement>(`#role-${next}-tab`)?.focus();
-              }}
-            >
-              <button
-                id="role-permissions-tab"
-                role="tab"
-                aria-controls="role-permissions-panel"
-                tabIndex={roleTab === 'permissions' ? 0 : -1}
-                type="button"
-                className="secondary-button"
-                aria-selected={roleTab === 'permissions'}
-                onClick={() => setRoleTab('permissions')}
-              >
-                Permisos
-              </button>
-              {canReadMembers && (
-                <button
-                  id="role-members-tab"
-                  role="tab"
-                  aria-controls="role-members-panel"
-                  tabIndex={roleTab === 'members' ? 0 : -1}
-                  type="button"
-                  className="secondary-button"
-                  aria-selected={roleTab === 'members'}
-                  onClick={() => setRoleTab('members')}
-                >
-                  Miembros
-                </button>
-              )}
-            </nav>
-            <div
-              id="role-permissions-panel"
-              role="tabpanel"
-              aria-labelledby="role-permissions-tab"
-              hidden={roleTab !== 'permissions'}
-            >
-              <RolePermissionsEditor
-                role={selected}
-                capabilities={managed?.capabilities}
-                unavailable={
-                  isLoading || Boolean(error) || order.dirty || order.saving || administrationBusy
-                }
-                onSave={(permissions) => updatePermissions(selected.id, permissions)}
-                onSuccess={() => toast.show('Permisos guardados')}
-                onInteraction={toast.clear}
-                onStatusChange={statusChanged}
-                onBack={() => {
-                  if (canChangeEditor()) {
-                    setSelectedId(null);
-                    setEditorStatus({ dirty: false, busy: false });
-                  }
+                        : roleTab === 'permissions'
+                          ? 'members'
+                          : 'permissions';
+                  setRoleTab(next);
+                  event.currentTarget
+                    .querySelector<HTMLButtonElement>(`#role-${next}-tab`)
+                    ?.focus();
                 }}
-              />
-            </div>
-            {roleTab === 'members' && canReadMembers && (
-              <div id="role-members-panel" role="tabpanel" aria-labelledby="role-members-tab">
-                <RoleMembersPanel
-                  key={selected.id}
+              >
+                <button
+                  id="role-permissions-tab"
+                  role="tab"
+                  aria-controls="role-permissions-panel"
+                  tabIndex={roleTab === 'permissions' ? 0 : -1}
+                  type="button"
+                  aria-selected={roleTab === 'permissions'}
+                  onClick={() => setRoleTab('permissions')}
+                >
+                  Permisos
+                </button>
+                {canReadMembers && (
+                  <button
+                    id="role-members-tab"
+                    role="tab"
+                    aria-controls="role-members-panel"
+                    tabIndex={roleTab === 'members' ? 0 : -1}
+                    type="button"
+                    aria-selected={roleTab === 'members'}
+                    onClick={() => setRoleTab('members')}
+                  >
+                    Miembros
+                  </button>
+                )}
+              </nav>
+              <div
+                id="role-permissions-panel"
+                role="tabpanel"
+                aria-labelledby="role-permissions-tab"
+                hidden={roleTab !== 'permissions'}
+              >
+                <RolePermissionsEditor
+                  embedded
+                  role={selected}
+                  capabilities={managed?.capabilities}
+                  unavailable={
+                    isLoading || Boolean(error) || order.dirty || order.saving || administrationBusy
+                  }
+                  onSave={(permissions) => updatePermissions(selected.id, permissions)}
+                  onSuccess={() => toast.show('Permisos guardados')}
+                  onInteraction={toast.clear}
+                  onStatusChange={statusChanged}
+                  onBack={() => {
+                    if (canChangeEditor()) {
+                      setSelectedId(null);
+                      setEditorStatus({ dirty: false, busy: false });
+                    }
+                  }}
+                />
+              </div>
+              {canReadMembers && (
+                <RoleMembersTab
+                  active={roleTab === 'members'}
                   serverId={serverId}
                   roleId={selected.id}
                   name={selected.name}
                 />
-              </div>
-            )}
+              )}
+            </RoleAdministrationActions>
           </div>
         ) : (
           <p className="role-editor-empty">Seleccioná un rol para ver sus permisos generales.</p>

@@ -5,6 +5,7 @@ import {
   getUserErrorMessage,
   isServerSuspendedError,
   useServerOrderRealtime,
+  useServerOrderAccess,
 } from '@discordia/core';
 
 import { invitesApi } from '@discordia/core';
@@ -97,9 +98,12 @@ function AppShellContent() {
   useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
   const currentServer = servers.find((server) => server.id === serverId);
+  const orderAccess = useServerOrderAccess(serverId, currentServer?.ownerId);
   const displayedServer =
     currentServer ??
-    (serverId ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' } : undefined);
+    (serverId
+      ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' }
+      : undefined);
 
   const loadServers = useCallback(async (signal?: AbortSignal) => {
     setIsServersLoading(true);
@@ -139,32 +143,37 @@ function AppShellContent() {
     [navigate, setServerStatus],
   );
 
-  const loadChannels = useCallback(async (selectedServerId: string, signal?: AbortSignal) => {
-    setIsChannelsLoading(true);
-    setChannelsError(null);
-    setChannels([]);
-    setCategories([]);
-
-    try {
-      const [loadedChannels, loadedCategories] = await Promise.all([
-        serversApi.listChannels(selectedServerId, signal),
-        serversApi.listCategories(selectedServerId, signal),
-      ]);
-      if (signal?.aborted) return;
-      setChannels(loadedChannels);
-      setCategories(loadedCategories);
-    } catch (error) {
-      if (signal?.aborted) return;
+  const loadChannels = useCallback(
+    async (selectedServerId: string, signal?: AbortSignal) => {
+      setIsChannelsLoading(true);
+      setChannelsError(null);
       setChannels([]);
-      if (isServerSuspendedError(error)) {
-        leaveSuspendedServer(selectedServerId);
-        return;
+      setCategories([]);
+
+      try {
+        const [loadedChannels, loadedCategories] = await Promise.all([
+          serversApi.listChannels(selectedServerId, signal),
+          serversApi.listCategories(selectedServerId, signal),
+        ]);
+        if (signal?.aborted) return;
+        setChannels(loadedChannels);
+        setCategories(loadedCategories);
+      } catch (error) {
+        if (signal?.aborted) return;
+        setChannels([]);
+        if (isServerSuspendedError(error)) {
+          leaveSuspendedServer(selectedServerId);
+          return;
+        }
+        setChannelsError(
+          getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'),
+        );
+      } finally {
+        if (!signal?.aborted) setIsChannelsLoading(false);
       }
-      setChannelsError(getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'));
-    } finally {
-      if (!signal?.aborted) setIsChannelsLoading(false);
-    }
-  }, [leaveSuspendedServer]);
+    },
+    [leaveSuspendedServer],
+  );
 
   // Nadie puede estar adentro de un servidor suspendido (también si se llega por URL).
   const isCurrentServerSuspended = currentServer?.status === 'suspended';
@@ -331,9 +340,11 @@ function AppShellContent() {
           }
           onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
           onMoveChannel={
-            currentServer?.ownerId === user?.id
+            orderAccess.canReorder
               ? async (movedChannel, categoryId, position) => {
                   if (movedChannel.serverId !== serverId) return;
+                  if (!(await orderAccess.verify()))
+                    throw new Error('Ya no tenés permisos para reordenar.');
                   await serversApi.updateChannel(movedChannel.serverId, movedChannel.id, {
                     categoryId,
                     position,
@@ -344,9 +355,11 @@ function AppShellContent() {
               : undefined
           }
           onMoveCategory={
-            currentServer?.ownerId === user?.id
+            orderAccess.canReorder
               ? async (category, position) => {
                   if (category.serverId !== serverId) return;
+                  if (!(await orderAccess.verify()))
+                    throw new Error('Ya no tenés permisos para reordenar.');
                   await serversApi.reorderCategory(category.serverId, category.id, position);
                   const loaded = await serversApi.listCategories(category.serverId);
                   setCategories(loaded);

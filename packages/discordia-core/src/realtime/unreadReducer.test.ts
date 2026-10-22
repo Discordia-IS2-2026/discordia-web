@@ -744,6 +744,31 @@ describe('direct messages', () => {
     expect(unreadOf(newer, 'd1')).toBe(1);
   });
 
+  it('reading an older visible DM preserves newer unread messages until the server reconciles the count', () => {
+    const loaded = run(directSnapshot([{ conversationId: 'd1', minute: 8, unreadCount: 3 }]));
+    const partial = unreadReducer(loaded, {
+      type: 'ackDirect',
+      conversationId: 'd1',
+      lastMessageId: timeuuidAt(at(5)),
+    });
+    expect(unreadOf(partial, 'd1')).toBe(3);
+    const reconciled = unreadReducer(partial, {
+      type: 'dmReadStateUpdated',
+      event: { conversationId: 'd1', lastReadAt: at(5), unreadCount: 1 },
+    });
+    expect(unreadOf(reconciled, 'd1')).toBe(1);
+    expect(
+      unreadOf(
+        unreadReducer(reconciled, {
+          type: 'ackDirect',
+          conversationId: 'd1',
+          lastMessageId: timeuuidAt(at(8)),
+        }),
+        'd1',
+      ),
+    ).toBe(0);
+  });
+
   it('a failed ackDirect restores the previous mark, unless it moved since', () => {
     const acked = run({
       type: 'ackDirect',

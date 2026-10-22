@@ -11,6 +11,8 @@ import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 
 const auth = vi.hoisted(() => ({
+  admin: false,
+  verifyOrder: vi.fn(),
   refreshOrder: null as (() => void) | null,
   membershipListeners: null as MembershipEventListeners | null,
   user: {
@@ -36,6 +38,10 @@ vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
   return {
     ...actual,
+    useServerOrderAccess: (_serverId: string, ownerId: string) => ({
+      canReorder: auth.user.id === ownerId || auth.admin,
+      verify: auth.verifyOrder,
+    }),
     useServerOrderRealtime: (_serverId: string, refresh: () => void) => {
       auth.refreshOrder = refresh;
     },
@@ -175,6 +181,8 @@ describe('server leave flow', () => {
   });
 
   beforeEach(() => {
+    auth.admin = false;
+    auth.verifyOrder.mockReset().mockResolvedValue(true);
     auth.user.id = 'member-id';
     server.ownerId = 'owner-id';
     leaveStatus = 200;
@@ -274,6 +282,40 @@ describe('server leave flow', () => {
     removeStoredSession();
     vi.restoreAllMocks();
   });
+
+  it.each([true, false])(
+    'reordering for a non-owner administrator revalidates access before a write (%s)',
+    async (allowed) => {
+      auth.admin = true;
+      auth.verifyOrder.mockResolvedValue(allowed);
+      listedChannels = [channel, { ...channel, id: 'channel-2', name: 'second', position: 1 }];
+      const originalFetch = global.fetch;
+      const patches: unknown[] = [];
+      global.fetch = vi.fn(async (input, init) => {
+        if (input.toString().endsWith(`/channels/channel-2`) && init?.method === 'PATCH') {
+          patches.push(JSON.parse(init.body as string));
+          return jsonResponse({ ...listedChannels[1], position: 0 });
+        }
+        return originalFetch(input, init);
+      });
+      renderApp();
+      const source = await screen.findByRole('link', { name: 'second' });
+      expect(source).toHaveAttribute('draggable', 'true');
+      const target = screen.getByRole('link', { name: 'general' }).closest('.channel-row')!;
+      const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
+      fireEvent.dragStart(source, { dataTransfer });
+      fireEvent.drop(target, { dataTransfer });
+      await waitFor(() => expect(auth.verifyOrder).toHaveBeenCalledTimes(1));
+      if (allowed)
+        await waitFor(() => expect(patches).toEqual([{ categoryId: null, position: 0 }]));
+      else {
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'No se pudo guardar el nuevo orden.',
+        );
+        expect(patches).toEqual([]);
+      }
+    },
+  );
 
   it('refreshes shared channel order on focus and realtime notifications without polling', async () => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
@@ -572,10 +614,9 @@ describe('server leave flow', () => {
       ).toBeVisible();
       // Sigue siendo miembro: aparece, marcado, pero sin enlace.
       expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
-      expect(screen.getByText(`${server.name} (suspendido)`).closest('.server-button')).toHaveAttribute(
-        'aria-disabled',
-        'true',
-      );
+      expect(
+        screen.getByText(`${server.name} (suspendido)`).closest('.server-button'),
+      ).toHaveAttribute('aria-disabled', 'true');
 
       act(() => auth.membershipListeners!.onServerReactivated!({ serverId: server.id }));
 

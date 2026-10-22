@@ -17,6 +17,7 @@ export function managementContext(serverId = 'server-a'): RoleManagementContext 
   const grantable = ['MANAGE_ROLES', 'SEND_MESSAGES', 'VIEW_CHANNEL'];
   return {
     serverId,
+    defaultRoleId: null,
     actor: {
       isOwner: false,
       hasAdministratorRole: false,

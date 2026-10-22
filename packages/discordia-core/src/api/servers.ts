@@ -21,9 +21,36 @@ import type {
   MemberRolesContext,
   ChannelPermissionsSnapshot,
   BatchChannelPermissionsInput,
+  DefaultRoleResponse,
+  RoleMembersPage,
 } from '../types/server';
 
 export const serversApi = {
+  setDefaultRole: (serverId: string, roleId: string | null, signal?: AbortSignal) =>
+    apiClient.put<DefaultRoleResponse>(
+      `/servers/${encodeURIComponent(serverId)}/default-role`,
+      { roleId },
+      { headers: getAuthHeaders(), signal },
+    ),
+  deleteRole: (serverId: string, roleId: string, signal?: AbortSignal) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}`,
+      { headers: getAuthHeaders(), signal },
+    ),
+  listRoleMembers: (
+    serverId: string,
+    roleId: string,
+    cursor?: string,
+    signal?: AbortSignal,
+    limit = 50,
+  ) => {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor) query.set('cursor', cursor);
+    return apiClient.get<RoleMembersPage>(
+      `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}/members?${query}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    );
+  },
   getChannelPermissions: (serverId: string, channelId: string, signal?: AbortSignal) =>
     apiClient.get<ChannelPermissionsSnapshot>(
       `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}/permissions`,

@@ -73,6 +73,7 @@ export interface RoleManagementCapabilities {
 
 export interface RoleManagementContext {
   serverId: string;
+  defaultRoleId: string | null;
   actor: {
     isOwner: boolean;
     hasAdministratorRole: boolean;
@@ -87,6 +88,16 @@ export interface RoleManagementContext {
 
 export interface ServerRolesResponse {
   data: ServerRole[];
+}
+
+export interface DefaultRoleResponse {
+  serverId: string;
+  defaultRoleId: string | null;
+}
+
+/** Direct MembershipRole assignments only; total is informational across pages. */
+export interface RoleMembersPage extends ServerMembersPage {
+  total: number;
 }
 
 export type MemberRoleUnavailableReason =

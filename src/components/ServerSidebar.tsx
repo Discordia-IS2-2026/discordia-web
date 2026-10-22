@@ -1,6 +1,6 @@
 import { getUserErrorMessage } from '@discordia/core';
-import { Fragment, useMemo, useRef, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useUnread, useVoicePresence } from '@discordia/core';
 import type {
   Category,
@@ -10,6 +10,8 @@ import type {
   VoicePresenceState,
 } from '@discordia/core';
 import { ChannelTopicModal } from './ChannelTopicModal';
+import { ChannelContextMenu } from './ChannelContextMenu';
+import type { ChannelSettingsSection } from './ChannelContextMenu';
 import { LogoutButton } from './LogoutButton';
 import { MentionBadge } from './MentionBadge';
 import { UserProfileMenu } from './UserProfileMenu';
@@ -37,11 +39,13 @@ interface ServerSidebarProps {
   onRetry: () => void;
   onCreateChannel: (type: ChannelType, categoryId: string | null) => void;
   onCreateCategory?: () => void;
-  onEditChannel?: (channel: Channel) => void;
+  onEditChannel?: (channel: Channel, section?: ChannelSettingsSection) => void;
+  canEditChannels?: boolean;
   onMoveChannel?: (channel: Channel, categoryId: string | null, position?: number) => Promise<void>;
   onMoveCategory?: (category: Category, position: number) => Promise<void>;
   onInvitePeople?: () => void;
   onOpenSettings?: () => void;
+  onOpenRoles?: () => void;
 }
 
 export function ServerSidebar({
@@ -55,11 +59,25 @@ export function ServerSidebar({
   onCreateChannel,
   onCreateCategory,
   onEditChannel,
+  canEditChannels = Boolean(onEditChannel),
   onMoveChannel,
   onMoveCategory,
   onInvitePeople,
   onOpenSettings,
+  onOpenRoles,
 }: ServerSidebarProps) {
+  const { pathname } = useLocation();
+  const [channelMenu, setChannelMenu] = useState<{
+    channel: Channel;
+    x: number;
+    y: number;
+  } | null>(null);
+  const channelMenuOrigin = useRef<HTMLElement | null>(null);
+  const closeChannelMenu = useCallback((restoreFocus = true) => {
+    if (restoreFocus) channelMenuOrigin.current?.focus();
+    setChannelMenu(null);
+  }, []);
+  useEffect(() => setChannelMenu(null), [serverId, pathname]);
   // Presencia de voz en tiempo real de los canales de ESTE servidor.
   const voiceChannelIds = useMemo(
     () => channels.filter((channel) => channel.type === 'VOICE').map((channel) => channel.id),
@@ -123,6 +141,12 @@ export function ServerSidebar({
           (first, second) => first.position - second.position || first.id.localeCompare(second.id),
         )}
       onEdit={onEditChannel}
+      onOpenMenu={(channel, origin, x, y) => {
+        if (draggedChannel || draggedCategory) return;
+        channelMenuOrigin.current = origin;
+        setChannelMenu({ channel, x, y });
+      }}
+      onCloseMenu={() => setChannelMenu(null)}
       canDrag={canMove}
       draggedChannelId={draggedChannel?.id}
       onDragStart={setDraggedChannel}
@@ -205,7 +229,12 @@ export function ServerSidebar({
               <span aria-hidden="true">◉</span>
               Guía del servidor
             </button>
-            <button className="sidebar-action" type="button">
+            <button
+              className="sidebar-action"
+              type="button"
+              disabled={!onOpenRoles}
+              onClick={onOpenRoles}
+            >
               <span aria-hidden="true">☷</span>
               Canales y roles
             </button>
@@ -371,7 +400,7 @@ export function ServerSidebar({
                       </span>
                       {group.name}
                     </button>
-                    {onEditChannel && (
+                    {canEditChannels && (
                       <button
                         className="channel-add-button"
                         aria-label={`Crear canal en ${group.name}`}
@@ -409,6 +438,22 @@ export function ServerSidebar({
       {topicChannel && (
         <ChannelTopicModal channel={topicChannel} onClose={() => setTopicChannelId(null)} />
       )}
+      {onEditChannel &&
+        channelMenu &&
+        channelMenu.channel.serverId === serverId &&
+        channels.some((channel) => channel.id === channelMenu.channel.id) && (
+          <ChannelContextMenu
+            key={channelMenu.channel.id}
+            name={channelMenu.channel.name}
+            x={channelMenu.x}
+            y={channelMenu.y}
+            onClose={closeChannelMenu}
+            onSelect={(section) => {
+              closeChannelMenu();
+              onEditChannel(channelMenu.channel, section);
+            }}
+          />
+        )}
     </aside>
   );
 }
@@ -424,6 +469,8 @@ interface ChannelGroupProps {
   onDropChannel: (event: React.DragEvent<HTMLDivElement>, channel: Channel) => Promise<void>;
   serverId?: string;
   onEdit?: (channel: Channel) => void;
+  onOpenMenu: (channel: Channel, origin: HTMLElement, x: number, y: number) => void;
+  onCloseMenu: () => void;
   onViewTopic: (channel: Channel) => void;
   voicePresence: VoicePresenceState;
 }
@@ -431,6 +478,8 @@ interface ChannelGroupProps {
 function ChannelGroup({
   channels,
   onEdit,
+  onOpenMenu,
+  onCloseMenu,
   onViewTopic,
   canDrag,
   draggedChannelId,
@@ -488,90 +537,121 @@ function ChannelGroup({
 
         return (
           <Fragment key={channel.id}>
-          <div
-            className={`channel-row${draggedChannelId === channel.id ? ' channel-dragging' : ''}${dropTarget?.id === channel.id ? ` reorder-drop-${dropTarget.edge}` : ''}`}
-            onDragOver={(event) => {
-              if (!canDrag || !draggedChannelId) return;
-              event.preventDefault();
-              event.stopPropagation();
-              event.dataTransfer.dropEffect = 'move';
-              onDragOverChannel(event, channel);
-            }}
-            onDrop={(event) => void onDropChannel(event, channel)}
-          >
-            {isVoice ? (
-              // Un canal de voz no abre un chat: al hacer click, te conecta a la voz.
-              <button
-                aria-label={`Unirse al canal de voz ${channel.name}`}
-                className={`channel-item voice-channel${isActiveVoice ? ' selected' : ''}`}
-                disabled={voice.status === 'connecting'}
-                draggable={canDrag}
-                onClick={() =>
-                  void voice.join({ id: channel.id, name: channel.name, serverId: channel.serverId })
-                }
-                onDragStart={handleDragStart}
-                onDragEnd={onDragEnd}
-                title={channel.topic ?? undefined}
-                type="button"
-              >
-                {renderContent(false)}
-              </button>
-            ) : serverId ? (
-              <NavLink
-                className={({ isActive }) =>
-                  `channel-item${isActive ? ' selected' : unread ? ' unread' : ''}`
-                }
-                draggable={canDrag}
-                onDragStart={handleDragStart}
-                onDragEnd={onDragEnd}
-                title={channel.topic ?? undefined}
-                to={`/servers/${serverId}/channels/${channel.id}`}
-              >
-                {({ isActive }) => renderContent(unread && !isActive)}
-              </NavLink>
-            ) : (
-              <button
-                className={`channel-item${unread ? ' unread' : ''}`}
-                draggable={canDrag}
-                onDragStart={handleDragStart}
-                onDragEnd={onDragEnd}
-                title={channel.topic ?? undefined}
-                type="button"
-              >
-                {renderContent(unread)}
-              </button>
-            )}
-
-            <button
-              aria-label={`Ver tema de ${channel.name}`}
-              className="channel-topic-button"
-              onClick={() => onViewTopic(channel)}
-              title="Ver el tema del canal"
-              type="button"
+            <div
+              className={`channel-row${draggedChannelId === channel.id ? ' channel-dragging' : ''}${dropTarget?.id === channel.id ? ` reorder-drop-${dropTarget.edge}` : ''}`}
+              onClickCapture={onCloseMenu}
+              onDragStartCapture={onCloseMenu}
+              onContextMenu={(event) => {
+                if (!onEdit) return;
+                event.preventDefault();
+                onOpenMenu(
+                  channel,
+                  event.currentTarget.querySelector<HTMLElement>('.channel-item')!,
+                  event.clientX,
+                  event.clientY,
+                );
+              }}
+              onKeyDown={(event) => {
+                if (
+                  !onEdit ||
+                  !(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
+                )
+                  return;
+                event.preventDefault();
+                const origin = event.target as HTMLElement;
+                const bounds = origin.getBoundingClientRect();
+                onOpenMenu(channel, origin, bounds.left, bounds.bottom);
+              }}
+              onDragOver={(event) => {
+                if (!canDrag || !draggedChannelId) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = 'move';
+                onDragOverChannel(event, channel);
+              }}
+              onDrop={(event) => void onDropChannel(event, channel)}
             >
-              <span aria-hidden="true">ⓘ</span>
-            </button>
+              {isVoice ? (
+                // Un canal de voz no abre un chat: al hacer click, te conecta a la voz.
+                <button
+                  aria-label={`Unirse al canal de voz ${channel.name}`}
+                  className={`channel-item voice-channel${isActiveVoice ? ' selected' : ''}`}
+                  disabled={voice.status === 'connecting'}
+                  draggable={canDrag}
+                  onClick={() =>
+                    void voice.join({
+                      id: channel.id,
+                      name: channel.name,
+                      serverId: channel.serverId,
+                    })
+                  }
+                  onDragStart={handleDragStart}
+                  onDragEnd={onDragEnd}
+                  title={channel.topic ?? undefined}
+                  type="button"
+                >
+                  {renderContent(false)}
+                </button>
+              ) : serverId ? (
+                <NavLink
+                  className={({ isActive }) =>
+                    `channel-item${isActive ? ' selected' : unread ? ' unread' : ''}`
+                  }
+                  draggable={canDrag}
+                  onDragStart={handleDragStart}
+                  onDragEnd={onDragEnd}
+                  title={channel.topic ?? undefined}
+                  to={`/servers/${serverId}/channels/${channel.id}`}
+                >
+                  {({ isActive }) => renderContent(unread && !isActive)}
+                </NavLink>
+              ) : (
+                <button
+                  className={`channel-item${unread ? ' unread' : ''}`}
+                  draggable={canDrag}
+                  onDragStart={handleDragStart}
+                  onDragEnd={onDragEnd}
+                  title={channel.topic ?? undefined}
+                  type="button"
+                >
+                  {renderContent(unread)}
+                </button>
+              )}
 
-            {onEdit && (
               <button
-                aria-label={`Editar ${channel.name}`}
-                className="channel-edit-button"
-                onClick={() => onEdit(channel)}
-                title={`Editar ${channel.name}`}
+                aria-label={`Ver tema de ${channel.name}`}
+                className="channel-topic-button"
+                onClick={() => onViewTopic(channel)}
+                title="Ver el tema del canal"
                 type="button"
               >
-                <span aria-hidden="true">✎</span>
+                <span aria-hidden="true">ⓘ</span>
               </button>
+
+              {onEdit && (
+                <button
+                  aria-label={`Opciones de ${channel.name}`}
+                  className="channel-edit-button"
+                  aria-haspopup="menu"
+                  onClick={(event) => {
+                    const bounds = event.currentTarget.getBoundingClientRect();
+                    onOpenMenu(channel, event.currentTarget, bounds.left, bounds.bottom);
+                  }}
+                  title={`Opciones de ${channel.name}`}
+                  type="button"
+                >
+                  <span aria-hidden="true">⋯</span>
+                </button>
+              )}
+            </div>
+            {/* Quienes estan conectados, en tiempo real, debajo del canal de voz */}
+            {isVoice && (
+              <VoiceParticipantList
+                liveMuted={isActiveVoice ? voice.liveMuted : undefined}
+                speaking={isActiveVoice ? voice.speaking : undefined}
+                participants={voicePresence[channel.id] ?? []}
+              />
             )}
-          </div>
-          {/* Quienes estan conectados, en tiempo real, debajo del canal de voz */}
-          {isVoice && (
-            <VoiceParticipantList
-              liveMuted={isActiveVoice ? voice.liveMuted : undefined}
-              speaking={isActiveVoice ? voice.speaking : undefined}
-              participants={voicePresence[channel.id] ?? []}
-            />
-          )}
           </Fragment>
         );
       })}

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getUserErrorMessage } from '@discordia/core';
 
 import type { Channel, ChannelType, CreateChannelInput } from '@discordia/core';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface CreateChannelModalProps {
   type: ChannelType;
@@ -25,6 +26,15 @@ export function CreateChannelModal({
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const typeLabel = type === 'TEXT' ? 'Canal de texto' : 'Canal de voz';
+  const requestClose = useCallback(() => {
+    if (
+      !isLoading &&
+      (!(name.trim() || type !== initialType) ||
+        window.confirm('Tenés cambios sin guardar. ¿Querés descartarlos?'))
+    )
+      onClose();
+  }, [isLoading, name, type, initialType, onClose]);
+  const lightDismiss = useLightDismiss<HTMLDivElement>(requestClose);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -32,20 +42,15 @@ export function CreateChannelModal({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isLoading) onClose();
+      if (event.key === 'Escape') requestClose();
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isLoading, onClose]);
+  }, [requestClose]);
 
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.currentTarget === event.target && !isLoading) onClose();
-      }}
-    >
+    <div className="modal-backdrop" {...lightDismiss}>
       <section
         aria-labelledby="create-channel-title"
         aria-modal="true"
@@ -63,7 +68,9 @@ export function CreateChannelModal({
           <div>
             <strong>{typeLabel}</strong>
             <small>
-              {type === 'TEXT' ? 'Envía mensajes y comparte novedades' : 'Habla con los demás por voz'}
+              {type === 'TEXT'
+                ? 'Envía mensajes y comparte novedades'
+                : 'Habla con los demás por voz'}
             </small>
           </div>
         </div>
@@ -89,9 +96,7 @@ export function CreateChannelModal({
               });
               onCreated(channel);
             } catch (caughtError) {
-              setError(
-                getUserErrorMessage(caughtError, 'Ocurrió un error al crear el canal.'),
-              );
+              setError(getUserErrorMessage(caughtError, 'Ocurrió un error al crear el canal.'));
               setIsLoading(false);
             }
           }}
@@ -134,7 +139,7 @@ export function CreateChannelModal({
             <button
               className="secondary-button"
               disabled={isLoading}
-              onClick={onClose}
+              onClick={requestClose}
               type="button"
             >
               Cancelar

@@ -3,12 +3,19 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { storeSession, removeStoredSession } from '@discordia/core';
+import {
+  AuthContext,
+  storeSession,
+  removeStoredSession,
+  clearServerPermissionsCache,
+} from '@discordia/core';
+import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import type * as CoreNamespace from '@discordia/core';
 import type { MembershipEventListeners } from '@discordia/core';
 import { AppShell } from './AppShell';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
+import { managementContext } from '../test/roleFixtures';
 
 const auth = vi.hoisted(() => ({
   admin: false,
@@ -101,26 +108,38 @@ function LocationProbe() {
 
 function renderApp(initialEntry = `/servers/${server.id}`) {
   return render(
-    <DirectMessagesRealtimeProvider>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route path="servers/:serverId" element={<LocationProbe />} />
-            <Route path="app" element={<LocationProbe />} />
-            <Route path="messages/new/:recipientId" element={<LocationProbe />} />
-            <Route
-              path="messages"
-              element={
-                <>
-                  <LocationProbe />
-                  <DirectMessagesPage />
-                </>
-              }
-            />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    </DirectMessagesRealtimeProvider>,
+    <AuthContext.Provider
+      value={{
+        user: auth.user,
+        accessToken: null,
+        isAuthenticated: true,
+        login: vi.fn(),
+        logout: vi.fn(),
+        updateUser: vi.fn(),
+      }}
+    >
+      <DirectMessagesRealtimeProvider>
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="servers/:serverId" element={<LocationProbe />} />
+              <Route path="servers/:serverId/channels/:channelId" element={<LocationProbe />} />
+              <Route path="app" element={<LocationProbe />} />
+              <Route path="messages/new/:recipientId" element={<LocationProbe />} />
+              <Route
+                path="messages"
+                element={
+                  <>
+                    <LocationProbe />
+                    <DirectMessagesPage />
+                  </>
+                }
+              />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </DirectMessagesRealtimeProvider>
+    </AuthContext.Provider>,
   );
 }
 
@@ -153,6 +172,105 @@ describe('server leave flow', () => {
   let listedBans: Array<Record<string, unknown>>;
   let extraServers: Array<typeof server>;
   let listedChannels: Array<typeof channel>;
+  let canManagePermissions: boolean;
+
+  it('lets ADMINISTRATOR manage channel overrides and reorder while General and creation remain owner-only', async () => {
+    auth.admin = true;
+    canManagePermissions = true;
+    renderApp();
+    const user = userEvent.setup();
+    const options = await screen.findByRole('button', { name: 'Opciones de general' });
+    expect(screen.getByRole('link', { name: 'general' })).toHaveAttribute('draggable', 'true');
+    expect(screen.queryByRole('button', { name: /Crear canal en/ })).not.toBeInTheDocument();
+    await user.click(options);
+    await user.click(screen.getByRole('menuitem', { name: 'Editar canal' }));
+    expect(screen.getByRole('textbox', { name: 'Nombre del canal' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Eliminar canal' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Permisos' }));
+    await screen.findByRole('combobox', { name: 'Rol del servidor' });
+    expect(
+      within(screen.getByRole('group', { name: 'Enviar mensajes' })).getByRole('radio', {
+        name: 'Permitir',
+      }),
+    ).toBeEnabled();
+  });
+
+  it('does not expose channel configuration to ordinary members or MANAGE_ROLES alone', async () => {
+    renderApp();
+    const item = await screen.findByRole('link', { name: 'general' });
+    fireEvent.contextMenu(item);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Opciones de general' })).not.toBeInTheDocument();
+  });
+
+  it('protects permission drafts before normal server navigation and clears the old channel after confirmed exit', async () => {
+    auth.user.id = server.ownerId;
+    extraServers = [{ ...server, id: 'server-2', name: 'Otro servidor' }];
+    renderApp();
+    const user = userEvent.setup();
+    fireEvent.contextMenu(await screen.findByRole('link', { name: 'general' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Editar permisos' }));
+    await screen.findByRole('combobox', { name: 'Rol del servidor' });
+    await user.click(
+      within(screen.getByRole('group', { name: 'Enviar mensajes' })).getByRole('radio', {
+        name: 'Denegar',
+      }),
+    );
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await user.click(screen.getByRole('link', { name: 'Otro servidor' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+    expect(screen.getByRole('dialog', { name: 'Ajustes del canal' })).toBeVisible();
+    vi.mocked(window.confirm).mockReturnValue(true);
+    await user.click(screen.getByRole('link', { name: 'Otro servidor' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens both owner settings sections and reads overrides without mutating them', async () => {
+    auth.user.id = server.ownerId;
+    renderApp();
+    const user = userEvent.setup();
+    const item = await screen.findByRole('link', { name: 'general' });
+    fireEvent.contextMenu(item);
+    await user.click(screen.getByRole('menuitem', { name: 'Editar permisos' }));
+    const dialog = screen.getByRole('dialog', { name: 'Ajustes del canal' });
+    expect(within(dialog).getByRole('button', { name: 'Permisos' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(within(dialog).getByText(/vista avanzada todavía no está disponible/)).toBeVisible();
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    expect(item).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Opciones de general' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Editar canal' }));
+    expect(screen.getByRole('textbox', { name: 'Nombre del canal' })).toHaveValue('general');
+    expect(
+      vi
+        .mocked(global.fetch)
+        .mock.calls.some(([input]) =>
+          input.toString().includes('/channels/channel-1/permissions/batch'),
+        ),
+    ).toBe(false);
+  });
+
+  it('closes settings on channel and server navigation; normal clicks still select channels', async () => {
+    auth.user.id = server.ownerId;
+    extraServers = [{ ...server, id: 'server-2', name: 'Otro servidor' }];
+    renderApp();
+    const user = userEvent.setup();
+    const item = await screen.findByRole('link', { name: 'general' });
+    fireEvent.contextMenu(item);
+    await user.click(screen.getByRole('menuitem', { name: 'Editar canal' }));
+    await user.click(item);
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      `/servers/${server.id}/channels/${channel.id}`,
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.contextMenu(await screen.findByRole('link', { name: 'general' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Editar permisos' }));
+    await user.click(screen.getByRole('link', { name: 'Otro servidor' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
 
   it('opens a private chat from a member context menu without requesting ownership transfer', async () => {
     const user = userEvent.setup();
@@ -183,6 +301,8 @@ describe('server leave flow', () => {
   beforeEach(() => {
     auth.admin = false;
     auth.verifyOrder.mockReset().mockResolvedValue(true);
+    clearServerPermissionsCache();
+    canManagePermissions = false;
     auth.user.id = 'member-id';
     server.ownerId = 'owner-id';
     leaveStatus = 200;
@@ -209,6 +329,16 @@ describe('server leave flow', () => {
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
       if (url.endsWith('/servers/me')) return jsonResponse({ data: [server, ...extraServers] });
+      if (url.endsWith(`/servers/${server.id}/roles/management-context`))
+        return jsonResponse(managementContext(server.id));
+      if (url.endsWith(`/servers/${server.id}/permissions`))
+        return jsonResponse({
+          serverId: server.id,
+          permissions: [],
+          canManage: canManagePermissions,
+        });
+      if (url.endsWith(`/servers/${server.id}/channels/${channel.id}/permissions`))
+        return jsonResponse(channelPermissionsSnapshot(channel.id));
       if (url.includes('/direct-conversations?'))
         return jsonResponse({ items: [], nextCursor: null });
       if (url.includes('/direct-messages/blocks/'))
@@ -316,6 +446,21 @@ describe('server leave flow', () => {
       }
     },
   );
+
+  it('opens Roles from the server placeholder inside the existing settings dialog', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await user.click(await screen.findByRole('button', { name: /Canales y roles/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Ajustes del servidor' });
+    expect(within(dialog).getByRole('button', { name: 'Roles' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await within(dialog).findByRole('button', { name: /^Miembros/ });
+    expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
+    await user.click(within(dialog).getByRole('button', { name: 'General' }));
+    expect(within(dialog).getByRole('heading', { name: 'Menciones a roles' })).toBeVisible();
+  });
 
   it('refreshes shared channel order on focus and realtime notifications without polling', async () => {
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');

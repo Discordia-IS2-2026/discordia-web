@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import type { Channel } from '@discordia/core';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface ChannelTopicModalProps {
   channel: Channel;
@@ -9,6 +10,7 @@ interface ChannelTopicModalProps {
 
 export function ChannelTopicModal({ channel, onClose }: ChannelTopicModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const lightDismiss = useLightDismiss<HTMLDialogElement>(onClose);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -22,6 +24,7 @@ export function ChannelTopicModal({ channel, onClose }: ChannelTopicModalProps) 
 
   return (
     <dialog
+      {...lightDismiss}
       aria-labelledby="channel-topic-title"
       className="modal channel-topic-modal"
       onCancel={(event) => {

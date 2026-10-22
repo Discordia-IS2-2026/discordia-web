@@ -37,7 +37,7 @@ export interface ServerMembersPage {
 
 /**
  * Rol de un servidor (`GET /servers/{serverId}/roles`). `permissions` es el
- * catálogo de servidores (ADMINISTRATOR, VIEW_CHANNEL, SEND_MESSAGES,
+ * catálogo de servidores (ADMINISTRATOR, MANAGE_ROLES, CREATE_INVITES, VIEW_CHANNEL, SEND_MESSAGES,
  * CONNECT_VOICE, MENTION_ROLES, MENTION_EVERYONE).
  */
 export interface ServerRole {
@@ -50,8 +50,77 @@ export interface ServerRole {
   updatedAt: string;
 }
 
+export const SERVER_PERMISSIONS = [
+  'ADMINISTRATOR',
+  'MANAGE_ROLES',
+  'CREATE_INVITES',
+  'VIEW_CHANNEL',
+  'SEND_MESSAGES',
+  'CONNECT_VOICE',
+  'MENTION_ROLES',
+  'MENTION_EVERYONE',
+] as const;
+export type ServerPermission = (typeof SERVER_PERMISSIONS)[number];
+
+export interface RoleManagementCapabilities {
+  canEditPermissions: boolean;
+  selectablePermissions: string[];
+  requiredPermissions: string[];
+  canAssignToEligibleMembers: boolean;
+  canRemoveFromEligibleMembers: boolean;
+  canReorder: boolean;
+}
+
+export interface RoleManagementContext {
+  serverId: string;
+  defaultRoleId: string | null;
+  actor: {
+    isOwner: boolean;
+    hasAdministratorRole: boolean;
+    hasManageRolesPermission: boolean;
+    highestRolePosition: number | null;
+    canCreateRoles: boolean;
+    grantablePermissions: string[];
+    reorderablePositions: number[];
+  };
+  roles: (ServerRole & { assignedToActor: boolean; capabilities: RoleManagementCapabilities })[];
+}
+
 export interface ServerRolesResponse {
   data: ServerRole[];
+}
+
+export interface DefaultRoleResponse {
+  serverId: string;
+  defaultRoleId: string | null;
+}
+
+/** Direct MembershipRole assignments only; total is informational across pages. */
+export interface RoleMembersPage extends ServerMembersPage {
+  total: number;
+}
+
+export type MemberRoleUnavailableReason =
+  | 'MISSING_MANAGE_ROLES_PERMISSION'
+  | 'TARGET_PROTECTED'
+  | 'INSUFFICIENT_ROLE_HIERARCHY'
+  | 'ROLE_PERMISSIONS_OUT_OF_SCOPE'
+  | 'ROLE_ALREADY_ASSIGNED'
+  | 'ROLE_NOT_ASSIGNED';
+
+export interface MemberRolesContext {
+  serverId: string;
+  membershipId: string;
+  roles: {
+    roleId: string;
+    name: string;
+    position: number;
+    assigned: boolean;
+    canAssign: boolean;
+    canRemove: boolean;
+    assignUnavailableReason: MemberRoleUnavailableReason | null;
+    removeUnavailableReason: MemberRoleUnavailableReason | null;
+  }[];
 }
 
 /**
@@ -92,6 +161,32 @@ export interface Channel {
   categoryId: string | null;
   position: number;
   createdAt: string;
+}
+
+export interface ChannelRoleOverride {
+  channelId: string;
+  roleId: string;
+  name: string;
+  position: number;
+  configured: boolean;
+  allow: string[];
+  deny: string[];
+}
+
+export interface ChannelPermissionsSnapshot {
+  channelId: string;
+  channelType: ChannelType;
+  availablePermissions: string[];
+  version: number;
+  data: ChannelRoleOverride[];
+}
+
+export type ChannelPermissionChange =
+  { roleId: string; reset: true } | { roleId: string; allow: string[]; deny: string[] };
+
+export interface BatchChannelPermissionsInput {
+  expectedVersion: number;
+  changes: ChannelPermissionChange[];
 }
 
 export interface UpdateChannelInput {

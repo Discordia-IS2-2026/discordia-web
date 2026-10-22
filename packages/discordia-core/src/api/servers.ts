@@ -16,9 +16,106 @@ import type {
   UpdateChannelInput,
   ServerBansPage,
   ServerBan,
+  RoleManagementContext,
+  ServerRole,
+  MemberRolesContext,
+  ChannelPermissionsSnapshot,
+  BatchChannelPermissionsInput,
+  DefaultRoleResponse,
+  RoleMembersPage,
 } from '../types/server';
 
 export const serversApi = {
+  setDefaultRole: (serverId: string, roleId: string | null, signal?: AbortSignal) =>
+    apiClient.put<DefaultRoleResponse>(
+      `/servers/${encodeURIComponent(serverId)}/default-role`,
+      { roleId },
+      { headers: getAuthHeaders(), signal },
+    ),
+  deleteRole: (serverId: string, roleId: string, signal?: AbortSignal) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}`,
+      { headers: getAuthHeaders(), signal },
+    ),
+  listRoleMembers: (
+    serverId: string,
+    roleId: string,
+    cursor?: string,
+    signal?: AbortSignal,
+    limit = 50,
+  ) => {
+    const query = new URLSearchParams({ limit: String(limit) });
+    if (cursor) query.set('cursor', cursor);
+    return apiClient.get<RoleMembersPage>(
+      `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}/members?${query}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    );
+  },
+  getChannelPermissions: (serverId: string, channelId: string, signal?: AbortSignal) =>
+    apiClient.get<ChannelPermissionsSnapshot>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}/permissions`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
+  batchChannelPermissions: (
+    serverId: string,
+    channelId: string,
+    input: BatchChannelPermissionsInput,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.put<ChannelPermissionsSnapshot>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}/permissions/batch`,
+      input,
+      { headers: getAuthHeaders(), signal },
+    ),
+  reorderRoles: (serverId: string, roleIds: string[], signal?: AbortSignal) =>
+    apiClient.put<ServerRolesResponse>(
+      `/servers/${encodeURIComponent(serverId)}/roles/order`,
+      { roleIds },
+      { headers: getAuthHeaders(), signal },
+    ),
+  getMemberRoles: (serverId: string, membershipId: string, signal?: AbortSignal) =>
+    apiClient.get<MemberRolesContext>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles`,
+      { headers: getAuthHeaders(), signal },
+    ),
+  assignMemberRole: (
+    serverId: string,
+    membershipId: string,
+    roleId: string,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.put<void>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles/${encodeURIComponent(roleId)}`,
+      undefined,
+      { headers: getAuthHeaders(), signal },
+    ),
+  removeMemberRole: (
+    serverId: string,
+    membershipId: string,
+    roleId: string,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles/${encodeURIComponent(roleId)}`,
+      { headers: getAuthHeaders(), signal },
+    ),
+  getRoleManagementContext: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<RoleManagementContext>(
+      `/servers/${encodeURIComponent(serverId)}/roles/management-context`,
+      { headers: getAuthHeaders(), signal },
+    ),
+  createRole: (serverId: string, name: string) =>
+    apiClient.post<ServerRole>(
+      `/servers/${encodeURIComponent(serverId)}/roles`,
+      { name },
+      { headers: getAuthHeaders() },
+    ),
+  updateRolePermissions: (serverId: string, roleId: string, permissions: string[]) =>
+    apiClient.put<ServerRole>(
+      `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}/permissions`,
+      { permissions },
+      { headers: getAuthHeaders() },
+    ),
   reorderCategory: (serverId: string, categoryId: string, position: number) =>
     apiClient.patch<Category>(
       `/servers/${encodeURIComponent(serverId)}/categories/${encodeURIComponent(categoryId)}`,

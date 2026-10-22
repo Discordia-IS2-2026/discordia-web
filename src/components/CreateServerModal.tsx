@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getUserErrorMessage } from '@discordia/core';
 
 import type { Server } from '@discordia/core';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface CreateServerModalProps {
   onClose: () => void;
@@ -15,6 +16,14 @@ export function CreateServerModal({ onClose, onCreate, onCreated }: CreateServer
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const requestClose = useCallback(() => {
+    if (
+      !isLoading &&
+      (!name.trim() || window.confirm('Tenés cambios sin guardar. ¿Querés descartarlos?'))
+    )
+      onClose();
+  }, [isLoading, name, onClose]);
+  const lightDismiss = useLightDismiss<HTMLDivElement>(requestClose);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -23,23 +32,16 @@ export function CreateServerModal({ onClose, onCreate, onCreated }: CreateServer
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !isLoading) {
-        onClose();
+        requestClose();
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isLoading, onClose]);
+  }, [isLoading, requestClose]);
 
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.currentTarget === event.target && !isLoading) {
-          onClose();
-        }
-      }}
-    >
+    <div className="modal-backdrop" {...lightDismiss}>
       <section
         aria-labelledby="create-server-title"
         aria-modal="true"
@@ -69,9 +71,7 @@ export function CreateServerModal({ onClose, onCreate, onCreated }: CreateServer
               const server = await onCreate(trimmedName);
               onCreated(server);
             } catch (caughtError) {
-              setError(
-                getUserErrorMessage(caughtError, 'Ocurrió un error al crear el servidor.'),
-              );
+              setError(getUserErrorMessage(caughtError, 'Ocurrió un error al crear el servidor.'));
               setIsLoading(false);
             }
           }}
@@ -96,7 +96,7 @@ export function CreateServerModal({ onClose, onCreate, onCreated }: CreateServer
             <button
               className="secondary-button"
               disabled={isLoading}
-              onClick={onClose}
+              onClick={requestClose}
               type="button"
             >
               Cancelar

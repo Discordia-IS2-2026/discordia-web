@@ -74,7 +74,19 @@ export { clearServerMembersCache, useServerMembers } from './servers/useServerMe
 export type { UseServerMembersResult } from './servers/useServerMembers';
 export { clearServerRolesCache, useServerRoles } from './servers/useServerRoles';
 export type { UseServerRolesResult } from './servers/useServerRoles';
-export { clearServerPermissionsCache, useServerPermissions } from './servers/useServerPermissions';
+export { useRoleManagement, getRoleManagementErrorMessage } from './servers/useRoleManagement';
+export { useMemberRoles } from './servers/useMemberRoles';
+export { useRoleMembers } from './servers/useRoleMembers';
+export {
+  isRoleOrderAllowed,
+  moveRoleInAllowedSlots,
+  roleManagementRevision,
+} from './servers/roleOrder';
+export {
+  clearServerPermissionsCache,
+  refreshServerPermissions,
+  useServerPermissions,
+} from './servers/useServerPermissions';
 export type { UseServerPermissionsResult } from './servers/useServerPermissions';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
@@ -169,3 +181,23 @@ export type {
   UnreadState,
 } from './realtime/unreadReducer';
 export { timeuuidToMillis } from './realtime/timeuuid';
+export { useChannelPermissions } from './servers/useChannelPermissions';
+export {
+  permissionDecision,
+  changePermissionDecision,
+  draftOverride,
+  channelPermissionChanges,
+  channelPermissionsValidation,
+  hasUnknownChannelPermissions,
+} from './servers/channelPermissionDrafts';
+export type {
+  PermissionDecision,
+  ChannelPermissionDraft,
+  ChannelPermissionDrafts,
+} from './servers/channelPermissionDrafts';
+export type {
+  ChannelRoleOverride,
+  ChannelPermissionsSnapshot,
+  ChannelPermissionChange,
+  BatchChannelPermissionsInput,
+} from './types/server';

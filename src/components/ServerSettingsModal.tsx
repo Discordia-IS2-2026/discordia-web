@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { clearServerPermissionsCache, getUserErrorMessage, serversApi } from '@discordia/core';
 import type { DefaultPermissions, ServerSummary } from '@discordia/core';
+import { ServerRolesSettings } from './roles/ServerRolesSettings';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface ServerSettingsModalProps {
   server: ServerSummary;
@@ -11,6 +13,7 @@ interface ServerSettingsModalProps {
   onLeave?: () => void;
   onOpenBans?: () => void;
   onOpenOwnershipTransfers: () => void;
+  initialSection?: 'general' | 'roles';
 }
 
 /**
@@ -30,15 +33,25 @@ export function ServerSettingsModal({
   onLeave,
   onOpenBans,
   onOpenOwnershipTransfers,
+  initialSection = 'general',
 }: ServerSettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  // Capture the opener before React applies autoFocus inside the new dialog.
+  const previousFocusRef = useRef(document.activeElement);
   const [permissions, setPermissions] = useState<DefaultPermissions | null>(null);
   const [permissionsError, setPermissionsError] = useState<string | null>(null);
   const [isSavingPermissions, setIsSavingPermissions] = useState(false);
+  const [section, setSection] = useState(initialSection);
+  const rolesLeaveGuard = useRef<() => boolean>(() => true);
+  const requestClose = () => {
+    if (isSavingPermissions) return;
+    if (section !== 'roles' || rolesLeaveGuard.current()) onClose();
+  };
+  const lightDismiss = useLightDismiss<HTMLDialogElement>(requestClose);
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    const previousFocus = document.activeElement;
+    const previousFocus = previousFocusRef.current;
     dialog?.showModal();
     return () => {
       dialog?.close();
@@ -93,113 +106,141 @@ export function ServerSettingsModal({
 
   return (
     <dialog
+      {...lightDismiss}
       ref={dialogRef}
-      className="modal server-settings-modal"
+      className={`modal server-settings-modal${section === 'roles' ? ' roles-settings-modal' : ''}`}
       aria-labelledby="server-settings-title"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        requestClose();
       }}
     >
       <h2 id="server-settings-title">Ajustes del servidor</h2>
       <p>{server.name}</p>
-      <section className="ownership-settings-zone" aria-labelledby="mention-roles-settings-title">
-        <h3 id="mention-roles-settings-title">Menciones a roles</h3>
-        <p>
-          Permite que cualquier miembro mencione un rol con <code>@rol</code> y notifique a todos
-          sus integrantes. Si lo desactivás, solo podrán hacerlo quienes tengan el permiso por
-          alguno de sus roles.
-        </p>
-        {permissions ? (
-          <label className="settings-toggle">
-            <input
-              checked={mentionRolesAllowed}
-              disabled={!permissions.canManage || isSavingPermissions}
-              onChange={(event) => void setDefaultPermission('MENTION_ROLES', event.target.checked)}
-              type="checkbox"
-            />
-            <span>Permitir que los miembros mencionen roles</span>
-          </label>
-        ) : (
-          !permissionsError && <p role="status">Cargando permisos…</p>
-        )}
-        {isSavingPermissions && <p role="status">Guardando…</p>}
-        {permissionsError && (
-          <p className="message-error" role="alert">
-            {permissionsError}
-          </p>
-        )}
-        {permissions && !permissions.canManage && (
-          <p className="settings-hint">
-            Solo el dueño o un administrador puede cambiar esta opción.
-          </p>
-        )}
-      </section>
-      <section
-        className="ownership-settings-zone"
-        aria-labelledby="mention-everyone-settings-title"
-      >
-        <h3 id="mention-everyone-settings-title">Menciones a todo el servidor</h3>
-        <p>
-          Permite que cualquier miembro mencione a todo el servidor con <code>@everyone</code> y
-          notifique a todos los miembros. Está apagado por defecto: solo el dueño, los
-          administradores y quienes lo tengan por un rol pueden usarlo hasta que lo actives.
-        </p>
-        {permissions && (
-          <label className="settings-toggle">
-            <input
-              checked={mentionEveryoneAllowed}
-              disabled={!permissions.canManage || isSavingPermissions}
-              onChange={(event) =>
-                void setDefaultPermission('MENTION_EVERYONE', event.target.checked)
-              }
-              type="checkbox"
-            />
-            <span>Permitir que los miembros mencionen a todo el servidor</span>
-          </label>
-        )}
-      </section>
-      <section className="ownership-settings-zone" aria-labelledby="ownership-settings-title">
-        <h3 id="ownership-settings-title">Transferencias de propiedad</h3>
-        <p>Revisa las solicitudes pendientes enviadas o recibidas para este servidor.</p>
-        <button className="secondary-button" onClick={onOpenOwnershipTransfers} type="button">
-          Ver transferencias pendientes
+      <nav className="server-settings-tabs" aria-label="Configuración del servidor">
+        <button
+          className="secondary-button"
+          type="button"
+          aria-pressed={section === 'general'}
+          onClick={() => {
+            if (section !== 'roles' || rolesLeaveGuard.current()) setSection('general');
+          }}
+        >
+          General
         </button>
-      </section>
-      {isOwner && onOpenBans && (
-        <section className="ownership-settings-zone" aria-labelledby="server-bans-settings-title">
-          <h3 id="server-bans-settings-title">Vetos</h3>
-          <p>Revisa quiénes están vetados en este servidor y levanta vetos.</p>
-          <button className="secondary-button" onClick={onOpenBans} type="button">
-            Ver vetados
-          </button>
-        </section>
+        <button
+          className="secondary-button"
+          type="button"
+          aria-pressed={section === 'roles'}
+          onClick={() => setSection('roles')}
+        >
+          Roles
+        </button>
+      </nav>
+      {section === 'roles' && (
+        <ServerRolesSettings key={server.id} serverId={server.id} leaveGuard={rolesLeaveGuard} />
       )}
-      {isOwner ? (
-        <section className="channel-danger-zone" aria-labelledby="server-deletion-title">
-          <h3 id="server-deletion-title">Eliminar servidor</h3>
+      <div hidden={section !== 'general'}>
+        <section className="ownership-settings-zone" aria-labelledby="mention-roles-settings-title">
+          <h3 id="mention-roles-settings-title">Menciones a roles</h3>
           <p>
-            Elimina este servidor y sus canales de forma permanente. Esta acción no se puede
-            deshacer.
+            Permite que cualquier miembro mencione un rol con <code>@rol</code> y notifique a todos
+            sus integrantes. Si lo desactivás, solo podrán hacerlo quienes tengan el permiso por
+            alguno de sus roles.
           </p>
-          <button className="danger-button" onClick={onDelete} type="button">
-            Eliminar servidor
+          {permissions ? (
+            <label className="settings-toggle">
+              <input
+                checked={mentionRolesAllowed}
+                disabled={!permissions.canManage || isSavingPermissions}
+                onChange={(event) =>
+                  void setDefaultPermission('MENTION_ROLES', event.target.checked)
+                }
+                type="checkbox"
+              />
+              <span>Permitir que los miembros mencionen roles</span>
+            </label>
+          ) : (
+            !permissionsError && <p role="status">Cargando permisos…</p>
+          )}
+          {isSavingPermissions && <p role="status">Guardando…</p>}
+          {permissionsError && (
+            <p className="message-error" role="alert">
+              {permissionsError}
+            </p>
+          )}
+          {permissions && !permissions.canManage && (
+            <p className="settings-hint">
+              Solo el dueño o un administrador puede cambiar esta opción.
+            </p>
+          )}
+        </section>
+        <section
+          className="ownership-settings-zone"
+          aria-labelledby="mention-everyone-settings-title"
+        >
+          <h3 id="mention-everyone-settings-title">Menciones a todo el servidor</h3>
+          <p>
+            Permite que cualquier miembro mencione a todo el servidor con <code>@everyone</code> y
+            notifique a todos los miembros. Está apagado por defecto: solo el dueño, los
+            administradores y quienes lo tengan por un rol pueden usarlo hasta que lo actives.
+          </p>
+          {permissions && (
+            <label className="settings-toggle">
+              <input
+                checked={mentionEveryoneAllowed}
+                disabled={!permissions.canManage || isSavingPermissions}
+                onChange={(event) =>
+                  void setDefaultPermission('MENTION_EVERYONE', event.target.checked)
+                }
+                type="checkbox"
+              />
+              <span>Permitir que los miembros mencionen a todo el servidor</span>
+            </label>
+          )}
+        </section>
+        <section className="ownership-settings-zone" aria-labelledby="ownership-settings-title">
+          <h3 id="ownership-settings-title">Transferencias de propiedad</h3>
+          <p>Revisa las solicitudes pendientes enviadas o recibidas para este servidor.</p>
+          <button className="secondary-button" onClick={onOpenOwnershipTransfers} type="button">
+            Ver transferencias pendientes
           </button>
         </section>
-      ) : (
-        <section className="leave-server-zone" aria-labelledby="leave-server-section-title">
-          <h3 id="leave-server-section-title">Abandonar servidor</h3>
-          <p>
-            Dejarás de tener acceso a sus canales, pero el servidor seguirá disponible para sus
-            miembros.
-          </p>
-          <button className="leave-server-button" onClick={onLeave} type="button">
-            Abandonar servidor
-          </button>
-        </section>
-      )}
+        {isOwner && onOpenBans && (
+          <section className="ownership-settings-zone" aria-labelledby="server-bans-settings-title">
+            <h3 id="server-bans-settings-title">Vetos</h3>
+            <p>Revisa quiénes están vetados en este servidor y levanta vetos.</p>
+            <button className="secondary-button" onClick={onOpenBans} type="button">
+              Ver vetados
+            </button>
+          </section>
+        )}
+        {isOwner ? (
+          <section className="channel-danger-zone" aria-labelledby="server-deletion-title">
+            <h3 id="server-deletion-title">Eliminar servidor</h3>
+            <p>
+              Elimina este servidor y sus canales de forma permanente. Esta acción no se puede
+              deshacer.
+            </p>
+            <button className="danger-button" onClick={onDelete} type="button">
+              Eliminar servidor
+            </button>
+          </section>
+        ) : (
+          <section className="leave-server-zone" aria-labelledby="leave-server-section-title">
+            <h3 id="leave-server-section-title">Abandonar servidor</h3>
+            <p>
+              Dejarás de tener acceso a sus canales, pero el servidor seguirá disponible para sus
+              miembros.
+            </p>
+            <button className="leave-server-button" onClick={onLeave} type="button">
+              Abandonar servidor
+            </button>
+          </section>
+        )}
+      </div>
       <div className="modal-actions">
-        <button autoFocus className="secondary-button" onClick={onClose} type="button">
+        <button autoFocus className="secondary-button" onClick={requestClose} type="button">
           Cerrar
         </button>
       </div>

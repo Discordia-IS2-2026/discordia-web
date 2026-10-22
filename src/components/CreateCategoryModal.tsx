@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getUserErrorMessage } from '@discordia/core';
 
 import type { Category, CreateCategoryInput } from '@discordia/core';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface CreateCategoryModalProps {
   onClose: () => void;
@@ -16,6 +17,14 @@ export function CreateCategoryModal({ onClose, onCreate, onCreated }: CreateCate
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const requestClose = () => {
+    if (
+      !savingRef.current &&
+      (!name.trim() || window.confirm('Tenés cambios sin guardar. ¿Querés descartarlos?'))
+    )
+      onClose();
+  };
+  const lightDismiss = useLightDismiss<HTMLDialogElement>(requestClose);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -29,12 +38,13 @@ export function CreateCategoryModal({ onClose, onCreate, onCreated }: CreateCate
 
   return (
     <dialog
+      {...lightDismiss}
       aria-labelledby="create-category-title"
       className="modal create-category-modal"
       ref={dialogRef}
       onCancel={(event) => {
         event.preventDefault();
-        if (!savingRef.current) onClose();
+        requestClose();
       }}
     >
       <h2 id="create-category-title">Crear categoría</h2>
@@ -54,9 +64,7 @@ export function CreateCategoryModal({ onClose, onCreate, onCreated }: CreateCate
           try {
             onCreated(await onCreate({ name: trimmedName }));
           } catch (caughtError) {
-            setError(
-              getUserErrorMessage(caughtError, 'No se pudo crear la categoría.'),
-            );
+            setError(getUserErrorMessage(caughtError, 'No se pudo crear la categoría.'));
           } finally {
             savingRef.current = false;
             setIsSaving(false);
@@ -80,7 +88,12 @@ export function CreateCategoryModal({ onClose, onCreate, onCreated }: CreateCate
           </p>
         )}
         <div className="modal-actions">
-          <button className="secondary-button" disabled={isSaving} onClick={onClose} type="button">
+          <button
+            className="secondary-button"
+            disabled={isSaving}
+            onClick={requestClose}
+            type="button"
+          >
             Cancelar
           </button>
           <button className="primary-button" disabled={isSaving || !name.trim()} type="submit">

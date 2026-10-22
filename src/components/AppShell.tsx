@@ -16,6 +16,7 @@ import {
   useMembershipEvents,
   useMentionNotifications,
   useUnread,
+  useServerPermissions,
 } from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import type {
@@ -35,6 +36,7 @@ import { CreateServerModal } from './CreateServerModal';
 import { DeleteChannelModal } from './DeleteChannelModal';
 import { DeleteServerModal } from './DeleteServerModal';
 import { EditChannelModal } from './EditChannelModal';
+import type { ChannelSettingsSection } from './ChannelContextMenu';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MembersSidebar } from './MembersSidebar';
@@ -65,9 +67,15 @@ function AppShellContent() {
   const { mentions, dismiss } = useMentionNotifications();
   const { totalMentionCount } = useUnread();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+  const [serverSettingsSection, setServerSettingsSection] = useState<'general' | 'roles'>(
+    'general',
+  );
   const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
   const [leavingServer, setLeavingServer] = useState<ServerSummary | null>(null);
   const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
+  const channelLeaveGuard = useRef<() => boolean>(() => true);
+  const [channelSettingsSection, setChannelSettingsSection] =
+    useState<ChannelSettingsSection>('general');
   const [deletingChannel, setDeletingChannel] = useState<Channel | null>(null);
   const [servers, setServers] = useState<ServerSummary[]>([]);
   const [isServersLoading, setIsServersLoading] = useState(true);
@@ -94,12 +102,28 @@ function AppShellContent() {
   const serverRoute = useMatch('/servers/:serverId/*');
   const isDirectMessages = Boolean(useMatch('/messages/*'));
   const serverId = serverRoute?.params.serverId;
+  const channelRoute = useMatch('/servers/:serverId/channels/:channelId');
+  const selectedChannelId = channelRoute?.params.channelId;
+  useEffect(() => {
+    setEditingChannel(null);
+    setDeletingChannel(null);
+  }, [selectedChannelId]);
   useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
   const currentServer = servers.find((server) => server.id === serverId);
+  const channelAuthority = useServerPermissions(serverId);
+  const canEditChannels = Boolean(currentServer && currentServer.ownerId === user?.id);
+  const canManageChannelPermissions =
+    canEditChannels ||
+    (!channelAuthority.isLoading &&
+      !channelAuthority.error &&
+      channelAuthority.permissions?.serverId === serverId &&
+      channelAuthority.permissions?.canManage === true);
   const displayedServer =
     currentServer ??
-    (serverId ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' } : undefined);
+    (serverId
+      ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' }
+      : undefined);
 
   const loadServers = useCallback(async (signal?: AbortSignal) => {
     setIsServersLoading(true);
@@ -139,32 +163,37 @@ function AppShellContent() {
     [navigate, setServerStatus],
   );
 
-  const loadChannels = useCallback(async (selectedServerId: string, signal?: AbortSignal) => {
-    setIsChannelsLoading(true);
-    setChannelsError(null);
-    setChannels([]);
-    setCategories([]);
-
-    try {
-      const [loadedChannels, loadedCategories] = await Promise.all([
-        serversApi.listChannels(selectedServerId, signal),
-        serversApi.listCategories(selectedServerId, signal),
-      ]);
-      if (signal?.aborted) return;
-      setChannels(loadedChannels);
-      setCategories(loadedCategories);
-    } catch (error) {
-      if (signal?.aborted) return;
+  const loadChannels = useCallback(
+    async (selectedServerId: string, signal?: AbortSignal) => {
+      setIsChannelsLoading(true);
+      setChannelsError(null);
       setChannels([]);
-      if (isServerSuspendedError(error)) {
-        leaveSuspendedServer(selectedServerId);
-        return;
+      setCategories([]);
+
+      try {
+        const [loadedChannels, loadedCategories] = await Promise.all([
+          serversApi.listChannels(selectedServerId, signal),
+          serversApi.listCategories(selectedServerId, signal),
+        ]);
+        if (signal?.aborted) return;
+        setChannels(loadedChannels);
+        setCategories(loadedCategories);
+      } catch (error) {
+        if (signal?.aborted) return;
+        setChannels([]);
+        if (isServerSuspendedError(error)) {
+          leaveSuspendedServer(selectedServerId);
+          return;
+        }
+        setChannelsError(
+          getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'),
+        );
+      } finally {
+        if (!signal?.aborted) setIsChannelsLoading(false);
       }
-      setChannelsError(getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'));
-    } finally {
-      if (!signal?.aborted) setIsChannelsLoading(false);
-    }
-  }, [leaveSuspendedServer]);
+    },
+    [leaveSuspendedServer],
+  );
 
   // Nadie puede estar adentro de un servidor suspendido (también si se llega por URL).
   const isCurrentServerSuspended = currentServer?.status === 'suspended';
@@ -329,7 +358,17 @@ function AppShellContent() {
           onCreateCategory={
             currentServer?.ownerId === user?.id ? () => setIsCreateCategoryOpen(true) : undefined
           }
-          onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
+          onEditChannel={
+            canEditChannels || canManageChannelPermissions
+              ? (channel, section = 'general') => {
+                  if (channel.serverId !== serverId) return;
+                  if (editingChannel && !channelLeaveGuard.current()) return;
+                  setChannelSettingsSection(section);
+                  setEditingChannel(channel);
+                }
+              : undefined
+          }
+          canEditChannels={canEditChannels}
           onMoveChannel={
             currentServer?.ownerId === user?.id
               ? async (movedChannel, categoryId, position) => {
@@ -364,7 +403,22 @@ function AppShellContent() {
           }
           onRetry={() => serverId && void loadChannels(serverId)}
           server={displayedServer}
-          onOpenSettings={currentServer ? () => setIsServerSettingsOpen(true) : undefined}
+          onOpenSettings={
+            currentServer
+              ? () => {
+                  setServerSettingsSection('general');
+                  setIsServerSettingsOpen(true);
+                }
+              : undefined
+          }
+          onOpenRoles={
+            currentServer
+              ? () => {
+                  setServerSettingsSection('roles');
+                  setIsServerSettingsOpen(true);
+                }
+              : undefined
+          }
           serverId={serverId}
         />
       )}
@@ -412,6 +466,8 @@ function AppShellContent() {
 
       {isServerSettingsOpen && currentServer && (
         <ServerSettingsModal
+          key={currentServer.id}
+          initialSection={serverSettingsSection}
           isOwner={currentServer.ownerId === user?.id}
           server={currentServer}
           onClose={() => setIsServerSettingsOpen(false)}
@@ -532,6 +588,10 @@ function AppShellContent() {
         <EditChannelModal
           key={editingChannel.id}
           channel={editingChannel}
+          canEditGeneral={canEditChannels}
+          canEditPermissions={canManageChannelPermissions}
+          leaveGuard={channelLeaveGuard}
+          initialSection={channelSettingsSection}
           categories={categories}
           onClose={() => setEditingChannel(null)}
           onDelete={() => {
@@ -541,7 +601,7 @@ function AppShellContent() {
           onSave={(input) =>
             serversApi.updateChannel(editingChannel.serverId, editingChannel.id, input)
           }
-          onSaved={(updatedChannel) => {
+          onSaved={(updatedChannel, keepOpen) => {
             setChannels((currentChannels) =>
               currentChannels.map((channel) => {
                 if (channel.serverId !== updatedChannel.serverId) return channel;
@@ -556,7 +616,9 @@ function AppShellContent() {
                 return channel;
               }),
             );
-            setEditingChannel((current) => (current?.id === updatedChannel.id ? null : current));
+            setEditingChannel((current) =>
+              current?.id === updatedChannel.id ? (keepOpen ? updatedChannel : null) : current,
+            );
           }}
         />
       )}
@@ -566,6 +628,7 @@ function AppShellContent() {
           key={deletingChannel.id}
           channel={deletingChannel}
           onClose={() => {
+            setChannelSettingsSection('general');
             setEditingChannel(deletingChannel);
             setDeletingChannel(null);
           }}

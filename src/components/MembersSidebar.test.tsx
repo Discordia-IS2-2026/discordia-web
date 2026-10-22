@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -527,6 +527,16 @@ describe('MembersSidebar', () => {
   });
 
   it('loads roles only for the open recipient, discards stale responses and closes submenus before the member menu', async () => {
+    const focusFrames = new Map<number, FrameRequestCallback>();
+    let nextFrame = 0;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      const id = ++nextFrame;
+      focusFrames.set(id, callback);
+      return id;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      focusFrames.delete(id);
+    });
     mocks.listMembers.mockResolvedValue({
       data: [member('first', memberId), member('second', secondMemberId)],
       nextCursor: null,
@@ -569,6 +579,15 @@ describe('MembersSidebar', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('menuitem', { name: /^Dar rol/ }));
     expect(screen.getByRole('menuitem', { name: 'Lector' })).toBeVisible();
+    const submenuBack = screen.getByRole('menuitem', { name: '← Volver' });
+    expect(submenuBack).toHaveFocus();
+    // The parent's delayed initial focus must not steal focus from the submenu.
+    act(() => {
+      const callbacks = [...focusFrames.values()];
+      focusFrames.clear();
+      callbacks.forEach((callback) => callback(0));
+    });
+    expect(submenuBack).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu', { name: 'Dar rol' })).not.toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: /^Dar rol/ })).toHaveFocus();

@@ -136,9 +136,10 @@ export function MembersSidebar({
 
     const origin = menuOriginRef.current;
     const menu = contextMenuRef.current;
-    const focusFrame = window.requestAnimationFrame(() =>
-      (contextActionRef.current ?? menu)?.focus(),
-    );
+    const focusFrame = window.requestAnimationFrame(() => {
+      // A submenu may have taken focus before this initial frame runs.
+      if (!menu?.contains(document.activeElement)) (contextActionRef.current ?? menu)?.focus();
+    });
     const closeOnPointer = (event: MouseEvent) => {
       if (!contextMenuRef.current?.contains(event.target as Node)) setContextMenu(null);
     };

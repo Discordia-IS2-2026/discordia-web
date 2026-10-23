@@ -117,10 +117,9 @@ export function DirectBlockActions({
   );
   useEffect(() => setConfirmation(null), [scope]);
   const confirming = confirmation?.scope === scope && confirmation.blocked === block.blocked;
-  // Only offer a member action once its actual block state is known.
-  // Reopening the context menu mounts this control again and retries the lookup.
+  // Keep the menu row visible while loading so the other actions do not move.
   const checking = block.blocked === null || block.canSend === null;
-  if (!block.enabled || (inMenu && checking)) return null;
+  if (!block.enabled) return null;
   return (
     <div className={`direct-block-control${inMenu ? ' direct-block-control-menu' : ''}`}>
       <button

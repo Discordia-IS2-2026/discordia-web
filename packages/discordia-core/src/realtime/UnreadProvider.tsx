@@ -341,14 +341,21 @@ export function UnreadProvider({
 
       const previous = stateRef.current.directReadUpTo.get(conversationId);
       const applied = ackDirectWatermark(stateRef.current, conversationId, lastMessageId);
+      const latest = stateRef.current.directs.get(conversationId);
+      const partial = latest && applied !== undefined && Date.parse(latest.lastMessageAt) > applied;
       dispatch({ type: 'ackDirect', conversationId, lastMessageId });
 
-      apiRef.current.ackDirect(conversationId, lastMessageId).catch((error: unknown) => {
-        logError('could not mark the conversation as read', error);
-        ackedDirectRef.current.delete(conversationId);
-        dispatch({ type: 'ackDirectFailed', conversationId, applied, previous });
-        refresh();
-      });
+      apiRef.current
+        .ackDirect(conversationId, lastMessageId)
+        .then(() => {
+          if (partial) refresh(); // Reconcile the exact remaining count from the server.
+        })
+        .catch((error: unknown) => {
+          logError('could not mark the conversation as read', error);
+          ackedDirectRef.current.delete(conversationId);
+          dispatch({ type: 'ackDirectFailed', conversationId, applied, previous });
+          refresh();
+        });
     },
     [refresh],
   );
@@ -372,10 +379,18 @@ export function UnreadProvider({
     setActiveChannelId(channelId);
   }, []);
 
-  const setActiveConversation = useCallback((conversationId: string | null) => {
-    activeConversationRef.current = conversationId;
-    setActiveConversationId(conversationId);
-  }, []);
+  const setActiveConversation = useCallback(
+    (conversationId: string | null) => {
+      const previous = activeConversationRef.current;
+      activeConversationRef.current = conversationId;
+      setActiveConversationId(conversationId);
+      // Activity may have arrived while open, before the view's debounced ack.
+      // Recover its persisted unread state if the user leaves before reading it.
+      if (previous && previous !== conversationId && userIdRef.current && isVisibleRef.current())
+        refresh();
+    },
+    [refresh],
+  );
 
   const value = useMemo<UnreadContextValue>(() => {
     const mentionsByServer = serverMentionCounts(state, activeChannelId);

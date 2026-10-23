@@ -42,6 +42,7 @@ export function EditChannelModal({
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const savingRef = useRef(false);
   const previousFocusRef = useRef(document.activeElement);
   const mounted = useRef(true);
@@ -62,6 +63,7 @@ export function EditChannelModal({
     const dialog = dialogRef.current;
     const previousFocus = previousFocusRef.current;
     dialog?.showModal();
+    closeRef.current?.focus();
     return () => {
       mounted.current = false;
       dialog?.close();
@@ -306,7 +308,7 @@ export function EditChannelModal({
       </div>
       <div className="modal-actions">
         <button
-          autoFocus
+          ref={closeRef}
           className="secondary-button"
           type="button"
           disabled={busy}

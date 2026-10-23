@@ -159,21 +159,51 @@ describe('Web recipient blocks', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('hides lookup failures in member menus and retries when the menu reopens', async () => {
+  it.each([false, true])(
+    'keeps the member action visible while loading its block state (%s)',
+    async (isBlocked) => {
+      let finish!: (response: Response) => void;
+      delayedLookup = new Promise((resolve) => {
+        finish = resolve;
+      });
+      render(<DirectBlockControl actorId={A} userId={B} inMenu />);
+      const action = screen.getByRole('menuitem', { name: 'Cargando bloqueo…' });
+      expect(action).toBeVisible();
+      expect(action).toBeDisabled();
+      expect(action).toHaveAttribute('aria-busy', 'true');
+      fireEvent.click(action);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(fetch).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        finish(json({ blocked: isBlocked, canSend: !isBlocked }));
+      });
+      expect(
+        screen.getByRole('menuitem', {
+          name: isBlocked ? 'Desbloquear usuario' : 'Bloquear usuario',
+        }),
+      ).toBe(action);
+      expect(action).toBeEnabled();
+      expect(action).toHaveAttribute('aria-busy', 'false');
+      expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method === 'GET')).toBe(true);
+    },
+  );
+
+  it('keeps failed lookups visible in member menus and retries without reopening', async () => {
     failLookup = true;
-    let view!: ReturnType<typeof render>;
-    await act(async () => {
-      view = render(<DirectBlockControl actorId={A} userId={B} inMenu />);
-    });
-    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.queryByText('Reintentar consulta')).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    render(<DirectBlockControl actorId={A} userId={B} inMenu />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo consultar el bloqueo.');
+    const action = screen.getByRole('menuitem', { name: 'Reintentar consulta' });
+    expect(action).toBeEnabled();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(1);
 
-    view.unmount();
     failLookup = false;
-    render(<DirectBlockControl actorId={A} userId={B} inMenu />);
-    expect(await screen.findByRole('menuitem', { name: 'Bloquear usuario' })).toBeEnabled();
+    await user.click(action);
+    expect(await screen.findByRole('menuitem', { name: 'Bloquear usuario' })).toBe(action);
+    expect(action).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(vi.mocked(fetch).mock.calls.every(([, init]) => init?.method === 'GET')).toBe(true);
   });

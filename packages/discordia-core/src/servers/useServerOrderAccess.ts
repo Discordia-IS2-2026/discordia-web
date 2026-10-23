@@ -40,10 +40,14 @@ export function useServerOrderAccess(serverId: string | undefined, ownerId: stri
     const refresh = () => {
       void verify(controller.signal).catch(() => {});
     };
-    if (typeof window !== 'undefined') window.addEventListener('focus', refresh);
+    const canListen =
+      typeof window !== 'undefined' &&
+      typeof window.addEventListener === 'function' &&
+      typeof window.removeEventListener === 'function';
+    if (canListen) window.addEventListener('focus', refresh);
     return () => {
       controller.abort();
-      if (typeof window !== 'undefined') window.removeEventListener('focus', refresh);
+      if (canListen) window.removeEventListener('focus', refresh);
     };
   }, [verify]);
 

@@ -127,4 +127,41 @@ describe('current server order administration', () => {
     act(() => window.dispatchEvent(new Event('focus')));
     await waitFor(() => expect(hook.result.current.canReorder).toBe(false));
   });
+
+  it.each([
+    { add: false, remove: false },
+    { add: true, remove: false },
+    { add: false, remove: true },
+  ])('works without browser focus APIs (add: $add, remove: $remove)', async ({ add, remove }) => {
+    const originalAdd = Object.getOwnPropertyDescriptor(window, 'addEventListener');
+    const originalRemove = Object.getOwnPropertyDescriptor(window, 'removeEventListener');
+    const addListener = vi.fn();
+    const removeListener = vi.fn();
+    const lookup = vi
+      .spyOn(serversApi, 'getDefaultPermissions')
+      .mockResolvedValue(permissions(true));
+    Object.defineProperty(window, 'addEventListener', {
+      configurable: true,
+      value: add ? addListener : undefined,
+    });
+    Object.defineProperty(window, 'removeEventListener', {
+      configurable: true,
+      value: remove ? removeListener : undefined,
+    });
+    try {
+      const hook = setup();
+      await waitFor(() => expect(hook.result.current.canReorder).toBe(true));
+      expect(lookup).toHaveBeenCalledTimes(1);
+      const signal = lookup.mock.calls[0]![1];
+      hook.unmount();
+      expect(signal?.aborted).toBe(true);
+      expect(addListener).not.toHaveBeenCalled();
+      expect(removeListener).not.toHaveBeenCalled();
+    } finally {
+      if (originalAdd) Object.defineProperty(window, 'addEventListener', originalAdd);
+      else Reflect.deleteProperty(window, 'addEventListener');
+      if (originalRemove) Object.defineProperty(window, 'removeEventListener', originalRemove);
+      else Reflect.deleteProperty(window, 'removeEventListener');
+    }
+  });
 });

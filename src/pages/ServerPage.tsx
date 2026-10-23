@@ -6,12 +6,41 @@ import { MessageSearchPanel } from '../components/messaging/MessageSearch';
 
 export function ServerPage() {
   const { serverId, channelId } = useParams();
-  const { channels, servers, deniedChannelIds, onChannelAccessDenied } = useAppShell();
+  const {
+    channels,
+    servers,
+    deniedChannelIds,
+    onChannelAccessDenied,
+    hasChannelsSnapshot,
+    channelsRevision,
+    channelsError,
+    isChannelsRefreshing,
+    reloadChannels,
+  } = useAppShell();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const channel = channelId ? channels.find((item) => item.id === channelId) : undefined;
 
   if (serverId && channelId && deniedChannelIds?.includes(channelId)) {
+    return <Navigate to={`/servers/${encodeURIComponent(serverId)}`} replace />;
+  }
+  if (channelId && hasChannelsSnapshot === false) {
+    return (
+      <div className="message-empty" role={channelsError ? 'alert' : 'status'}>
+        <p>{channelsError ?? 'Cargando los canales disponibles…'}</p>
+        {channelsError && (
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => void reloadChannels?.()}
+          >
+            Reintentar
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (serverId && channelId && !channel) {
     return <Navigate to={`/servers/${encodeURIComponent(serverId)}`} replace />;
   }
 
@@ -52,6 +81,9 @@ export function ServerPage() {
         channelId={channelId}
         key={`${serverId}:${channelId}`}
         serverId={serverId}
+        permissionsRevision={channelsRevision}
+        permissionsUnavailable={Boolean(channelsError) || isChannelsRefreshing}
+        reloadPermissions={reloadChannels}
         onAccessDenied={() => {
           if (serverId) onChannelAccessDenied?.(serverId, channelId);
         }}

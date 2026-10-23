@@ -3,8 +3,10 @@ import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
 import {
   getUserErrorMessage,
+  ApiError,
   isServerSuspendedError,
   useServerOrderRealtime,
+  subscribeChannelAccessChanges,
 } from '@discordia/core';
 
 import { invitesApi } from '@discordia/core';
@@ -88,6 +90,18 @@ function AppShellContent() {
   const [createChannelCategoryId, setCreateChannelCategoryId] = useState<string | null>(null);
   const [isChannelsLoading, setIsChannelsLoading] = useState(false);
   const [channelsError, setChannelsError] = useState<string | null>(null);
+  const [channelsScope, setChannelsScope] = useState<string | null>(null);
+  const [channelsRevision, setChannelsRevision] = useState(0);
+  const [isChannelsRefreshing, setIsChannelsRefreshing] = useState(false);
+  const snapshotScope = useRef<string | null>(null);
+  const acceptedRevision = useRef(0);
+  const requestSequence = useRef(0);
+  const listRequest = useRef<{
+    scope: string;
+    controller: AbortController;
+    promise: Promise<boolean>;
+  } | null>(null);
+  const refreshCurrentChannels = useRef<(force?: boolean) => Promise<boolean>>(async () => false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [isMembersSidebarOpen, setIsMembersSidebarOpen] = useState(true);
@@ -108,18 +122,26 @@ function AppShellContent() {
   const selectedChannelId = channelRoute?.params.channelId;
   const [deniedChannels, setDeniedChannels] = useState<Record<string, string[]>>({});
   const accessScope = `${user?.id ?? 'anonymous'}:${serverId ?? ''}`;
+  const activeScope = useRef(accessScope);
+  activeScope.current = accessScope;
+  const hasChannelsSnapshot = channelsScope === accessScope;
   const deniedChannelIds = deniedChannels[accessScope] ?? NO_DENIED_CHANNELS;
   const visibleChannels = channels.filter(
-    (channel) => channel.serverId === serverId && !deniedChannelIds.includes(channel.id),
+    (channel) =>
+      hasChannelsSnapshot &&
+      channel.serverId === serverId &&
+      !deniedChannelIds.includes(channel.id),
   );
   const onChannelAccessDenied = useCallback(
     (deniedServerId: string, deniedChannelId: string) => {
       const key = `${user?.id ?? 'anonymous'}:${deniedServerId}`;
+      if (activeScope.current !== key) return;
       setDeniedChannels((current) => ({
         ...current,
         [key]: [...new Set([...(current[key] ?? []), deniedChannelId])],
       }));
       setMembershipNotice('No tenés permiso para ver este canal.');
+      void refreshCurrentChannels.current(true);
     },
     [user?.id],
   );
@@ -130,10 +152,23 @@ function AppShellContent() {
   useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
   useEffect(() => {
-    if (serverId && selectedChannelId && deniedChannelIds.includes(selectedChannelId)) {
+    if (
+      serverId &&
+      selectedChannelId &&
+      (deniedChannelIds.includes(selectedChannelId) ||
+        (hasChannelsSnapshot &&
+          !visibleChannels.some((channel) => channel.id === selectedChannelId)))
+    ) {
       navigate(`/servers/${encodeURIComponent(serverId)}`, { replace: true });
     }
-  }, [serverId, selectedChannelId, deniedChannelIds, navigate]);
+  }, [
+    serverId,
+    selectedChannelId,
+    deniedChannelIds,
+    hasChannelsSnapshot,
+    visibleChannels,
+    navigate,
+  ]);
   const currentServer = servers.find((server) => server.id === serverId);
   const channelAuthority = useServerPermissions(serverId);
   const canEditChannels = Boolean(currentServer && currentServer.ownerId === user?.id);
@@ -188,36 +223,86 @@ function AppShellContent() {
   );
 
   const loadChannels = useCallback(
-    async (selectedServerId: string, signal?: AbortSignal) => {
-      setIsChannelsLoading(true);
+    (selectedServerId: string, signal?: AbortSignal, force = false): Promise<boolean> => {
+      const scope = `${user?.id ?? 'anonymous'}:${selectedServerId}`;
+      if (signal?.aborted || activeScope.current !== scope) return Promise.resolve(false);
+      if (
+        !force &&
+        listRequest.current?.scope === scope &&
+        !listRequest.current.controller.signal.aborted
+      )
+        return listRequest.current.promise;
+      listRequest.current?.controller.abort();
+      const controller = new AbortController();
+      const revision = ++requestSequence.current;
+      const abort = () => controller.abort();
+      signal?.addEventListener('abort', abort, { once: true });
+      const current = () =>
+        !controller.signal.aborted &&
+        activeScope.current === scope &&
+        requestSequence.current === revision;
+      // Callers awaiting a coalesced read follow its replacement, rather than
+      // reporting a spurious network error after a newer snapshot succeeded.
+      const replacementResult = (): boolean | Promise<boolean> => {
+        if (activeScope.current !== scope) return false;
+        const replacement = listRequest.current;
+        if (replacement?.scope === scope && replacement.controller !== controller)
+          return replacement.promise;
+        return snapshotScope.current === scope && acceptedRevision.current > revision;
+      };
+      setIsChannelsLoading(snapshotScope.current !== scope);
+      setIsChannelsRefreshing(true);
       setChannelsError(null);
-      setChannels([]);
-      setCategories([]);
-
-      try {
-        const [loadedChannels, loadedCategories] = await Promise.all([
-          serversApi.listChannels(selectedServerId, signal),
-          serversApi.listCategories(selectedServerId, signal),
-        ]);
-        if (signal?.aborted) return;
-        setChannels(loadedChannels);
-        setCategories(loadedCategories);
-      } catch (error) {
-        if (signal?.aborted) return;
-        setChannels([]);
-        if (isServerSuspendedError(error)) {
-          leaveSuspendedServer(selectedServerId);
-          return;
+      const promise = (async () => {
+        try {
+          const [loadedChannels, loadedCategories] = await Promise.all([
+            serversApi.listChannels(selectedServerId, controller.signal),
+            serversApi.listCategories(selectedServerId, controller.signal),
+          ]);
+          if (!current()) return replacementResult();
+          setChannels(loadedChannels);
+          setCategories(loadedCategories);
+          snapshotScope.current = scope;
+          acceptedRevision.current = revision;
+          setChannelsScope(scope);
+          setChannelsRevision(revision);
+          setDeniedChannels((previous) => ({ ...previous, [scope]: [] }));
+          return true;
+        } catch (error) {
+          if (!current()) return replacementResult();
+          if (isServerSuspendedError(error)) {
+            leaveSuspendedServer(selectedServerId);
+            return false;
+          }
+          if (error instanceof ApiError && [403, 404].includes(error.status)) {
+            // An explicit server access denial is not a transient network failure.
+            snapshotScope.current = null;
+            setChannelsScope(null);
+            setChannels([]);
+            setCategories([]);
+            setMembershipNotice('Ya no tenés acceso a este servidor.');
+            navigate('/app', { replace: true });
+          }
+          setChannelsError(
+            getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'),
+          );
+          return false;
+        } finally {
+          signal?.removeEventListener('abort', abort);
+          if (current()) {
+            setIsChannelsLoading(false);
+            setIsChannelsRefreshing(false);
+            listRequest.current = null;
+          }
         }
-        setChannelsError(
-          getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'),
-        );
-      } finally {
-        if (!signal?.aborted) setIsChannelsLoading(false);
-      }
+      })();
+      listRequest.current = { scope, controller, promise };
+      return promise;
     },
-    [leaveSuspendedServer],
+    [leaveSuspendedServer, user?.id, navigate],
   );
+  refreshCurrentChannels.current = (force = false) =>
+    serverId ? loadChannels(serverId, undefined, force) : Promise.resolve(false);
 
   // Nadie puede estar adentro de un servidor suspendido (también si se llega por URL).
   const isCurrentServerSuspended = currentServer?.status === 'suspended';
@@ -242,10 +327,13 @@ function AppShellContent() {
     setCreateChannelType(null);
     setCreateChannelCategoryId(null);
     if (!serverId) {
+      snapshotScope.current = null;
+      setChannelsScope(null);
       setChannels([]);
       setCategories([]);
       setChannelsError(null);
       setIsChannelsLoading(false);
+      setIsChannelsRefreshing(false);
       return;
     }
 
@@ -258,44 +346,26 @@ function AppShellContent() {
   // Keep the existing list visible and abort requests when switching servers.
   useEffect(() => {
     if (!serverId) return;
-    const controller = new AbortController();
-    let refreshing = false;
-    let pending = false;
-    const refresh = async () => {
-      if (controller.signal.aborted || document.visibilityState !== 'visible') return;
-      if (refreshing) {
-        pending = true;
-        return;
-      }
-      pending = false;
-      refreshing = true;
-      try {
-        const [loadedChannels, loadedCategories] = await Promise.all([
-          serversApi.listChannels(serverId, controller.signal),
-          serversApi.listCategories(serverId, controller.signal),
-        ]);
-        if (controller.signal.aborted) return;
-        setChannels(loadedChannels);
-        setCategories(loadedCategories);
-      } catch (error) {
-        // Al suspenderse, servers avisa por realtime y este refresh recibe el 403.
-        if (isServerSuspendedError(error)) leaveSuspendedServer(serverId);
-        // Other background refresh failures preserve the last successfully loaded list.
-      } finally {
-        refreshing = false;
-        if (pending) void refresh();
-      }
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void loadChannels(serverId);
     };
     orderRefresh.current = refresh;
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
-      controller.abort();
+      if (listRequest.current?.scope === accessScope) listRequest.current.controller.abort();
       orderRefresh.current = () => {};
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [leaveSuspendedServer, serverId]);
+  }, [loadChannels, serverId, accessScope]);
+
+  useEffect(() => {
+    if (!serverId || !user?.id) return;
+    return subscribeChannelAccessChanges(serverId, user.id, () => {
+      void loadChannels(serverId, undefined, true);
+    });
+  }, [serverId, user?.id, loadChannels]);
 
   useEffect(() => {
     if (!currentServer || !isMembersSidebarOpen) return;
@@ -352,6 +422,11 @@ function AppShellContent() {
     channels: visibleChannels,
     deniedChannelIds,
     onChannelAccessDenied,
+    hasChannelsSnapshot,
+    channelsRevision,
+    channelsError,
+    isChannelsRefreshing,
+    reloadChannels: (afterDenial = false) => refreshCurrentChannels.current(afterDenial),
     isServersLoading,
     serversError,
     openCreateServer: () => setIsCreateModalOpen(true),
@@ -373,7 +448,7 @@ function AppShellContent() {
       {!isDirectMessages && (
         <ServerSidebar
           key={`channels:${serverId ?? 'home'}`}
-          categories={categories}
+          categories={hasChannelsSnapshot ? categories : []}
           channels={visibleChannels}
           error={channelsError}
           isLoading={isChannelsLoading}
@@ -403,8 +478,7 @@ function AppShellContent() {
                     categoryId,
                     position,
                   });
-                  const loaded = await serversApi.listChannels(movedChannel.serverId);
-                  setChannels(loaded);
+                  await loadChannels(movedChannel.serverId, undefined, true);
                 }
               : undefined
           }
@@ -413,8 +487,7 @@ function AppShellContent() {
               ? async (category, position) => {
                   if (category.serverId !== serverId) return;
                   await serversApi.reorderCategory(category.serverId, category.id, position);
-                  const loaded = await serversApi.listCategories(category.serverId);
-                  setCategories(loaded);
+                  await loadChannels(category.serverId, undefined, true);
                 }
               : undefined
           }
@@ -631,7 +704,7 @@ function AppShellContent() {
             setChannels((currentChannels) =>
               currentChannels.map((channel) => {
                 if (channel.serverId !== updatedChannel.serverId) return channel;
-                if (channel.id === updatedChannel.id) return updatedChannel;
+                if (channel.id === updatedChannel.id) return { ...channel, ...updatedChannel };
                 if (
                   editingChannel.categoryId !== updatedChannel.categoryId &&
                   channel.categoryId === editingChannel.categoryId &&
@@ -645,6 +718,7 @@ function AppShellContent() {
             setEditingChannel((current) =>
               current?.id === updatedChannel.id ? (keepOpen ? updatedChannel : null) : current,
             );
+            void loadChannels(updatedChannel.serverId, undefined, true);
           }}
         />
       )}
@@ -676,6 +750,7 @@ function AppShellContent() {
                 ),
             );
             setDeletingChannel((current) => (current?.id === deletingChannel.id ? null : current));
+            void loadChannels(deletingChannel.serverId, undefined, true);
           }}
         />
       )}
@@ -720,16 +795,7 @@ function AppShellContent() {
           onClose={() => setCreateChannelType(null)}
           onCreate={(input) => serversApi.createChannel(serverId, input)}
           onCreated={(channel) => {
-            setChannels((currentChannels) =>
-              [
-                ...currentChannels.filter((currentChannel) => currentChannel.id !== channel.id),
-                channel,
-              ].sort(
-                (first, second) =>
-                  first.position - second.position || first.id.localeCompare(second.id),
-              ),
-            );
-            setChannelsError(null);
+            void loadChannels(channel.serverId, undefined, true);
             setCreateChannelType(null);
           }}
           type={createChannelType}

@@ -43,11 +43,24 @@ describe('MessageComposer', () => {
         channelName="general"
         onSend={onSend}
         disabled
+        disabledPlaceholder="No podés enviar mensajes en #general"
         disabledReason="No tenés permiso para enviar mensajes en este canal"
       />,
     );
     expect(editor()).toHaveTextContent('Borrador existente');
     expect(editor()).toHaveAttribute('aria-disabled', 'true');
+    expect(editor()).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general');
+    expect(editor()).toHaveAccessibleDescription(
+      'No tenés permiso para enviar mensajes en este canal',
+    );
+    expect(editor().closest('.chat-composer')).toHaveClass('channel-composer-disabled');
+    expect(editor().closest('form')?.querySelector('.channel-composer-ban')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+    expect(
+      editor().closest('.chat-composer')?.querySelector('.chat-composer-footer'),
+    ).not.toHaveTextContent('No tenés permiso');
     fireEvent.keyDown(editor(), { key: 'Enter' });
     fireEvent.keyDown(editor(), { key: 'Enter', shiftKey: true });
     fireEvent.paste(editor(), { clipboardData: { getData: () => 'Texto pegado' } });
@@ -55,6 +68,29 @@ describe('MessageComposer', () => {
     expect(editor()).toHaveTextContent('Borrador existente');
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+  });
+
+  it('integrates the locked placeholder for the actual channel and restores the normal composer', () => {
+    const onSend = vi.fn();
+    const { rerender } = render(
+      <MessageComposer
+        channelName="anuncios"
+        disabled
+        disabledPlaceholder="No podés enviar mensajes en #anuncios"
+        disabledReason="No tenés permiso para enviar mensajes en este canal"
+        onSend={onSend}
+      />,
+    );
+    const input = screen.getByRole('textbox', { name: 'Mensaje para #anuncios' });
+    expect(input).toBeEmptyDOMElement();
+    expect(input).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #anuncios');
+    expect(input).toHaveAttribute('aria-placeholder', 'No podés enviar mensajes en #anuncios');
+    expect(input).toHaveAttribute('contenteditable', 'false');
+    rerender(<MessageComposer channelName="anuncios" onSend={onSend} />);
+    expect(input).toHaveAttribute('data-placeholder', 'Escribe en #anuncios');
+    expect(input).not.toHaveAttribute('aria-describedby');
+    expect(input.closest('form')?.querySelector('.channel-composer-ban')).toBeNull();
+    expect(input).toHaveAttribute('contenteditable', 'true');
   });
 
   it('restores rejected text once, preserving mention chips and anything typed in flight', async () => {

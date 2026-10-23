@@ -20,6 +20,8 @@ export interface ChannelConversationOptions {
   onReadForbidden?: () => void;
   onSendForbidden?: (content: string) => void;
   canSend?: boolean;
+  /** Monotonic client snapshot revision; only post-denial reads can release a 403 latch. */
+  permissionsRevision?: number;
 }
 
 export interface UseChannelConversationResult {
@@ -65,7 +67,7 @@ export function useChannelConversation(
   activeChannelRef.current = channelId;
   const optionsRef = useRef(options);
   optionsRef.current = options;
-  const deniedSendRef = useRef<string | undefined>(undefined);
+  const deniedSendRef = useRef<{ channelId: string; revision: number | undefined } | null>(null);
 
   const reportReadFailure = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 403) {
@@ -128,7 +130,11 @@ export function useChannelConversation(
     if (
       !targetChannel ||
       optionsRef.current.canSend === false ||
-      deniedSendRef.current === targetChannel
+      (optionsRef.current.canSend !== undefined && stateRef.current.status !== 'ready') ||
+      (deniedSendRef.current?.channelId === targetChannel &&
+        (optionsRef.current.permissionsRevision === undefined ||
+          deniedSendRef.current.revision === undefined ||
+          optionsRef.current.permissionsRevision <= deniedSendRef.current.revision))
     )
       return;
 
@@ -140,7 +146,10 @@ export function useChannelConversation(
     } catch (error) {
       if (activeChannelRef.current !== targetChannel) return;
       if (error instanceof ApiError && error.status === 403 && optionsRef.current.onSendForbidden) {
-        deniedSendRef.current = targetChannel;
+        deniedSendRef.current = {
+          channelId: targetChannel,
+          revision: optionsRef.current.permissionsRevision,
+        };
         dispatch({ type: 'send/cancel', clientMsgId });
         optionsRef.current.onSendForbidden(content);
         return;

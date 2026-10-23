@@ -295,7 +295,6 @@ export function ServerSidebar({
             )}
 
             {!isLoading &&
-              !error &&
               groups.map((group) => (
                 <section
                   className={`sidebar-category${dropCategoryId === group.id ? ' channel-drop-target' : ''}${draggedCategory?.id === group.id ? ' category-dragging' : ''}${dropHint?.kind === 'category' && dropHint.id === group.id ? ` reorder-drop-${dropHint.edge}` : ''}${dropHint?.kind === 'append' && dropHint.id === group.id ? ' reorder-drop-after' : ''}`}

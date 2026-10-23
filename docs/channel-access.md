@@ -1,71 +1,74 @@
-# Acceso efectivo a canales: integración parcial y contrato pendiente
+# Acceso efectivo a canales en Web/Core
 
-## Contratos verificados
+## Contrato público
 
-- `GET /servers/:serverId/channels` verifica pertenencia al servidor, pero hoy
-  devuelve todos sus canales, sin filtrar `VIEW_CHANNEL` ni exponer permisos
-  efectivos del actor.
-- `GET /servers/:serverId/permissions` informa permisos base del servidor/actor.
-  No incluye overrides de cada canal y no autoriza a deducir acceso efectivo.
-- `GET .../channels/:channelId/permissions` es un snapshot **administrativo** de
-  overrides. No es una consulta de acceso para miembros comunes.
-- Servers sí calcula `allowed`, `channelType` y `permissions` en
-  `GET /internal/channels/:channelId/membership?userId=...`. Es un contrato entre
-  servicios y el Gateway no lo expone al navegador. Web no lo llama directamente
-  ni permite elegir otro usuario para consultar autorizaciones.
-- Messaging autoriza historial y handshake con `allowed` (`VIEW_CHANNEL`).
-  Crear mensajes exige además `SEND_MESSAGES` y devuelve 403 al denegar.
+`GET /servers/:serverId/channels` conserva su array de canales y campos de
+navegación. Servers devuelve únicamente canales con VIEW_CHANNEL efectivo para
+el actor autenticado y agrega `effectivePermissions: string[]`. Owner y
+ADMINISTRATOR están resueltos por Servers; el cliente no calcula roles, jerarquía
+ni overrides. La respuesta y la petición usan no-store.
 
-## Implementado sin cambiar backend
+Core expone `VisibleChannel` para este listado. `Channel.effectivePermissions`
+es opcional porque POST/PATCH no devuelven ese campo derivado. El adaptador
+conserva todos los permisos string (incluidos permisos futuros), normaliza
+duplicados y trata un campo ausente/malformado como vacío para envío. Un array
+inválido o canales de otro servidor producen error, no un snapshot vacío.
 
-- Un 403 de envío activa una restricción local de publicación, bloquea compositor
-  y reintentos y devuelve el texto al borrador, conservando texto escrito mientras
-  la petición estaba en curso. No se presenta como un error técnico de entrega.
-- Un 403 de historial inicial, paginación, reconexión o comprobación de lectura
-  elimina el contenido visible. La navegación real de ServersPage/AppShell sale
-  al inicio del servidor, oculta el canal conocido en la barra lateral y evita
-  reabrir esa URL durante la sesión. La selección activa de notificaciones se
-  limpia al desmontar la conversación.
-- Estas denegaciones conocidas están aisladas por usuario y servidor, en memoria.
-  No representan un catálogo completo de canales autorizados. No se consultan
-  todos los canales para construirlo ni se persisten permisos en localStorage.
-- Al recuperar foco/visibilidad se verifica **solo el canal abierto**, mediante
-  un historial de un elemento. No hay polling. Una falla de red bloquea envío y
-  reintentos hasta recuperar esa comprobación, sin borrar el borrador. Las cargas
-  iniciales de historial fallidas también bloquean el compositor.
-- Una lectura exitosa nunca levanta una denegación de envío: probar VIEW_CHANNEL
-  no prueba SEND_MESSAGES. No se envían mensajes de prueba ni se reintenta el
-  contenido automáticamente. Para volver a comprobar escritura tras una nueva
-  concesión hace falta el contrato de acceso descrito debajo; recargar/reabrir
-  actualmente vuelve al flujo previo, sujeto a la autorización de Messaging.
-- Los callbacks y el bloqueo de publicación de Core son opt-in para la UI de
-  canales. DM no utiliza esta ruta ni estos controles. No se añadieron eventos ni
-  mecanismos nuevos de invalidación de WebSockets.
+## Snapshot y navegación
 
-## Bloqueo y cambio mínimo propuesto (no implementado)
+AppShell mantiene el único snapshot de navegación por identidad/servidor. No hay
+una caché de permisos paralela. La carga inicial no abre historial ni sockets
+hasta obtener un snapshot válido y encontrar el canal solicitado. Una URL ausente
+redirige al inicio del servidor. Un canal que desaparece después de refrescar se
+retira inmediatamente junto con su historial, socket y selección de no leídos.
 
-No es posible cumplir preventivamente el filtrado completo de navegación ni
-bloquear SEND_MESSAGES antes del primer rechazo con los contratos públicos
-actuales, sin duplicar el algoritmo de Servers o introducir N+1. Un historial
-200 tampoco proporciona el catálogo de permisos para decidirlo.
+Una falla transitoria conserva el snapshot, el canal y el borrador y muestra error;
+no equivale a una lista vacía. El envío y los reintentos quedan bloqueados hasta
+recuperar la consulta. Una denegación explícita 403/404 del servidor sí retira el
+contenido privado y vuelve a una ruta segura; la suspensión conserva su flujo
+existente. Las categorías y el orden persistido de canales se mantienen.
 
-Propuesta mínima: extender `GET /servers/:serverId/channels` para que conserve su
-array de canales, pero devuelva únicamente los visibles para el actor autenticado
-y agregue `effectivePermissions: string[]` a cada canal. El actor debe derivarse
-de la identidad verificada por Gateway, no de un userId controlado por el cliente.
-El backend debe resolver roles y overrides en consultas por conjunto, no por
-canal. Revisar los consumidores antes de acordar esta extensión.
+## Compositor y defensa reactiva
 
-Con ese contrato Web puede, en una sola lectura:
+Para TEXT, el compositor y los reintentos requieren SEND_MESSAGES en el canal
+actual y una consulta de acceso sin errores ni refrescos pendientes. Ante ausencia
+del permiso se muestra «No tenés permiso para enviar mensajes en este canal».
+Botón, Enter, formulario y el hook inmediatamente antes de la llamada HTTP aplican
+el mismo bloqueo. Deshabilitar conserva el contenido del editor.
 
-1. Filtrar TEXT/VOICE y validar URLs/selección automática antes de abrir historial.
-2. Bloquear envío y reintentos por falta de SEND_MESSAGES antes de intentar enviar.
-3. Refrescar al recuperar foco y tras mutaciones/invalidationes existentes de
-   roles/overrides, sin inferir autorizaciones ni realizar polling agresivo.
-4. Retirar el canal activo cuando desaparece del snapshot y restaurar acciones
-   cuando el servidor confirme que se recuperaron permisos.
+Un 403 posterior de Messaging bloquea publicación aunque el snapshot anterior
+permitiera enviar. El contenido vuelve al borrador sin fila técnica de entrega;
+también se conserva texto escrito durante la petición. Un 403 de historial
+bloquea lectura, retira el canal y solicita un listado actualizado.
 
-Hasta acordarlo, los canales inaccesibles todavía pueden aparecer antes de una
-denegación real y una revocación exclusiva de SEND_MESSAGES se detecta con el
-primer envío rechazado, no con una comprobación de lectura exitosa. No se afirma
-una invalidación inmediata por eventos remotos ni una solución completa para voz.
+La revisión es un contador **local de solicitudes**, no una versión backend de
+permisos. Un 403 fuerza una petición nueva y aborta/invalida lecturas anteriores.
+Solo una respuesta vigente de esa lectura o una posterior puede liberar el
+bloqueo, y únicamente si vuelve a incluir SEND_MESSAGES. Respuestas tardías,
+incluso si ignoran AbortSignal, no restauran permisos. No hay reenvío automático.
+
+VOICE conserva su comportamiento de conexión y compositor no editable. DM no usa
+estos permisos ni estas comprobaciones de publicación.
+
+## Actualización
+
+- Cambio de servidor/identidad: nuevo scope, sin datos reutilizados de otro actor.
+- Foco/visibilidad: el refresco de canales/categorías existente, con solicitudes
+  simultáneas coalescidas; no polling.
+- Operaciones locales de roles, asignaciones, orden, defaults y overrides:
+  invalidación en proceso desde Core, aislada por actor/servidor, tras confirmar
+  la mutación. No es un evento distribuido ni una nueva arquitectura realtime.
+- General, creación, eliminación y movimiento de canales: recarga del listado
+  confirmado, sin inventar permisos a partir de POST/PATCH.
+- 403 de Messaging: refresco forzado posterior a la denegación.
+- La comprobación del canal abierto reutiliza este refresco por servidor; no
+  consulta el historial de cada canal ni el endpoint interno de membresía.
+
+## Límites
+
+Los cambios realizados desde otra sesión se detectan al recuperar foco,
+mediante los mecanismos realtime de orden ya existentes o tras un rechazo real.
+No se garantiza revocación instantánea en un cliente que permanece enfocado sin
+interacción: el contrato es un snapshot, no una suscripción de permisos.
+Messaging sigue autorizando cada envío y Servers sigue siendo dueño del cálculo.
+Mobile puede reutilizar los tipos y adaptador; no se modificaron sus pantallas.

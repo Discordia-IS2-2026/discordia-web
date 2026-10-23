@@ -4415,6 +4415,29 @@ code {
   pointer-events: none;
 }
 
+.channel-composer-disabled,
+.channel-composer-disabled form,
+.channel-composer-disabled .chat-input,
+.channel-composer-disabled .chat-send-button:disabled {
+  cursor: not-allowed;
+}
+
+.channel-composer-disabled form {
+  background: #181b21;
+  border-color: #272b33;
+}
+
+.channel-composer-disabled .chat-input {
+  color: #969ba6;
+}
+
+.channel-composer-ban {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-top: 3px;
+  color: #969ba6;
+}
+
 .mention-chip {
   display: inline-flex;
   align-items: center;

@@ -1,5 +1,6 @@
 // Configuración platform-agnostic (web: import.meta.env; mobile: constants/AsyncStorage).
 export { configureDiscordia, getDiscordiaConfig } from './config';
+export { subscribeChannelAccessChanges } from './servers/channelAccessChanges';
 export type { ApiRoute, DiscordiaConfig } from './config';
 
 // Storage inyectable (web: localStorage; mobile: AsyncStorage).

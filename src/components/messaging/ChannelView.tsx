@@ -18,26 +18,55 @@ interface ChannelViewProps {
   channel?: Channel;
   serverId?: string;
   onAccessDenied?: () => void;
+  permissionsRevision?: number;
+  permissionsUnavailable?: boolean;
+  reloadPermissions?: (afterDenial?: boolean) => Promise<boolean>;
 }
 
-export function ChannelView({ channelId, channel, serverId, onAccessDenied }: ChannelViewProps) {
+export function ChannelView({
+  channelId,
+  channel,
+  serverId,
+  onAccessDenied,
+  permissionsRevision,
+  permissionsUnavailable = false,
+  reloadPermissions,
+}: ChannelViewProps) {
   const { user } = useAuth();
-  const [sendDenied, setSendDenied] = useState(false);
+  const [denial, setDenial] = useState<{ revision: number | undefined } | null>(null);
+  const sendDenied =
+    denial !== null &&
+    (permissionsRevision === undefined ||
+      denial.revision === undefined ||
+      permissionsRevision <= denial.revision);
   const [readDenied, setReadDenied] = useState(false);
   const [restoredDraft, setRestoredDraft] = useState<{ content: string } | null>(null);
   const handleReadForbidden = () => {
     setReadDenied(true);
     onAccessDenied?.();
   };
-  const readRefresh = useChannelReadRefresh(channelId, handleReadForbidden);
+  const readRefresh = useChannelReadRefresh(channelId, handleReadForbidden, reloadPermissions);
+  const isReadOnly = channel?.type === 'VOICE';
+  const hasSendPermission =
+    !isReadOnly &&
+    channel?.id === channelId &&
+    (!serverId || channel.serverId === serverId) &&
+    channel.effectivePermissions?.includes('SEND_MESSAGES') === true;
   const conversation = useChannelRealtime(readDenied ? undefined : channelId, {
-    canSend: !sendDenied && !readDenied && !readRefresh.checking && !readRefresh.error,
+    canSend:
+      hasSendPermission &&
+      !sendDenied &&
+      !readDenied &&
+      !permissionsUnavailable &&
+      !readRefresh.checking &&
+      !readRefresh.error,
+    permissionsRevision,
     onReadForbidden: handleReadForbidden,
     onSendForbidden: (content) => {
-      setSendDenied(true);
+      setDenial({ revision: permissionsRevision });
       setRestoredDraft({ content });
       // A send 403 does not distinguish loss of VIEW from loss of SEND.
-      void readRefresh.refresh();
+      void readRefresh.refresh(true);
     },
   });
   const currentUserId = user?.id ?? null;
@@ -61,9 +90,10 @@ export function ChannelView({ channelId, channel, serverId, onAccessDenied }: Ch
   }, [channelId, lastMessageId, isVisible, markChannelRead, readDenied]);
 
   const title = channel ? `#${channel.name}` : 'Canal';
-  const isReadOnly = channel?.type === 'VOICE';
   const sendingUnavailable =
     isReadOnly ||
+    !hasSendPermission ||
+    permissionsUnavailable ||
     sendDenied ||
     conversation.isLoading ||
     Boolean(conversation.error) ||
@@ -154,8 +184,15 @@ export function ChannelView({ channelId, channel, serverId, onAccessDenied }: Ch
       <MessageComposer
         channelName={channel?.name}
         disabled={sendingUnavailable}
+        disabledPlaceholder={
+          !isReadOnly && (sendDenied || !hasSendPermission)
+            ? channel?.name
+              ? `No podés enviar mensajes en #${channel.name}`
+              : 'No podés enviar mensajes en este canal'
+            : undefined
+        }
         disabledReason={
-          sendDenied
+          !isReadOnly && (sendDenied || !hasSendPermission)
             ? 'No tenés permiso para enviar mensajes en este canal'
             : sendingUnavailable
               ? 'El envío está deshabilitado hasta comprobar el acceso al canal.'

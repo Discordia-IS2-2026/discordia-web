@@ -46,6 +46,7 @@ const channel = {
   categoryId: null,
   position: 0,
   createdAt: '',
+  effectivePermissions: ['VIEW_CHANNEL', 'SEND_MESSAGES'],
 };
 const auth = {
   user: { id: 'user-1', name: 'Usuario', email: '', role: 'user' as const, created_at: '' },
@@ -101,7 +102,12 @@ describe('channel delivery restrictions', () => {
     await screen.findByText(message.content);
     typeText('Mi borrador');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
-    await screen.findByText('No tenés permiso para enviar mensajes en este canal');
+    await waitFor(() =>
+      expect(editor()).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general'),
+    );
+    expect(editor()).toHaveAccessibleDescription(
+      'No tenés permiso para enviar mensajes en este canal',
+    );
     expect(screen.getByText(message.content)).toBeInTheDocument();
     expect(editor()).toHaveTextContent('Mi borrador');
     expect(editor()).toHaveAttribute('contenteditable', 'false');
@@ -142,7 +148,12 @@ describe('channel delivery restrictions', () => {
     expect(retry).toBeEnabled();
     typeText('Otro texto');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
-    await screen.findByText('No tenés permiso para enviar mensajes en este canal');
+    await waitFor(() =>
+      expect(editor()).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general'),
+    );
+    expect(editor()).toHaveAccessibleDescription(
+      'No tenés permiso para enviar mensajes en este canal',
+    );
     expect(retry).toBeDisabled();
     fireEvent.click(retry);
     expect(messagesApi.send).toHaveBeenCalledTimes(2);
@@ -157,8 +168,13 @@ describe('channel delivery restrictions', () => {
     typeText('Borrador reintentado');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Reintentar' }));
-    await screen.findByText('No tenés permiso para enviar mensajes en este canal');
-    expect(editor()).toHaveTextContent('Borrador reintentado');
+    await waitFor(() =>
+      expect(editor()).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general'),
+    );
+    expect(editor()).toHaveAccessibleDescription(
+      'No tenés permiso para enviar mensajes en este canal',
+    );
+    await waitFor(() => expect(editor()).toHaveTextContent('Borrador reintentado'));
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
   });
 
@@ -208,7 +224,12 @@ describe('channel delivery restrictions', () => {
     await screen.findByText(message.content);
     typeText('Mi texto');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
-    await screen.findByText('No tenés permiso para enviar mensajes en este canal');
+    await waitFor(() =>
+      expect(editor()).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general'),
+    );
+    expect(editor()).toHaveAccessibleDescription(
+      'No tenés permiso para enviar mensajes en este canal',
+    );
     fireEvent(window, new Event('focus'));
     await waitFor(() => expect(messagesApi.getHistory).toHaveBeenCalledTimes(3));
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();

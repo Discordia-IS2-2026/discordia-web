@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 
 import {
@@ -14,6 +14,7 @@ interface MessageComposerProps {
   channelName: string | undefined;
   disabled?: boolean;
   disabledReason?: string;
+  disabledPlaceholder?: string;
   restoredDraft?: { content: string } | null;
   onSend: (content: string) => Promise<void>;
   /** A quiénes se puede mencionar con `@` en este canal (miembros del servidor). */
@@ -133,12 +134,20 @@ export function MessageComposer({
   channelName,
   disabled = false,
   disabledReason,
+  disabledPlaceholder,
   restoredDraft,
   onSend,
   mentionCandidates = [],
   roleCandidates = [],
   canMentionEveryone = false,
 }: MessageComposerProps) {
+  const disabledDescriptionId = useId();
+  const placeholder =
+    disabled && disabledPlaceholder
+      ? disabledPlaceholder
+      : channelName
+        ? `Escribe en #${channelName}`
+        : 'Escribe un mensaje';
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
@@ -296,7 +305,7 @@ export function MessageComposer({
   };
 
   return (
-    <div className="chat-composer">
+    <div className={`chat-composer${disabled ? ' channel-composer-disabled' : ''}`}>
       {isMentionOpen && (
         <ul aria-label="Menciones" className="mention-autocomplete" role="listbox">
           {candidates.map((suggestion, index) => (
@@ -351,13 +360,31 @@ export function MessageComposer({
           void handleSend();
         }}
       >
+        {disabled && disabledPlaceholder && (
+          <svg
+            aria-hidden="true"
+            className="channel-composer-ban"
+            focusable="false"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="m5.6 5.6 12.8 12.8" />
+          </svg>
+        )}
         <div
           aria-label={channelName ? `Mensaje para #${channelName}` : 'Mensaje'}
+          aria-describedby={disabled && disabledReason ? disabledDescriptionId : undefined}
+          aria-placeholder={placeholder}
           aria-multiline="true"
           aria-disabled={disabled}
           className="chat-input"
           contentEditable={!disabled}
-          data-placeholder={channelName ? `Escribe en #${channelName}` : 'Escribe un mensaje'}
+          data-placeholder={placeholder}
           onInput={syncFromEditor}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
@@ -369,8 +396,17 @@ export function MessageComposer({
           Enviar
         </button>
       </form>
+      {disabled && disabledReason && disabledPlaceholder && (
+        <span className="visually-hidden" id={disabledDescriptionId}>
+          {disabledReason}
+        </span>
+      )}
       <div className="chat-composer-footer">
-        {disabled && disabledReason && <span role="status">{disabledReason}</span>}
+        {disabled && disabledReason && !disabledPlaceholder && (
+          <span id={disabledDescriptionId} role="status">
+            {disabledReason}
+          </span>
+        )}
         {error && <span className="message-error">{error}</span>}
         <span className="chat-counter">
           {text.length}/{MAX_CONTENT_LENGTH}

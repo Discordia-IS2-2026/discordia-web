@@ -161,6 +161,12 @@ export interface Channel {
   categoryId: string | null;
   position: number;
   createdAt: string;
+  /** Actor-specific, supplied by GET channels; create/update responses may omit it. */
+  effectivePermissions?: string[];
+}
+
+export interface VisibleChannel extends Channel {
+  effectivePermissions: string[];
 }
 
 export interface ChannelRoleOverride {

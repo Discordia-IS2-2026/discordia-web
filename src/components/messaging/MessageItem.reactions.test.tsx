@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -56,6 +56,10 @@ describe('MessageItem · reacciones', () => {
     const { onToggleReaction } = renderItem();
 
     await user.click(screen.getByRole('button', { name: 'Agregar reacción' }));
+    // Wait for React.lazy's actual module load before asserting the picker UI.
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
     const search = await screen.findByLabelText('Buscar emoji');
     await user.type(search, 'pizza');
 

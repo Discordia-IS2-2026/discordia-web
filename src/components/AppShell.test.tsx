@@ -18,6 +18,8 @@ import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealti
 import { managementContext } from '../test/roleFixtures';
 
 const auth = vi.hoisted(() => ({
+  admin: false,
+  verifyOrder: vi.fn(),
   refreshOrder: null as (() => void) | null,
   membershipListeners: null as MembershipEventListeners | null,
   user: {
@@ -43,6 +45,10 @@ vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
   return {
     ...actual,
+    useServerOrderAccess: (_serverId: string, ownerId: string) => ({
+      canReorder: auth.user.id === ownerId || auth.admin,
+      verify: auth.verifyOrder,
+    }),
     useServerOrderRealtime: (_serverId: string, refresh: () => void) => {
       auth.refreshOrder = refresh;
     },
@@ -168,12 +174,13 @@ describe('server leave flow', () => {
   let listedChannels: Array<typeof channel>;
   let canManagePermissions: boolean;
 
-  it('lets ADMINISTRATOR manage channel overrides while General, creation and dragging remain owner-only', async () => {
+  it('lets ADMINISTRATOR manage channel overrides and reorder while General and creation remain owner-only', async () => {
+    auth.admin = true;
     canManagePermissions = true;
     renderApp();
     const user = userEvent.setup();
     const options = await screen.findByRole('button', { name: 'Opciones de general' });
-    expect(screen.getByRole('link', { name: 'general' })).toHaveAttribute('draggable', 'false');
+    expect(screen.getByRole('link', { name: 'general' })).toHaveAttribute('draggable', 'true');
     expect(screen.queryByRole('button', { name: /Crear canal en/ })).not.toBeInTheDocument();
     await user.click(options);
     await user.click(screen.getByRole('menuitem', { name: 'Editar canal' }));
@@ -292,6 +299,8 @@ describe('server leave flow', () => {
   });
 
   beforeEach(() => {
+    auth.admin = false;
+    auth.verifyOrder.mockReset().mockResolvedValue(true);
     clearServerPermissionsCache();
     canManagePermissions = false;
     auth.user.id = 'member-id';
@@ -403,6 +412,40 @@ describe('server leave flow', () => {
     removeStoredSession();
     vi.restoreAllMocks();
   });
+
+  it.each([true, false])(
+    'reordering for a non-owner administrator revalidates access before a write (%s)',
+    async (allowed) => {
+      auth.admin = true;
+      auth.verifyOrder.mockResolvedValue(allowed);
+      listedChannels = [channel, { ...channel, id: 'channel-2', name: 'second', position: 1 }];
+      const originalFetch = global.fetch;
+      const patches: unknown[] = [];
+      global.fetch = vi.fn(async (input, init) => {
+        if (input.toString().endsWith(`/channels/channel-2`) && init?.method === 'PATCH') {
+          patches.push(JSON.parse(init.body as string));
+          return jsonResponse({ ...listedChannels[1], position: 0 });
+        }
+        return originalFetch(input, init);
+      });
+      renderApp();
+      const source = await screen.findByRole('link', { name: 'second' });
+      expect(source).toHaveAttribute('draggable', 'true');
+      const target = screen.getByRole('link', { name: 'general' }).closest('.channel-row')!;
+      const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
+      fireEvent.dragStart(source, { dataTransfer });
+      fireEvent.drop(target, { dataTransfer });
+      await waitFor(() => expect(auth.verifyOrder).toHaveBeenCalledTimes(1));
+      if (allowed)
+        await waitFor(() => expect(patches).toEqual([{ categoryId: null, position: 0 }]));
+      else {
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'No se pudo guardar el nuevo orden.',
+        );
+        expect(patches).toEqual([]);
+      }
+    },
+  );
 
   it('opens Roles from the server placeholder inside the existing settings dialog', async () => {
     const user = userEvent.setup();

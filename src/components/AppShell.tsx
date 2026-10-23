@@ -5,6 +5,7 @@ import {
   getUserErrorMessage,
   isServerSuspendedError,
   useServerOrderRealtime,
+  useServerOrderAccess,
 } from '@discordia/core';
 
 import { invitesApi } from '@discordia/core';
@@ -111,6 +112,7 @@ function AppShellContent() {
   useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
   const currentServer = servers.find((server) => server.id === serverId);
+  const orderAccess = useServerOrderAccess(serverId, currentServer?.ownerId);
   const channelAuthority = useServerPermissions(serverId);
   const canEditChannels = Boolean(currentServer && currentServer.ownerId === user?.id);
   const canManageChannelPermissions =
@@ -370,9 +372,11 @@ function AppShellContent() {
           }
           canEditChannels={canEditChannels}
           onMoveChannel={
-            currentServer?.ownerId === user?.id
+            orderAccess.canReorder
               ? async (movedChannel, categoryId, position) => {
                   if (movedChannel.serverId !== serverId) return;
+                  if (!(await orderAccess.verify()))
+                    throw new Error('Ya no tenés permisos para reordenar.');
                   await serversApi.updateChannel(movedChannel.serverId, movedChannel.id, {
                     categoryId,
                     position,
@@ -383,9 +387,11 @@ function AppShellContent() {
               : undefined
           }
           onMoveCategory={
-            currentServer?.ownerId === user?.id
+            orderAccess.canReorder
               ? async (category, position) => {
                   if (category.serverId !== serverId) return;
+                  if (!(await orderAccess.verify()))
+                    throw new Error('Ya no tenés permisos para reordenar.');
                   await serversApi.reorderCategory(category.serverId, category.id, position);
                   const loaded = await serversApi.listCategories(category.serverId);
                   setCategories(loaded);

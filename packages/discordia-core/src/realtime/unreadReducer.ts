@@ -421,10 +421,13 @@ export function unreadReducer(state: UnreadState, action: UnreadAction): UnreadS
     }
 
     case 'ackDirect': {
-      // Optimista: la conversación sale ya, antes de que responda el servidor.
+      // Reading an older visible MD must not hide newer unseen messages.
       const readAt = ackDirectWatermark(state, action.conversationId, action.lastMessageId);
       const directs = new Map(state.directs);
-      directs.delete(action.conversationId);
+      const latest = directs.get(action.conversationId);
+      if (!latest || (readAt !== undefined && millis(latest.lastMessageAt) <= readAt)) {
+        directs.delete(action.conversationId);
+      }
       const directReadUpTo = new Map(state.directReadUpTo);
       if (readAt !== undefined) directReadUpTo.set(action.conversationId, readAt);
       return { ...state, directs, directReadUpTo };

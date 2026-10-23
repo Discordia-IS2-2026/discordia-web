@@ -88,6 +88,7 @@ export {
   useServerPermissions,
 } from './servers/useServerPermissions';
 export type { UseServerPermissionsResult } from './servers/useServerPermissions';
+export { useServerOrderAccess } from './servers/useServerOrderAccess';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
 export { useMessageSearch, useSearchMembers } from './search/useMessageSearch';

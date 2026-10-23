@@ -70,7 +70,8 @@ function setup(responses: ReadStatesResponse[] = [{ servers: [] }]) {
 
 let auth: Pick<AuthContextValue, 'user' | 'accessToken'>;
 
-const DM_ID = '581d3c50-bccb-11f1-8de9-0242ac120002';
+// Encodes at(1), matching the snapshot used by full-conversation ack tests.
+const DM_ID = '6e28a600-c0b4-11f1-8de9-0242ac120002';
 
 const dmActivity = (conversationId: string, messageId: string, minute: number) => ({
   conversationId,
@@ -112,6 +113,9 @@ function Probe() {
       </button>
       <button onClick={() => unread.setActiveConversation('d2')} type="button">
         open d2
+      </button>
+      <button onClick={() => unread.setActiveConversation(null)} type="button">
+        close dm
       </button>
     </div>
   );
@@ -265,6 +269,33 @@ describe('UnreadProvider', () => {
     sockets[0]!.emit('dm.activity', dmActivity('d2', 'm2', 2));
 
     expect(text('directs')).toBe('d1=0 d2=0 total=0');
+  });
+
+  it('leaving before the view acknowledges an MD restores its persisted unread count', async () => {
+    const { api, createSocket, sockets } = setup([
+      { servers: [] },
+      { servers: [], directs: [{ conversationId: 'd2', lastMessageAt: at(2), unreadCount: 1 }] },
+    ]);
+    renderProvider({ api, createSocket, isVisible: () => true });
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
+    act(() => screen.getByText('open d2').click());
+    sockets[0]!.emit('dm.activity', dmActivity('d2', 'm2', 2));
+    act(() => screen.getByText('close dm').click());
+    await waitFor(() => expect(text('directs')).toBe('d1=0 d2=1 total=1'));
+  });
+
+  it('a partial visible-message ack preserves newer unread activity and refreshes the exact count', async () => {
+    const { api, createSocket, list, ackDirect } = setup([
+      { servers: [], directs: [{ conversationId: 'd1', lastMessageAt: at(8), unreadCount: 3 }] },
+      { servers: [], directs: [{ conversationId: 'd1', lastMessageAt: at(8), unreadCount: 1 }] },
+    ]);
+    renderProvider({ api, createSocket });
+    await waitFor(() => expect(text('directs')).toBe('d1=3 d2=0 total=3'));
+    act(() => screen.getByText('read d1').click());
+    expect(ackDirect).toHaveBeenCalledWith('d1', DM_ID);
+    expect(text('directs')).toBe('d1=3 d2=0 total=3');
+    await waitFor(() => expect(text('directs')).toBe('d1=1 d2=0 total=1'));
+    expect(list).toHaveBeenCalledTimes(2);
   });
 
   it('markDirectRead acks once, optimistically, and restores on failure', async () => {

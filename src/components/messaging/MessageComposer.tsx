@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 
 import {
@@ -13,6 +13,8 @@ const MAX_CONTENT_LENGTH = 2000;
 interface MessageComposerProps {
   channelName: string | undefined;
   disabled?: boolean;
+  disabledReason?: string;
+  restoredDraft?: { content: string } | null;
   onSend: (content: string) => Promise<void>;
   /** A quiénes se puede mencionar con `@` en este canal (miembros del servidor). */
   mentionCandidates?: MentionCandidate[];
@@ -130,6 +132,8 @@ const insertTextAtCaret = (value: string): void => {
 export function MessageComposer({
   channelName,
   disabled = false,
+  disabledReason,
+  restoredDraft,
   onSend,
   mentionCandidates = [],
   roleCandidates = [],
@@ -140,6 +144,25 @@ export function MessageComposer({
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const editorRef = useRef<HTMLDivElement>(null);
+  const lastSentRef = useRef<{ content: string; nodes: Node[] } | null>(null);
+  const lastRestoredRef = useRef<typeof restoredDraft>(null);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !restoredDraft || restoredDraft === lastRestoredRef.current) return;
+    lastRestoredRef.current = restoredDraft;
+    const fragment = document.createDocumentFragment();
+    if (lastSentRef.current?.content === restoredDraft.content) {
+      lastSentRef.current.nodes.forEach((node) => fragment.appendChild(node.cloneNode(true)));
+    } else {
+      fragment.appendChild(document.createTextNode(restoredDraft.content));
+    }
+    if (serializeEditor(editor)) fragment.appendChild(document.createTextNode('\n'));
+    editor.prepend(fragment);
+    setText(serializeEditor(editor));
+    setMention(null);
+    setError(null);
+  }, [restoredDraft]);
 
   const trimmed = text.trim();
   const canSend = !disabled && trimmed.length > 0 && trimmed.length <= MAX_CONTENT_LENGTH;
@@ -169,6 +192,7 @@ export function MessageComposer({
   };
 
   const insertMention = (suggestion: MentionSuggestion) => {
+    if (disabled) return;
     const editor = editorRef.current;
     const active = readActiveMention(editor);
     if (!editor || !active) return;
@@ -209,6 +233,10 @@ export function MessageComposer({
   const handleSend = async () => {
     if (!canSend) return;
     const content = serializeEditor(editorRef.current).trim();
+    lastSentRef.current = {
+      content,
+      nodes: Array.from(editorRef.current?.childNodes ?? []).map((node) => node.cloneNode(true)),
+    };
     clearEditor();
     setError(null);
     try {
@@ -219,6 +247,10 @@ export function MessageComposer({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) {
+      event.preventDefault();
+      return;
+    }
     if (isMentionOpen) {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
@@ -257,6 +289,7 @@ export function MessageComposer({
 
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
     event.preventDefault();
+    if (disabled) return;
     const pasted = event.clipboardData.getData('text/plain');
     if (pasted) insertTextAtCaret(pasted);
     syncFromEditor();
@@ -321,6 +354,7 @@ export function MessageComposer({
         <div
           aria-label={channelName ? `Mensaje para #${channelName}` : 'Mensaje'}
           aria-multiline="true"
+          aria-disabled={disabled}
           className="chat-input"
           contentEditable={!disabled}
           data-placeholder={channelName ? `Escribe en #${channelName}` : 'Escribe un mensaje'}
@@ -336,6 +370,7 @@ export function MessageComposer({
         </button>
       </form>
       <div className="chat-composer-footer">
+        {disabled && disabledReason && <span role="status">{disabledReason}</span>}
         {error && <span className="message-error">{error}</span>}
         <span className="chat-counter">
           {text.length}/{MAX_CONTENT_LENGTH}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
 import { messagesApi } from '../api/messages';
+import { ApiError } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 import { conversationReducer, initialConversationState } from './conversationReducer';
 import { newUUID } from '../uuid';
@@ -13,6 +14,13 @@ const MAX_CATCH_UP_PAGES = 10;
 
 const toMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Ocurrió un error inesperado.';
+
+export interface ChannelConversationOptions {
+  /** Optional UI feedback; a history 403 denies viewing, a send 403 only denies publishing. */
+  onReadForbidden?: () => void;
+  onSendForbidden?: (content: string) => void;
+  canSend?: boolean;
+}
 
 export interface UseChannelConversationResult {
   messages: Message[];
@@ -44,6 +52,7 @@ export interface UseChannelConversationResult {
 
 export function useChannelConversation(
   channelId: string | undefined,
+  options: ChannelConversationOptions = {},
 ): UseChannelConversationResult {
   const { user } = useAuth();
   const currentUserId = user?.id ?? null;
@@ -54,8 +63,21 @@ export function useChannelConversation(
 
   const activeChannelRef = useRef<string | undefined>(channelId);
   activeChannelRef.current = channelId;
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const deniedSendRef = useRef<string | undefined>(undefined);
+
+  const reportReadFailure = useCallback((error: unknown) => {
+    if (error instanceof ApiError && error.status === 403) {
+      dispatch({ type: 'reset' });
+      optionsRef.current.onReadForbidden?.();
+      return 'No tenés permiso para ver este canal.';
+    }
+    return toMessage(error);
+  }, []);
 
   useEffect(() => {
+    activeChannelRef.current = channelId;
     if (!channelId) {
       dispatch({ type: 'reset' });
       return;
@@ -73,14 +95,15 @@ export function useChannelConversation(
       })
       .catch((error: unknown) => {
         if (cancelled || controller.signal.aborted) return;
-        dispatch({ type: 'load/error', error: toMessage(error) });
+        dispatch({ type: 'load/error', error: reportReadFailure(error) });
       });
 
     return () => {
       cancelled = true;
       controller.abort();
+      if (activeChannelRef.current === channelId) activeChannelRef.current = undefined;
     };
-  }, [channelId]);
+  }, [channelId, reportReadFailure]);
 
   const reload = useCallback(async () => {
     const targetChannel = activeChannelRef.current;
@@ -96,13 +119,18 @@ export function useChannelConversation(
       dispatch({ type: 'load/success', items: page.items, nextCursor: page.nextCursor });
     } catch (error) {
       if (activeChannelRef.current !== targetChannel) return;
-      dispatch({ type: 'load/error', error: toMessage(error) });
+      dispatch({ type: 'load/error', error: reportReadFailure(error) });
     }
-  }, []);
+  }, [reportReadFailure]);
 
   const submit = useCallback(async (clientMsgId: string, content: string) => {
     const targetChannel = activeChannelRef.current;
-    if (!targetChannel) return;
+    if (
+      !targetChannel ||
+      optionsRef.current.canSend === false ||
+      deniedSendRef.current === targetChannel
+    )
+      return;
 
     dispatch({ type: 'send/start', clientMsgId, content });
     try {
@@ -111,6 +139,12 @@ export function useChannelConversation(
       dispatch({ type: 'send/success', message });
     } catch (error) {
       if (activeChannelRef.current !== targetChannel) return;
+      if (error instanceof ApiError && error.status === 403 && optionsRef.current.onSendForbidden) {
+        deniedSendRef.current = targetChannel;
+        dispatch({ type: 'send/cancel', clientMsgId });
+        optionsRef.current.onSendForbidden(content);
+        return;
+      }
       dispatch({ type: 'send/error', clientMsgId, error: toMessage(error) });
     }
   }, []);
@@ -220,9 +254,9 @@ export function useChannelConversation(
       dispatch({ type: 'older/success', items: page.items, nextCursor: page.nextCursor });
     } catch (error) {
       if (activeChannelRef.current !== targetChannel) return;
-      dispatch({ type: 'older/error', error: toMessage(error) });
+      dispatch({ type: 'older/error', error: reportReadFailure(error) });
     }
-  }, []);
+  }, [reportReadFailure]);
 
   const loadReactions = useCallback(async (messageId: string) => {
     const result = await messagesApi.getReactions(messageId);
@@ -250,10 +284,14 @@ export function useChannelConversation(
         cursor = result.items[result.items.length - 1].messageId;
         if (result.items.length < HISTORY_PAGE_SIZE) return;
       }
-    } catch {
+    } catch (error) {
+      if (activeChannelRef.current !== targetChannel) return;
+      if (error instanceof ApiError && error.status === 403) {
+        dispatch({ type: 'load/error', error: reportReadFailure(error) });
+      }
       // El resume no debe romper la UI: el próximo reconnect lo reintenta.
     }
-  }, []);
+  }, [reportReadFailure]);
 
   const applyMessageEvent = useCallback((event: MessageEvent) => {
     if (event.channelId !== activeChannelRef.current) return;

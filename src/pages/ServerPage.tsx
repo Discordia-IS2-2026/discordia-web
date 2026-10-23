@@ -1,4 +1,4 @@
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { ChannelView } from '../components/messaging/ChannelView';
 import { useAppShell } from '../hooks/useAppShell';
@@ -6,10 +6,14 @@ import { MessageSearchPanel } from '../components/messaging/MessageSearch';
 
 export function ServerPage() {
   const { serverId, channelId } = useParams();
-  const { channels, servers } = useAppShell();
+  const { channels, servers, deniedChannelIds, onChannelAccessDenied } = useAppShell();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const channel = channelId ? channels.find((item) => item.id === channelId) : undefined;
+
+  if (serverId && channelId && deniedChannelIds?.includes(channelId)) {
+    return <Navigate to={`/servers/${encodeURIComponent(serverId)}`} replace />;
+  }
 
   if (serverId && searchParams.get('search') === 'messages') {
     const text = searchParams.get('q') ?? '';
@@ -43,7 +47,15 @@ export function ServerPage() {
 
   if (channelId) {
     return (
-      <ChannelView channel={channel} channelId={channelId} key={channelId} serverId={serverId} />
+      <ChannelView
+        channel={channel}
+        channelId={channelId}
+        key={`${serverId}:${channelId}`}
+        serverId={serverId}
+        onAccessDenied={() => {
+          if (serverId) onChannelAccessDenied?.(serverId, channelId);
+        }}
+      />
     );
   }
 

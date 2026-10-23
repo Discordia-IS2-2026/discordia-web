@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -16,6 +16,7 @@ import { AppShell } from './AppShell';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 import { managementContext } from '../test/roleFixtures';
+import { useAppShell } from '../hooks/useAppShell';
 
 const auth = vi.hoisted(() => ({
   refreshOrder: null as (() => void) | null,
@@ -95,12 +96,28 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-function LocationProbe() {
+function LocationProbe({ accessProbe = false }: { accessProbe?: boolean }) {
   const location = useLocation();
-  return <span data-testid="location">{location.pathname}</span>;
+  const navigate = useNavigate();
+  const { onChannelAccessDenied } = useAppShell();
+  return (
+    <>
+      <span data-testid="location">{location.pathname}</span>
+      {accessProbe && (
+        <>
+          <button onClick={() => onChannelAccessDenied?.(server.id, channel.id)}>
+            Simular rechazo de historial
+          </button>
+          <button onClick={() => navigate(`/servers/${server.id}/channels/${channel.id}`)}>
+            Abrir URL del canal
+          </button>
+        </>
+      )}
+    </>
+  );
 }
 
-function renderApp(initialEntry = `/servers/${server.id}`) {
+function renderApp(initialEntry = `/servers/${server.id}`, accessProbe = false) {
   return render(
     <AuthContext.Provider
       value={{
@@ -116,8 +133,14 @@ function renderApp(initialEntry = `/servers/${server.id}`) {
         <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
             <Route element={<AppShell />}>
-              <Route path="servers/:serverId" element={<LocationProbe />} />
-              <Route path="servers/:serverId/channels/:channelId" element={<LocationProbe />} />
+              <Route
+                path="servers/:serverId"
+                element={<LocationProbe accessProbe={accessProbe} />}
+              />
+              <Route
+                path="servers/:serverId/channels/:channelId"
+                element={<LocationProbe accessProbe={accessProbe} />}
+              />
               <Route path="app" element={<LocationProbe />} />
               <Route path="messages/new/:recipientId" element={<LocationProbe />} />
               <Route
@@ -138,6 +161,24 @@ function renderApp(initialEntry = `/servers/${server.id}`) {
 }
 
 describe('server leave flow', () => {
+  it('hides a confirmed inaccessible channel, leaves its route and prevents reopening it after a list refresh', async () => {
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, true);
+    await screen.findByRole('link', { name: channel.name });
+    fireEvent.click(screen.getByRole('button', { name: 'Simular rechazo de historial' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`),
+    );
+    expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
+    expect(screen.getByText('No tenés permiso para ver este canal.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir URL del canal' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`),
+    );
+    await act(async () => {
+      auth.refreshOrder?.();
+    });
+    expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
+  });
   it('opens the messages area from primary navigation', async () => {
     const user = userEvent.setup();
     renderApp();

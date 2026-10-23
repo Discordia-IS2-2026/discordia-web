@@ -49,6 +49,8 @@ import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
 import { VoiceProvider } from '../voice/VoiceProvider';
 
+const NO_DENIED_CHANNELS: string[] = [];
+
 /** Shell autenticado: todo lo de adentro ve los indicadores de no leídos. */
 export function AppShell() {
   return (
@@ -104,12 +106,34 @@ function AppShellContent() {
   const serverId = serverRoute?.params.serverId;
   const channelRoute = useMatch('/servers/:serverId/channels/:channelId');
   const selectedChannelId = channelRoute?.params.channelId;
+  const [deniedChannels, setDeniedChannels] = useState<Record<string, string[]>>({});
+  const accessScope = `${user?.id ?? 'anonymous'}:${serverId ?? ''}`;
+  const deniedChannelIds = deniedChannels[accessScope] ?? NO_DENIED_CHANNELS;
+  const visibleChannels = channels.filter(
+    (channel) => channel.serverId === serverId && !deniedChannelIds.includes(channel.id),
+  );
+  const onChannelAccessDenied = useCallback(
+    (deniedServerId: string, deniedChannelId: string) => {
+      const key = `${user?.id ?? 'anonymous'}:${deniedServerId}`;
+      setDeniedChannels((current) => ({
+        ...current,
+        [key]: [...new Set([...(current[key] ?? []), deniedChannelId])],
+      }));
+      setMembershipNotice('No tenés permiso para ver este canal.');
+    },
+    [user?.id],
+  );
   useEffect(() => {
     setEditingChannel(null);
     setDeletingChannel(null);
   }, [selectedChannelId]);
   useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
+  useEffect(() => {
+    if (serverId && selectedChannelId && deniedChannelIds.includes(selectedChannelId)) {
+      navigate(`/servers/${encodeURIComponent(serverId)}`, { replace: true });
+    }
+  }, [serverId, selectedChannelId, deniedChannelIds, navigate]);
   const currentServer = servers.find((server) => server.id === serverId);
   const channelAuthority = useServerPermissions(serverId);
   const canEditChannels = Boolean(currentServer && currentServer.ownerId === user?.id);
@@ -325,7 +349,9 @@ function AppShellContent() {
 
   const shellContext: AppShellContextValue = {
     servers,
-    channels,
+    channels: visibleChannels,
+    deniedChannelIds,
+    onChannelAccessDenied,
     isServersLoading,
     serversError,
     openCreateServer: () => setIsCreateModalOpen(true),
@@ -348,7 +374,7 @@ function AppShellContent() {
         <ServerSidebar
           key={`channels:${serverId ?? 'home'}`}
           categories={categories}
-          channels={channels}
+          channels={visibleChannels}
           error={channelsError}
           isLoading={isChannelsLoading}
           onCreateChannel={(type, categoryId) => {
@@ -423,7 +449,7 @@ function AppShellContent() {
         />
       )}
       <TopNavigation
-        channels={channels}
+        channels={visibleChannels}
         isMembersOpen={isMembersSidebarOpen}
         mentionCount={totalMentionCount}
         onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}

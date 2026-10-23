@@ -497,7 +497,8 @@ describe('server leave flow', () => {
     );
   });
 
-  it('lets ADMINISTRATOR manage channel overrides while General, creation and dragging remain owner-only', async () => {
+  it('lets ADMINISTRATOR manage channel overrides and reorder while General and creation remain owner-only', async () => {
+    auth.admin = true;
     canManagePermissions = true;
     renderApp();
     const user = userEvent.setup();

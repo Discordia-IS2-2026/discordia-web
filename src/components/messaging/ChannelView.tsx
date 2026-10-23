@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { MessageComposer } from './MessageComposer';
 import { MessageList } from './MessageList';
@@ -9,6 +9,7 @@ import { useUserProfiles } from '@discordia/core';
 import type { Channel, MentionCandidate, RoleMentionCandidate } from '@discordia/core';
 
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
+import { useChannelReadRefresh } from '../../hooks/useChannelReadRefresh';
 
 export { ACK_DEBOUNCE_MS };
 
@@ -16,11 +17,58 @@ interface ChannelViewProps {
   channelId: string;
   channel?: Channel;
   serverId?: string;
+  onAccessDenied?: () => void;
+  permissionsRevision?: number;
+  permissionsUnavailable?: boolean;
+  reloadPermissions?: (afterDenial?: boolean) => Promise<boolean>;
 }
 
-export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) {
+export function ChannelView({
+  channelId,
+  channel,
+  serverId,
+  onAccessDenied,
+  permissionsRevision,
+  permissionsUnavailable = false,
+  reloadPermissions,
+}: ChannelViewProps) {
   const { user } = useAuth();
-  const conversation = useChannelRealtime(channelId);
+  const [denial, setDenial] = useState<{ revision: number | undefined } | null>(null);
+  const sendDenied =
+    denial !== null &&
+    (permissionsRevision === undefined ||
+      denial.revision === undefined ||
+      permissionsRevision <= denial.revision);
+  const [readDenied, setReadDenied] = useState(false);
+  const [restoredDraft, setRestoredDraft] = useState<{ content: string } | null>(null);
+  const handleReadForbidden = () => {
+    setReadDenied(true);
+    onAccessDenied?.();
+  };
+  const readRefresh = useChannelReadRefresh(channelId, handleReadForbidden, reloadPermissions);
+  const isReadOnly = channel?.type === 'VOICE';
+  const hasSendPermission =
+    !isReadOnly &&
+    channel?.id === channelId &&
+    (!serverId || channel.serverId === serverId) &&
+    channel.effectivePermissions?.includes('SEND_MESSAGES') === true;
+  const conversation = useChannelRealtime(readDenied ? undefined : channelId, {
+    canSend:
+      hasSendPermission &&
+      !sendDenied &&
+      !readDenied &&
+      !permissionsUnavailable &&
+      !readRefresh.checking &&
+      !readRefresh.error,
+    permissionsRevision,
+    onReadForbidden: handleReadForbidden,
+    onSendForbidden: (content) => {
+      setDenial({ revision: permissionsRevision });
+      setRestoredDraft({ content });
+      // A send 403 does not distinguish loss of VIEW from loss of SEND.
+      void readRefresh.refresh(true);
+    },
+  });
   const currentUserId = user?.id ?? null;
   const { markChannelRead, setActiveChannel } = useUnread();
   const isVisible = useDocumentVisible();
@@ -29,20 +77,28 @@ export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) 
   // Mientras está abierto, el canal no se muestra como sin leer y su actividad
   // en vivo no lo marca: lo marca leído el ack de abajo.
   useEffect(() => {
-    setActiveChannel(channelId);
+    setActiveChannel(readDenied ? null : channelId);
     return () => setActiveChannel(null);
-  }, [channelId, setActiveChannel]);
+  }, [channelId, readDenied, setActiveChannel]);
 
   // Ack con el messageId del último mensaje cargado (nunca el reloj del
   // cliente), al abrir y cada vez que cambia, solo con la pestaña visible.
   useEffect(() => {
-    if (!lastMessageId || !isVisible) return;
+    if (!lastMessageId || !isVisible || readDenied) return;
     const timer = setTimeout(() => markChannelRead(channelId, lastMessageId), ACK_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [channelId, lastMessageId, isVisible, markChannelRead]);
+  }, [channelId, lastMessageId, isVisible, markChannelRead, readDenied]);
 
   const title = channel ? `#${channel.name}` : 'Canal';
-  const isReadOnly = channel?.type === 'VOICE';
+  const sendingUnavailable =
+    isReadOnly ||
+    !hasSendPermission ||
+    permissionsUnavailable ||
+    sendDenied ||
+    conversation.isLoading ||
+    Boolean(conversation.error) ||
+    readRefresh.checking ||
+    Boolean(readRefresh.error);
 
   // Miembros del servidor para el autocompletado de menciones (`@`). La caché del
   // hook evita repetir el fetch al cambiar de canal dentro del mismo servidor.
@@ -78,6 +134,8 @@ export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) 
     [roles],
   );
 
+  if (readDenied) return <p role="status">No tenés permiso para ver este canal.</p>;
+
   return (
     <div className="message-view">
       <header className="message-view-header">
@@ -107,11 +165,40 @@ export function ChannelView({ channelId, channel, serverId }: ChannelViewProps) 
         conversation={conversation}
         currentUserId={currentUserId}
         roleNames={roleNames}
+        disableRetries={sendingUnavailable}
       />
+
+      {readRefresh.error && (
+        <div className="connection-banner" role="alert">
+          <span>{readRefresh.error}</span>
+          <button
+            className="secondary-button"
+            onClick={() => void readRefresh.refresh()}
+            type="button"
+          >
+            Reintentar comprobación
+          </button>
+        </div>
+      )}
 
       <MessageComposer
         channelName={channel?.name}
-        disabled={isReadOnly}
+        disabled={sendingUnavailable}
+        disabledPlaceholder={
+          !isReadOnly && (sendDenied || !hasSendPermission)
+            ? channel?.name
+              ? `No podés enviar mensajes en #${channel.name}`
+              : 'No podés enviar mensajes en este canal'
+            : undefined
+        }
+        disabledReason={
+          !isReadOnly && (sendDenied || !hasSendPermission)
+            ? 'No tenés permiso para enviar mensajes en este canal'
+            : sendingUnavailable
+              ? 'El envío está deshabilitado hasta comprobar el acceso al canal.'
+              : undefined
+        }
+        restoredDraft={restoredDraft}
         canMentionEveryone={canMentionEveryone}
         mentionCandidates={mentionCandidates}
         onSend={conversation.send}

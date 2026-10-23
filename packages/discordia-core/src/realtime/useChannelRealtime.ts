@@ -5,7 +5,10 @@ import { getMessagingSocketUrl } from '../api/messagingClient';
 import { getDiscordiaConfig } from '../config';
 import { useAuth } from '../auth/useAuth';
 import { useChannelConversation } from './useChannelConversation';
-import type { UseChannelConversationResult } from './useChannelConversation';
+import type {
+  ChannelConversationOptions,
+  UseChannelConversationResult,
+} from './useChannelConversation';
 
 export interface UseChannelRealtimeResult extends UseChannelConversationResult {
   isConnected: boolean;
@@ -23,10 +26,13 @@ const REACTION_EVENTS = ['reaction.added', 'reaction.removed'] as const;
  * Reconexión (US16 CA2): al reconectar y con la carga inicial resuelta, se llama
  * a `catchUp()` para traer lo posterior a `lastMessageId` y cerrar el hueco.
  */
-export function useChannelRealtime(channelId: string | undefined): UseChannelRealtimeResult {
+export function useChannelRealtime(
+  channelId: string | undefined,
+  options?: ChannelConversationOptions,
+): UseChannelRealtimeResult {
   const { user, accessToken } = useAuth();
   const userId = user?.id ?? null;
-  const conversation = useChannelConversation(channelId);
+  const conversation = useChannelConversation(channelId, options);
   const { applyMessageEvent, applyReactionEvent, catchUp, isLoading } = conversation;
 
   const [isConnected, setIsConnected] = useState(false);

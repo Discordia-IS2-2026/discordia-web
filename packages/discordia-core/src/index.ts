@@ -1,5 +1,6 @@
 // Configuración platform-agnostic (web: import.meta.env; mobile: constants/AsyncStorage).
 export { configureDiscordia, getDiscordiaConfig } from './config';
+export { subscribeChannelAccessChanges } from './servers/channelAccessChanges';
 export type { ApiRoute, DiscordiaConfig } from './config';
 
 // Storage inyectable (web: localStorage; mobile: AsyncStorage).
@@ -112,7 +113,10 @@ export { useDirectBlock } from './realtime/useDirectBlock';
 export { useDirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
 export type { DirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
 export type { ConversationView } from './realtime/useDirectConversation';
-export type { UseChannelConversationResult } from './realtime/useChannelConversation';
+export type {
+  ChannelConversationOptions,
+  UseChannelConversationResult,
+} from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
 export { useServerOrderRealtime } from './realtime/useServerOrderRealtime';
 export type { UseChannelRealtimeResult } from './realtime/useChannelRealtime';

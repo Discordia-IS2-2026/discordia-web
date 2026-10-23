@@ -5,6 +5,14 @@ import type { Channel, ServerSummary } from '@discordia/core';
 export interface AppShellContextValue {
   servers: ServerSummary[];
   channels: Channel[];
+  hasChannelsSnapshot?: boolean;
+  channelsRevision?: number;
+  channelsError?: string | null;
+  isChannelsRefreshing?: boolean;
+  reloadChannels?: (afterDenial?: boolean) => Promise<boolean>;
+  /** Confirmed history denials only; not a complete effective-permission snapshot. */
+  deniedChannelIds?: string[];
+  onChannelAccessDenied?: (serverId: string, channelId: string) => void;
   isServersLoading: boolean;
   serversError: string | null;
   openCreateServer: () => void;

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { ClipboardEvent, FormEvent, KeyboardEvent } from 'react';
 
 import {
@@ -13,6 +13,9 @@ const MAX_CONTENT_LENGTH = 2000;
 interface MessageComposerProps {
   channelName: string | undefined;
   disabled?: boolean;
+  disabledReason?: string;
+  disabledPlaceholder?: string;
+  restoredDraft?: { content: string } | null;
   onSend: (content: string) => Promise<void>;
   /** A quiénes se puede mencionar con `@` en este canal (miembros del servidor). */
   mentionCandidates?: MentionCandidate[];
@@ -130,16 +133,45 @@ const insertTextAtCaret = (value: string): void => {
 export function MessageComposer({
   channelName,
   disabled = false,
+  disabledReason,
+  disabledPlaceholder,
+  restoredDraft,
   onSend,
   mentionCandidates = [],
   roleCandidates = [],
   canMentionEveryone = false,
 }: MessageComposerProps) {
+  const disabledDescriptionId = useId();
+  const placeholder =
+    disabled && disabledPlaceholder
+      ? disabledPlaceholder
+      : channelName
+        ? `Escribe en #${channelName}`
+        : 'Escribe un mensaje';
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const editorRef = useRef<HTMLDivElement>(null);
+  const lastSentRef = useRef<{ content: string; nodes: Node[] } | null>(null);
+  const lastRestoredRef = useRef<typeof restoredDraft>(null);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !restoredDraft || restoredDraft === lastRestoredRef.current) return;
+    lastRestoredRef.current = restoredDraft;
+    const fragment = document.createDocumentFragment();
+    if (lastSentRef.current?.content === restoredDraft.content) {
+      lastSentRef.current.nodes.forEach((node) => fragment.appendChild(node.cloneNode(true)));
+    } else {
+      fragment.appendChild(document.createTextNode(restoredDraft.content));
+    }
+    if (serializeEditor(editor)) fragment.appendChild(document.createTextNode('\n'));
+    editor.prepend(fragment);
+    setText(serializeEditor(editor));
+    setMention(null);
+    setError(null);
+  }, [restoredDraft]);
 
   const trimmed = text.trim();
   const canSend = !disabled && trimmed.length > 0 && trimmed.length <= MAX_CONTENT_LENGTH;
@@ -169,6 +201,7 @@ export function MessageComposer({
   };
 
   const insertMention = (suggestion: MentionSuggestion) => {
+    if (disabled) return;
     const editor = editorRef.current;
     const active = readActiveMention(editor);
     if (!editor || !active) return;
@@ -209,6 +242,10 @@ export function MessageComposer({
   const handleSend = async () => {
     if (!canSend) return;
     const content = serializeEditor(editorRef.current).trim();
+    lastSentRef.current = {
+      content,
+      nodes: Array.from(editorRef.current?.childNodes ?? []).map((node) => node.cloneNode(true)),
+    };
     clearEditor();
     setError(null);
     try {
@@ -219,6 +256,10 @@ export function MessageComposer({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) {
+      event.preventDefault();
+      return;
+    }
     if (isMentionOpen) {
       if (event.key === 'ArrowDown') {
         event.preventDefault();
@@ -257,13 +298,14 @@ export function MessageComposer({
 
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
     event.preventDefault();
+    if (disabled) return;
     const pasted = event.clipboardData.getData('text/plain');
     if (pasted) insertTextAtCaret(pasted);
     syncFromEditor();
   };
 
   return (
-    <div className="chat-composer">
+    <div className={`chat-composer${disabled ? ' channel-composer-disabled' : ''}`}>
       {isMentionOpen && (
         <ul aria-label="Menciones" className="mention-autocomplete" role="listbox">
           {candidates.map((suggestion, index) => (
@@ -318,12 +360,31 @@ export function MessageComposer({
           void handleSend();
         }}
       >
+        {disabled && disabledPlaceholder && (
+          <svg
+            aria-hidden="true"
+            className="channel-composer-ban"
+            focusable="false"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <circle cx="12" cy="12" r="9" />
+            <path d="m5.6 5.6 12.8 12.8" />
+          </svg>
+        )}
         <div
           aria-label={channelName ? `Mensaje para #${channelName}` : 'Mensaje'}
+          aria-describedby={disabled && disabledReason ? disabledDescriptionId : undefined}
+          aria-placeholder={placeholder}
           aria-multiline="true"
+          aria-disabled={disabled}
           className="chat-input"
           contentEditable={!disabled}
-          data-placeholder={channelName ? `Escribe en #${channelName}` : 'Escribe un mensaje'}
+          data-placeholder={placeholder}
           onInput={syncFromEditor}
           onKeyDown={handleKeyDown}
           onPaste={handlePaste}
@@ -335,7 +396,17 @@ export function MessageComposer({
           Enviar
         </button>
       </form>
+      {disabled && disabledReason && disabledPlaceholder && (
+        <span className="visually-hidden" id={disabledDescriptionId}>
+          {disabledReason}
+        </span>
+      )}
       <div className="chat-composer-footer">
+        {disabled && disabledReason && !disabledPlaceholder && (
+          <span id={disabledDescriptionId} role="status">
+            {disabledReason}
+          </span>
+        )}
         {error && <span className="message-error">{error}</span>}
         <span className="chat-counter">
           {text.length}/{MAX_CONTENT_LENGTH}

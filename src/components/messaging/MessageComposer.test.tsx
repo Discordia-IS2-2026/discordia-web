@@ -34,6 +34,98 @@ const typeText = (value: string) => {
 };
 
 describe('MessageComposer', () => {
+  it('preserves an existing draft when disabled and rejects Enter, paste and form submission', () => {
+    const onSend = vi.fn();
+    const { rerender } = render(<MessageComposer channelName="general" onSend={onSend} />);
+    typeText('Borrador existente');
+    rerender(
+      <MessageComposer
+        channelName="general"
+        onSend={onSend}
+        disabled
+        disabledPlaceholder="No podés enviar mensajes en #general"
+        disabledReason="No tenés permiso para enviar mensajes en este canal"
+      />,
+    );
+    expect(editor()).toHaveTextContent('Borrador existente');
+    expect(editor()).toHaveAttribute('aria-disabled', 'true');
+    expect(editor()).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general');
+    expect(editor()).toHaveAccessibleDescription(
+      'No tenés permiso para enviar mensajes en este canal',
+    );
+    expect(editor().closest('.chat-composer')).toHaveClass('channel-composer-disabled');
+    expect(editor().closest('form')?.querySelector('.channel-composer-ban')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
+    expect(
+      editor().closest('.chat-composer')?.querySelector('.chat-composer-footer'),
+    ).not.toHaveTextContent('No tenés permiso');
+    fireEvent.keyDown(editor(), { key: 'Enter' });
+    fireEvent.keyDown(editor(), { key: 'Enter', shiftKey: true });
+    fireEvent.paste(editor(), { clipboardData: { getData: () => 'Texto pegado' } });
+    fireEvent.submit(editor().closest('form')!);
+    expect(editor()).toHaveTextContent('Borrador existente');
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+  });
+
+  it('integrates the locked placeholder for the actual channel and restores the normal composer', () => {
+    const onSend = vi.fn();
+    const { rerender } = render(
+      <MessageComposer
+        channelName="anuncios"
+        disabled
+        disabledPlaceholder="No podés enviar mensajes en #anuncios"
+        disabledReason="No tenés permiso para enviar mensajes en este canal"
+        onSend={onSend}
+      />,
+    );
+    const input = screen.getByRole('textbox', { name: 'Mensaje para #anuncios' });
+    expect(input).toBeEmptyDOMElement();
+    expect(input).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #anuncios');
+    expect(input).toHaveAttribute('aria-placeholder', 'No podés enviar mensajes en #anuncios');
+    expect(input).toHaveAttribute('contenteditable', 'false');
+    rerender(<MessageComposer channelName="anuncios" onSend={onSend} />);
+    expect(input).toHaveAttribute('data-placeholder', 'Escribe en #anuncios');
+    expect(input).not.toHaveAttribute('aria-describedby');
+    expect(input.closest('form')?.querySelector('.channel-composer-ban')).toBeNull();
+    expect(input).toHaveAttribute('contenteditable', 'true');
+  });
+
+  it('restores rejected text once, preserving mention chips and anything typed in flight', async () => {
+    const onSend = vi.fn().mockResolvedValue(undefined);
+    const { rerender } = render(
+      <MessageComposer channelName="general" onSend={onSend} mentionCandidates={candidates} />,
+    );
+    typeText('Hola @an');
+    fireEvent.mouseDown(screen.getByRole('option', { name: '@Ana' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    typeText('Texto nuevo');
+    const restoredDraft = { content: `Hola <@${candidates[0].userId}>` };
+    rerender(
+      <MessageComposer
+        channelName="general"
+        onSend={onSend}
+        disabled
+        restoredDraft={restoredDraft}
+      />,
+    );
+    expect(editor()).toHaveTextContent('Hola @Ana');
+    expect(editor()).toHaveTextContent('Texto nuevo');
+    expect(editor().querySelector('.mention-chip')).toBeInTheDocument();
+    expect(editor()).not.toHaveTextContent(candidates[0].userId);
+    const text = editor().textContent;
+    rerender(
+      <MessageComposer
+        channelName="general"
+        onSend={onSend}
+        disabled
+        restoredDraft={restoredDraft}
+      />,
+    );
+    expect(editor().textContent).toBe(text);
+  });
   it('abre el autocompletado al escribir @ y filtra por nombre', () => {
     render(
       <MessageComposer channelName="general" mentionCandidates={candidates} onSend={vi.fn()} />,

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -8,6 +8,10 @@ import {
   storeSession,
   removeStoredSession,
   clearServerPermissionsCache,
+  messagesApi,
+  serversApi,
+  usersApi,
+  ApiError,
 } from '@discordia/core';
 import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import type * as CoreNamespace from '@discordia/core';
@@ -16,6 +20,8 @@ import { AppShell } from './AppShell';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 import { managementContext } from '../test/roleFixtures';
+import { useAppShell } from '../hooks/useAppShell';
+import { ServerPage } from '../pages/ServerPage';
 
 const auth = vi.hoisted(() => ({
   admin: false,
@@ -87,11 +93,12 @@ const channel = {
   id: 'channel-1',
   serverId: server.id,
   name: 'general',
-  type: 'TEXT',
+  type: 'TEXT' as const,
   topic: null,
   categoryId: null,
   position: 0,
   createdAt: '2026-01-01T00:00:00.000Z',
+  effectivePermissions: ['VIEW_CHANNEL', 'SEND_MESSAGES'],
 };
 
 function jsonResponse(body: unknown, status = 200) {
@@ -101,12 +108,32 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
-function LocationProbe() {
+function LocationProbe({ accessProbe = false }: { accessProbe?: boolean }) {
   const location = useLocation();
-  return <span data-testid="location">{location.pathname}</span>;
+  const navigate = useNavigate();
+  const { onChannelAccessDenied } = useAppShell();
+  return (
+    <>
+      <span data-testid="location">{location.pathname}</span>
+      {accessProbe && (
+        <>
+          <button onClick={() => onChannelAccessDenied?.(server.id, channel.id)}>
+            Simular rechazo de historial
+          </button>
+          <button onClick={() => navigate(`/servers/${server.id}/channels/${channel.id}`)}>
+            Abrir URL del canal
+          </button>
+        </>
+      )}
+    </>
+  );
 }
 
-function renderApp(initialEntry = `/servers/${server.id}`) {
+function renderApp(
+  initialEntry = `/servers/${server.id}`,
+  accessProbe = false,
+  channelPage = false,
+) {
   return render(
     <AuthContext.Provider
       value={{
@@ -122,8 +149,24 @@ function renderApp(initialEntry = `/servers/${server.id}`) {
         <MemoryRouter initialEntries={[initialEntry]}>
           <Routes>
             <Route element={<AppShell />}>
-              <Route path="servers/:serverId" element={<LocationProbe />} />
-              <Route path="servers/:serverId/channels/:channelId" element={<LocationProbe />} />
+              <Route
+                path="servers/:serverId"
+                element={
+                  <>
+                    <LocationProbe accessProbe={accessProbe} />
+                    {channelPage && <ServerPage />}
+                  </>
+                }
+              />
+              <Route
+                path="servers/:serverId/channels/:channelId"
+                element={
+                  <>
+                    <LocationProbe accessProbe={accessProbe} />
+                    {channelPage && <ServerPage />}
+                  </>
+                }
+              />
               <Route path="app" element={<LocationProbe />} />
               <Route path="messages/new/:recipientId" element={<LocationProbe />} />
               <Route
@@ -144,6 +187,25 @@ function renderApp(initialEntry = `/servers/${server.id}`) {
 }
 
 describe('server leave flow', () => {
+  it('hides a confirmed inaccessible channel, leaves its route and prevents reopening it after a list refresh', async () => {
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, true);
+    await screen.findByRole('link', { name: channel.name });
+    listedChannels = [];
+    fireEvent.click(screen.getByRole('button', { name: 'Simular rechazo de historial' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`),
+    );
+    expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
+    expect(screen.getByText('No tenés permiso para ver este canal.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir URL del canal' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`),
+    );
+    await act(async () => {
+      auth.refreshOrder?.();
+    });
+    expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
+  });
   it('opens the messages area from primary navigation', async () => {
     const user = userEvent.setup();
     renderApp();
@@ -173,6 +235,267 @@ describe('server leave flow', () => {
   let extraServers: Array<typeof server>;
   let listedChannels: Array<typeof channel>;
   let canManagePermissions: boolean;
+
+  const confirmedMessage = {
+    messageId: 'confirmed-message',
+    channelId: channel.id,
+    authorId: 'sender',
+    content: 'Historial autorizado',
+    mentions: [],
+    edited: false,
+    deleted: false,
+    createdAt: '2026-10-23T12:00:00Z',
+    reactionsCount: 0,
+  };
+  const prepareConversation = () => {
+    vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
+      items: [confirmedMessage],
+      nextCursor: null,
+      prevCursor: null,
+    });
+    vi.spyOn(messagesApi, 'send').mockResolvedValue({
+      ...confirmedMessage,
+      messageId: 'sent-message',
+      authorId: auth.user.id,
+    });
+    vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
+      { id: 'sender', name: 'Autor', avatar_url: null },
+    ]);
+  };
+  const inputDraft = (text: string) => {
+    const editor = screen.getByRole('textbox', { name: 'Mensaje para #general' });
+    editor.textContent = text;
+    fireEvent.input(editor);
+    return editor;
+  };
+
+  it('blocks a visible read-only channel before its first send, without hiding history', async () => {
+    prepareConversation();
+    listedChannels = [{ ...channel, effectivePermissions: ['VIEW_CHANNEL'] }];
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, false, true);
+    await screen.findByText(confirmedMessage.content);
+    const editor = inputDraft('Texto local');
+    expect(editor).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general');
+    expect(editor).toHaveAccessibleDescription(
+      'No tenés permiso para enviar mensajes en este canal',
+    );
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    fireEvent.submit(editor.closest('form')!);
+    expect(messagesApi.send).not.toHaveBeenCalled();
+  });
+
+  it('does not open history while initial navigation is unknown and redirects an absent URL after a valid snapshot', async () => {
+    prepareConversation();
+    let resolve!: (channels: typeof listedChannels) => void;
+    vi.spyOn(serversApi, 'listChannels').mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    renderApp(`/servers/${server.id}/channels/private-channel`, false, true);
+    expect(messagesApi.getHistory).not.toHaveBeenCalled();
+    expect(screen.queryByRole('textbox', { name: /Mensaje para/ })).not.toBeInTheDocument();
+    await act(async () => resolve([channel]));
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`),
+    );
+    expect(messagesApi.getHistory).not.toHaveBeenCalled();
+    expect(screen.queryByRole('link', { name: 'private-channel' })).not.toBeInTheDocument();
+  });
+
+  it('updates SEND_MESSAGES on foreground, preserves the draft through network errors, and removes revoked history', async () => {
+    prepareConversation();
+    const list = vi.spyOn(serversApi, 'listChannels').mockResolvedValue([channel]);
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, false, true);
+    await screen.findByText(confirmedMessage.content);
+    const editor = inputDraft('Conservar este borrador');
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled();
+    list.mockRejectedValueOnce(new Error('offline'));
+    fireEvent(window, new Event('focus'));
+    await screen.findByText('No se pudieron cargar los canales y las categorías.');
+    expect(screen.getByTestId('location').textContent).toBe(
+      `/servers/${server.id}/channels/${channel.id}`,
+    );
+    expect(screen.getByText(confirmedMessage.content)).toBeInTheDocument();
+    expect(editor).toHaveTextContent('Conservar este borrador');
+    expect(screen.getByRole('link', { name: channel.name })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+    list.mockResolvedValue([{ ...channel, effectivePermissions: ['VIEW_CHANNEL'] }]);
+    fireEvent(window, new Event('focus'));
+    await waitFor(() =>
+      expect(editor).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general'),
+    );
+    expect(editor).toHaveTextContent('Conservar este borrador');
+    list.mockResolvedValue([channel]);
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled());
+    expect(editor).toHaveTextContent('Conservar este borrador');
+    list.mockResolvedValue([]);
+    fireEvent(window, new Event('focus'));
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`),
+    );
+    expect(screen.queryByText(confirmedMessage.content)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
+  });
+
+  it('fences a pre-403 snapshot, blocks retries, and releases the latch only after a fresh post-denial grant', async () => {
+    prepareConversation();
+    let oldSnapshot!: (channels: typeof listedChannels) => void;
+    let postDenialSnapshot!: (channels: typeof listedChannels) => void;
+    let rejectSend!: (error: unknown) => void;
+    const list = vi
+      .spyOn(serversApi, 'listChannels')
+      .mockResolvedValueOnce([channel])
+      .mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            oldSnapshot = done;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            postDenialSnapshot = done;
+          }),
+      )
+      .mockResolvedValue([channel]);
+    vi.mocked(messagesApi.send)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            rejectSend = reject;
+          }),
+      );
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, false, true);
+    await screen.findByText(confirmedMessage.content);
+    inputDraft('Mensaje fallido anterior');
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    inputDraft('Borrador denegado');
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await act(async () =>
+      rejectSend(new ApiError('forbidden', 403, { error: { code: 'forbidden' } })),
+    );
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+    await act(async () => oldSnapshot([channel]));
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+    expect(retry).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: 'Mensaje para #general' })).toHaveTextContent(
+      'Borrador denegado',
+    );
+    await act(async () =>
+      postDenialSnapshot([{ ...channel, effectivePermissions: ['VIEW_CHANNEL'] }]),
+    );
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+    fireEvent.click(retry);
+    expect(messagesApi.send).toHaveBeenCalledTimes(2);
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled());
+    expect(messagesApi.send).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('textbox', { name: 'Mensaje para #general' })).toHaveTextContent(
+      'Borrador denegado',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() => expect(messagesApi.send).toHaveBeenCalledTimes(3));
+  });
+
+  it('refreshes access after local administrative permission writes without a new realtime architecture', async () => {
+    prepareConversation();
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, false, true);
+    await screen.findByText(confirmedMessage.content);
+    const editor = inputDraft('Borrador');
+    listedChannels = [{ ...channel, effectivePermissions: ['VIEW_CHANNEL'] }];
+    await act(async () => {
+      await serversApi.updateDefaultPermissions(server.id, ['VIEW_CHANNEL']);
+    });
+    await waitFor(() =>
+      expect(editor).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general'),
+    );
+    expect(editor).toHaveTextContent('Borrador');
+  });
+
+  it('does not leave a recovery error when an administrative refresh supersedes a foreground request', async () => {
+    prepareConversation();
+    let resolveOld!: (channels: typeof listedChannels) => void;
+    const list = vi
+      .spyOn(serversApi, 'listChannels')
+      .mockResolvedValueOnce([channel])
+      .mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            resolveOld = done;
+          }),
+      )
+      .mockResolvedValue([channel]);
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, false, true);
+    await screen.findByText(confirmedMessage.content);
+    const editor = inputDraft('Conservar');
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await serversApi.updateDefaultPermissions(server.id, ['VIEW_CHANNEL', 'SEND_MESSAGES']);
+    });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+    await act(async () => resolveOld([channel]));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled());
+    expect(
+      screen.queryByRole('button', { name: 'Reintentar comprobación' }),
+    ).not.toBeInTheDocument();
+    expect(editor).toHaveTextContent('Conservar');
+  });
+
+  it('discards private history on an explicit server access denial, unlike a network failure', async () => {
+    prepareConversation();
+    const list = vi.spyOn(serversApi, 'listChannels').mockResolvedValue([channel]);
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, false, true);
+    await screen.findByText(confirmedMessage.content);
+    list.mockRejectedValue(new ApiError('forbidden', 403, null));
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app'));
+    expect(screen.queryByText(confirmedMessage.content)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
+  });
+
+  it('ignores a late snapshot from the previous server and opens only a channel in the current snapshot', async () => {
+    prepareConversation();
+    const other = { ...server, id: 'other-server', name: 'Otro servidor' };
+    const otherChannel = {
+      ...channel,
+      id: 'other-channel',
+      serverId: other.id,
+      name: 'otro',
+      effectivePermissions: ['VIEW_CHANNEL'],
+    };
+    extraServers = [other];
+    let resolveOld!: (channels: typeof listedChannels) => void;
+    vi.spyOn(serversApi, 'listChannels').mockImplementation((id) =>
+      id === server.id
+        ? new Promise((done) => {
+            resolveOld = done;
+          })
+        : Promise.resolve([otherChannel]),
+    );
+    vi.spyOn(serversApi, 'listCategories').mockResolvedValue([]);
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, false, true);
+    expect(messagesApi.getHistory).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('link', { name: other.name }));
+    await screen.findByRole('link', { name: otherChannel.name });
+    await act(async () => resolveOld([channel]));
+    expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: otherChannel.name }));
+    await screen.findByText(confirmedMessage.content);
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+    expect(messagesApi.getHistory).not.toHaveBeenCalledWith(
+      channel.id,
+      expect.anything(),
+      expect.anything(),
+    );
+  });
 
   it('lets ADMINISTRATOR manage channel overrides and reorder while General and creation remain owner-only', async () => {
     auth.admin = true;

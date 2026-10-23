@@ -1,9 +1,11 @@
 import { apiClient } from './client';
 import { getAuthHeaders } from './authHeaders';
+import { withChannelAccessRefresh } from '../servers/channelAccessChanges';
 import type {
   Category,
   CreateCategoryInput,
   Channel,
+  VisibleChannel,
   CreateChannelInput,
   CreateServerInput,
   DefaultPermissions,
@@ -33,9 +35,12 @@ export const serversApi = {
       { headers: getAuthHeaders(), signal },
     ),
   deleteRole: (serverId: string, roleId: string, signal?: AbortSignal) =>
-    apiClient.delete<void>(
-      `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}`,
-      { headers: getAuthHeaders(), signal },
+    withChannelAccessRefresh(
+      serverId,
+      apiClient.delete<void>(
+        `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}`,
+        { headers: getAuthHeaders(), signal },
+      ),
     ),
   listRoleMembers: (
     serverId: string,
@@ -62,16 +67,22 @@ export const serversApi = {
     input: BatchChannelPermissionsInput,
     signal?: AbortSignal,
   ) =>
-    apiClient.put<ChannelPermissionsSnapshot>(
-      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}/permissions/batch`,
-      input,
-      { headers: getAuthHeaders(), signal },
+    withChannelAccessRefresh(
+      serverId,
+      apiClient.put<ChannelPermissionsSnapshot>(
+        `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}/permissions/batch`,
+        input,
+        { headers: getAuthHeaders(), signal },
+      ),
     ),
   reorderRoles: (serverId: string, roleIds: string[], signal?: AbortSignal) =>
-    apiClient.put<ServerRolesResponse>(
-      `/servers/${encodeURIComponent(serverId)}/roles/order`,
-      { roleIds },
-      { headers: getAuthHeaders(), signal },
+    withChannelAccessRefresh(
+      serverId,
+      apiClient.put<ServerRolesResponse>(
+        `/servers/${encodeURIComponent(serverId)}/roles/order`,
+        { roleIds },
+        { headers: getAuthHeaders(), signal },
+      ),
     ),
   getMemberRoles: (serverId: string, membershipId: string, signal?: AbortSignal) =>
     apiClient.get<MemberRolesContext>(
@@ -84,10 +95,13 @@ export const serversApi = {
     roleId: string,
     signal?: AbortSignal,
   ) =>
-    apiClient.put<void>(
-      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles/${encodeURIComponent(roleId)}`,
-      undefined,
-      { headers: getAuthHeaders(), signal },
+    withChannelAccessRefresh(
+      serverId,
+      apiClient.put<void>(
+        `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles/${encodeURIComponent(roleId)}`,
+        undefined,
+        { headers: getAuthHeaders(), signal },
+      ),
     ),
   removeMemberRole: (
     serverId: string,
@@ -95,9 +109,12 @@ export const serversApi = {
     roleId: string,
     signal?: AbortSignal,
   ) =>
-    apiClient.delete<void>(
-      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles/${encodeURIComponent(roleId)}`,
-      { headers: getAuthHeaders(), signal },
+    withChannelAccessRefresh(
+      serverId,
+      apiClient.delete<void>(
+        `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/roles/${encodeURIComponent(roleId)}`,
+        { headers: getAuthHeaders(), signal },
+      ),
     ),
   getRoleManagementContext: (serverId: string, signal?: AbortSignal) =>
     apiClient.get<RoleManagementContext>(
@@ -111,10 +128,13 @@ export const serversApi = {
       { headers: getAuthHeaders() },
     ),
   updateRolePermissions: (serverId: string, roleId: string, permissions: string[]) =>
-    apiClient.put<ServerRole>(
-      `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}/permissions`,
-      { permissions },
-      { headers: getAuthHeaders() },
+    withChannelAccessRefresh(
+      serverId,
+      apiClient.put<ServerRole>(
+        `/servers/${encodeURIComponent(serverId)}/roles/${encodeURIComponent(roleId)}/permissions`,
+        { permissions },
+        { headers: getAuthHeaders() },
+      ),
     ),
   reorderCategory: (serverId: string, categoryId: string, position: number) =>
     apiClient.patch<Category>(
@@ -151,10 +171,13 @@ export const serversApi = {
     }),
   /** Reemplaza los permisos base. Owner o ADMINISTRATOR. */
   updateDefaultPermissions: (serverId: string, permissions: string[]) =>
-    apiClient.put<DefaultPermissions>(
-      `/servers/${encodeURIComponent(serverId)}/permissions`,
-      { permissions },
-      { headers: getAuthHeaders() },
+    withChannelAccessRefresh(
+      serverId,
+      apiClient.put<DefaultPermissions>(
+        `/servers/${encodeURIComponent(serverId)}/permissions`,
+        { permissions },
+        { headers: getAuthHeaders() },
+      ),
     ),
   delete: (serverId: string, confirmationName: string) =>
     apiClient.delete<void>(`/servers/${encodeURIComponent(serverId)}`, {
@@ -182,11 +205,36 @@ export const serversApi = {
     apiClient.post<Server>('/servers', input, {
       headers: getAuthHeaders(),
     }),
-  listChannels: (serverId: string, signal?: AbortSignal) =>
-    apiClient.get<Channel[]>(`/servers/${encodeURIComponent(serverId)}/channels`, {
-      headers: getAuthHeaders(),
-      signal,
-    }),
+  listChannels: async (serverId: string, signal?: AbortSignal): Promise<VisibleChannel[]> => {
+    const channels = await apiClient.get<Channel[]>(
+      `/servers/${encodeURIComponent(serverId)}/channels`,
+      {
+        headers: getAuthHeaders(),
+        signal,
+        cache: 'no-store',
+      },
+    );
+    if (
+      !Array.isArray(channels) ||
+      channels.some(
+        (channel) =>
+          !channel ||
+          channel.serverId !== serverId ||
+          typeof channel.id !== 'string' ||
+          (channel.type !== 'TEXT' && channel.type !== 'VOICE'),
+      )
+    ) {
+      throw new Error('La respuesta de canales no es válida.');
+    }
+    return channels.map((channel) => ({
+      ...channel,
+      effectivePermissions:
+        Array.isArray(channel.effectivePermissions) &&
+        channel.effectivePermissions.every((permission) => typeof permission === 'string')
+          ? [...new Set(channel.effectivePermissions)]
+          : [],
+    }));
+  },
   createChannel: (serverId: string, input: CreateChannelInput) =>
     apiClient.post<Channel>(`/servers/${encodeURIComponent(serverId)}/channels`, input, {
       headers: getAuthHeaders(),

@@ -14,7 +14,7 @@ import {
 } from '@discordia/core';
 import type {
   AuthContextValue,
-  Channel,
+  VisibleChannel,
   NotificationHistoryItem,
   NotificationHistoryResponse,
   ServerSummary,
@@ -41,8 +41,9 @@ const servers: ServerSummary[] = [
   { id: 's1', name: 'Alpha', iconUrl: null, ownerId: 'o' },
   { id: 's2', name: 'Beta', iconUrl: null, ownerId: 'o' },
 ];
-const channel = (id: string, name: string, serverId: string): Channel => ({
+const channel = (id: string, name: string, serverId: string): VisibleChannel => ({
   id,
+  effectivePermissions: ['VIEW_CHANNEL', 'SEND_MESSAGES'],
   serverId,
   name,
   type: 'TEXT',

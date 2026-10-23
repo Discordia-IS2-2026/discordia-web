@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+
+import { conversationReducer, initialConversationState } from './conversationReducer';
+import type { ConversationAction, ConversationState } from './conversationReducer';
+import type { Message, MessageEvent, MessageEventType } from '../types/message';
+
+const CHANNEL = 'channel-1';
+const MESSAGE_ID = 'message-1';
+const AUTHOR = 'ana';
+const CLIENT_MSG_ID = 'client-1';
+const CREATED_AT = '2026-10-08T12:00:00.000Z';
+
+const event = (type: MessageEventType, overrides: Partial<MessageEvent> = {}): MessageEvent => ({
+  eventId: `${type}-event`,
+  type,
+  channelId: CHANNEL,
+  bucket: 0,
+  messageId: MESSAGE_ID,
+  authorId: AUTHOR,
+  content: 'Hola mundo',
+  edited: false,
+  deleted: false,
+  createdAt: CREATED_AT,
+  ...overrides,
+});
+
+const created = (overrides: Partial<MessageEvent> = {}) =>
+  event('message.created', { clientMsgId: CLIENT_MSG_ID, ...overrides });
+const updated = (overrides: Partial<MessageEvent> = {}) =>
+  event('message.updated', { content: 'Hola a todos', edited: true, ...overrides });
+const deleted = (overrides: Partial<MessageEvent> = {}) =>
+  event('message.deleted', { content: '', deleted: true, ...overrides });
+
+const editResponse: Message = {
+  messageId: MESSAGE_ID,
+  channelId: CHANNEL,
+  authorId: AUTHOR,
+  content: 'Hola a todos',
+  edited: true,
+  deleted: false,
+  createdAt: CREATED_AT,
+  reactionsCount: 0,
+  mentions: [],
+  mentionedRoles: [],
+  mentionsEveryone: false,
+};
+
+const apply = (
+  actions: ConversationAction[],
+  state: ConversationState = initialConversationState,
+) => actions.reduce(conversationReducer, state);
+
+const asEvents = (...events: MessageEvent[]): ConversationAction[] =>
+  events.map((item) => ({ type: 'message/event', event: item }));
+
+describe('conversationReducer con eventos de mensajes desordenados', () => {
+  it('en orden normal, created y después updated aplica la edición', () => {
+    const state = apply(asEvents(created(), updated()));
+
+    expect(state.messages).toHaveLength(1);
+    expect(state.messages[0]).toMatchObject({ content: 'Hola a todos', edited: true });
+  });
+
+  it('si updated llega antes que created, se conserva la edición', () => {
+    const state = apply(asEvents(updated(), created()));
+
+    expect(state.messages).toHaveLength(1);
+    expect(state.messages[0]).toMatchObject({ content: 'Hola a todos', edited: true });
+  });
+
+  it('un created tardío no pisa la edición que el autor aplicó con la respuesta HTTP', () => {
+    const state = apply([
+      { type: 'message/upsert', message: editResponse },
+      ...asEvents(created()),
+    ]);
+
+    expect(state.messages[0]).toMatchObject({ content: 'Hola a todos', edited: true });
+  });
+
+  it('un created tardío no revive un mensaje borrado', () => {
+    const state = apply(asEvents(deleted(), created()));
+
+    expect(state.messages[0]).toMatchObject({ content: '', deleted: true });
+  });
+
+  it('un updated tardío no revive un mensaje borrado', () => {
+    const state = apply(asEvents(created(), deleted(), updated()));
+
+    expect(state.messages[0]).toMatchObject({ content: '', deleted: true });
+  });
+
+  it('la respuesta HTTP de un edit no revive un mensaje borrado', () => {
+    const state = apply([
+      ...asEvents(created(), deleted()),
+      { type: 'message/upsert', message: editResponse },
+    ]);
+
+    expect(state.messages[0]).toMatchObject({ content: '', deleted: true });
+  });
+
+  it('un created tardío igual saca el mensaje de pending', () => {
+    const state = apply([
+      { type: 'send/start', clientMsgId: CLIENT_MSG_ID, content: 'Hola mundo' },
+      ...asEvents(updated(), created()),
+    ]);
+
+    expect(state.pending).toEqual([]);
+    expect(state.messages[0]).toMatchObject({ content: 'Hola a todos', edited: true });
+  });
+
+  it('guarda mentionedRoles del created y los conserva en updated', () => {
+    const mentionRole = 'dddddddd-1111-2222-3333-444444444444';
+
+    const createdState = apply(asEvents(created({ mentionedRoles: [mentionRole] })));
+    expect(createdState.messages[0]?.mentionedRoles).toEqual([mentionRole]);
+
+    const updatedState = apply(asEvents(created({ mentionedRoles: [mentionRole] }), updated()));
+    expect(updatedState.messages[0]?.mentionedRoles).toEqual([mentionRole]);
+  });
+
+  it('guarda mentionsEveryone del created y lo conserva en updated (CA3)', () => {
+    const createdState = apply(asEvents(created({ mentionsEveryone: true })));
+    expect(createdState.messages[0]?.mentionsEveryone).toBe(true);
+
+    const updatedState = apply(asEvents(created({ mentionsEveryone: true }), updated()));
+    expect(updatedState.messages[0]?.mentionsEveryone).toBe(true);
+  });
+
+  it('limpia mentions, mentionedRoles y mentionsEveryone al borrar', () => {
+    const mentionRole = 'dddddddd-1111-2222-3333-444444444444';
+
+    const state = apply(
+      asEvents(
+        created({
+          mentions: [AUTHOR],
+          mentionedRoles: [mentionRole],
+          mentionsEveryone: true,
+        }),
+        deleted(),
+      ),
+    );
+
+    expect(state.messages[0]).toMatchObject({
+      mentions: [],
+      mentionedRoles: [],
+      mentionsEveryone: false,
+      deleted: true,
+    });
+  });
+});

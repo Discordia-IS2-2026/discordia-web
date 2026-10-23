@@ -1,14 +1,37 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
-import { getUserErrorMessage } from '@discordia/core';
+import {
+  getUserErrorMessage,
+  ApiError,
+  isServerSuspendedError,
+  useServerOrderRealtime,
+  subscribeChannelAccessChanges,
+  useServerOrderAccess,
+} from '@discordia/core';
 
 import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
 import { serversApi } from '@discordia/core';
-import { useAuth } from '@discordia/core';
+import {
+  UnreadProvider,
+  useAuth,
+  useMembershipEvents,
+  useMentionNotifications,
+  useUnread,
+  useServerPermissions,
+} from '@discordia/core';
 import type { AppShellContextValue } from '../hooks/useAppShell';
-import type { Category, Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
+import type {
+  Category,
+  Channel,
+  ChannelType,
+  ServerMember,
+  ServerStatus,
+  ServerSummary,
+} from '@discordia/core';
+import { BanMemberModal } from './BanMemberModal';
+import { BansModal } from './BansModal';
 import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
@@ -16,22 +39,48 @@ import { CreateServerModal } from './CreateServerModal';
 import { DeleteChannelModal } from './DeleteChannelModal';
 import { DeleteServerModal } from './DeleteServerModal';
 import { EditChannelModal } from './EditChannelModal';
+import type { ChannelSettingsSection } from './ChannelContextMenu';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MembersSidebar } from './MembersSidebar';
+import { MentionToaster } from './MentionToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
+import { VoiceProvider } from '../voice/VoiceProvider';
 
+const NO_DENIED_CHANNELS: string[] = [];
+
+/** Shell autenticado: todo lo de adentro ve los indicadores de no leídos. */
 export function AppShell() {
+  return (
+    <UnreadProvider>
+      {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
+      <VoiceProvider>
+        <AppShellContent />
+      </VoiceProvider>
+    </UnreadProvider>
+  );
+}
+
+function AppShellContent() {
+  const orderRefresh = useRef<() => void>(() => {});
   const { user } = useAuth();
+  const { mentions, dismiss } = useMentionNotifications();
+  const { totalMentionCount } = useUnread();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
+  const [serverSettingsSection, setServerSettingsSection] = useState<'general' | 'roles'>(
+    'general',
+  );
   const [deletingServer, setDeletingServer] = useState<ServerSummary | null>(null);
   const [leavingServer, setLeavingServer] = useState<ServerSummary | null>(null);
   const [editingChannel, setEditingChannel] = useState<Channel | null>(null);
+  const channelLeaveGuard = useRef<() => boolean>(() => true);
+  const [channelSettingsSection, setChannelSettingsSection] =
+    useState<ChannelSettingsSection>('general');
   const [deletingChannel, setDeletingChannel] = useState<Channel | null>(null);
   const [servers, setServers] = useState<ServerSummary[]>([]);
   const [isServersLoading, setIsServersLoading] = useState(true);
@@ -42,6 +91,18 @@ export function AppShell() {
   const [createChannelCategoryId, setCreateChannelCategoryId] = useState<string | null>(null);
   const [isChannelsLoading, setIsChannelsLoading] = useState(false);
   const [channelsError, setChannelsError] = useState<string | null>(null);
+  const [channelsScope, setChannelsScope] = useState<string | null>(null);
+  const [channelsRevision, setChannelsRevision] = useState(0);
+  const [isChannelsRefreshing, setIsChannelsRefreshing] = useState(false);
+  const snapshotScope = useRef<string | null>(null);
+  const acceptedRevision = useRef(0);
+  const requestSequence = useRef(0);
+  const listRequest = useRef<{
+    scope: string;
+    controller: AbortController;
+    promise: Promise<boolean>;
+  } | null>(null);
+  const refreshCurrentChannels = useRef<(force?: boolean) => Promise<boolean>>(async () => false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
   const [isMembersSidebarOpen, setIsMembersSidebarOpen] = useState(true);
@@ -49,16 +110,81 @@ export function AppShell() {
   const [createChannelType, setCreateChannelType] = useState<ChannelType | null>(null);
   const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
   const [transferRecipient, setTransferRecipient] = useState<ServerMember | null>(null);
+  const [banningMember, setBanningMember] = useState<ServerMember | null>(null);
+  const [isBansOpen, setIsBansOpen] = useState(false);
+  const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
     serverId?: string;
   } | null>(null);
   const serverRoute = useMatch('/servers/:serverId/*');
+  const isDirectMessages = Boolean(useMatch('/messages/*'));
   const serverId = serverRoute?.params.serverId;
+  const channelRoute = useMatch('/servers/:serverId/channels/:channelId');
+  const selectedChannelId = channelRoute?.params.channelId;
+  const [deniedChannels, setDeniedChannels] = useState<Record<string, string[]>>({});
+  const accessScope = `${user?.id ?? 'anonymous'}:${serverId ?? ''}`;
+  const activeScope = useRef(accessScope);
+  activeScope.current = accessScope;
+  const hasChannelsSnapshot = channelsScope === accessScope;
+  const deniedChannelIds = deniedChannels[accessScope] ?? NO_DENIED_CHANNELS;
+  const visibleChannels = channels.filter(
+    (channel) =>
+      hasChannelsSnapshot &&
+      channel.serverId === serverId &&
+      !deniedChannelIds.includes(channel.id),
+  );
+  const onChannelAccessDenied = useCallback(
+    (deniedServerId: string, deniedChannelId: string) => {
+      const key = `${user?.id ?? 'anonymous'}:${deniedServerId}`;
+      if (activeScope.current !== key) return;
+      setDeniedChannels((current) => ({
+        ...current,
+        [key]: [...new Set([...(current[key] ?? []), deniedChannelId])],
+      }));
+      setMembershipNotice('No tenés permiso para ver este canal.');
+      void refreshCurrentChannels.current(true);
+    },
+    [user?.id],
+  );
+  useEffect(() => {
+    setEditingChannel(null);
+    setDeletingChannel(null);
+  }, [selectedChannelId]);
+  useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
+  useEffect(() => {
+    if (
+      serverId &&
+      selectedChannelId &&
+      (deniedChannelIds.includes(selectedChannelId) ||
+        (hasChannelsSnapshot &&
+          !visibleChannels.some((channel) => channel.id === selectedChannelId)))
+    ) {
+      navigate(`/servers/${encodeURIComponent(serverId)}`, { replace: true });
+    }
+  }, [
+    serverId,
+    selectedChannelId,
+    deniedChannelIds,
+    hasChannelsSnapshot,
+    visibleChannels,
+    navigate,
+  ]);
   const currentServer = servers.find((server) => server.id === serverId);
+  const orderAccess = useServerOrderAccess(serverId, currentServer?.ownerId);
+  const channelAuthority = useServerPermissions(serverId);
+  const canEditChannels = Boolean(currentServer && currentServer.ownerId === user?.id);
+  const canManageChannelPermissions =
+    canEditChannels ||
+    (!channelAuthority.isLoading &&
+      !channelAuthority.error &&
+      channelAuthority.permissions?.serverId === serverId &&
+      channelAuthority.permissions?.canManage === true);
   const displayedServer =
     currentServer ??
-    (serverId ? { name: isServersLoading ? 'Loading server...' : 'Discordia Server' } : undefined);
+    (serverId
+      ? { name: isServersLoading ? 'Cargando servidor...' : 'Servidor de Discordia' }
+      : undefined);
 
   const loadServers = useCallback(async (signal?: AbortSignal) => {
     setIsServersLoading(true);
@@ -68,7 +194,7 @@ export function AppShell() {
       setServers(await serversApi.list(signal));
     } catch (error) {
       if (signal?.aborted) return;
-      setServersError(getUserErrorMessage(error, 'Could not load your servers.'));
+      setServersError(getUserErrorMessage(error, 'No se pudieron cargar tus servidores.'));
     } finally {
       if (!signal?.aborted) setIsServersLoading(false);
     }
@@ -80,28 +206,113 @@ export function AppShell() {
     return () => controller.abort();
   }, [loadServers]);
 
-  const loadChannels = useCallback(async (selectedServerId: string, signal?: AbortSignal) => {
-    setIsChannelsLoading(true);
-    setChannelsError(null);
-    setChannels([]);
-    setCategories([]);
-
-    try {
-      const [loadedChannels, loadedCategories] = await Promise.all([
-        serversApi.listChannels(selectedServerId, signal),
-        serversApi.listCategories(selectedServerId, signal),
-      ]);
-      if (signal?.aborted) return;
-      setChannels(loadedChannels);
-      setCategories(loadedCategories);
-    } catch (error) {
-      if (signal?.aborted) return;
-      setChannels([]);
-      setChannelsError(getUserErrorMessage(error, 'Could not load channels and categories.'));
-    } finally {
-      if (!signal?.aborted) setIsChannelsLoading(false);
-    }
+  // La suspensión no quita la membresía: el servidor sigue en la lista, marcado.
+  const setServerStatus = useCallback((id: string, status: ServerStatus) => {
+    setServers((current) =>
+      current.map((server) => (server.id === id ? { ...server, status } : server)),
+    );
   }, []);
+
+  // Respaldo si el aviso del socket no llegó: un 403 "server is suspended" de servers
+  // lo confirma. Se sale directo, sin depender de que /servers/me ya haya cargado.
+  const leaveSuspendedServer = useCallback(
+    (id: string) => {
+      setServerStatus(id, 'suspended');
+      setMembershipNotice('Este servidor está suspendido por el staff de Discordia.');
+      navigate('/app', { replace: true });
+    },
+    [navigate, setServerStatus],
+  );
+
+  const loadChannels = useCallback(
+    (selectedServerId: string, signal?: AbortSignal, force = false): Promise<boolean> => {
+      const scope = `${user?.id ?? 'anonymous'}:${selectedServerId}`;
+      if (signal?.aborted || activeScope.current !== scope) return Promise.resolve(false);
+      if (
+        !force &&
+        listRequest.current?.scope === scope &&
+        !listRequest.current.controller.signal.aborted
+      )
+        return listRequest.current.promise;
+      listRequest.current?.controller.abort();
+      const controller = new AbortController();
+      const revision = ++requestSequence.current;
+      const abort = () => controller.abort();
+      signal?.addEventListener('abort', abort, { once: true });
+      const current = () =>
+        !controller.signal.aborted &&
+        activeScope.current === scope &&
+        requestSequence.current === revision;
+      // Callers awaiting a coalesced read follow its replacement, rather than
+      // reporting a spurious network error after a newer snapshot succeeded.
+      const replacementResult = (): boolean | Promise<boolean> => {
+        if (activeScope.current !== scope) return false;
+        const replacement = listRequest.current;
+        if (replacement?.scope === scope && replacement.controller !== controller)
+          return replacement.promise;
+        return snapshotScope.current === scope && acceptedRevision.current > revision;
+      };
+      setIsChannelsLoading(snapshotScope.current !== scope);
+      setIsChannelsRefreshing(true);
+      setChannelsError(null);
+      const promise = (async () => {
+        try {
+          const [loadedChannels, loadedCategories] = await Promise.all([
+            serversApi.listChannels(selectedServerId, controller.signal),
+            serversApi.listCategories(selectedServerId, controller.signal),
+          ]);
+          if (!current()) return replacementResult();
+          setChannels(loadedChannels);
+          setCategories(loadedCategories);
+          snapshotScope.current = scope;
+          acceptedRevision.current = revision;
+          setChannelsScope(scope);
+          setChannelsRevision(revision);
+          setDeniedChannels((previous) => ({ ...previous, [scope]: [] }));
+          return true;
+        } catch (error) {
+          if (!current()) return replacementResult();
+          if (isServerSuspendedError(error)) {
+            leaveSuspendedServer(selectedServerId);
+            return false;
+          }
+          if (error instanceof ApiError && [403, 404].includes(error.status)) {
+            // An explicit server access denial is not a transient network failure.
+            snapshotScope.current = null;
+            setChannelsScope(null);
+            setChannels([]);
+            setCategories([]);
+            setMembershipNotice('Ya no tenés acceso a este servidor.');
+            navigate('/app', { replace: true });
+          }
+          setChannelsError(
+            getUserErrorMessage(error, 'No se pudieron cargar los canales y las categorías.'),
+          );
+          return false;
+        } finally {
+          signal?.removeEventListener('abort', abort);
+          if (current()) {
+            setIsChannelsLoading(false);
+            setIsChannelsRefreshing(false);
+            listRequest.current = null;
+          }
+        }
+      })();
+      listRequest.current = { scope, controller, promise };
+      return promise;
+    },
+    [leaveSuspendedServer, user?.id, navigate],
+  );
+  refreshCurrentChannels.current = (force = false) =>
+    serverId ? loadChannels(serverId, undefined, force) : Promise.resolve(false);
+
+  // Nadie puede estar adentro de un servidor suspendido (también si se llega por URL).
+  const isCurrentServerSuspended = currentServer?.status === 'suspended';
+  useEffect(() => {
+    if (!isCurrentServerSuspended || !currentServer) return;
+    setMembershipNotice(`${currentServer.name} está suspendido por el staff de Discordia.`);
+    navigate('/app', { replace: true });
+  }, [currentServer, isCurrentServerSuspended, navigate]);
 
   useEffect(() => {
     setEditingChannel(null);
@@ -111,15 +322,20 @@ export function AppShell() {
     setDeletingChannel(null);
     setInviteTarget(null);
     setTransferRecipient(null);
+    setBanningMember(null);
+    setIsBansOpen(false);
     setOwnershipTransfersScope(null);
     setIsCreateCategoryOpen(false);
     setCreateChannelType(null);
     setCreateChannelCategoryId(null);
     if (!serverId) {
+      snapshotScope.current = null;
+      setChannelsScope(null);
       setChannels([]);
       setCategories([]);
       setChannelsError(null);
       setIsChannelsLoading(false);
+      setIsChannelsRefreshing(false);
       return;
     }
 
@@ -127,6 +343,31 @@ export function AppShell() {
     void loadChannels(serverId, controller.signal);
     return () => controller.abort();
   }, [loadChannels, serverId]);
+
+  // Observe order changes made by another member, including Mobile clients.
+  // Keep the existing list visible and abort requests when switching servers.
+  useEffect(() => {
+    if (!serverId) return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') void loadChannels(serverId);
+    };
+    orderRefresh.current = refresh;
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      if (listRequest.current?.scope === accessScope) listRequest.current.controller.abort();
+      orderRefresh.current = () => {};
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [loadChannels, serverId, accessScope]);
+
+  useEffect(() => {
+    if (!serverId || !user?.id) return;
+    return subscribeChannelAccessChanges(serverId, user.id, () => {
+      void loadChannels(serverId, undefined, true);
+    });
+  }, [serverId, user?.id, loadChannels]);
 
   useEffect(() => {
     if (!currentServer || !isMembersSidebarOpen) return;
@@ -138,9 +379,56 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', closeOnEscape);
   }, [currentServer, isMembersSidebarOpen]);
 
+  // Avisos en vivo del socket de notificaciones: sin refrescar la página.
+  useMembershipEvents({
+    onRevoked: (event) => {
+      const revokedServer = servers.find((server) => server.id === event.serverId);
+      setServers((current) => current.filter((server) => server.id !== event.serverId));
+      if (event.reason === 'BANNED') {
+        setMembershipNotice(
+          revokedServer
+            ? `Fuiste vetado de ${revokedServer.name}.`
+            : 'Fuiste vetado de un servidor.',
+        );
+      }
+      if (event.serverId === serverId) navigate('/app', { replace: true });
+    },
+    // Si estaba adentro, el efecto de isCurrentServerSuspended lo saca con el aviso.
+    onServerSuspended: (event) => setServerStatus(event.serverId, 'suspended'),
+    onServerReactivated: (event) => {
+      const reactivated = servers.find((server) => server.id === event.serverId);
+      setServerStatus(event.serverId, 'active');
+      if (reactivated) setMembershipNotice(`${reactivated.name} volvió a estar disponible.`);
+    },
+    // Lo borró el staff (o el owner desde otra sesión). Si el owner lo borró desde
+    // acá, ya no está en la lista cuando llega el evento y no se muestra el aviso.
+    onServerDeleted: (event) => {
+      const deleted = servers.find((server) => server.id === event.serverId);
+      setServers((current) => current.filter((server) => server.id !== event.serverId));
+      if (deleted) setMembershipNotice(`${deleted.name} fue eliminado.`);
+      if (event.serverId === serverId) navigate('/app', { replace: true });
+    },
+    onMemberAdded: (event) => {
+      if (event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+    onMemberRemoved: (event) => {
+      // El propio usuario lo resuelve onRevoked.
+      if (event.userId === user?.id || event.serverId !== serverId) return;
+      setMembersRefreshKey((current) => current + 1);
+    },
+  });
+
   const shellContext: AppShellContextValue = {
     servers,
-    channels,
+    channels: visibleChannels,
+    deniedChannelIds,
+    onChannelAccessDenied,
+    hasChannelsSnapshot,
+    channelsRevision,
+    channelsError,
+    isChannelsRefreshing,
+    reloadChannels: (afterDenial = false) => refreshCurrentChannels.current(afterDenial),
     isServersLoading,
     serversError,
     openCreateServer: () => setIsCreateModalOpen(true),
@@ -150,7 +438,7 @@ export function AppShell() {
 
   return (
     <div
-      className={`app-shell${currentServer && isMembersSidebarOpen ? ' members-panel-open' : ''}`}
+      className={`app-shell${!isDirectMessages && currentServer && isMembersSidebarOpen ? ' members-panel-open' : ''}${isDirectMessages ? ' direct-messages-mode' : ''}`}
     >
       <ServerRail
         error={serversError}
@@ -159,86 +447,123 @@ export function AppShell() {
         onRetry={() => void loadServers()}
         servers={servers}
       />
-      <ServerSidebar
-        key={serverId ?? 'home'}
-        categories={categories}
-        channels={channels}
-        error={channelsError}
-        isLoading={isChannelsLoading}
-        onCreateChannel={(type, categoryId) => {
-          setCreateChannelType(type);
-          setCreateChannelCategoryId(categoryId);
-        }}
-        onCreateCategory={
-          currentServer?.ownerId === user?.id ? () => setIsCreateCategoryOpen(true) : undefined
-        }
-        onEditChannel={currentServer?.ownerId === user?.id ? setEditingChannel : undefined}
-        onMoveChannel={
-          currentServer?.ownerId === user?.id
-            ? async (movedChannel, categoryId) => {
-                if (movedChannel.serverId !== serverId || movedChannel.categoryId === categoryId)
-                  return;
-                const updatedChannel = await serversApi.updateChannel(
-                  movedChannel.serverId,
-                  movedChannel.id,
-                  { categoryId },
-                );
-                setChannels((current) =>
-                  current.map((channel) => {
-                    if (channel.serverId !== updatedChannel.serverId) return channel;
-                    if (channel.id === updatedChannel.id) return updatedChannel;
-                    if (
-                      channel.categoryId === movedChannel.categoryId &&
-                      channel.position > movedChannel.position
-                    ) {
-                      return { ...channel, position: channel.position - 1 };
-                    }
-                    if (
-                      channel.categoryId === updatedChannel.categoryId &&
-                      channel.position >= updatedChannel.position
-                    ) {
-                      return { ...channel, position: channel.position + 1 };
-                    }
-                    return channel;
-                  }),
-                );
-              }
-            : undefined
-        }
-        onInvitePeople={
-          serverId
-            ? () =>
-                setInviteTarget({
-                  id: serverId,
-                  name: displayedServer?.name ?? 'Discordia Server',
-                })
-            : undefined
-        }
-        onRetry={() => serverId && void loadChannels(serverId)}
-        server={displayedServer}
-        onOpenSettings={currentServer ? () => setIsServerSettingsOpen(true) : undefined}
-        serverId={serverId}
-      />
+      {!isDirectMessages && (
+        <ServerSidebar
+          key={`channels:${serverId ?? 'home'}`}
+          categories={hasChannelsSnapshot ? categories : []}
+          channels={visibleChannels}
+          error={channelsError}
+          isLoading={isChannelsLoading}
+          onCreateChannel={(type, categoryId) => {
+            setCreateChannelType(type);
+            setCreateChannelCategoryId(categoryId);
+          }}
+          onCreateCategory={
+            currentServer?.ownerId === user?.id ? () => setIsCreateCategoryOpen(true) : undefined
+          }
+          onEditChannel={
+            canEditChannels || canManageChannelPermissions
+              ? (channel, section = 'general') => {
+                  if (channel.serverId !== serverId) return;
+                  if (editingChannel && !channelLeaveGuard.current()) return;
+                  setChannelSettingsSection(section);
+                  setEditingChannel(channel);
+                }
+              : undefined
+          }
+          canEditChannels={canEditChannels}
+          onMoveChannel={
+            orderAccess.canReorder
+              ? async (movedChannel, categoryId, position) => {
+                  if (movedChannel.serverId !== serverId) return;
+                  if (!(await orderAccess.verify()))
+                    throw new Error('Ya no tenés permisos para reordenar.');
+                  await serversApi.updateChannel(movedChannel.serverId, movedChannel.id, {
+                    categoryId,
+                    position,
+                  });
+                  await loadChannels(movedChannel.serverId, undefined, true);
+                }
+              : undefined
+          }
+          onMoveCategory={
+            orderAccess.canReorder
+              ? async (category, position) => {
+                  if (category.serverId !== serverId) return;
+                  if (!(await orderAccess.verify()))
+                    throw new Error('Ya no tenés permisos para reordenar.');
+                  await serversApi.reorderCategory(category.serverId, category.id, position);
+                  await loadChannels(category.serverId, undefined, true);
+                }
+              : undefined
+          }
+          onInvitePeople={
+            serverId
+              ? () =>
+                  setInviteTarget({
+                    id: serverId,
+                    name: displayedServer?.name ?? 'Servidor de Discordia',
+                  })
+              : undefined
+          }
+          onRetry={() => serverId && void loadChannels(serverId)}
+          server={displayedServer}
+          onOpenSettings={
+            currentServer
+              ? () => {
+                  setServerSettingsSection('general');
+                  setIsServerSettingsOpen(true);
+                }
+              : undefined
+          }
+          onOpenRoles={
+            currentServer
+              ? () => {
+                  setServerSettingsSection('roles');
+                  setIsServerSettingsOpen(true);
+                }
+              : undefined
+          }
+          serverId={serverId}
+        />
+      )}
       <TopNavigation
+        channels={visibleChannels}
         isMembersOpen={isMembersSidebarOpen}
+        mentionCount={totalMentionCount}
         onOpenOwnershipTransfers={() => setOwnershipTransfersScope({})}
         onToggleMembers={
           currentServer ? () => setIsMembersSidebarOpen((current) => !current) : undefined
         }
         serverName={displayedServer?.name}
+        servers={servers}
       />
       <main className="app-content">
+        {membershipNotice && (
+          <div className="membership-notice" role="status">
+            <span>{membershipNotice}</span>
+            <button
+              aria-label="Cerrar aviso"
+              onClick={() => setMembershipNotice(null)}
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+        )}
         <Outlet context={shellContext} />
       </main>
-      {currentServer && (
+      {!isDirectMessages && currentServer && (
         <MembersSidebar
-          key={currentServer.id}
+          key={`members:${currentServer.id}`}
           currentUserId={user?.id}
+          onOpenDirectMessage={(member) => navigate(`/messages/new/${member.userId}`)}
           isOpen={isMembersSidebarOpen}
           onClose={() => setIsMembersSidebarOpen(false)}
           onTransferOwnership={
             currentServer.ownerId === user?.id ? setTransferRecipient : undefined
           }
+          onBanMember={currentServer.ownerId === user?.id ? setBanningMember : undefined}
           refreshKey={membersRefreshKey}
           server={currentServer}
         />
@@ -246,6 +571,8 @@ export function AppShell() {
 
       {isServerSettingsOpen && currentServer && (
         <ServerSettingsModal
+          key={currentServer.id}
+          initialSection={serverSettingsSection}
           isOwner={currentServer.ownerId === user?.id}
           server={currentServer}
           onClose={() => setIsServerSettingsOpen(false)}
@@ -255,11 +582,23 @@ export function AppShell() {
           onLeave={
             currentServer.ownerId !== user?.id ? () => setLeavingServer(currentServer) : undefined
           }
+          onOpenBans={
+            currentServer.ownerId === user?.id
+              ? () => {
+                  setIsServerSettingsOpen(false);
+                  setIsBansOpen(true);
+                }
+              : undefined
+          }
           onOpenOwnershipTransfers={() => {
             setIsServerSettingsOpen(false);
             setOwnershipTransfersScope({ serverId: currentServer.id });
           }}
         />
+      )}
+
+      {isBansOpen && currentServer && currentServer.ownerId === user?.id && (
+        <BansModal server={currentServer} onClose={() => setIsBansOpen(false)} />
       )}
 
       {transferRecipient && currentServer && currentServer.ownerId === user?.id && (
@@ -275,6 +614,19 @@ export function AppShell() {
           onRequested={() => {
             setTransferRecipient(null);
             setOwnershipTransfersScope({ serverId: currentServer.id });
+          }}
+        />
+      )}
+
+      {banningMember && currentServer && currentServer.ownerId === user?.id && (
+        <BanMemberModal
+          member={banningMember}
+          server={currentServer}
+          onClose={() => setBanningMember(null)}
+          onBan={(reason) => serversApi.banMember(currentServer.id, banningMember.userId, reason)}
+          onBanned={() => {
+            setBanningMember(null);
+            setMembersRefreshKey((current) => current + 1);
           }}
         />
       )}
@@ -341,6 +693,10 @@ export function AppShell() {
         <EditChannelModal
           key={editingChannel.id}
           channel={editingChannel}
+          canEditGeneral={canEditChannels}
+          canEditPermissions={canManageChannelPermissions}
+          leaveGuard={channelLeaveGuard}
+          initialSection={channelSettingsSection}
           categories={categories}
           onClose={() => setEditingChannel(null)}
           onDelete={() => {
@@ -350,11 +706,11 @@ export function AppShell() {
           onSave={(input) =>
             serversApi.updateChannel(editingChannel.serverId, editingChannel.id, input)
           }
-          onSaved={(updatedChannel) => {
+          onSaved={(updatedChannel, keepOpen) => {
             setChannels((currentChannels) =>
               currentChannels.map((channel) => {
                 if (channel.serverId !== updatedChannel.serverId) return channel;
-                if (channel.id === updatedChannel.id) return updatedChannel;
+                if (channel.id === updatedChannel.id) return { ...channel, ...updatedChannel };
                 if (
                   editingChannel.categoryId !== updatedChannel.categoryId &&
                   channel.categoryId === editingChannel.categoryId &&
@@ -365,7 +721,10 @@ export function AppShell() {
                 return channel;
               }),
             );
-            setEditingChannel((current) => (current?.id === updatedChannel.id ? null : current));
+            setEditingChannel((current) =>
+              current?.id === updatedChannel.id ? (keepOpen ? updatedChannel : null) : current,
+            );
+            void loadChannels(updatedChannel.serverId, undefined, true);
           }}
         />
       )}
@@ -375,6 +734,7 @@ export function AppShell() {
           key={deletingChannel.id}
           channel={deletingChannel}
           onClose={() => {
+            setChannelSettingsSection('general');
             setEditingChannel(deletingChannel);
             setDeletingChannel(null);
           }}
@@ -396,6 +756,7 @@ export function AppShell() {
                 ),
             );
             setDeletingChannel((current) => (current?.id === deletingChannel.id ? null : current));
+            void loadChannels(deletingChannel.serverId, undefined, true);
           }}
         />
       )}
@@ -440,21 +801,14 @@ export function AppShell() {
           onClose={() => setCreateChannelType(null)}
           onCreate={(input) => serversApi.createChannel(serverId, input)}
           onCreated={(channel) => {
-            setChannels((currentChannels) =>
-              [
-                ...currentChannels.filter((currentChannel) => currentChannel.id !== channel.id),
-                channel,
-              ].sort(
-                (first, second) =>
-                  first.position - second.position || first.id.localeCompare(second.id),
-              ),
-            );
-            setChannelsError(null);
+            void loadChannels(channel.serverId, undefined, true);
             setCreateChannelType(null);
           }}
           type={createChannelType}
         />
       )}
+
+      <MentionToaster mentions={mentions} onDismiss={dismiss} />
     </div>
   );
 }

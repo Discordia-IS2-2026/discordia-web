@@ -6,6 +6,8 @@ import type {
   MessagePage,
   MessageReactions,
   SendMessageInput,
+  MessageSearchFilters,
+  MessageSearchPage,
 } from '../types/message';
 
 const channelMessagesPath = (channelId: string): string =>
@@ -31,14 +33,26 @@ const buildHistoryQuery = ({ limit, cursor, direction }: GetHistoryParams): stri
 };
 
 export const messagesApi = {
+  search: (
+    serverId: string,
+    params: MessageSearchFilters & { cursor?: string; limit?: number },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({ serverId });
+    if (params.q?.trim()) query.set('q', params.q.trim());
+    if (params.authorId) query.set('authorId', params.authorId);
+    if (params.cursor) query.set('cursor', params.cursor);
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    return apiClient.get<MessageSearchPage>(`/messages/search?${query}`, {
+      headers: getAuthHeaders(),
+      signal,
+    });
+  },
   getHistory: (channelId: string, params: GetHistoryParams = {}, signal?: AbortSignal) =>
-    apiClient.get<MessagePage>(
-      `${channelMessagesPath(channelId)}${buildHistoryQuery(params)}`,
-      {
-        headers: getAuthHeaders(),
-        signal,
-      },
-    ),
+    apiClient.get<MessagePage>(`${channelMessagesPath(channelId)}${buildHistoryQuery(params)}`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
 
   send: (channelId: string, input: SendMessageInput) =>
     apiClient.post<Message>(channelMessagesPath(channelId), input, {

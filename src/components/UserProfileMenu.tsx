@@ -6,6 +6,7 @@ import { profileApi } from '@discordia/core';
 import { ApiError } from '@discordia/core';
 import { useAuth } from '@discordia/core';
 import type { UserProfile } from '@discordia/core';
+import { PushNotificationsToggle } from './PushNotificationsToggle';
 
 function formatJoinDate(isoDate: string): string {
   const date = new Date(isoDate);
@@ -17,7 +18,6 @@ export function UserProfileMenu() {
   const [isOpen, setIsOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [isLoadingProfile, setIsLoadingProfile] = useState(false);
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -51,21 +51,24 @@ export function UserProfileMenu() {
   }, []);
 
   useEffect(() => {
-    if (!user || profile || isLoadingProfile) return;
+    if (!user) return;
+    let active = true;
 
-    setIsLoadingProfile(true);
     profileApi
       .getMe()
       .then((data) => {
+        if (!active) return;
         setProfile(data);
         setName(data.name);
         setBio(data.bio ?? '');
       })
       .catch(() => {
-        setName(user.name);
-      })
-      .finally(() => setIsLoadingProfile(false));
-  }, [user, profile, isLoadingProfile]);
+        if (active) setName(user.name);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user]);
 
   useEffect(() => {
     setAvatarLoadFailed(false);
@@ -131,7 +134,7 @@ export function UserProfileMenu() {
       setError(
         caughtError instanceof ApiError
           ? caughtError.message
-          : 'No pudimos completar la subida de la imagen. Revisa tu conexion con el storage.',
+          : 'No pudimos completar la subida de la imagen. Revisa tu conexión con el almacenamiento.',
       );
     } finally {
       setIsSubmitting(false);
@@ -191,6 +194,7 @@ export function UserProfileMenu() {
               <button className="user-profile-edit-button" onClick={() => setIsEditing(true)} type="button">
                 Editar perfil
               </button>
+              <PushNotificationsToggle />
             </>
           ) : (
             <form className="user-profile-edit-form" onSubmit={handleSubmit}>
@@ -234,7 +238,7 @@ export function UserProfileMenu() {
               <label htmlFor="menu-name">Nombre</label>
               <input id="menu-name" onChange={(e) => setName(e.target.value)} required type="text" value={name} />
 
-              <label htmlFor="menu-bio">Descripcion</label>
+              <label htmlFor="menu-bio">Descripción</label>
               <textarea id="menu-bio" maxLength={190} onChange={(e) => setBio(e.target.value)} rows={2} value={bio} />
 
               {error && (

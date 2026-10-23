@@ -5,6 +5,10 @@ import { getUserErrorMessage } from '@discordia/core';
 
 import { ApiError } from '@discordia/core';
 import { invitesApi } from '@discordia/core';
+import {
+  BANNED_FROM_SERVER_MESSAGE,
+  BANNED_FROM_SERVER_TITLE,
+} from '../components/banErrorMessages';
 import { useAppShell } from '../hooks/useAppShell';
 import type { InvitePreview } from '@discordia/core';
 
@@ -19,20 +23,20 @@ function getInviteError(error: unknown): InviteErrorState {
   if (error instanceof ApiError && error.status === 404) {
     return {
       kind: 'invalid',
-      message: 'This invite is invalid, expired, revoked, or no longer available.',
+      message: 'Esta invitación no es válida, expiró, fue revocada o ya no está disponible.',
     };
   }
 
   if (error instanceof ApiError && error.status === 403) {
     return {
       kind: 'banned',
-      message: 'You cannot join this server because this user is banned.',
+      message: BANNED_FROM_SERVER_MESSAGE,
     };
   }
 
   return {
     kind: 'generic',
-    message: getUserErrorMessage(error, 'Something went wrong. Please try again.'),
+    message: getUserErrorMessage(error, 'Algo salió mal. Inténtalo de nuevo.'),
   };
 }
 
@@ -66,7 +70,7 @@ export function InvitePage() {
       setJoinError(null);
 
       if (!code) {
-        setPreviewError(getInviteError(new ApiError('Invite code is missing.', 404, null)));
+        setPreviewError(getInviteError(new ApiError('Falta el código de invitación.', 404, null)));
         setIsLoading(false);
         return;
       }
@@ -89,8 +93,8 @@ export function InvitePage() {
       {isLoading && (
         <div className="invite-state-card" role="status">
           <span className="spinner invite-spinner" aria-hidden="true" />
-          <h1>Checking your invite...</h1>
-          <p>We’re finding the server this invitation belongs to.</p>
+          <h1>Comprobando tu invitación...</h1>
+          <p>Estamos buscando el servidor al que pertenece esta invitación.</p>
         </div>
       )}
 
@@ -100,17 +104,17 @@ export function InvitePage() {
             {previewError.kind === 'invalid' ? '×' : '!'}
           </div>
           <p className="section-kicker">
-            {previewError.kind === 'invalid' ? 'Invite unavailable' : 'Connection issue'}
+            {previewError.kind === 'invalid' ? 'Invitación no disponible' : 'Problema de conexión'}
           </p>
           <h1>
             {previewError.kind === 'invalid'
-              ? 'This invitation cannot be used'
-              : 'Invite not loaded'}
+              ? 'Esta invitación no se puede usar'
+              : 'Invitación no cargada'}
           </h1>
           <p>{previewError.message}</p>
           <div className="invite-actions">
             <Link className="secondary-button" to="/app">
-              Back to servers
+              Volver a los servidores
             </Link>
             {previewError.kind === 'generic' && (
               <button
@@ -118,7 +122,7 @@ export function InvitePage() {
                 onClick={() => setReloadKey((key) => key + 1)}
                 type="button"
               >
-                Try again
+                Inténtalo de nuevo
               </button>
             )}
           </div>
@@ -127,27 +131,27 @@ export function InvitePage() {
 
       {!isLoading && preview && (
         <section className="invite-card">
-          <p className="section-kicker">You’ve been invited to join</p>
+          <p className="section-kicker">Te han invitado a unirte</p>
           <div className="invite-server-icon">
             {preview.serverIconUrl ? (
-              <img alt={`${preview.serverName} server icon`} src={preview.serverIconUrl} />
+              <img alt={`Icono del servidor ${preview.serverName}`} src={preview.serverIconUrl} />
             ) : (
               <span aria-hidden="true">{getInitials(preview.serverName)}</span>
             )}
           </div>
           <h1>{preview.serverName}</h1>
           <p className="invite-description">
-            Join this server to see its channels and connect with its community.
+            Únete a este servidor para ver sus canales y conectar con su comunidad.
           </p>
 
           {joinError && (
             <div className={`invite-join-error ${joinError.kind}`} role="alert">
               <strong>
                 {joinError.kind === 'banned'
-                  ? 'Unable to join'
+                  ? BANNED_FROM_SERVER_TITLE
                   : joinError.kind === 'invalid'
-                    ? 'Invite unavailable'
-                    : 'Could not join server'}
+                    ? 'Invitación no disponible'
+                    : 'No se pudo unir al servidor'}
               </strong>
               <span>{joinError.message}</span>
             </div>
@@ -155,7 +159,7 @@ export function InvitePage() {
 
           <div className="invite-actions">
             <Link className="secondary-button" to="/app">
-              Not now
+              Ahora no
             </Link>
             <button
               className="primary-button"
@@ -178,10 +182,10 @@ export function InvitePage() {
             >
               {isJoining ? (
                 <>
-                  <span className="spinner" aria-hidden="true" /> Joining...
+                  <span className="spinner" aria-hidden="true" /> Uniéndose...
                 </>
               ) : (
-                'Join Server'
+                'Unirse al servidor'
               )}
             </button>
           </div>

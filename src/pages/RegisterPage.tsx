@@ -51,7 +51,7 @@ export function RegisterPage() {
   }
 
   return (
-    <PageShell title="Crear una cuenta" description="Unite a servidores, canales y conversaciones.">
+    <PageShell title="Crear una cuenta" description="Únete a servidores, canales y conversaciones.">
       <form
         aria-describedby={error ? 'register-error' : undefined}
         className="stack"
@@ -62,13 +62,13 @@ export function RegisterPage() {
           autoComplete="name"
           id="name"
           onChange={(event) => setName(event.target.value)}
-          placeholder="Como te van a ver los demas"
+          placeholder="Cómo te van a ver los demás"
           required
           type="text"
           value={name}
         />
 
-        <label htmlFor="email">Correo electronico</label>
+        <label htmlFor="email">Correo electrónico</label>
         <input
           autoComplete="email"
           id="email"
@@ -79,19 +79,19 @@ export function RegisterPage() {
           value={email}
         />
 
-        <label htmlFor="password">Contrasena</label>
+        <label htmlFor="password">Contraseña</label>
         <div className="password-field">
           <input
             autoComplete="new-password"
             id="password"
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="Crea una contrasena segura"
+            placeholder="Crea una contraseña segura"
             required
             type={showPassword ? 'text' : 'password'}
             value={password}
           />
           <button
-            aria-label={showPassword ? 'Ocultar contrasena' : 'Mostrar contrasena'}
+            aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             className="password-toggle"
             onClick={() => setShowPassword((current) => !current)}
             type="button"
@@ -114,7 +114,7 @@ export function RegisterPage() {
       </form>
 
       <p className="field-help">
-        Ya tenes una cuenta? <Link to="/login">Iniciar sesion</Link>
+        ¿Ya tienes una cuenta? <Link to="/login">Iniciar sesión</Link>
       </p>
 
       {/* Decorativo, igual que el link de "olvidaste tu contrasena" en
@@ -122,11 +122,11 @@ export function RegisterPage() {
       <p className="field-help">
         Al crear una cuenta, aceptas nuestros{' '}
         <a href="#" onClick={(event) => event.preventDefault()}>
-          Terminos
+          Términos
         </a>{' '}
         y{' '}
         <a href="#" onClick={(event) => event.preventDefault()}>
-          Politica de Privacidad
+          Política de Privacidad
         </a>
         .
       </p>

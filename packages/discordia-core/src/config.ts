@@ -1,4 +1,5 @@
 import type { ManagerOptions, SocketOptions } from 'socket.io-client';
+import type { StompConfig } from '@stomp/stompjs';
 
 import type { StorageAdapter } from './storage';
 
@@ -21,7 +22,23 @@ export interface DiscordiaConfig {
    * (comportamiento del proxy de Vite en desarrollo de la web).
    */
   messagingSocketUrl?: string;
-  /** Opciones extra para el socket de mensajería (ej: transports: ['websocket'] en React Native). */
+  /**
+   * URL del socket de notificaciones (`discordia-notifications`). Si se omite,
+   * conecta al mismo origen (proxy de Vite en dev de la web) usando
+   * `notificationsSocketPath`.
+   */
+  notificationsSocketUrl?: string;
+  /** Path del socket de notificaciones. Por defecto `/notifications/socket.io`. */
+  notificationsSocketPath?: string;
+  /** Direct RabbitMQ Web STOMP endpoint for server list notifications. */
+  rabbitmqWsUrl?: string;
+  rabbitmqOptions?: Pick<StompConfig, 'forceBinaryWSFrames' | 'appendMissingNULLonIncoming'>;
+  /**
+   * URL del socket de presencia de voz. Si se omite, Socket.IO conecta al mismo origen
+   * (proxy de Vite en la web). En mobile: la URL del gateway, que rutea /voice-socket.
+   */
+  voiceSocketUrl?: string;
+  /** Opciones extra para los sockets (ej: transports: ['websocket'] en React Native). */
   socketOptions?: Partial<ManagerOptions & SocketOptions>;
 }
 

@@ -40,7 +40,7 @@ export function LeaveServerModal({ server, onClose, onLeave, onLeft }: LeaveServ
     >
       <h2 id="leave-server-title">Abandonar servidor</h2>
       <p id="leave-server-description">
-        ¿Querés abandonar <strong>{server.name}</strong>? Dejarás de tener acceso a sus canales. El
+        ¿Quieres abandonar <strong>{server.name}</strong>? Dejarás de tener acceso a sus canales. El
         servidor y el contenido de los demás miembros no se eliminarán.
       </p>
       {error && (
@@ -66,7 +66,7 @@ export function LeaveServerModal({ server, onClose, onLeave, onLeft }: LeaveServ
             } catch (caughtError) {
               setError(
                 caughtError instanceof ApiError && caughtError.status === 409
-                  ? 'El owner debe transferir la propiedad o eliminar el servidor antes de abandonarlo.'
+                  ? 'El propietario debe transferir la propiedad o eliminar el servidor antes de abandonarlo.'
                   : getUserErrorMessage(caughtError, 'No se pudo abandonar el servidor.'),
               );
             } finally {

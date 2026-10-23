@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getUserErrorMessage } from '@discordia/core';
 
 import type { Channel, ChannelType, CreateChannelInput } from '@discordia/core';
+import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface CreateChannelModalProps {
   type: ChannelType;
@@ -24,7 +25,16 @@ export function CreateChannelModal({
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const typeLabel = type === 'TEXT' ? 'Text channel' : 'Voice channel';
+  const typeLabel = type === 'TEXT' ? 'Canal de texto' : 'Canal de voz';
+  const requestClose = useCallback(() => {
+    if (
+      !isLoading &&
+      (!(name.trim() || type !== initialType) ||
+        window.confirm('Tenés cambios sin guardar. ¿Querés descartarlos?'))
+    )
+      onClose();
+  }, [isLoading, name, type, initialType, onClose]);
+  const lightDismiss = useLightDismiss<HTMLDivElement>(requestClose);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -32,20 +42,15 @@ export function CreateChannelModal({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !isLoading) onClose();
+      if (event.key === 'Escape') requestClose();
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isLoading, onClose]);
+  }, [requestClose]);
 
   return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.currentTarget === event.target && !isLoading) onClose();
-      }}
-    >
+    <div className="modal-backdrop" {...lightDismiss}>
       <section
         aria-labelledby="create-channel-title"
         aria-modal="true"
@@ -55,15 +60,17 @@ export function CreateChannelModal({
         <div className="modal-icon channel-modal-icon" aria-hidden="true">
           {type === 'TEXT' ? '#' : '◖'}
         </div>
-        <h2 id="create-channel-title">Create Channel</h2>
-        <p>Add a new place for your community to connect.</p>
+        <h2 id="create-channel-title">Crear canal</h2>
+        <p>Agrega un nuevo espacio para que tu comunidad se conecte.</p>
 
         <div className="channel-type-summary">
           <span>{type === 'TEXT' ? '#' : '◖'}</span>
           <div>
             <strong>{typeLabel}</strong>
             <small>
-              {type === 'TEXT' ? 'Send messages and share updates' : 'Talk together with voice'}
+              {type === 'TEXT'
+                ? 'Envía mensajes y comparte novedades'
+                : 'Habla con los demás por voz'}
             </small>
           </div>
         </div>
@@ -74,7 +81,7 @@ export function CreateChannelModal({
             const trimmedName = name.trim();
 
             if (!trimmedName) {
-              setError('Enter a name for the channel.');
+              setError('Escribe un nombre para el canal.');
               return;
             }
 
@@ -89,24 +96,22 @@ export function CreateChannelModal({
               });
               onCreated(channel);
             } catch (caughtError) {
-              setError(
-                getUserErrorMessage(caughtError, 'Something went wrong while creating the channel.'),
-              );
+              setError(getUserErrorMessage(caughtError, 'Ocurrió un error al crear el canal.'));
               setIsLoading(false);
             }
           }}
         >
-          <label htmlFor="channel-type">Channel type</label>
+          <label htmlFor="channel-type">Tipo de canal</label>
           <select
             id="channel-type"
             value={type}
             disabled={isLoading}
             onChange={(event) => setType(event.target.value as ChannelType)}
           >
-            <option value="TEXT">Text channel</option>
-            <option value="VOICE">Voice channel</option>
+            <option value="TEXT">Canal de texto</option>
+            <option value="VOICE">Canal de voz</option>
           </select>
-          <label htmlFor="channel-name">Channel name</label>
+          <label htmlFor="channel-name">Nombre del canal</label>
           <div className="channel-name-field">
             <span aria-hidden="true">{type === 'TEXT' ? '#' : '◖'}</span>
             <input
@@ -118,7 +123,7 @@ export function CreateChannelModal({
                 setName(event.target.value);
                 setError(null);
               }}
-              placeholder={type === 'TEXT' ? 'new-channel' : 'Lounge'}
+              placeholder={type === 'TEXT' ? 'nuevo-canal' : 'Sala'}
               ref={inputRef}
               value={name}
             />
@@ -134,18 +139,18 @@ export function CreateChannelModal({
             <button
               className="secondary-button"
               disabled={isLoading}
-              onClick={onClose}
+              onClick={requestClose}
               type="button"
             >
-              Cancel
+              Cancelar
             </button>
             <button className="primary-button" disabled={isLoading || !name.trim()} type="submit">
               {isLoading ? (
                 <>
-                  <span className="spinner" aria-hidden="true" /> Creating...
+                  <span className="spinner" aria-hidden="true" /> Creando...
                 </>
               ) : (
-                'Create channel'
+                'Crear canal'
               )}
             </button>
           </div>

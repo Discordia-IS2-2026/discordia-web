@@ -151,6 +151,23 @@ describe('UserProfileMenu', () => {
     expect(screen.getAllByText('Ana Perez').length).toBeGreaterThan(0);
   });
 
+  it.each(['http', 'network'])('no repite GET /users/me en un bucle ante un error %s', async (failure) => {
+    const user = userEvent.setup();
+    mockFetch(() => {
+      if (failure === 'network') throw new TypeError('Failed to fetch');
+      return jsonResponse({ detail: 'Servicio no disponible' }, 500);
+    });
+
+    const view = render(<UserProfileMenu />);
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+    expect(screen.getAllByText('Ana Perez').length).toBeGreaterThan(0);
+
+    view.rerender(<UserProfileMenu />);
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('muestra la fecha de registro ("registrado en...")', async () => {
     const user = userEvent.setup();
     mockFetch(() =>
@@ -194,7 +211,7 @@ describe('UserProfileMenu', () => {
     await openEditMode({ ...fakeUser, bio: 'Hola', avatar_url: null });
 
     expect(screen.getByLabelText(/nombre/i)).toHaveValue('Ana Perez');
-    expect(screen.getByLabelText(/descripcion/i)).toHaveValue('Hola');
+    expect(screen.getByLabelText(/descripción/i)).toHaveValue('Hola');
   });
 
   it('guardar solo nombre/bio (sin avatar) llama a PUT /users/me y vuelve a modo vista', async () => {
@@ -212,8 +229,8 @@ describe('UserProfileMenu', () => {
 
     await user.clear(screen.getByLabelText(/nombre/i));
     await user.type(screen.getByLabelText(/nombre/i), 'Ana P. editada');
-    await user.clear(screen.getByLabelText(/descripcion/i));
-    await user.type(screen.getByLabelText(/descripcion/i), 'Nueva bio');
+    await user.clear(screen.getByLabelText(/descripción/i));
+    await user.type(screen.getByLabelText(/descripción/i), 'Nueva bio');
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
     await waitFor(() => expect(screen.queryByRole('button', { name: /^guardar$/i })).not.toBeInTheDocument());

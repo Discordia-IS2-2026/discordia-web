@@ -5,6 +5,20 @@ export interface Message {
   channelId: string;
   authorId: string;
   content: string;
+  /** userIds mencionados (`<@userId>` en `content`); resueltos y validados por el backend. */
+  mentions: string[];
+  /**
+   * roleIds mencionados (`<@&roleId>` en `content`); validados por el backend (CA2).
+   * `mentions` ya incluye a los miembros expandidos de estos roles. Puede faltar
+   * en mensajes directos o contra un backend viejo.
+   */
+  mentionedRoles?: string[];
+  /**
+   * `true` si el backend aceptó `@everyone` (CA3). `mentions` ya incluye a todos
+   * los miembros expandidos; este flag sirve para renderizar el chip `@everyone`.
+   * Puede faltar en mensajes directos o contra un backend viejo.
+   */
+  mentionsEveryone?: boolean;
   edited: boolean;
   deleted: boolean;
   createdAt: string;
@@ -50,6 +64,21 @@ export interface MessageEvent {
   messageId: string;
   authorId: string;
   content: string;
+  /**
+   * userIds mencionados. Solo viaja en `message.created`; en `message.updated` y
+   * `message.deleted` se omite y se conserva (o se limpia si el mensaje fue borrado).
+   */
+  mentions?: string[];
+  /**
+   * roleIds mencionados (`<@&roleId>`). Solo viaja en `message.created`, junto con
+   * `mentions`; en updated/deleted se omite y se conserva (o se limpia al borrar).
+   */
+  mentionedRoles?: string[];
+  /**
+   * `true` si el backend aceptó `@everyone` (CA3). Solo viaja en `message.created`;
+   * en updated/deleted se omite y se conserva (o se limpia al borrar).
+   */
+  mentionsEveryone?: boolean;
   edited: boolean;
   deleted: boolean;
   createdAt: string;
@@ -65,4 +94,23 @@ export interface ReactionEvent {
   messageId: string;
   emoji: string;
   userId: string;
+}
+
+export interface MessageSearchFilters {
+  q?: string;
+  authorId?: string;
+}
+
+export interface MessageSearchResult {
+  messageId: string;
+  channelId: string;
+  authorId: string;
+  content: string;
+  edited: boolean;
+  createdAt: string;
+}
+
+export interface MessageSearchPage {
+  items: MessageSearchResult[];
+  nextCursor: string | null;
 }

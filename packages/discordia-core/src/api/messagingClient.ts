@@ -47,7 +47,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
         ? (responseBody as ApiErrorBody)
         : null;
     const message =
-      errorBody?.detail ?? errorBody?.message ?? `Request failed with status ${response.status}`;
+      errorBody?.detail ?? errorBody?.message ?? `La solicitud falló con el estado ${response.status}`;
 
     throw new ApiError(message, response.status, errorBody);
   }
@@ -75,3 +75,9 @@ export const messagingClient = {
  */
 export const getMessagingSocketUrl = (): string | undefined =>
   getDiscordiaConfig().messagingSocketUrl;
+
+/** Base del socket de notificaciones: la propia, o la misma que la de mensajería. */
+export const getNotificationsSocketUrl = (): string | undefined => {
+  const config = getDiscordiaConfig();
+  return config.notificationsSocketUrl ?? config.messagingSocketUrl;
+};

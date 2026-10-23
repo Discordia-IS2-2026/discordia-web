@@ -1,0 +1,83 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
+import { AuthContext } from '../auth/AuthContext';
+import { ApiError } from '../api/client';
+import { messagesApi } from '../api/messages';
+import { useChannelConversation } from './useChannelConversation';
+
+const auth = {
+  user: { id: 'actor', name: 'Actor', email: '', role: 'user' as const, created_at: '' },
+  accessToken: null,
+  isAuthenticated: true,
+  login: vi.fn(),
+  logout: vi.fn(),
+  updateUser: vi.fn(),
+};
+const wrapper = ({ children }: { children: ReactNode }) => (
+  <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>
+);
+afterEach(() => vi.restoreAllMocks());
+
+describe('last-moment channel send checks', () => {
+  it('blocks direct sends and retry callbacks when the latest snapshot forbids sending', async () => {
+    vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      prevCursor: null,
+    });
+    const send = vi.spyOn(messagesApi, 'send').mockRejectedValue(new Error('offline'));
+    const { result, rerender } = renderHook(
+      ({ canSend }) => useChannelConversation('channel', { canSend }),
+      { wrapper, initialProps: { canSend: true } },
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => {
+      await result.current.send('Primero');
+    });
+    const pending = result.current.pending[0];
+    rerender({ canSend: false });
+    await act(async () => {
+      await result.current.send('No autorizado');
+      await result.current.retry(pending.clientMsgId);
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(result.current.pending[0].content).toBe('Primero');
+  });
+
+  it('does not let the same snapshot release a 403 latch; a newer verified grant may release it', async () => {
+    vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      prevCursor: null,
+    });
+    const send = vi
+      .spyOn(messagesApi, 'send')
+      .mockRejectedValue(new ApiError('forbidden', 403, null));
+    const onSendForbidden = vi.fn();
+    const { result, rerender } = renderHook(
+      ({ revision }) =>
+        useChannelConversation('channel', {
+          canSend: true,
+          permissionsRevision: revision,
+          onSendForbidden,
+        }),
+      { wrapper, initialProps: { revision: 1 } },
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => {
+      await result.current.send('Borrador');
+    });
+    expect(onSendForbidden).toHaveBeenCalledWith('Borrador');
+    expect(result.current.pending).toEqual([]);
+    await act(async () => {
+      await result.current.send('Bloqueado');
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+    rerender({ revision: 2 });
+    await act(async () => {
+      await result.current.send('Revalidado');
+    });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});

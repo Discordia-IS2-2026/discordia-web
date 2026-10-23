@@ -44,10 +44,10 @@ export function DeleteChannelModal({
       }}
       ref={dialogRef}
     >
-      <h2 id="delete-channel-title">Delete channel</h2>
+      <h2 id="delete-channel-title">Eliminar canal</h2>
       <p id="delete-channel-description">
-        Are you sure you want to delete <strong>{channel.name}</strong>? This action cannot be
-        undone.
+        ¿Seguro que quieres eliminar <strong>{channel.name}</strong>? Esta acción no se puede
+        deshacer.
       </p>
       {error && (
         <p className="form-error" role="alert">
@@ -56,7 +56,7 @@ export function DeleteChannelModal({
       )}
       <div className="modal-actions">
         <button className="secondary-button" disabled={isDeleting} onClick={onClose} type="button">
-          Cancel
+          Cancelar
         </button>
         <button
           className="danger-button"
@@ -71,7 +71,7 @@ export function DeleteChannelModal({
               onDeleted();
             } catch (caughtError) {
               setError(
-                getUserErrorMessage(caughtError, 'Could not delete the channel.'),
+                getUserErrorMessage(caughtError, 'No se pudo eliminar el canal.'),
               );
             } finally {
               deletingRef.current = false;
@@ -80,7 +80,7 @@ export function DeleteChannelModal({
           }}
           type="button"
         >
-          {isDeleting ? 'Deleting...' : 'Delete channel'}
+          {isDeleting ? 'Eliminando...' : 'Eliminar canal'}
         </button>
       </div>
     </dialog>

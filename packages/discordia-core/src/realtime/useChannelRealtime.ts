@@ -5,7 +5,10 @@ import { getMessagingSocketUrl } from '../api/messagingClient';
 import { getDiscordiaConfig } from '../config';
 import { useAuth } from '../auth/useAuth';
 import { useChannelConversation } from './useChannelConversation';
-import type { UseChannelConversationResult } from './useChannelConversation';
+import type {
+  ChannelConversationOptions,
+  UseChannelConversationResult,
+} from './useChannelConversation';
 
 export interface UseChannelRealtimeResult extends UseChannelConversationResult {
   isConnected: boolean;
@@ -23,10 +26,13 @@ const REACTION_EVENTS = ['reaction.added', 'reaction.removed'] as const;
  * Reconexión (US16 CA2): al reconectar y con la carga inicial resuelta, se llama
  * a `catchUp()` para traer lo posterior a `lastMessageId` y cerrar el hueco.
  */
-export function useChannelRealtime(channelId: string | undefined): UseChannelRealtimeResult {
+export function useChannelRealtime(
+  channelId: string | undefined,
+  options?: ChannelConversationOptions,
+): UseChannelRealtimeResult {
   const { user, accessToken } = useAuth();
   const userId = user?.id ?? null;
-  const conversation = useChannelConversation(channelId);
+  const conversation = useChannelConversation(channelId, options);
   const { applyMessageEvent, applyReactionEvent, catchUp, isLoading } = conversation;
 
   const [isConnected, setIsConnected] = useState(false);
@@ -39,11 +45,13 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
     }
 
     const socket = io(getMessagingSocketUrl(), {
-      auth: { token: accessToken },
+      // Messaging todavía requiere userId en el handshake de Socket.IO.
+      auth: { token: accessToken, userId },
       // El gateway autentica el upgrade del WebSocket leyendo el token del
       // query (?token=...) porque un browser no puede mandar headers en un WS.
       query: { channelId, token: accessToken },
       ...getDiscordiaConfig().socketOptions,
+      autoConnect: false,
     });
 
     const handleConnect = () => {
@@ -61,8 +69,11 @@ export function useChannelRealtime(channelId: string | undefined): UseChannelRea
     socket.on('connect_error', handleConnectError);
     MESSAGE_EVENTS.forEach((event) => socket.on(event, applyMessageEvent));
     REACTION_EVENTS.forEach((event) => socket.on(event, applyReactionEvent));
+    // Defer the upgrade so StrictMode can discard its initial effect cleanly.
+    const connectTimer = setTimeout(() => socket.connect(), 0);
 
     return () => {
+      clearTimeout(connectTimer);
       socket.off('connect', handleConnect);
       socket.off('disconnect', handleDisconnect);
       socket.off('connect_error', handleConnectError);

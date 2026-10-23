@@ -26,8 +26,8 @@ export function PasswordRequirements({ password }: PasswordRequirementsProps) {
   return (
     <div className="password-requirements">
       <PasswordRequirement label="8+ caracteres" met={checks.length} />
-      <PasswordRequirement label="Mayuscula y minuscula" met={checks.case} />
-      <PasswordRequirement label="Un numero" met={checks.number} />
+      <PasswordRequirement label="Mayúscula y minúscula" met={checks.case} />
+      <PasswordRequirement label="Un número" met={checks.number} />
     </div>
   );
 }

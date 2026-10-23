@@ -13,7 +13,7 @@ export const mediaApi = {
   presignAvatar: (file: RemoteFileInput) => {
     const session = getStoredSession();
     if (!session) {
-      throw new Error('No hay una sesion activa.');
+      throw new Error('No hay una sesión activa.');
     }
 
     const payload: PresignRequest = {
@@ -43,7 +43,7 @@ export const mediaApi = {
     });
 
     if (!response.ok) {
-      throw new Error('No se pudo subir la imagen al storage.');
+      throw new Error('No se pudo subir la imagen al almacenamiento.');
     }
   },
 };

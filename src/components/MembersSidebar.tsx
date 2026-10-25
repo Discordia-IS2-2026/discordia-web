@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getUserErrorMessage, serversApi, useUserProfiles, useUserPresence } from '@discordia/core';
-import type { ServerMember, ServerSummary } from '@discordia/core';
+import type { ServerMember, ServerSummary, UserPresenceStatus } from '@discordia/core';
 import { DirectBlockControl } from './DirectBlockControl';
 import { MemberRoleMenu } from './roles/MemberRoleMenu';
 
 const NO_MEMBER_IDS: string[] = [];
+
+const PRESENCE_LABEL: Record<UserPresenceStatus, string> = {
+  online: 'En línea',
+  idle: 'Ausente',
+  dnd: 'No molestar',
+  offline: 'Desconectado',
+};
 
 interface MembersSidebarProps {
   server: ServerSummary;
@@ -323,9 +330,7 @@ export function MembersSidebar({
                       <span className="visually-hidden">
                         Identificador completo: {member.userId}
                       </span>
-                      <span className="visually-hidden">
-                        {status === 'online' ? 'En línea' : 'Desconectado'}
-                      </span>
+                      <span className="visually-hidden">{PRESENCE_LABEL[status]}</span>
                     </span>
                     {isOwner && <span className="member-owner-badge">Propietario</span>}
                   </li>

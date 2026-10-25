@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PropsWithChildren } from 'react';
 import type { io } from 'socket.io-client';
@@ -9,6 +9,7 @@ import { createMemoryStorage } from '../storage';
 import type { AuthContextValue, RegisteredUser } from '../types/auth';
 import { PresenceProvider } from './PresenceProvider';
 import { useUserPresence } from './useUserPresence';
+import { usePresenceControls } from './usePresenceControls';
 
 const ME = '11111111-1111-4111-8111-111111111111';
 const ALICE = '22222222-2222-4222-8222-222222222222';
@@ -86,7 +87,7 @@ let sockets: FakeSocket[];
 const createSocket = vi.fn((url: string | undefined, options: Record<string, unknown>) => {
   const socket = new FakeSocket(url, options);
   sockets.push(socket);
-  return socket as unknown as ReturnType<typeof import('socket.io-client').io>;
+  return socket as unknown as ReturnType<typeof io>;
 });
 
 function wrapper({ children }: PropsWithChildren) {
@@ -239,5 +240,93 @@ describe('PresenceProvider (CA1)', () => {
     const socket = sockets[0];
     socket.open();
     expect(socket.subscribeCalls()).toEqual([]);
+  });
+});
+
+function Controls() {
+  const { choice, setChoice, reportActivity } = usePresenceControls();
+  return (
+    <>
+      <span data-testid="choice">{choice}</span>
+      <button onClick={() => setChoice('dnd')} type="button">
+        dnd
+      </button>
+      <button onClick={() => setChoice('invisible')} type="button">
+        invisible
+      </button>
+      <button onClick={() => reportActivity()} type="button">
+        actividad
+      </button>
+    </>
+  );
+}
+
+const countEvents = (socket: FakeSocket, event: string) => socket.emitted.filter((e) => e.event === event).length;
+
+describe('PresenceProvider: estado manual y actividad (CA2 / CA3)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('CA3: elegir no molestar lo envía al servidor y lo muestra', () => {
+    render(<Controls />, { wrapper });
+    const socket = sockets[0];
+    socket.open();
+
+    fireEvent.click(screen.getByRole('button', { name: 'dnd' }));
+
+    expect(socket.emitted).toContainEqual({ event: 'presence:set-status', payload: { status: 'dnd' } });
+    expect(screen.getByTestId('choice').textContent).toBe('dnd');
+  });
+
+  it('CA3: al reconectar reenvía la elección manual (vive solo en la sesión)', () => {
+    render(<Controls />, { wrapper });
+    const socket = sockets[0];
+    socket.open();
+    fireEvent.click(screen.getByRole('button', { name: 'invisible' }));
+
+    socket.drop();
+    socket.open();
+
+    expect(countEvents(socket, 'presence:set-status')).toBe(2);
+    expect(socket.emitted.filter((e) => e.event === 'presence:set-status').at(-1)?.payload).toEqual({ status: 'invisible' });
+  });
+
+  it('con elección automática no envía set-status al conectar', () => {
+    render(<Controls />, { wrapper });
+    const socket = sockets[0];
+
+    socket.open();
+
+    expect(countEvents(socket, 'presence:set-status')).toBe(0);
+  });
+
+  it('CA2: reportar actividad envía presence:activity, limitado a uno por intervalo', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    render(<Controls />, { wrapper });
+    const socket = sockets[0];
+    socket.open();
+    const activity = () => fireEvent.click(screen.getByRole('button', { name: 'actividad' }));
+
+    activity();
+    activity();
+    expect(countEvents(socket, 'presence:activity')).toBe(1);
+
+    now.mockReturnValue(1_000_000 + 30_000);
+    activity();
+    expect(countEvents(socket, 'presence:activity')).toBe(2);
+  });
+
+  it('sin conexión no reporta actividad (la reenvía el próximo uso con conexión)', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    render(<Controls />, { wrapper });
+    const socket = sockets[0];
+
+    fireEvent.click(screen.getByRole('button', { name: 'actividad' }));
+    expect(countEvents(socket, 'presence:activity')).toBe(0);
+
+    socket.open();
+    fireEvent.click(screen.getByRole('button', { name: 'actividad' }));
+    expect(countEvents(socket, 'presence:activity')).toBe(1);
   });
 });

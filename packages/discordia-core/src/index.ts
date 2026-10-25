@@ -154,6 +154,8 @@ export { PresenceContext } from './realtime/PresenceContext';
 export type { PresenceContextValue } from './realtime/PresenceContext';
 export { useUserPresence } from './realtime/useUserPresence';
 export type { UseUserPresenceResult } from './realtime/useUserPresence';
+export { usePresenceControls } from './realtime/usePresenceControls';
+export type { UsePresenceControlsResult } from './realtime/usePresenceControls';
 export { userPresenceReducer, initialUserPresence } from './realtime/presenceReducer';
 export type { UserPresenceAction, UserPresenceState } from './realtime/presenceReducer';
 

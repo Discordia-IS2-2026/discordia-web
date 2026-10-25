@@ -5,7 +5,7 @@ import type { Socket } from 'socket.io-client';
 
 import { useAuth } from '../auth/useAuth';
 import { getDiscordiaConfig } from '../config';
-import type { PresenceChangedEvent, PresenceSubscribeAck } from '../types/presence';
+import type { PresenceChangedEvent, PresenceChoice, PresenceSubscribeAck } from '../types/presence';
 import { PresenceContext, type PresenceContextValue } from './PresenceContext';
 import { initialUserPresence, userPresenceReducer } from './presenceReducer';
 
@@ -14,6 +14,9 @@ export const PRESENCE_SOCKET_PATH = '/presence-socket';
 
 // Por debajo del tope del servidor (500): la lista de miembros puede tener muchas páginas.
 const SUBSCRIBE_CHUNK = 200;
+// Heartbeat de actividad: el umbral de ausencia del servidor es de minutos, así que con
+// esto alcanza para no pasar a ausente mientras el usuario interactúa.
+const ACTIVITY_INTERVAL_MS = 30_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function chunks<T>(items: T[], size: number): T[][] {
@@ -29,22 +32,27 @@ export interface PresenceProviderProps {
 }
 
 /**
- * CA1: mantiene UNA conexión de presencia por sesión. Conectarse ya marca al usuario
- * "en línea" para los demás, aunque no tenga abierta ninguna lista de miembros; por eso
- * el provider va en la raíz de la app y no dentro de cada pantalla.
+ * Mantiene UNA conexión de presencia por sesión. Conectarse ya marca al usuario "en línea"
+ * para los demás, aunque no tenga abierta ninguna lista de miembros; por eso el provider va
+ * en la raíz de la app y no dentro de cada pantalla.
  *
- * Quien necesita ver el estado de otros llama a `useUserPresence(ids)`: el provider lleva
- * la cuenta de qué ids mira cada componente (conteo de referencias) y suscribe solo esos.
+ * - Quien necesita ver el estado de otros llama a `useUserPresence(ids)`: el provider lleva
+ *   la cuenta de qué ids mira cada componente (conteo de referencias) y suscribe solo esos.
+ * - CA2: la app reporta actividad con `reportActivity()`; el servidor decide la ausencia.
+ * - CA3: `setChoice()` cambia la elección manual (no molestar / invisible / automático).
  *
  * Reconexión: las rooms se pierden al reconectar, así que en CADA `connect` se vuelve a
- * suscribir todo lo que se mira. El ack trae el snapshot que repara lo perdido.
+ * suscribir todo lo que se mira y se reenvía la elección manual (vive solo en la sesión).
  */
 export function PresenceProvider({ children, createSocket = io }: PresenceProviderProps) {
   const { user, accessToken } = useAuth();
   const userId = user?.id ?? null;
   const [presence, dispatch] = useReducer(userPresenceReducer, initialUserPresence);
   const [isConnected, setIsConnected] = useState(false);
+  const [choice, setChoiceState] = useState<PresenceChoice>('auto');
   const socketRef = useRef<Socket | null>(null);
+  const choiceRef = useRef<PresenceChoice>('auto');
+  const lastActivityRef = useRef(0);
   // Ids que algún componente mira -> cuántos componentes los miran.
   // Se conserva al recrear el socket (renovación de token): el nuevo connect re-suscribe todo.
   const watchedRef = useRef(new Map<string, number>());
@@ -52,6 +60,8 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
   useEffect(() => {
     if (!userId || !accessToken) {
       watchedRef.current.clear();
+      choiceRef.current = 'auto';
+      setChoiceState('auto');
       dispatch({ type: 'reset' });
       return;
     }
@@ -71,6 +81,7 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
     const onConnect = () => {
       setIsConnected(true);
       subscribeAll(socket, [...watchedRef.current.keys()], dispatch);
+      if (choiceRef.current !== 'auto') socket.emit('presence:set-status', { status: choiceRef.current });
     };
     const onDisconnect = () => setIsConnected(false);
     const onChanged = (event: PresenceChangedEvent) => dispatch({ type: 'changed', event });
@@ -118,9 +129,26 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
     };
   }, []);
 
+  const setChoice = useCallback<PresenceContextValue['setChoice']>((next) => {
+    choiceRef.current = next;
+    setChoiceState(next);
+    const socket = socketRef.current;
+    if (socket?.connected) socket.emit('presence:set-status', { status: next });
+    // Sin conexión, el próximo connect reenvía la elección (ver onConnect).
+  }, []);
+
+  const reportActivity = useCallback<PresenceContextValue['reportActivity']>(() => {
+    const socket = socketRef.current;
+    if (!socket?.connected) return;
+    const now = Date.now();
+    if (now - lastActivityRef.current < ACTIVITY_INTERVAL_MS) return;
+    lastActivityRef.current = now;
+    socket.emit('presence:activity');
+  }, []);
+
   const value = useMemo<PresenceContextValue>(
-    () => ({ presence, isConnected, watch }),
-    [presence, isConnected, watch],
+    () => ({ presence, isConnected, watch, choice, setChoice, reportActivity }),
+    [presence, isConnected, watch, choice, setChoice, reportActivity],
   );
 
   return <PresenceContext.Provider value={value}>{children}</PresenceContext.Provider>;

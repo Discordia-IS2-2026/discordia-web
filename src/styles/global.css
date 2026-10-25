@@ -1559,7 +1559,7 @@ a {
   font-size: 0.84rem;
 }
 
-/* Punto de presencia (CA1). Borde del color del panel para "recortarlo" sobre el avatar. */
+/* Punto de presencia (CA1/CA2/CA3). Borde del color del panel para "recortarlo" sobre el avatar. */
 .member-presence {
   position: absolute;
   right: -2px;
@@ -1571,8 +1571,53 @@ a {
   background: #5f6471;
 }
 
-.member-presence[data-status='online'] {
+/* Colores de estado compartidos por la lista de miembros y el selector de estado. */
+.member-presence[data-status='online'],
+.presence-dot[data-status='online'] {
   background: #4ea675;
+}
+
+.member-presence[data-status='idle'],
+.presence-dot[data-status='idle'] {
+  background: #f0b232;
+}
+
+.member-presence[data-status='dnd'],
+.presence-dot[data-status='dnd'] {
+  background: #f23f43;
+}
+
+.presence-dot {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #5f6471;
+}
+
+.user-profile-status {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  border: 0;
+  padding: 0;
+}
+
+.user-profile-status legend {
+  margin-bottom: 4px;
+  color: #8b909b;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+
+.user-profile-status-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  color: #c4c7cf;
+  font-size: 0.86rem;
 }
 
 .member-identity {

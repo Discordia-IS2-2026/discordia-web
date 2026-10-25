@@ -670,6 +670,9 @@ describe('MembersSidebar presencia (CA1)', () => {
     presence,
     isConnected: true,
     watch: vi.fn(() => () => undefined),
+    choice: 'auto' as const,
+    setChoice: vi.fn(),
+    reportActivity: vi.fn(),
   });
 
   it('muestra el punto verde solo a los miembros en línea', async () => {
@@ -704,7 +707,7 @@ describe('MembersSidebar presencia (CA1)', () => {
     const watch = vi.fn(() => () => undefined);
 
     const { rerender } = render(
-      <PresenceContext.Provider value={{ presence: {}, isConnected: true, watch }}>
+      <PresenceContext.Provider value={{ presence: {}, isConnected: true, watch, choice: 'auto' as const, setChoice: vi.fn(), reportActivity: vi.fn() }}>
         <MembersSidebar isOpen={false} currentUserId={ownerId} onClose={vi.fn()} server={server} />
       </PresenceContext.Provider>,
     );
@@ -712,7 +715,7 @@ describe('MembersSidebar presencia (CA1)', () => {
     expect(watch).not.toHaveBeenCalledWith([memberId]);
 
     rerender(
-      <PresenceContext.Provider value={{ presence: {}, isConnected: true, watch }}>
+      <PresenceContext.Provider value={{ presence: {}, isConnected: true, watch, choice: 'auto' as const, setChoice: vi.fn(), reportActivity: vi.fn() }}>
         <MembersSidebar isOpen currentUserId={ownerId} onClose={vi.fn()} server={server} />
       </PresenceContext.Provider>,
     );

@@ -6,6 +6,7 @@ import { AuthProvider, configureDiscordia, createWebStorage, PresenceProvider } 
 
 import { AppRoutes } from './routes/AppRoutes';
 import { DirectMessagesRealtimeProvider } from './realtime/DirectMessagesRealtimeProvider';
+import { PresenceActivityTracker } from './presence/PresenceActivityTracker';
 import { resolvePresenceSocketUrl } from './presence/presenceSocketUrl';
 import { resolveVoiceSocketUrl } from './voice/voiceSocketUrl';
 import './styles/global.css';
@@ -43,6 +44,7 @@ createRoot(root).render(
     <BrowserRouter>
       <AuthProvider>
         <PresenceProvider>
+          <PresenceActivityTracker />
           <DirectMessagesRealtimeProvider>
             <AppRoutes />
           </DirectMessagesRealtimeProvider>

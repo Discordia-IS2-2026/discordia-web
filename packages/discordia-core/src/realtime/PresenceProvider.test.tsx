@@ -4,6 +4,7 @@ import type { PropsWithChildren } from 'react';
 import type { io } from 'socket.io-client';
 
 import { AuthContext } from '../auth/AuthContext';
+import { storeSession } from '../auth/authStorage';
 import { configureDiscordia, getDiscordiaConfig } from '../config';
 import { createMemoryStorage } from '../storage';
 import type { AuthContextValue, RegisteredUser } from '../types/auth';
@@ -31,7 +32,22 @@ class FakeSocket {
   emitted: { event: string; payload?: unknown }[] = [];
   /** Estado que el servidor responde a cada usuario en el snapshot. */
   serverStatus: Record<string, 'online' | 'offline'> = {};
-  constructor(public url: string | undefined, public options: Record<string, unknown>) {}
+  auth: Record<string, unknown>;
+  /** Manager de Socket.IO: eventos de reconexión (ver reconnect_attempt en el provider). */
+  managerHandlers = new Map<string, () => void>();
+  io = {
+    opts: { query: {} as Record<string, unknown> },
+    on: (event: string, handler: () => void) => {
+      this.managerHandlers.set(event, handler);
+    },
+    off: (event: string) => {
+      this.managerHandlers.delete(event);
+    },
+  };
+  constructor(public url: string | undefined, public options: Record<string, unknown>) {
+    this.auth = (options.auth as Record<string, unknown>) ?? {};
+    this.io.opts.query = (options.query as Record<string, unknown>) ?? {};
+  }
 
   on(event: string, handler: (...args: unknown[]) => void) {
     if (!this.handlers.has(event)) this.handlers.set(event, new Set());
@@ -328,5 +344,27 @@ describe('PresenceProvider: estado manual y actividad (CA2 / CA3)', () => {
     socket.open();
     fireEvent.click(screen.getByRole('button', { name: 'actividad' }));
     expect(countEvents(socket, 'presence:activity')).toBe(1);
+  });
+});
+
+describe('PresenceProvider: token vigente (access token de 15 min)', () => {
+  it('conecta con el token guardado si el estado de React quedó vencido', () => {
+    storeSession({ user, access_token: 'token-renovado', refresh_token: 'r', expires_in: 900 });
+    render(<Member id={ALICE} />, { wrapper });
+
+    expect(sockets[0].auth).toEqual({ token: 'token-renovado' });
+    expect(sockets[0].io.opts.query).toEqual({ token: 'token-renovado' });
+  });
+
+  it('en cada reintento de conexión usa el último token guardado', () => {
+    storeSession({ user, access_token: 'token-1', refresh_token: 'r', expires_in: 900 });
+    render(<Member id={ALICE} />, { wrapper });
+    const socket = sockets[0];
+
+    storeSession({ user, access_token: 'token-2', refresh_token: 'r', expires_in: 900 });
+    act(() => socket.managerHandlers.get('reconnect_attempt')?.());
+
+    expect(socket.auth).toEqual({ token: 'token-2' });
+    expect(socket.io.opts.query).toEqual({ token: 'token-2' });
   });
 });

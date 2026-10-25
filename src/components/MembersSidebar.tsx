@@ -33,13 +33,14 @@ function memberActions(
   const memberId = member.userId.toLowerCase();
   const ownerId = server.ownerId.toLowerCase();
   const isOther = Boolean(actorId && actorId !== memberId);
-  // Por ahora solo el owner modera; con roles esto pasa a depender de los permisos.
   // Con isOther y actor === owner, el miembro nunca es el owner ni uno mismo.
   const isOwnerActing = isOther && actorId === ownerId;
   return {
     canMessage: isOther && hasDirectMessage,
     canTransfer: isOwnerActing && hasTransfer,
-    canBan: isOwnerActing && hasBan,
+    // onBanMember solo llega si el actor modera (owner o ADMINISTRATOR). Al owner
+    // no lo veta nadie; la jerarquía entre roles la valida el backend.
+    canBan: isOther && memberId !== ownerId && hasBan,
   };
 }
 

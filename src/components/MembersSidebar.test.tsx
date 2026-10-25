@@ -438,6 +438,40 @@ describe('MembersSidebar', () => {
     expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
   });
 
+  it('un administrador que no es owner puede vetar a otros miembros, pero no al owner', async () => {
+    const adminId = 'admin-0000-0000';
+    mocks.listMembers.mockResolvedValue({
+      data: [
+        member('membership-owner', ownerId),
+        member('membership-admin', adminId),
+        member('membership-member', memberId),
+      ],
+      nextCursor: null,
+    });
+    const onBanMember = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <MembersSidebar
+        currentUserId={adminId}
+        isOpen
+        onBanMember={onBanMember}
+        onClose={vi.fn()}
+        server={server}
+      />,
+    );
+
+    fireEvent.contextMenu((await screen.findByText(ownerId.slice(0, 8))).closest('li')!);
+    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+    fireEvent.contextMenu(screen.getByText(adminId.slice(0, 8)).closest('li')!);
+    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+
+    fireEvent.contextMenu(screen.getByText(memberId.slice(0, 8)).closest('li')!);
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Transferir propiedad' })).toBeNull();
+    await user.click(within(menu).getByRole('menuitem', { name: 'Vetar miembro' }));
+    expect(onBanMember).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
+  });
+
   it('combina mensajes directos, bloqueo, transferencia y veto en el mismo menu', async () => {
     let finishLookup!: (state: { blocked: boolean; canSend: boolean }) => void;
     mocks.getBlock.mockReturnValueOnce(

@@ -949,6 +949,48 @@ describe('server leave flow', () => {
     expect(JSON.parse(banCall?.[1]?.body as string)).toEqual({ userId: bannedId, reason: 'spam' });
   });
 
+  it('lets a member with an ADMINISTRATOR role ban and open the bans list', async () => {
+    const user = userEvent.setup();
+    canManagePermissions = true;
+    auth.user.id = 'admin-id';
+    listedMembers = [
+      {
+        membershipId: 'membership-owner',
+        userId: 'owner-id',
+        joinedAt: '2026-09-25T00:00:00.000Z',
+      },
+      {
+        membershipId: 'membership-admin',
+        userId: 'admin-id',
+        joinedAt: '2026-09-25T00:00:01.000Z',
+      },
+      {
+        membershipId: 'membership-other',
+        userId: 'other-member-id',
+        joinedAt: '2026-09-25T00:00:02.000Z',
+      },
+    ];
+    renderApp();
+
+    // Al owner no lo puede vetar nadie: eso lo cubre MembersSidebar.test.
+    const otherRow = (await screen.findByText('other-me')).closest('li')!;
+    await waitFor(() =>
+      expect(
+        vi
+          .mocked(global.fetch)
+          .mock.calls.some(([input]) =>
+            input.toString().endsWith(`/servers/${server.id}/permissions`),
+          ),
+      ).toBe(true),
+    );
+    fireEvent.contextMenu(otherRow, { clientX: 10, clientY: 10 });
+    expect(await screen.findByRole('menuitem', { name: 'Vetar miembro' })).toBeVisible();
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    await user.click(screen.getByRole('button', { name: /ajustes del servidor/i }));
+    expect(screen.getByRole('button', { name: 'Ver vetados' })).toBeVisible();
+  });
+
   it('does not offer ban actions to regular members', async () => {
     listedMembers = [
       {

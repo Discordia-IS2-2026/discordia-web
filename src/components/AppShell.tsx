@@ -180,6 +180,10 @@ function AppShellContent() {
       !channelAuthority.error &&
       channelAuthority.permissions?.serverId === serverId &&
       channelAuthority.permissions?.canManage === true);
+  // Moderan (vetar, ver y levantar vetos) el owner y quien tenga un rol con
+  // ADMINISTRATOR: es el mismo canManage. La jerarquía entre roles la valida
+  // discordia-servers al vetar (403 si el objetivo tiene un rol igual o superior).
+  const canModerateMembers = canManageChannelPermissions;
   const displayedServer =
     currentServer ??
     (serverId
@@ -563,7 +567,7 @@ function AppShellContent() {
           onTransferOwnership={
             currentServer.ownerId === user?.id ? setTransferRecipient : undefined
           }
-          onBanMember={currentServer.ownerId === user?.id ? setBanningMember : undefined}
+          onBanMember={canModerateMembers ? setBanningMember : undefined}
           refreshKey={membersRefreshKey}
           server={currentServer}
         />
@@ -583,7 +587,7 @@ function AppShellContent() {
             currentServer.ownerId !== user?.id ? () => setLeavingServer(currentServer) : undefined
           }
           onOpenBans={
-            currentServer.ownerId === user?.id
+            canModerateMembers
               ? () => {
                   setIsServerSettingsOpen(false);
                   setIsBansOpen(true);
@@ -597,7 +601,7 @@ function AppShellContent() {
         />
       )}
 
-      {isBansOpen && currentServer && currentServer.ownerId === user?.id && (
+      {isBansOpen && currentServer && canModerateMembers && (
         <BansModal server={currentServer} onClose={() => setIsBansOpen(false)} />
       )}
 
@@ -618,7 +622,7 @@ function AppShellContent() {
         />
       )}
 
-      {banningMember && currentServer && currentServer.ownerId === user?.id && (
+      {banningMember && currentServer && canModerateMembers && (
         <BanMemberModal
           member={banningMember}
           server={currentServer}

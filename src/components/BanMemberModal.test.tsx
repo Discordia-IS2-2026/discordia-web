@@ -132,6 +132,24 @@ describe('BanMemberModal', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(message);
   });
 
+  it('explica el 403 de jerarquía cuando el objetivo tiene un rol igual o superior', async () => {
+    const user = userEvent.setup();
+    const { onBanned } = renderModal(
+      vi
+        .fn()
+        .mockRejectedValue(
+          new ApiError('error', 403, { detail: 'target has an equal or higher role' }),
+        ),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Vetar' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No puedes vetar a alguien con un rol igual o superior al tuyo.',
+    );
+    expect(onBanned).not.toHaveBeenCalled();
+  });
+
   it('muestra un mensaje genérico ante errores inesperados', async () => {
     const user = userEvent.setup();
     renderModal(vi.fn().mockRejectedValue(new Error('network down')));

@@ -206,7 +206,7 @@ export function ServerSettingsModal({
             Ver transferencias pendientes
           </button>
         </section>
-        {isOwner && onOpenBans && (
+        {onOpenBans && (
           <section className="ownership-settings-zone" aria-labelledby="server-bans-settings-title">
             <h3 id="server-bans-settings-title">Vetos</h3>
             <p>Revisa quiénes están vetados en este servidor y levanta vetos.</p>

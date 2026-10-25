@@ -6,6 +6,7 @@ import {
   clearUserProfilesCache,
   configureDiscordia,
   createMemoryStorage,
+  PresenceContext,
   usersApi,
 } from '@discordia/core';
 import type { ServerMembersPage, ServerSummary } from '@discordia/core';
@@ -661,5 +662,60 @@ describe('MembersSidebar', () => {
       'No se pudieron cargar los miembros.',
     );
     expect(screen.getByRole('main')).toHaveTextContent('Contenido del canal');
+  });
+});
+
+describe('MembersSidebar presencia (CA1)', () => {
+  const presenceValue = (presence: Record<string, 'online' | 'offline'>) => ({
+    presence,
+    isConnected: true,
+    watch: vi.fn(() => () => undefined),
+  });
+
+  it('muestra el punto verde solo a los miembros en línea', async () => {
+    clearUserProfilesCache();
+    vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
+      { id: ownerId, name: 'Ana', avatar_url: null },
+      { id: memberId, name: 'Juan', avatar_url: null },
+    ]);
+    mocks.listMembers.mockResolvedValue({
+      data: [member('own', ownerId), member('other', memberId)],
+      nextCursor: null,
+    });
+
+    render(
+      <PresenceContext.Provider value={presenceValue({ [memberId]: 'online' })}>
+        <MembersSidebar isOpen currentUserId={ownerId} onClose={vi.fn()} server={server} />
+      </PresenceContext.Provider>,
+    );
+
+    const juan = (await screen.findByText('Juan')).closest('li')!;
+    const ana = screen.getByText('Ana').closest('li')!;
+    expect(juan.querySelector('.member-presence')).toHaveAttribute('data-status', 'online');
+    expect(ana.querySelector('.member-presence')).toHaveAttribute('data-status', 'offline');
+    expect(within(juan).getByText('En línea')).toBeInTheDocument();
+    expect(within(ana).getByText('Desconectado')).toBeInTheDocument();
+    vi.restoreAllMocks();
+    clearUserProfilesCache();
+  });
+
+  it('pide la presencia de los miembros solo con el panel abierto', async () => {
+    mocks.listMembers.mockResolvedValue({ data: [member('other', memberId)], nextCursor: null });
+    const watch = vi.fn(() => () => undefined);
+
+    const { rerender } = render(
+      <PresenceContext.Provider value={{ presence: {}, isConnected: true, watch }}>
+        <MembersSidebar isOpen={false} currentUserId={ownerId} onClose={vi.fn()} server={server} />
+      </PresenceContext.Provider>,
+    );
+    await waitFor(() => expect(mocks.listMembers).toHaveBeenCalled());
+    expect(watch).not.toHaveBeenCalledWith([memberId]);
+
+    rerender(
+      <PresenceContext.Provider value={{ presence: {}, isConnected: true, watch }}>
+        <MembersSidebar isOpen currentUserId={ownerId} onClose={vi.fn()} server={server} />
+      </PresenceContext.Provider>,
+    );
+    await waitFor(() => expect(watch).toHaveBeenCalledWith([memberId]));
   });
 });

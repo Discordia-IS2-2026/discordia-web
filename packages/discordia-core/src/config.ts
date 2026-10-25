@@ -38,6 +38,11 @@ export interface DiscordiaConfig {
    * (proxy de Vite en la web). En mobile: la URL del gateway, que rutea /voice-socket.
    */
   voiceSocketUrl?: string;
+  /**
+   * URL del socket de presencia de usuario (`discordia-presence`). Si se omite, conecta al
+   * mismo origen (proxy de Vite en la web). En mobile: la URL del gateway, que rutea /presence-socket.
+   */
+  presenceSocketUrl?: string;
   /** Opciones extra para los sockets (ej: transports: ['websocket'] en React Native). */
   socketOptions?: Partial<ManagerOptions & SocketOptions>;
 }

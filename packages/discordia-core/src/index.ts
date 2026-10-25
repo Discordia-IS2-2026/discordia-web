@@ -45,6 +45,7 @@ export * from './types/server';
 export * from './types/user';
 export * from './types/direct';
 export * from './types/voice';
+export * from './types/presence';
 
 // Sesión persistida de auth.
 export {
@@ -144,6 +145,17 @@ export { useVoicePresence, VOICE_SOCKET_PATH } from './realtime/useVoicePresence
 export type { UseVoicePresenceResult } from './realtime/useVoicePresence';
 export { voicePresenceReducer, initialVoicePresence } from './realtime/voicePresenceReducer';
 export type { VoicePresenceAction, VoicePresenceState } from './realtime/voicePresenceReducer';
+
+// Presencia en tiempo real (CA1: en línea / desconectado). Un PresenceProvider por sesión
+// en la raíz de la app; cada componente usa useUserPresence(ids) para mirar a otros.
+export { PresenceProvider, PRESENCE_SOCKET_PATH } from './realtime/PresenceProvider';
+export type { PresenceProviderProps } from './realtime/PresenceProvider';
+export { PresenceContext } from './realtime/PresenceContext';
+export type { PresenceContextValue } from './realtime/PresenceContext';
+export { useUserPresence } from './realtime/useUserPresence';
+export type { UseUserPresenceResult } from './realtime/useUserPresence';
+export { userPresenceReducer, initialUserPresence } from './realtime/presenceReducer';
+export type { UserPresenceAction, UserPresenceState } from './realtime/presenceReducer';
 
 // No leídos (discordia-notifications: REST + Socket.IO).
 export { UnreadProvider } from './realtime/UnreadProvider';

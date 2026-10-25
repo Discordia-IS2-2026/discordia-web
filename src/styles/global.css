@@ -1546,6 +1546,7 @@ a {
 }
 
 .member-avatar {
+  position: relative;
   display: grid;
   flex: 0 0 34px;
   width: 34px;
@@ -1556,6 +1557,22 @@ a {
   color: #9094e9;
   background: #242832;
   font-size: 0.84rem;
+}
+
+/* Punto de presencia (CA1). Borde del color del panel para "recortarlo" sobre el avatar. */
+.member-presence {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #14171d;
+  border-radius: 50%;
+  background: #5f6471;
+}
+
+.member-presence[data-status='online'] {
+  background: #4ea675;
 }
 
 .member-identity {

@@ -5438,6 +5438,155 @@ code {
   color: #e6c76a;
   font-size: 0.75rem;
 }
+.voice-button.sharing {
+  border-color: #3ba55d;
+  color: #4ccc88; /* compartiendo pantalla: verde, como "en vivo" */
+}
+.voice-participant-live {
+  margin-left: auto;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #ed4245;
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  flex: 0 0 auto;
+}
+.voice-participant-live-button {
+  border: 0;
+  cursor: pointer;
+}
+.voice-participant-live-button:hover,
+.voice-participant-live-button:focus-visible {
+  background: #c9383b;
+  box-shadow: 0 0 0 2px #f2f3f5;
+}
+.voice-participant-live + .voice-participant-muted {
+  margin-left: 4px;
+}
+
+/* Pantalla compartida: panel flotante arriba a la derecha, sobre el contenido. */
+.screen-share-stage {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 32px));
+  border: 1px solid #393d49;
+  border-radius: 8px;
+  background: #111318;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  overflow: hidden;
+}
+.screen-share-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #16191f;
+  cursor: grab;
+  touch-action: none; /* en touch, arrastrar mueve el panel en vez de scrollear */
+  user-select: none;
+}
+.screen-share-stage.dragging .screen-share-header {
+  cursor: grabbing;
+}
+.screen-share-stage.dragging {
+  box-shadow: 0 16px 40px rgb(0 0 0 / 60%);
+}
+.screen-share-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #8f949f;
+  font-size: 1rem;
+  cursor: inherit;
+}
+.screen-share-grip:hover,
+.screen-share-grip:focus-visible {
+  color: #f2f3f5;
+  background: #24272f;
+}
+.screen-share-actions {
+  cursor: default;
+}
+.screen-share-header .voice-participant-live {
+  margin-left: 0;
+}
+.screen-share-title {
+  min-width: 0;
+  overflow: hidden;
+  color: #f2f3f5;
+  font-size: 0.82rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.screen-share-actions {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.screen-share-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #393d49;
+  border-radius: 5px;
+  background: #111318;
+  color: #f2f3f5;
+  cursor: pointer;
+}
+.screen-share-action:hover {
+  background: #1d2028;
+}
+.screen-share-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid #24272f;
+}
+.screen-share-tab {
+  padding: 3px 9px;
+  border: 1px solid #393d49;
+  border-radius: 999px;
+  background: transparent;
+  color: #b4b8c2;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.screen-share-tab[aria-pressed='true'] {
+  border-color: #6266e8;
+  background: #6266e8;
+  color: #fff;
+}
+.screen-share-video-box {
+  background: #000;
+}
+.screen-share-video {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  background: #000;
+}
+.screen-share-video-box:fullscreen .screen-share-video {
+  max-height: none;
+  height: 100%;
+  aspect-ratio: auto;
+}
 
 /* Servidor suspendido por el staff: visible pero sin acceso. */
 .server-button-suspended,

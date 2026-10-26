@@ -8,6 +8,11 @@ export interface VoiceParticipant {
   avatarUrl: string | null;
   /** Microfono silenciado. En el snapshot viene del SFU; en los deltas no viaja. */
   muted: boolean;
+  /**
+   * Esta compartiendo pantalla. Viene en el snapshot y lo mantienen al dia los deltas
+   * voice:stream_started / voice:stream_stopped. Ausente = no comparte.
+   */
+  streaming?: boolean;
   joinedAt: string;
 }
 
@@ -29,7 +34,10 @@ export interface VoiceParticipantsResponse {
   participants: VoiceParticipant[];
 }
 
-/** Delta de presencia que llega por el socket (voice:joined / voice:left). */
+/**
+ * Delta de presencia que llega por el socket: voice:joined / voice:left y
+ * voice:stream_started / voice:stream_stopped (empezo o dejo de compartir pantalla).
+ */
 export interface VoicePresenceEvent {
   eventId: string;
   occurredAt: string;

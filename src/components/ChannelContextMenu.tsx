@@ -8,7 +8,8 @@ export type ChannelSettingsSection = 'general' | 'permissions';
 
 /**
  * Opciones de un canal: las de edición solo para quien puede editarlo (onSelect);
- * silenciar y el nivel de notificaciones, para cualquier miembro.
+ * silenciar y el nivel de notificaciones, para cualquier miembro y solo en canales de
+ * texto (onNotificationChange).
  */
 export function ChannelContextMenu({
   name,
@@ -27,7 +28,8 @@ export function ChannelContextMenu({
   y: number;
   onClose: (restoreFocus?: boolean) => void;
   onSelect?: (section: ChannelSettingsSection) => void;
-  onNotificationChange: (setting: NotificationSettingInput) => void;
+  /** Solo canales de texto: los de voz no generan notificaciones. */
+  onNotificationChange?: (setting: NotificationSettingInput) => void;
 }) {
   const { channelSetting, effectiveLevel } = useNotificationSettings();
   const setting = channelSetting(channelId) ?? { level: null, muted: false };
@@ -50,14 +52,16 @@ export function ChannelContextMenu({
           </button>
         </>
       )}
-      <NotificationMenuItems
-        muteLabel="Silenciar canal"
-        withSeparator={Boolean(onSelect)}
-        setting={setting}
-        inheritLabel="Usar la del servidor"
-        inheritedLevel={effectiveLevel(serverId).level}
-        onChange={onNotificationChange}
-      />
+      {onNotificationChange && (
+        <NotificationMenuItems
+          muteLabel="Silenciar canal"
+          withSeparator={Boolean(onSelect)}
+          setting={setting}
+          inheritLabel="Usar la del servidor"
+          inheritedLevel={effectiveLevel(serverId).level}
+          onChange={onNotificationChange}
+        />
+      )}
     </ContextMenu>
   );
 }

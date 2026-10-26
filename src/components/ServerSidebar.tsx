@@ -10,6 +10,7 @@ import type {
   VoicePresenceState,
 } from '@discordia/core';
 import { ChannelTopicModal } from './ChannelTopicModal';
+import { BellOffIcon } from './BellOffIcon';
 import { ChannelContextMenu } from './ChannelContextMenu';
 import { ServerNotificationsMenu } from './ServerNotificationsMenu';
 import type { ChannelSettingsSection } from './ChannelContextMenu';
@@ -156,6 +157,7 @@ export function ServerSidebar({
   ];
   const renderChannels = (categoryId: string | null) => (
     <ChannelGroup
+      canEdit={Boolean(onEditChannel)}
       channels={channels
         .filter((channel) => channel.categoryId === categoryId)
         .sort(
@@ -251,9 +253,7 @@ export function ServerSidebar({
             <strong>{server.name}</strong>
           </div>
           {notificationSettings.serverSetting(serverId)?.muted && (
-            <span aria-label="silenciado" className="sidebar-muted-icon" role="img">
-              🔕
-            </span>
+            <BellOffIcon className="sidebar-muted-icon" label="Silenciado" size={15} />
           )}
           <span aria-hidden="true">⌄</span>
         </button>
@@ -511,12 +511,16 @@ export function ServerSidebar({
                 onEditChannel(channelMenu.channel, section);
               })
             }
-            onNotificationChange={(setting) => {
-              closeChannelMenu();
-              saveNotificationSetting(() =>
-                notificationSettings.updateChannel(serverId, channelMenu.channel.id, setting),
-              );
-            }}
+            onNotificationChange={
+              channelMenu.channel.type === 'TEXT'
+                ? (setting) => {
+                    closeChannelMenu();
+                    saveNotificationSetting(() =>
+                      notificationSettings.updateChannel(serverId, channelMenu.channel.id, setting),
+                    );
+                  }
+                : undefined
+            }
           />
         )}
       {server && serverId && serverMenu && (
@@ -546,6 +550,8 @@ interface ChannelGroupProps {
   onDragOverChannel: (event: React.DragEvent<HTMLDivElement>, channel: Channel) => void;
   onDropChannel: (event: React.DragEvent<HTMLDivElement>, channel: Channel) => Promise<void>;
   serverId?: string;
+  /** Puede editar canales: los de voz tienen menú solo para eso. */
+  canEdit: boolean;
   onOpenMenu: (channel: Channel, origin: HTMLElement, x: number, y: number) => void;
   onCloseMenu: () => void;
   onViewTopic: (channel: Channel) => void;
@@ -566,9 +572,10 @@ function ChannelGroup({
   onDropChannel,
   serverId,
   voicePresence,
+  canEdit,
 }: ChannelGroupProps) {
   const { isChannelUnread, channelMentionCount } = useUnread();
-  const { channelSetting, effectiveLevel } = useNotificationSettings();
+  const { channelSetting } = useNotificationSettings();
   const voice = useVoice();
 
   return (
@@ -578,9 +585,11 @@ function ChannelGroup({
         // cubre además el instante antes de que la vista lo registre.
         const unread = isChannelUnread(channel.id);
         const mentions = channelMentionCount(channel.id);
-        // Silenciado (el canal o su servidor): se atenúa; los badges siguen.
-        const muted = serverId ? effectiveLevel(serverId, channel.id).muted : false;
-        const mutedClass = muted ? ' muted' : '';
+        // Solo si ESTE canal de texto está silenciado: el servidor silenciado se ve en el
+        // rail y en el encabezado, y los canales de voz no notifican. Nombre y badges no cambian.
+        const muted = channel.type === 'TEXT' && Boolean(channelSetting(channel.id)?.muted);
+        // Los de voz no tienen opciones de notificación: sin edición, no hay menú.
+        const hasMenu = Boolean(serverId) && (channel.type === 'TEXT' || canEdit);
         const renderContent = (showUnread: boolean) => (
           <>
             {showUnread && (
@@ -597,11 +606,7 @@ function ChannelGroup({
               {channel.type === 'VOICE' ? '◖' : '#'}
             </span>
             {channel.name}
-            {channelSetting(channel.id)?.muted && (
-              <span aria-label="silenciado" className="channel-muted-icon" role="img">
-                🔕
-              </span>
-            )}
+            {muted && <BellOffIcon className="channel-muted-icon" label="Silenciado" size={14} />}
             {showUnread && <MentionBadge className="channel-mention-badge" count={mentions} />}
           </>
         );
@@ -627,7 +632,7 @@ function ChannelGroup({
               onClickCapture={onCloseMenu}
               onDragStartCapture={onCloseMenu}
               onContextMenu={(event) => {
-                if (!serverId) return;
+                if (!hasMenu) return;
                 event.preventDefault();
                 onOpenMenu(
                   channel,
@@ -638,7 +643,7 @@ function ChannelGroup({
               }}
               onKeyDown={(event) => {
                 if (
-                  !serverId ||
+                  !hasMenu ||
                   !(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
                 )
                   return;
@@ -660,7 +665,7 @@ function ChannelGroup({
                 // Un canal de voz no abre un chat: al hacer click, te conecta a la voz.
                 <button
                   aria-label={`Unirse al canal de voz ${channel.name}`}
-                  className={`channel-item voice-channel${isActiveVoice ? ' selected' : ''}${mutedClass}`}
+                  className={`channel-item voice-channel${isActiveVoice ? ' selected' : ''}`}
                   disabled={voice.status === 'connecting'}
                   draggable={canDrag}
                   onClick={() =>
@@ -680,7 +685,7 @@ function ChannelGroup({
               ) : serverId ? (
                 <NavLink
                   className={({ isActive }) =>
-                    `channel-item${isActive ? ' selected' : unread ? ' unread' : ''}${mutedClass}`
+                    `channel-item${isActive ? ' selected' : unread ? ' unread' : ''}`
                   }
                   draggable={canDrag}
                   onDragStart={handleDragStart}
@@ -713,7 +718,7 @@ function ChannelGroup({
                 <span aria-hidden="true">ⓘ</span>
               </button>
 
-              {serverId && (
+              {hasMenu && (
                 <button
                   aria-label={`Opciones de ${channel.name}`}
                   className="channel-edit-button"

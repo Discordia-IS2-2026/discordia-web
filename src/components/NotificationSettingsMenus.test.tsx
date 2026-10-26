@@ -46,16 +46,28 @@ const categories: Category[] = [
     createdAt: '2026-01-01T00:00:00Z',
   },
 ];
-const channels: Channel[] = ['general', 'random'].map((name, position) => ({
-  id: name,
-  serverId: 'server',
-  name,
-  categoryId: 'category',
-  position,
-  type: 'TEXT',
-  topic: null,
-  createdAt: '2026-01-01T00:00:00Z',
-}));
+const channels: Channel[] = [
+  ...['general', 'random'].map((name, position) => ({
+    id: name,
+    serverId: 'server',
+    name,
+    categoryId: 'category',
+    position,
+    type: 'TEXT' as const,
+    topic: null,
+    createdAt: '2026-01-01T00:00:00Z',
+  })),
+  {
+    id: 'sala',
+    serverId: 'server',
+    name: 'sala',
+    categoryId: 'category',
+    position: 2,
+    type: 'VOICE',
+    topic: null,
+    createdAt: '2026-01-01T00:00:00Z',
+  },
+];
 const servers = [
   { id: 'server', name: 'Server', status: 'active' },
   { id: 'other', name: 'Other', status: 'active' },
@@ -112,7 +124,7 @@ describe('notification settings menus', () => {
   beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => undefined));
   afterEach(() => vi.restoreAllMocks());
 
-  it('mutes a channel optimistically: dimmed with an icon, badges untouched', async () => {
+  it('mutes a channel optimistically: only the icon shows, nothing is dimmed', async () => {
     const { api } = setup();
     await waitFor(() => expect(api.list).toHaveBeenCalled());
 
@@ -124,15 +136,34 @@ describe('notification settings menus', () => {
     expect(api.putChannel).toHaveBeenCalledWith('server', 'general', { level: null, muted: true });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     const link = screen.getByRole('link', { name: /general/ });
-    expect(link).toHaveClass('muted');
-    expect(within(link).getByRole('img', { name: 'silenciado' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'random' })).not.toHaveClass('muted');
+    expect(link.className).toBe('channel-item');
+    const icon = within(link).getByRole('img', { name: 'Silenciado' });
+    // Ícono SVG del tema, no el emoji.
+    expect(icon.tagName.toLowerCase()).toBe('svg');
+    expect(icon).toHaveClass('channel-muted-icon');
+    expect(link).not.toHaveTextContent('🔕');
+    expect(screen.getByRole('link', { name: 'random' })).toBeInTheDocument();
 
     openChannelMenu('general');
     expect(screen.getByRole('menuitemcheckbox', { name: 'Silenciar canal' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
+  });
+
+  it('voice channels never show the muted icon nor notification options', async () => {
+    const { api } = setup({
+      servers: [],
+      channels: [{ serverId: 'server', channelId: 'sala', level: null, muted: true }],
+    });
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+    const voice = screen.getByRole('button', { name: 'Unirse al canal de voz sala' });
+    expect(within(voice).queryByRole('img', { name: 'Silenciado' })).not.toBeInTheDocument();
+
+    // Sin permisos de edición no hay nada que ofrecer: ni menú ni botón de opciones.
+    fireEvent.contextMenu(voice);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Opciones de sala' })).not.toBeInTheDocument();
   });
 
   it('picks a level for the channel, or goes back to the server one', async () => {
@@ -194,16 +225,24 @@ describe('notification settings menus', () => {
 
     openChannelMenu('general');
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Silenciar canal' }));
-    expect(screen.getByRole('link', { name: /general/ })).toHaveClass('muted');
+    expect(
+      within(screen.getByRole('link', { name: /general/ })).queryByRole('img', {
+        name: 'Silenciado',
+      }),
+    ).toBeInTheDocument();
 
     await act(async () => reject(new Error('offline')));
-    expect(screen.getByRole('link', { name: 'general' })).not.toHaveClass('muted');
+    expect(
+      within(screen.getByRole('link', { name: /general/ })).queryByRole('img', {
+        name: 'Silenciado',
+      }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
       /No se pudo guardar la preferencia de notificaciones/,
     );
   });
 
-  it('mutes the whole server from its header: every channel and the rail icon are dimmed', async () => {
+  it('mutes the whole server from its header: only the header and the rail show the icon', async () => {
     const { api } = setup();
     await waitFor(() => expect(api.list).toHaveBeenCalled());
 
@@ -213,12 +252,24 @@ describe('notification settings menus', () => {
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Silenciar servidor' }));
 
     expect(api.putServer).toHaveBeenCalledWith('server', { level: null, muted: true });
-    expect(screen.getByRole('link', { name: 'general' })).toHaveClass('muted');
-    expect(screen.getByRole('link', { name: 'random' })).toHaveClass('muted');
+    expect(within(header).getByRole('img', { name: 'Silenciado' }).tagName.toLowerCase()).toBe(
+      'svg',
+    );
+    // Los canales no heredan el ícono: el servidor silenciado se ve en el rail y el encabezado.
+    for (const name of ['general', 'random']) {
+      expect(screen.getByRole('link', { name })).toBeInTheDocument();
+    }
     const railLink = screen.getByRole('link', { name: /^Server/ });
-    expect(railLink).toHaveClass('server-button-muted');
-    expect(within(railLink).getByRole('img', { name: 'silenciado' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /^Other/ })).not.toHaveClass('server-button-muted');
+    expect(railLink.className).toBe('server-button');
+    const railBadge = within(railLink).getByRole('img', { name: 'Silenciado' });
+    expect(railBadge).toHaveClass('server-muted-badge');
+    expect(railBadge.querySelector('svg')).not.toBeNull();
+    expect(railLink).not.toHaveTextContent('🔕');
+    expect(
+      within(screen.getByRole('link', { name: /^Other/ })).queryByRole('img', {
+        name: 'Silenciado',
+      }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(header);
     openLevels();

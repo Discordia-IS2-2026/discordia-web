@@ -5501,7 +5501,7 @@ code {
   outline-offset: 2px;
 }
 
-/* Preferencias de notificación (#64/#65): silenciado se atenúa; los badges siguen. */
+/* Preferencias de notificación (#64/#65): silenciado solo agrega el ícono. */
 .sidebar-title-button {
   width: 100%;
   color: inherit;
@@ -5518,26 +5518,26 @@ code {
 
 .sidebar-muted-icon,
 .channel-muted-icon {
+  flex: 0 0 auto;
   margin-left: auto;
-  font-size: 0.7rem;
-  opacity: 0.75;
+  /* El gris de los íconos atenuados de la sidebar (.channel-symbol). */
+  color: #777d89;
 }
 
-.channel-item.muted {
-  opacity: 0.55;
-}
-
-.server-button-muted > img,
-.server-button-muted > span[aria-hidden='true'] {
-  opacity: 0.55;
-}
-
+/* Abajo a la izquierda (el de menciones va abajo a la derecha), recortado contra el
+   fondo del rail igual que ese badge. */
 .server-muted-badge {
   position: absolute;
-  bottom: -2px;
-  left: -2px;
-  font-size: 0.65rem;
-  line-height: 1;
+  bottom: -3px;
+  left: -3px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 50%;
+  color: #b8bcc7;
+  background: #0a0c10;
+  box-shadow: 0 0 0 3px #0a0c10;
 }
 
 .context-menu-separator {

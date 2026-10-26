@@ -5,6 +5,7 @@ import { NavLink } from 'react-router-dom';
 import { useNotificationSettings, useUnread } from '@discordia/core';
 import type { ServerSummary } from '@discordia/core';
 
+import { BellOffIcon } from './BellOffIcon';
 import { MentionBadge } from './MentionBadge';
 import { unreadMessagesLabel } from './mentionCount';
 
@@ -114,13 +115,11 @@ export function ServerRail({
               </span>
             );
           }
-          // Silenciado: se atenúa, pero los badges de no leídos y menciones siguen.
+          // Silenciado: solo el badge de la campana; el ícono del servidor no cambia.
           const muted = serverSetting(server.id)?.muted ?? false;
           return (
             <NavLink
-              className={({ isActive }) =>
-                `server-button${isActive ? ' active' : ''}${muted ? ' server-button-muted' : ''}`
-              }
+              className={({ isActive }) => `server-button${isActive ? ' active' : ''}`}
               key={server.id}
               title={muted ? `${server.name} (silenciado)` : server.name}
               to={`/servers/${server.id}`}
@@ -128,8 +127,8 @@ export function ServerRail({
               {icon}
               <span className="visually-hidden">{server.name}</span>
               {muted && (
-                <span aria-label="silenciado" className="server-muted-badge" role="img">
-                  🔕
+                <span aria-label="Silenciado" className="server-muted-badge" role="img">
+                  <BellOffIcon size={10} />
                 </span>
               )}
               {unreadServerIds.has(server.id) && (

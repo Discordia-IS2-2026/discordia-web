@@ -5500,3 +5500,60 @@ code {
   outline: 2px solid #da373c;
   outline-offset: 2px;
 }
+
+/* Preferencias de notificación (#64/#65): silenciado se atenúa; los badges siguen. */
+.sidebar-title-button {
+  width: 100%;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sidebar-title-button:hover,
+.sidebar-title-button:focus-visible {
+  background: #22252c;
+  outline: 0;
+}
+
+.sidebar-muted-icon,
+.channel-muted-icon {
+  margin-left: auto;
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+
+.channel-item.muted {
+  opacity: 0.55;
+}
+
+.server-button-muted > img,
+.server-button-muted > span[aria-hidden='true'] {
+  opacity: 0.55;
+}
+
+.server-muted-badge {
+  position: absolute;
+  bottom: -2px;
+  left: -2px;
+  font-size: 0.65rem;
+  line-height: 1;
+}
+
+.context-menu-separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: #343942;
+}
+
+.member-context-menu button.context-menu-check,
+.member-context-menu button.context-menu-submenu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.context-menu-group {
+  padding-left: 10px;
+}

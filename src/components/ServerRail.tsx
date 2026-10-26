@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FocusEvent, MouseEvent } from 'react';
 import { NavLink } from 'react-router-dom';
 
-import { useUnread } from '@discordia/core';
+import { useNotificationSettings, useUnread } from '@discordia/core';
 import type { ServerSummary } from '@discordia/core';
 
 import { MentionBadge } from './MentionBadge';
@@ -41,6 +41,7 @@ export function ServerRail({
   onRetry,
 }: ServerRailProps) {
   const { unreadServerIds, serverMentionCount, totalDirectUnreadCount } = useUnread();
+  const { serverSetting } = useNotificationSettings();
   const directsLabel =
     totalDirectUnreadCount > 0
       ? `Mensajes directos, ${unreadMessagesLabel(totalDirectUnreadCount)}`
@@ -113,15 +114,24 @@ export function ServerRail({
               </span>
             );
           }
+          // Silenciado: se atenúa, pero los badges de no leídos y menciones siguen.
+          const muted = serverSetting(server.id)?.muted ?? false;
           return (
             <NavLink
-              className={({ isActive }) => `server-button${isActive ? ' active' : ''}`}
+              className={({ isActive }) =>
+                `server-button${isActive ? ' active' : ''}${muted ? ' server-button-muted' : ''}`
+              }
               key={server.id}
-              title={server.name}
+              title={muted ? `${server.name} (silenciado)` : server.name}
               to={`/servers/${server.id}`}
             >
               {icon}
               <span className="visually-hidden">{server.name}</span>
+              {muted && (
+                <span aria-label="silenciado" className="server-muted-badge" role="img">
+                  🔕
+                </span>
+              )}
               {unreadServerIds.has(server.id) && (
                 <span aria-label="tiene mensajes sin leer" className="unread-badge" role="img" />
               )}

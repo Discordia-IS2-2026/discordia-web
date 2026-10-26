@@ -1,7 +1,7 @@
 import { getUserErrorMessage } from '@discordia/core';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { useUnread, useVoicePresence } from '@discordia/core';
+import { useNotificationSettings, useUnread, useVoicePresence } from '@discordia/core';
 import type {
   Category,
   Channel,
@@ -11,6 +11,7 @@ import type {
 } from '@discordia/core';
 import { ChannelTopicModal } from './ChannelTopicModal';
 import { ChannelContextMenu } from './ChannelContextMenu';
+import { ServerNotificationsMenu } from './ServerNotificationsMenu';
 import type { ChannelSettingsSection } from './ChannelContextMenu';
 import { LogoutButton } from './LogoutButton';
 import { MentionBadge } from './MentionBadge';
@@ -67,6 +68,23 @@ export function ServerSidebar({
   onOpenRoles,
 }: ServerSidebarProps) {
   const { pathname } = useLocation();
+  const notificationSettings = useNotificationSettings();
+  const [serverMenu, setServerMenu] = useState<{ x: number; y: number } | null>(null);
+  const serverMenuOrigin = useRef<HTMLButtonElement | null>(null);
+  const closeServerMenu = useCallback((restoreFocus = true) => {
+    if (restoreFocus) serverMenuOrigin.current?.focus();
+    setServerMenu(null);
+  }, []);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
+  // Optimista: el cambio ya se ve; si el backend lo rechaza vuelve atrás y se avisa.
+  const saveNotificationSetting = (save: () => Promise<void>) => {
+    setNotificationError(null);
+    save().catch((error: unknown) =>
+      setNotificationError(
+        getUserErrorMessage(error, 'No se pudo guardar la preferencia de notificaciones.'),
+      ),
+    );
+  };
   const [channelMenu, setChannelMenu] = useState<{
     channel: Channel;
     x: number;
@@ -77,7 +95,10 @@ export function ServerSidebar({
     if (restoreFocus) channelMenuOrigin.current?.focus();
     setChannelMenu(null);
   }, []);
-  useEffect(() => setChannelMenu(null), [serverId, pathname]);
+  useEffect(() => {
+    setChannelMenu(null);
+    setServerMenu(null);
+  }, [serverId, pathname]);
   // Presencia de voz en tiempo real de los canales de ESTE servidor.
   const voiceChannelIds = useMemo(
     () => channels.filter((channel) => channel.type === 'VOICE').map((channel) => channel.id),
@@ -140,7 +161,6 @@ export function ServerSidebar({
         .sort(
           (first, second) => first.position - second.position || first.id.localeCompare(second.id),
         )}
-      onEdit={onEditChannel}
       onOpenMenu={(channel, origin, x, y) => {
         if (draggedChannel || draggedCategory) return;
         channelMenuOrigin.current = origin;
@@ -209,13 +229,43 @@ export function ServerSidebar({
         }
       }}
     >
-      <div className="sidebar-title">
-        <div>
-          <span className="sidebar-kicker">Servidor</span>
-          <strong>{server?.name ?? 'Tus servidores'}</strong>
+      {server && serverId ? (
+        <button
+          ref={serverMenuOrigin}
+          aria-expanded={Boolean(serverMenu)}
+          aria-haspopup="menu"
+          aria-label={`Opciones de ${server.name}`}
+          className="sidebar-title sidebar-title-button"
+          onClick={(event) => {
+            if (serverMenu) {
+              setServerMenu(null);
+              return;
+            }
+            const bounds = event.currentTarget.getBoundingClientRect();
+            setServerMenu({ x: bounds.left + 8, y: bounds.bottom });
+          }}
+          type="button"
+        >
+          <div>
+            <span className="sidebar-kicker">Servidor</span>
+            <strong>{server.name}</strong>
+          </div>
+          {notificationSettings.serverSetting(serverId)?.muted && (
+            <span aria-label="silenciado" className="sidebar-muted-icon" role="img">
+              🔕
+            </span>
+          )}
+          <span aria-hidden="true">⌄</span>
+        </button>
+      ) : (
+        <div className="sidebar-title">
+          <div>
+            <span className="sidebar-kicker">Servidor</span>
+            <strong>{server?.name ?? 'Tus servidores'}</strong>
+          </div>
+          <span aria-hidden="true">⌄</span>
         </div>
-        <span aria-hidden="true">⌄</span>
-      </div>
+      )}
 
       <div className="sidebar-scroll">
         {server && onOpenSettings && (
@@ -288,6 +338,11 @@ export function ServerSidebar({
               </div>
             )}
             {isMoving && <p role="status">Guardando el orden...</p>}
+            {notificationError && (
+              <p className="form-error" role="alert">
+                {notificationError}
+              </p>
+            )}
             {moveError && (
               <p className="form-error" role="alert">
                 {moveError}
@@ -437,22 +492,46 @@ export function ServerSidebar({
       {topicChannel && (
         <ChannelTopicModal channel={topicChannel} onClose={() => setTopicChannelId(null)} />
       )}
-      {onEditChannel &&
+      {serverId &&
         channelMenu &&
         channelMenu.channel.serverId === serverId &&
         channels.some((channel) => channel.id === channelMenu.channel.id) && (
           <ChannelContextMenu
             key={channelMenu.channel.id}
             name={channelMenu.channel.name}
+            serverId={serverId}
+            channelId={channelMenu.channel.id}
             x={channelMenu.x}
             y={channelMenu.y}
             onClose={closeChannelMenu}
-            onSelect={(section) => {
+            onSelect={
+              onEditChannel &&
+              ((section) => {
+                closeChannelMenu();
+                onEditChannel(channelMenu.channel, section);
+              })
+            }
+            onNotificationChange={(setting) => {
               closeChannelMenu();
-              onEditChannel(channelMenu.channel, section);
+              saveNotificationSetting(() =>
+                notificationSettings.updateChannel(serverId, channelMenu.channel.id, setting),
+              );
             }}
           />
         )}
+      {server && serverId && serverMenu && (
+        <ServerNotificationsMenu
+          name={server.name}
+          serverId={serverId}
+          x={serverMenu.x}
+          y={serverMenu.y}
+          onClose={closeServerMenu}
+          onChange={(setting) => {
+            closeServerMenu();
+            saveNotificationSetting(() => notificationSettings.updateServer(serverId, setting));
+          }}
+        />
+      )}
     </aside>
   );
 }
@@ -467,7 +546,6 @@ interface ChannelGroupProps {
   onDragOverChannel: (event: React.DragEvent<HTMLDivElement>, channel: Channel) => void;
   onDropChannel: (event: React.DragEvent<HTMLDivElement>, channel: Channel) => Promise<void>;
   serverId?: string;
-  onEdit?: (channel: Channel) => void;
   onOpenMenu: (channel: Channel, origin: HTMLElement, x: number, y: number) => void;
   onCloseMenu: () => void;
   onViewTopic: (channel: Channel) => void;
@@ -476,7 +554,6 @@ interface ChannelGroupProps {
 
 function ChannelGroup({
   channels,
-  onEdit,
   onOpenMenu,
   onCloseMenu,
   onViewTopic,
@@ -491,6 +568,7 @@ function ChannelGroup({
   voicePresence,
 }: ChannelGroupProps) {
   const { isChannelUnread, channelMentionCount } = useUnread();
+  const { channelSetting, effectiveLevel } = useNotificationSettings();
   const voice = useVoice();
 
   return (
@@ -500,6 +578,9 @@ function ChannelGroup({
         // cubre además el instante antes de que la vista lo registre.
         const unread = isChannelUnread(channel.id);
         const mentions = channelMentionCount(channel.id);
+        // Silenciado (el canal o su servidor): se atenúa; los badges siguen.
+        const muted = serverId ? effectiveLevel(serverId, channel.id).muted : false;
+        const mutedClass = muted ? ' muted' : '';
         const renderContent = (showUnread: boolean) => (
           <>
             {showUnread && (
@@ -516,6 +597,11 @@ function ChannelGroup({
               {channel.type === 'VOICE' ? '◖' : '#'}
             </span>
             {channel.name}
+            {channelSetting(channel.id)?.muted && (
+              <span aria-label="silenciado" className="channel-muted-icon" role="img">
+                🔕
+              </span>
+            )}
             {showUnread && <MentionBadge className="channel-mention-badge" count={mentions} />}
           </>
         );
@@ -541,7 +627,7 @@ function ChannelGroup({
               onClickCapture={onCloseMenu}
               onDragStartCapture={onCloseMenu}
               onContextMenu={(event) => {
-                if (!onEdit) return;
+                if (!serverId) return;
                 event.preventDefault();
                 onOpenMenu(
                   channel,
@@ -552,7 +638,7 @@ function ChannelGroup({
               }}
               onKeyDown={(event) => {
                 if (
-                  !onEdit ||
+                  !serverId ||
                   !(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))
                 )
                   return;
@@ -574,7 +660,7 @@ function ChannelGroup({
                 // Un canal de voz no abre un chat: al hacer click, te conecta a la voz.
                 <button
                   aria-label={`Unirse al canal de voz ${channel.name}`}
-                  className={`channel-item voice-channel${isActiveVoice ? ' selected' : ''}`}
+                  className={`channel-item voice-channel${isActiveVoice ? ' selected' : ''}${mutedClass}`}
                   disabled={voice.status === 'connecting'}
                   draggable={canDrag}
                   onClick={() =>
@@ -594,7 +680,7 @@ function ChannelGroup({
               ) : serverId ? (
                 <NavLink
                   className={({ isActive }) =>
-                    `channel-item${isActive ? ' selected' : unread ? ' unread' : ''}`
+                    `channel-item${isActive ? ' selected' : unread ? ' unread' : ''}${mutedClass}`
                   }
                   draggable={canDrag}
                   onDragStart={handleDragStart}
@@ -627,7 +713,7 @@ function ChannelGroup({
                 <span aria-hidden="true">ⓘ</span>
               </button>
 
-              {onEdit && (
+              {serverId && (
                 <button
                   aria-label={`Opciones de ${channel.name}`}
                   className="channel-edit-button"

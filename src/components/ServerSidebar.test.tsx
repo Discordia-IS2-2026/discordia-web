@@ -197,7 +197,8 @@ describe('channel settings menu', () => {
       item.focus();
       fireEvent.contextMenu(item, { clientX: 100, clientY: 100 });
       expect(voiceActions.join).not.toHaveBeenCalled();
-      expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+      // Editar canal, Editar permisos y Notificaciones (más "Silenciar canal", checkbox).
+      expect(screen.getAllByRole('menuitem')).toHaveLength(3);
       expect(screen.getByRole('menuitem', { name: 'Editar canal' })).toHaveFocus();
       fireEvent.click(screen.getByRole('menuitem', { name: 'Editar permisos' }));
       expect(onEditChannel).toHaveBeenCalledWith(expect.objectContaining({ name }), 'permissions');
@@ -241,11 +242,15 @@ describe('channel settings menu', () => {
     expect(screen.getByRole('dialog', { name: /Channel 0/ })).toBeInTheDocument();
   });
 
-  it('does not expose management to members without the existing editing capability', () => {
+  it('offers members without the editing capability only the notification options', () => {
     open(false);
     fireEvent.contextMenu(screen.getByRole('link', { name: 'Channel 0' }));
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Opciones de Channel 0' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menu', { name: 'Opciones de Channel 0' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Editar canal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Editar permisos' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Silenciar canal' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Opciones de Channel 0' })).toBeInTheDocument();
   });
 
   it('clamps the menu at viewport edges, closes on outside click, drag and server changes', () => {

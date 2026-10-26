@@ -129,6 +129,11 @@ export type {
   UseMentionNotificationsResult,
 } from './realtime/useMentionNotifications';
 export { MentionEventsContext } from './realtime/MentionEventsContext';
+export { useChannelNotifications } from './realtime/useChannelNotifications';
+export type {
+  ChannelNotification,
+  UseChannelNotificationsResult,
+} from './realtime/useChannelNotifications';
 export { NotificationEventsContext } from './realtime/NotificationEventsContext';
 export type {
   NotificationEventListeners,

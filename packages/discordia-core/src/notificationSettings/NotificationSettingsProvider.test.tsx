@@ -5,6 +5,7 @@ import type { PropsWithChildren } from 'react';
 import { AuthContext } from '../auth/AuthContext';
 import { removeStoredSession, storeSession } from '../auth/authStorage';
 import { UnreadProvider } from '../realtime/UnreadProvider';
+import { useChannelNotifications } from '../realtime/useChannelNotifications';
 import type { NotificationsSocket } from '../realtime/notificationsSocket';
 import { NotificationSettingsProvider } from './NotificationSettingsProvider';
 import type { NotificationSettingsProviderProps } from './NotificationSettingsProvider';
@@ -70,6 +71,7 @@ let actions: ReturnType<typeof useNotificationSettings>;
 
 function Probe() {
   actions = useNotificationSettings();
+  const { notifications } = useChannelNotifications();
   const show = (serverId: string, channelId?: string) => {
     const { level, muted, source } = actions.effectiveLevel(serverId, channelId);
     return `${level}${muted ? '/muted' : ''}@${source}`;
@@ -80,6 +82,9 @@ function Probe() {
       <span data-testid="c1">{show('s1', 'c1')}</span>
       <span data-testid="c2">{show('s1', 'c2')}</span>
       <span data-testid="raw-c1">{JSON.stringify(actions.channelSetting('c1') ?? null)}</span>
+      <span data-testid="channel-toasts">
+        {notifications.map((item) => item.messageId).join(',')}
+      </span>
     </div>
   );
 }
@@ -253,6 +258,26 @@ describe('NotificationSettingsProvider', () => {
     await act(async () => pending.resolve());
     await result;
     expect(text('c1')).toBe('all@channel');
+  });
+
+  it('relays channel.notification to useChannelNotifications, without own or repeated messages', async () => {
+    const { sockets, api } = renderWithProviders();
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+    const notification = (messageId: string, authorId = 'someone') => ({
+      serverId: 's1',
+      channelId: 'c1',
+      messageId,
+      authorId,
+      createdAt: '2026-10-05T12:00:00.000Z',
+    });
+
+    sockets[0]!.emit('channel.notification', notification('m1'));
+    sockets[0]!.emit('channel.notification', notification('m1'));
+    sockets[0]!.emit('channel.notification', notification('m2', 'me'));
+    sockets[0]!.emit('channel.notification', { messageId: 'm3' });
+    sockets[0]!.emit('channel.notification', notification('m4'));
+
+    expect(text('channel-toasts')).toBe('m1,m4');
   });
 
   it('without the provider everything inherits the default and changes are refused', async () => {

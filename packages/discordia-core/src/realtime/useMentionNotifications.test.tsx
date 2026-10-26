@@ -146,6 +146,21 @@ describe('useMentionNotifications', () => {
     expect(text('toasts')).toBe('m1@2026-10-05T12:00:00.000Z');
   });
 
+  it('notify false (muted, level none, no access) counts the mention without a toast', async () => {
+    const { sockets, api } = renderWithProvider();
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+
+    sockets[0]!.emit('mention.received', mention('m1', { notify: false }));
+    expect(text('toasts')).toBe('');
+    expect(text('count')).toBe('1');
+
+    // notify true, o ausente (backend viejo), sí avisa.
+    sockets[0]!.emit('mention.received', mention('m2', { notify: true }));
+    sockets[0]!.emit('mention.received', mention('m3'));
+    expect(text('toasts')).toBe('m2@2026-10-05T12:00:00.000Z,m3@2026-10-05T12:00:00.000Z');
+    expect(text('count')).toBe('3');
+  });
+
   it('dismisses a notification', async () => {
     const { sockets, api } = renderWithProvider();
     await waitFor(() => expect(api.list).toHaveBeenCalled());

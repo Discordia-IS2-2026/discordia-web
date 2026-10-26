@@ -50,7 +50,10 @@ import type {
   MentionReceivedEvent,
   ReadStateUpdatedEvent,
 } from '../types/readState';
-import type { NotificationSettingsUpdatedEvent } from '../types/notificationSettings';
+import type {
+  ChannelNotificationEvent,
+  NotificationSettingsUpdatedEvent,
+} from '../types/notificationSettings';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
 const REJECTED_RETRY_MS = 5_000;
@@ -107,7 +110,8 @@ export interface UnreadProviderProps extends PropsWithChildren {
  * y server.reactivated) y los avisos de mención (mention.received): se reparten
  * a quien los escuche con useMembershipEvents y useMentionNotifications. También
  * las preferencias de notificación (notification_settings.updated, más cada
- * reconexión), para NotificationSettingsProvider.
+ * reconexión) y los avisos de nivel `all` (channel.notification), para
+ * NotificationSettingsProvider y useChannelNotifications.
  */
 export function UnreadProvider({
   children,
@@ -196,6 +200,8 @@ export function UnreadProvider({
     };
     const onSettingsUpdated = (event: NotificationSettingsUpdatedEvent) =>
       notifyNotification((listeners) => listeners.onSettingsUpdated?.(event));
+    const onChannelNotification = (event: ChannelNotificationEvent) =>
+      notifyNotification((listeners) => listeners.onChannelNotification?.(event));
     const activityContext = () => ({
       currentUserId: userIdRef.current,
       activeChannelId: activeChannelRef.current,
@@ -302,6 +308,7 @@ export function UnreadProvider({
       socket.off('server.reactivated', onServerReactivated);
       socket.off('server.deleted', onServerDeleted);
       socket.off('notification_settings.updated', onSettingsUpdated);
+      socket.off('channel.notification', onChannelNotification);
       socket.disconnect();
       socket = null;
     };
@@ -328,6 +335,7 @@ export function UnreadProvider({
       socket.on('server.reactivated', onServerReactivated);
       socket.on('server.deleted', onServerDeleted);
       socket.on('notification_settings.updated', onSettingsUpdated);
+      socket.on('channel.notification', onChannelNotification);
     }
 
     refresh();

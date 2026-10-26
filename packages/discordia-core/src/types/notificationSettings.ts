@@ -34,6 +34,16 @@ export interface NotificationSettingsUpdatedEvent extends NotificationSettingInp
   serverId: string;
 }
 
+/** Evento `channel.notification`: mensaje nuevo en un canal con nivel `all`. Solo ids. */
+export interface ChannelNotificationEvent {
+  serverId: string;
+  channelId: string;
+  messageId: string;
+  authorId: string;
+  /** createdAt del mensaje (ISO 8601). */
+  createdAt: string;
+}
+
 /** De dónde sale el nivel efectivo. */
 export type NotificationLevelSource = 'channel' | 'server' | 'default';
 

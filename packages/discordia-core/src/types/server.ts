@@ -19,6 +19,17 @@ export interface ServerListResponse {
   data: ServerSummary[];
 }
 
+/** Servidor activo donde el usuario actual y otro usuario son miembros (CA1). */
+export interface CommonServer {
+  id: string;
+  name: string;
+  iconUrl: string | null;
+}
+
+export interface CommonServersResponse {
+  data: CommonServer[];
+}
+
 export interface LeaveServerResponse {
   serverId: string;
   leftNow: boolean;

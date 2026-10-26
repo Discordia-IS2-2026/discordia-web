@@ -21,6 +21,7 @@ interface MembersSidebarProps {
   onClose: () => void;
   onTransferOwnership?: (member: ServerMember) => void;
   onOpenDirectMessage?: (member: ServerMember) => void;
+  onOpenProfile?: (member: ServerMember) => void;
   onBanMember?: (member: ServerMember) => void;
   refreshKey?: number;
 }
@@ -60,6 +61,7 @@ export function MembersSidebar({
   onClose,
   onTransferOwnership,
   onOpenDirectMessage,
+  onOpenProfile,
   onBanMember,
   refreshKey = 0,
 }: MembersSidebarProps) {
@@ -108,6 +110,12 @@ export function MembersSidebar({
     (menuMember && currentUserId)
       ? contextMenu
       : null;
+  const menuCanViewProfile = Boolean(
+    menuMember &&
+      onOpenProfile &&
+      currentUserId &&
+      menuMember.userId.toLowerCase() !== currentUserId.toLowerCase(),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -179,8 +187,13 @@ export function MembersSidebar({
   const openMemberMenu = (member: ServerMember, x: number, y: number, origin: HTMLElement) => {
     menuOriginRef.current = origin;
     const actions = actionsFor(member);
+    const canViewProfile =
+      Boolean(onOpenProfile) &&
+      Boolean(currentUserId) &&
+      member.userId.toLowerCase() !== currentUserId?.toLowerCase();
     // "Mandar MD" suma también el control de bloqueo: dos filas.
     const actionCount =
+      Number(canViewProfile) +
       Number(actions.canMessage) * 2 +
       Number(actions.canTransfer) +
       Number(actions.canBan) +
@@ -275,6 +288,11 @@ export function MembersSidebar({
                 const profile = profiles[member.userId];
                 const { canMessage, canTransfer, canBan } = actionsFor(member);
                 const hasActions = canMessage || canTransfer || canBan || !!currentUserId;
+                const canViewProfile =
+                  Boolean(onOpenProfile) &&
+                  (!currentUserId ||
+                    member.userId.toLowerCase() !== currentUserId.toLowerCase());
+                const isInteractive = hasActions || canViewProfile;
                 const status = presence[member.userId] ?? 'offline';
                 return (
                   <li
@@ -284,15 +302,25 @@ export function MembersSidebar({
                         ? activeMenu?.member.membershipId === member.membershipId
                         : undefined
                     }
-                    className={`member-row${hasActions ? ' member-row-actionable' : ''}`}
+                    className={`member-row${isInteractive ? ' member-row-actionable' : ''}`}
                     key={member.membershipId}
+                    onClick={canViewProfile ? () => onOpenProfile?.(member) : undefined}
                     onContextMenu={(event) => {
                       if (hasActions) event.preventDefault();
                       openMemberMenu(member, event.clientX, event.clientY, event.currentTarget);
                     }}
                     onKeyDown={
-                      hasActions
+                      isInteractive
                         ? (event) => {
+                            if (
+                              canViewProfile &&
+                              (event.key === 'Enter' || event.key === ' ')
+                            ) {
+                              event.preventDefault();
+                              onOpenProfile?.(member);
+                              return;
+                            }
+                            if (!hasActions) return;
                             if (
                               event.key !== 'ContextMenu' &&
                               !(event.shiftKey && event.key === 'F10')
@@ -309,7 +337,7 @@ export function MembersSidebar({
                           }
                         : undefined
                     }
-                    tabIndex={hasActions ? 0 : undefined}
+                    tabIndex={isInteractive ? 0 : undefined}
                     title={member.userId}
                   >
                     <span aria-hidden="true" className="member-avatar">
@@ -390,13 +418,26 @@ export function MembersSidebar({
             buttons[next]?.focus();
           }}
         >
+          {menuCanViewProfile && menuMember && (
+            <button
+              onClick={() => {
+                setContextMenu(null);
+                onOpenProfile?.(menuMember);
+              }}
+              ref={contextActionRef}
+              role="menuitem"
+              type="button"
+            >
+              Ver perfil
+            </button>
+          )}
           {menuActions.canMessage && (
             <button
               onClick={() => {
                 setContextMenu(null);
                 onOpenDirectMessage?.(menuMember);
               }}
-              ref={contextActionRef}
+              ref={menuCanViewProfile ? undefined : contextActionRef}
               role="menuitem"
               type="button"
             >
@@ -409,7 +450,11 @@ export function MembersSidebar({
                 setContextMenu(null);
                 onTransferOwnership?.(menuMember);
               }}
-              ref={menuActions.canMessage ? undefined : contextActionRef}
+              ref={
+                menuCanViewProfile || menuActions.canMessage
+                  ? undefined
+                  : contextActionRef
+              }
               role="menuitem"
               type="button"
             >
@@ -439,7 +484,11 @@ export function MembersSidebar({
                 setContextMenu(null);
                 onBanMember?.(menuMember);
               }}
-              ref={menuActions.canMessage || menuActions.canTransfer ? undefined : contextActionRef}
+              ref={
+                menuCanViewProfile || menuActions.canMessage || menuActions.canTransfer
+                  ? undefined
+                  : contextActionRef
+              }
               role="menuitem"
               type="button"
             >

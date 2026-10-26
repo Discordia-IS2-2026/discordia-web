@@ -6,6 +6,11 @@ import { getStoredSession } from '../auth/authStorage';
 import { AuthContext } from '../auth/AuthContext';
 import { MembershipEventsContext } from './MembershipEventsContext';
 import { MentionEventsContext } from './MentionEventsContext';
+import { NotificationEventsContext } from './NotificationEventsContext';
+import type {
+  NotificationEventListeners,
+  NotificationEventsContextValue,
+} from './NotificationEventsContext';
 import type { MentionEventsContextValue, MentionListener } from './MentionEventsContext';
 import type {
   MembershipEventListeners,
@@ -45,6 +50,10 @@ import type {
   MentionReceivedEvent,
   ReadStateUpdatedEvent,
 } from '../types/readState';
+import type {
+  ChannelNotificationEvent,
+  NotificationSettingsUpdatedEvent,
+} from '../types/notificationSettings';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
 const REJECTED_RETRY_MS = 5_000;
@@ -99,7 +108,10 @@ export interface UnreadProviderProps extends PropsWithChildren {
  * El mismo socket trae los cambios de membresía (membership.revoked,
  * member.added y member.removed), de suspensión del servidor (server.suspended
  * y server.reactivated) y los avisos de mención (mention.received): se reparten
- * a quien los escuche con useMembershipEvents y useMentionNotifications.
+ * a quien los escuche con useMembershipEvents y useMentionNotifications. También
+ * las preferencias de notificación (notification_settings.updated, más cada
+ * reconexión) y los avisos de nivel `all` (channel.notification), para
+ * NotificationSettingsProvider y useChannelNotifications.
  */
 export function UnreadProvider({
   children,
@@ -131,6 +143,7 @@ export function UnreadProvider({
   const fetchRef = useRef<AbortController | null>(null);
   const membershipListenersRef = useRef(new Set<MembershipEventListeners>());
   const mentionListenersRef = useRef(new Set<MentionListener>());
+  const notificationListenersRef = useRef(new Set<NotificationEventListeners>());
   /** Último lastMessageId acked por canal: no repetir el mismo ack. */
   const ackedRef = useRef(new Map<string, string>());
   /** Último lastMessageId acked por conversación de DM: no repetir el mismo ack. */
@@ -172,7 +185,23 @@ export function UnreadProvider({
     let socket: NotificationsSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const onConnect = () => refresh();
+    const notifyNotification = (notify: (listeners: NotificationEventListeners) => void) => {
+      for (const listeners of notificationListenersRef.current) {
+        try {
+          notify(listeners);
+        } catch (error) {
+          logError('notification event listener failed', error);
+        }
+      }
+    };
+    const onConnect = () => {
+      refresh();
+      notifyNotification((listeners) => listeners.onConnect?.());
+    };
+    const onSettingsUpdated = (event: NotificationSettingsUpdatedEvent) =>
+      notifyNotification((listeners) => listeners.onSettingsUpdated?.(event));
+    const onChannelNotification = (event: ChannelNotificationEvent) =>
+      notifyNotification((listeners) => listeners.onChannelNotification?.(event));
     const activityContext = () => ({
       currentUserId: userIdRef.current,
       activeChannelId: activeChannelRef.current,
@@ -278,6 +307,8 @@ export function UnreadProvider({
       socket.off('server.suspended', onServerSuspended);
       socket.off('server.reactivated', onServerReactivated);
       socket.off('server.deleted', onServerDeleted);
+      socket.off('notification_settings.updated', onSettingsUpdated);
+      socket.off('channel.notification', onChannelNotification);
       socket.disconnect();
       socket = null;
     };
@@ -303,6 +334,8 @@ export function UnreadProvider({
       socket.on('server.suspended', onServerSuspended);
       socket.on('server.reactivated', onServerReactivated);
       socket.on('server.deleted', onServerDeleted);
+      socket.on('notification_settings.updated', onSettingsUpdated);
+      socket.on('channel.notification', onChannelNotification);
     }
 
     refresh();
@@ -448,10 +481,24 @@ export function UnreadProvider({
     [],
   );
 
+  const notificationEvents = useMemo<NotificationEventsContextValue>(
+    () => ({
+      subscribe: (listeners) => {
+        notificationListenersRef.current.add(listeners);
+        return () => {
+          notificationListenersRef.current.delete(listeners);
+        };
+      },
+    }),
+    [],
+  );
+
   return (
     <MembershipEventsContext.Provider value={membershipEvents}>
       <MentionEventsContext.Provider value={mentionEvents}>
-        <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>
+        <NotificationEventsContext.Provider value={notificationEvents}>
+          <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>
+        </NotificationEventsContext.Provider>
       </MentionEventsContext.Provider>
     </MembershipEventsContext.Provider>
   );

@@ -14,8 +14,10 @@ import { invitesApi } from '@discordia/core';
 import { ownershipTransfersApi } from '@discordia/core';
 import { serversApi } from '@discordia/core';
 import {
+  NotificationSettingsProvider,
   UnreadProvider,
   useAuth,
+  useChannelNotifications,
   useMembershipEvents,
   useMentionNotifications,
   useUnread,
@@ -58,10 +60,12 @@ const NO_DENIED_CHANNELS: string[] = [];
 export function AppShell() {
   return (
     <UnreadProvider>
-      {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
-      <VoiceProvider>
-        <AppShellContent />
-      </VoiceProvider>
+      <NotificationSettingsProvider>
+        {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
+        <VoiceProvider>
+          <AppShellContent />
+        </VoiceProvider>
+      </NotificationSettingsProvider>
     </UnreadProvider>
   );
 }
@@ -70,6 +74,8 @@ function AppShellContent() {
   const orderRefresh = useRef<() => void>(() => {});
   const { user } = useAuth();
   const { mentions, dismiss } = useMentionNotifications();
+  const { notifications: channelNotifications, dismiss: dismissChannelNotification } =
+    useChannelNotifications();
   const { totalMentionCount } = useUnread();
   const [isServerSettingsOpen, setIsServerSettingsOpen] = useState(false);
   const [serverSettingsSection, setServerSettingsSection] = useState<'general' | 'roles'>(
@@ -812,7 +818,12 @@ function AppShellContent() {
         />
       )}
 
-      <MentionToaster mentions={mentions} onDismiss={dismiss} />
+      <MentionToaster
+        mentions={mentions}
+        onDismiss={dismiss}
+        messages={channelNotifications}
+        onDismissMessage={dismissChannelNotification}
+      />
     </div>
   );
 }

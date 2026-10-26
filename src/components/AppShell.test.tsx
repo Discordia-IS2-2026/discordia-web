@@ -522,8 +522,10 @@ describe('server leave flow', () => {
     renderApp();
     const item = await screen.findByRole('link', { name: 'general' });
     fireEvent.contextMenu(item);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Opciones de general' })).not.toBeInTheDocument();
+    // Solo las opciones de notificación, que son de cada miembro.
+    expect(screen.getByRole('menu', { name: 'Opciones de general' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Editar canal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Editar permisos' })).not.toBeInTheDocument();
   });
 
   it('protects permission drafts before normal server navigation and clears the old channel after confirmed exit', async () => {

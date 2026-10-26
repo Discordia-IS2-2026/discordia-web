@@ -2,9 +2,10 @@ import { useState } from 'react';
 import type { FocusEvent, MouseEvent } from 'react';
 import { NavLink } from 'react-router-dom';
 
-import { useUnread } from '@discordia/core';
+import { useNotificationSettings, useUnread } from '@discordia/core';
 import type { ServerSummary } from '@discordia/core';
 
+import { BellOffIcon } from './BellOffIcon';
 import { MentionBadge } from './MentionBadge';
 import { unreadMessagesLabel } from './mentionCount';
 
@@ -41,6 +42,7 @@ export function ServerRail({
   onRetry,
 }: ServerRailProps) {
   const { unreadServerIds, serverMentionCount, totalDirectUnreadCount } = useUnread();
+  const { serverSetting } = useNotificationSettings();
   const directsLabel =
     totalDirectUnreadCount > 0
       ? `Mensajes directos, ${unreadMessagesLabel(totalDirectUnreadCount)}`
@@ -113,15 +115,22 @@ export function ServerRail({
               </span>
             );
           }
+          // Silenciado: solo el badge de la campana; el ícono del servidor no cambia.
+          const muted = serverSetting(server.id)?.muted ?? false;
           return (
             <NavLink
               className={({ isActive }) => `server-button${isActive ? ' active' : ''}`}
               key={server.id}
-              title={server.name}
+              title={muted ? `${server.name} (silenciado)` : server.name}
               to={`/servers/${server.id}`}
             >
               {icon}
               <span className="visually-hidden">{server.name}</span>
+              {muted && (
+                <span aria-label="Silenciado" className="server-muted-badge" role="img">
+                  <BellOffIcon size={10} />
+                </span>
+              )}
               {unreadServerIds.has(server.id) && (
                 <span aria-label="tiene mensajes sin leer" className="unread-badge" role="img" />
               )}

@@ -39,4 +39,25 @@ describe('MentionToaster', () => {
 
     expect(onDismiss).toHaveBeenCalledWith('msg-1');
   });
+
+  it('muestra los mensajes de canales con nivel Todos aparte de las menciones', async () => {
+    const user = userEvent.setup();
+    const onDismissMessage = vi.fn();
+    render(
+      <MemoryRouter>
+        <MentionToaster
+          mentions={[]}
+          onDismiss={vi.fn()}
+          messages={[{ ...mention, messageId: 'msg-2' }]}
+          onDismissMessage={onDismissMessage}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText('Mensaje nuevo')).toBeInTheDocument();
+    expect(screen.queryByText('Te mencionaron')).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('Descartar notificación'));
+
+    expect(onDismissMessage).toHaveBeenCalledWith('msg-2');
+  });
 });

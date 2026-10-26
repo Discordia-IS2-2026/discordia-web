@@ -5500,3 +5500,85 @@ code {
   outline: 2px solid #da373c;
   outline-offset: 2px;
 }
+
+/* Preferencias de notificación (#64/#65): silenciado solo agrega el ícono. */
+.sidebar-title-button {
+  width: 100%;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  cursor: pointer;
+}
+
+.sidebar-title-button:hover,
+.sidebar-title-button:focus-visible {
+  background: #22252c;
+  outline: 0;
+}
+
+.sidebar-muted-icon,
+.channel-muted-icon {
+  flex: 0 0 auto;
+  margin-left: auto;
+  /* El gris de los íconos atenuados de la sidebar (.channel-symbol). */
+  color: #777d89;
+}
+
+/* Abajo a la izquierda (el de menciones va abajo a la derecha), recortado contra el
+   fondo del rail igual que ese badge. */
+.server-muted-badge {
+  position: absolute;
+  bottom: -3px;
+  left: -3px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  place-items: center;
+  border-radius: 50%;
+  color: #b8bcc7;
+  background: #0a0c10;
+  box-shadow: 0 0 0 3px #0a0c10;
+}
+
+.context-menu-separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: #343942;
+}
+
+.member-context-menu button.context-menu-check,
+.member-context-menu button.context-menu-submenu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.context-menu-group {
+  padding-left: 10px;
+}
+
+.context-menu-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Ayuda bajo el ítem: el gris de los textos secundarios de la sidebar. */
+.context-menu-hint {
+  color: #8f949f;
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.member-context-menu button:hover .context-menu-hint,
+.member-context-menu button:focus-visible .context-menu-hint {
+  color: #d9daff;
+}
+
+/* El de servidor lleva textos de ayuda: un poco más ancho que el de canal. */
+.server-notifications-menu {
+  width: 232px;
+}

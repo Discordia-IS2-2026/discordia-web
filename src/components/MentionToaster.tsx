@@ -1,44 +1,44 @@
 import { useEffect } from 'react';
+import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useUserProfiles } from '@discordia/core';
-import type { MentionNotification } from '@discordia/core';
+import type { ChannelNotification, MentionNotification } from '@discordia/core';
 
 const AUTO_DISMISS_MS = 8000;
 
-interface MentionToastProps {
-  mention: MentionNotification;
-  authorName: string;
+interface ToastProps {
+  notification: MentionNotification | ChannelNotification;
+  title: string;
+  text: ReactNode;
   onDismiss: (messageId: string) => void;
 }
 
-function MentionToast({ mention, authorName, onDismiss }: MentionToastProps) {
+function Toast({ notification, title, text, onDismiss }: ToastProps) {
   const navigate = useNavigate();
 
   useEffect(() => {
-    const timer = window.setTimeout(() => onDismiss(mention.messageId), AUTO_DISMISS_MS);
+    const timer = window.setTimeout(() => onDismiss(notification.messageId), AUTO_DISMISS_MS);
     return () => window.clearTimeout(timer);
-  }, [mention.messageId, onDismiss]);
+  }, [notification.messageId, onDismiss]);
 
   return (
     <div className="mention-toast" role="alert">
       <button
         className="mention-toast-body"
         onClick={() => {
-          onDismiss(mention.messageId);
-          navigate(`/servers/${mention.serverId}/channels/${mention.channelId}`);
+          onDismiss(notification.messageId);
+          navigate(`/servers/${notification.serverId}/channels/${notification.channelId}`);
         }}
         type="button"
       >
-        <span className="mention-toast-title">Te mencionaron</span>
-        <span className="mention-toast-text">
-          <strong>{authorName}</strong> te mencionó en un canal.
-        </span>
+        <span className="mention-toast-title">{title}</span>
+        <span className="mention-toast-text">{text}</span>
       </button>
       <button
         aria-label="Descartar notificación"
         className="mention-toast-close"
-        onClick={() => onDismiss(mention.messageId)}
+        onClick={() => onDismiss(notification.messageId)}
         type="button"
       >
         ×
@@ -50,23 +50,54 @@ function MentionToast({ mention, authorName, onDismiss }: MentionToastProps) {
 interface MentionToasterProps {
   mentions: MentionNotification[];
   onDismiss: (messageId: string) => void;
+  /** Mensajes nuevos en canales con nivel `all` (`channel.notification`). */
+  messages?: ChannelNotification[];
+  onDismissMessage?: (messageId: string) => void;
 }
 
-/** Avisos en vivo de menciones (`mention.received`). Ver useMentionNotifications. */
-export function MentionToaster({ mentions, onDismiss }: MentionToasterProps) {
-  const authorIds = mentions.map((mention) => mention.authorId);
+/**
+ * Avisos en vivo: menciones (`mention.received`, ver useMentionNotifications) y
+ * mensajes de canales con nivel `all` (`channel.notification`, ver
+ * useChannelNotifications).
+ */
+export function MentionToaster({
+  mentions,
+  onDismiss,
+  messages = [],
+  onDismissMessage = () => undefined,
+}: MentionToasterProps) {
+  const authorIds = [...mentions, ...messages].map((item) => item.authorId);
   const profiles = useUserProfiles(authorIds);
+  const authorName = (authorId: string) => profiles[authorId]?.name ?? authorId.slice(0, 8);
 
-  if (mentions.length === 0) return null;
+  if (mentions.length === 0 && messages.length === 0) return null;
 
   return (
     <div aria-label="Notificaciones de menciones" className="mention-toaster" role="region">
       {mentions.map((mention) => (
-        <MentionToast
-          authorName={profiles[mention.authorId]?.name ?? mention.authorId.slice(0, 8)}
+        <Toast
           key={mention.messageId}
-          mention={mention}
+          notification={mention}
+          title="Te mencionaron"
+          text={
+            <>
+              <strong>{authorName(mention.authorId)}</strong> te mencionó en un canal.
+            </>
+          }
           onDismiss={onDismiss}
+        />
+      ))}
+      {messages.map((message) => (
+        <Toast
+          key={message.messageId}
+          notification={message}
+          title="Mensaje nuevo"
+          text={
+            <>
+              <strong>{authorName(message.authorId)}</strong> escribió en un canal.
+            </>
+          }
+          onDismiss={onDismissMessage}
         />
       ))}
     </div>

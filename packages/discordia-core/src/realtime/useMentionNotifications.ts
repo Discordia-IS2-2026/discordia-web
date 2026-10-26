@@ -8,7 +8,7 @@ import type { MentionReceivedEvent } from '../types/readState';
  * Aviso `mention.received` de discordia-notifications (ver
  * docs/contracts/socket-events.md). `createdAt` es el del mensaje.
  */
-export type MentionNotification = MentionReceivedEvent;
+export type MentionNotification = Omit<MentionReceivedEvent, 'notify'>;
 
 export interface UseMentionNotificationsResult {
   /** Avisos activos (sin descartar), del más viejo al más nuevo. */
@@ -25,7 +25,8 @@ const MAX_BUFFERED_MENTIONS = 20;
  * mismo que abre UnreadProvider; sin provider no llega ninguno). Entrega
  * at-most-once: lo que se pierde aparece igual en el mentionCount de los
  * no leídos. El resaltado del mensaje en el canal lo da `message.created` de
- * messaging, no este evento.
+ * messaging, no este evento. Con `notify: false` (canal o servidor silenciado,
+ * nivel `none`, sin acceso) no hay aviso, pero el contador cuenta igual.
  */
 export function useMentionNotifications(): UseMentionNotificationsResult {
   const { user } = useAuth();
@@ -46,7 +47,7 @@ export function useMentionNotifications(): UseMentionNotificationsResult {
 
     return subscribe((event) => {
       // El backend ya excluye la auto-mención; se defiende igual.
-      if (event.authorId === userId) return;
+      if (event.authorId === userId || event.notify === false) return;
       setMentions((current) => {
         if (current.some((mention) => mention.messageId === event.messageId)) return current;
         const { serverId, channelId, messageId, authorId, createdAt } = event;

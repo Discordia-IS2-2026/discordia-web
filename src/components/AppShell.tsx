@@ -589,6 +589,10 @@ function AppShellContent() {
         <PublicProfileModal
           key={profileMember.userId}
           onClose={() => setProfileMember(null)}
+          onSendDirectMessage={(userId) => {
+            setProfileMember(null);
+            navigate(`/messages/new/${userId}`);
+          }}
           userId={profileMember.userId}
         />
       )}

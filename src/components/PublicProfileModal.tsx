@@ -18,13 +18,20 @@ const PRESENCE_LABEL: Record<UserPresenceStatus, string> = {
 interface PublicProfileModalProps {
   userId: string;
   onClose: () => void;
+  /** Abre la conversación directa con este usuario; no carga mensajes en el perfil. */
+  onSendDirectMessage?: (userId: string) => void;
 }
 
 /**
  * Perfil publico de otro usuario (CA1): nombre, foto, descripcion, estado de
- * actividad y servidores en comun. No muestra email ni datos de mensajeria.
+ * actividad y servidores en comun. No muestra email ni datos de mensajeria
+ * (CA2). Si la cuenta no esta disponible, muestra el estado 404 (CA3).
  */
-export function PublicProfileModal({ userId, onClose }: PublicProfileModalProps) {
+export function PublicProfileModal({
+  userId,
+  onClose,
+  onSendDirectMessage,
+}: PublicProfileModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const previousFocusRef = useRef(document.activeElement);
   const lightDismiss = useLightDismiss<HTMLDialogElement>(onClose);
@@ -79,7 +86,8 @@ export function PublicProfileModal({ userId, onClose }: PublicProfileModalProps)
       {!isLoading && notFound && (
         <div className="public-profile-state" role="alert">
           <strong>Perfil no disponible</strong>
-          <span>No pudimos cargar este perfil.</span>
+          <span>Este perfil no está disponible.</span>
+          <span>La cuenta puede haber sido suspendida o eliminada.</span>
         </div>
       )}
 
@@ -111,6 +119,18 @@ export function PublicProfileModal({ userId, onClose }: PublicProfileModalProps)
               </p>
             </div>
           </header>
+
+          {onSendDirectMessage && (
+            <div className="public-profile-actions">
+              <button
+                className="public-profile-message"
+                onClick={() => onSendDirectMessage(userId)}
+                type="button"
+              >
+                Mandar MD
+              </button>
+            </div>
+          )}
 
           <section className="public-profile-section">
             <h3>Descripción</h3>

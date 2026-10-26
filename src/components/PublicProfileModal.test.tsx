@@ -92,7 +92,34 @@ describe('PublicProfileModal', () => {
     render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.getByText('Perfil no disponible')).toBeInTheDocument();
+    expect(screen.getByText('Este perfil no está disponible.')).toBeInTheDocument();
+    expect(
+      screen.getByText('La cuenta puede haber sido suspendida o eliminada.'),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Descripcion publica')).not.toBeInTheDocument();
+  });
+
+  it('ofrece mandar MD sin cargar mensajes en el perfil', () => {
+    const onSendDirectMessage = vi.fn();
+
+    render(
+      <PublicProfileModal
+        onClose={vi.fn()}
+        onSendDirectMessage={onSendDirectMessage}
+        userId={profile.id}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mandar MD' }));
+
+    expect(onSendDirectMessage).toHaveBeenCalledWith(profile.id);
+    expect(screen.queryByText(/mensaje anterior|historial/i)).not.toBeInTheDocument();
+  });
+
+  it('no muestra la accion de MD si no se provee el handler', () => {
+    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'Mandar MD' })).not.toBeInTheDocument();
   });
 
   it('permite reintentar y cerrar', () => {

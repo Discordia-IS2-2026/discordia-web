@@ -1,5 +1,5 @@
 import type { NotificationSettingInput } from '@discordia/core';
-import { DEFAULT_NOTIFICATION_LEVEL, useNotificationSettings } from '@discordia/core';
+import { useNotificationSettings } from '@discordia/core';
 
 import { ContextMenu } from './ContextMenu';
 import { NotificationMenuItems } from './NotificationMenuItems';
@@ -33,9 +33,9 @@ export function ServerNotificationsMenu({
     >
       <NotificationMenuItems
         muteLabel="Silenciar servidor"
+        muteHint="No te avisa de nada en este servidor hasta que lo vuelvas a activar"
+        levelHints={{ none: 'Sin avisos, salvo en los canales que configures aparte' }}
         setting={setting}
-        inheritLabel="Usar la predeterminada"
-        inheritedLevel={DEFAULT_NOTIFICATION_LEVEL}
         onChange={onChange}
       />
     </ContextMenu>

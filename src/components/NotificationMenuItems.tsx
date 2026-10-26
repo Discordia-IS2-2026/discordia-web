@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 
+import { DEFAULT_NOTIFICATION_LEVEL } from '@discordia/core';
 import type { NotificationLevel, NotificationSettingInput } from '@discordia/core';
 
 const NOTIFICATION_LEVEL_LABELS: Record<NotificationLevel, string> = {
@@ -8,40 +9,74 @@ const NOTIFICATION_LEVEL_LABELS: Record<NotificationLevel, string> = {
   none: 'Ninguno',
 };
 
+const LEVELS: NotificationLevel[] = ['all', 'mentions', 'none'];
+
 /**
- * "Silenciar …" y "Notificaciones ▸" (niveles más "heredar") dentro de un
- * ContextMenu. Cada elección llama a onChange con la preferencia completa.
+ * "Silenciar …" y "Notificaciones ▸" dentro de un ContextMenu. Cada elección llama
+ * a onChange con la preferencia completa.
+ *
+ * Con `inherit` (canal) hay una opción más para volver a heredar (level null). Sin
+ * él (servidor), level null es el default (Solo menciones): se muestra marcado y
+ * elegirlo guarda null, para no guardar algo equivalente al default.
  */
 export function NotificationMenuItems({
   muteLabel,
+  muteHint,
+  levelHints = {},
   withSeparator = false,
   setting,
-  inheritLabel,
-  inheritedLevel,
+  inherit,
   onChange,
 }: {
   muteLabel: string;
+  /** Texto de ayuda bajo la opción de silenciar. */
+  muteHint?: string;
+  /** Texto de ayuda bajo cada nivel. */
+  levelHints?: Partial<Record<NotificationLevel, string>>;
   /** Separador arriba, cuando el menú tiene otros ítems antes. */
   withSeparator?: boolean;
   /** Lo configurado en este scope (sin configurar: level null, muted false). */
   setting: NotificationSettingInput;
-  /** "Usar la del servidor" / "Usar la predeterminada". */
-  inheritLabel: string;
-  /** El nivel que se heredaría, para mostrarlo junto a inheritLabel. */
-  inheritedLevel: NotificationLevel;
+  /** "Usar la del servidor" y el nivel que se heredaría (se muestra entre paréntesis). */
+  inherit?: { label: string; level: NotificationLevel };
   onChange: (setting: NotificationSettingInput) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const group = useRef<HTMLDivElement>(null);
+  const hintId = useId();
   const focusFirstLevel = () =>
     requestAnimationFrame(() => group.current?.querySelector<HTMLButtonElement>('button')?.focus());
-  const options: { level: NotificationLevel | null; label: string }[] = [
-    { level: 'all', label: NOTIFICATION_LEVEL_LABELS.all },
-    { level: 'mentions', label: NOTIFICATION_LEVEL_LABELS.mentions },
-    { level: 'none', label: NOTIFICATION_LEVEL_LABELS.none },
-    { level: null, label: `${inheritLabel} (${NOTIFICATION_LEVEL_LABELS[inheritedLevel]})` },
-  ];
+
+  const options: {
+    key: string;
+    label: string;
+    hint?: string;
+    checked: boolean;
+    level: NotificationLevel | null;
+  }[] = inherit
+    ? [
+        ...LEVELS.map((level) => ({
+          key: level,
+          label: NOTIFICATION_LEVEL_LABELS[level],
+          hint: levelHints[level],
+          checked: setting.level === level,
+          level,
+        })),
+        {
+          key: 'inherit',
+          label: `${inherit.label} (${NOTIFICATION_LEVEL_LABELS[inherit.level]})`,
+          checked: setting.level === null,
+          level: null,
+        },
+      ]
+    : LEVELS.map((level) => ({
+        key: level,
+        label: NOTIFICATION_LEVEL_LABELS[level],
+        hint: levelHints[level],
+        checked: (setting.level ?? DEFAULT_NOTIFICATION_LEVEL) === level,
+        level: level === DEFAULT_NOTIFICATION_LEVEL ? null : level,
+      }));
 
   return (
     <>
@@ -50,10 +85,12 @@ export function NotificationMenuItems({
         type="button"
         role="menuitemcheckbox"
         aria-checked={setting.muted}
+        aria-label={muteHint ? muteLabel : undefined}
+        aria-describedby={muteHint ? `${hintId}-mute` : undefined}
         className="context-menu-check"
         onClick={() => onChange({ level: setting.level, muted: !setting.muted })}
       >
-        {muteLabel}
+        <MenuItemText hint={muteHint} hintId={`${hintId}-mute`} label={muteLabel} />
         {setting.muted && <span aria-hidden="true">✓</span>}
       </button>
       <button
@@ -87,21 +124,36 @@ export function NotificationMenuItems({
             toggle.current?.focus();
           }}
         >
-          {options.map(({ level, label }) => (
+          {options.map(({ key, label, hint, checked, level }) => (
             <button
-              key={level ?? 'inherit'}
+              key={key}
               type="button"
               role="menuitemradio"
-              aria-checked={setting.level === level}
+              aria-checked={checked}
+              aria-label={hint ? label : undefined}
+              aria-describedby={hint ? `${hintId}-${key}` : undefined}
               className="context-menu-check"
               onClick={() => onChange({ level, muted: setting.muted })}
             >
-              {label}
-              {setting.level === level && <span aria-hidden="true">●</span>}
+              <MenuItemText hint={hint} hintId={`${hintId}-${key}`} label={label} />
+              {checked && <span aria-hidden="true">●</span>}
             </button>
           ))}
         </div>
       )}
     </>
+  );
+}
+
+/** El texto del ítem y, si hay, su ayuda en una línea chica debajo (aria-describedby). */
+function MenuItemText({ label, hint, hintId }: { label: string; hint?: string; hintId: string }) {
+  if (!hint) return <>{label}</>;
+  return (
+    <span className="context-menu-text">
+      {label}
+      <span className="context-menu-hint" id={hintId}>
+        {hint}
+      </span>
+    </span>
   );
 }

@@ -5557,3 +5557,28 @@ code {
 .context-menu-group {
   padding-left: 10px;
 }
+
+.context-menu-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Ayuda bajo el ítem: el gris de los textos secundarios de la sidebar. */
+.context-menu-hint {
+  color: #8f949f;
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.member-context-menu button:hover .context-menu-hint,
+.member-context-menu button:focus-visible .context-menu-hint {
+  color: #d9daff;
+}
+
+/* El de servidor lleva textos de ayuda: un poco más ancho que el de canal. */
+.server-notifications-menu {
+  width: 232px;
+}

@@ -273,10 +273,65 @@ describe('notification settings menus', () => {
 
     fireEvent.click(header);
     openLevels();
-    expect(
-      screen.getByRole('menuitemradio', { name: 'Usar la predeterminada (Solo menciones)' }),
-    ).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Todos' }));
     expect(api.putServer).toHaveBeenLastCalledWith('server', { level: 'all', muted: true });
+  });
+
+  it('the server menu has no "use the default": no setting shows Solo menciones, and picking it saves null', async () => {
+    const { api } = setup({
+      servers: [{ serverId: 'server', level: 'all', muted: false }],
+      channels: [],
+    });
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+    const header = screen.getByRole('button', { name: 'Opciones de Server' });
+
+    fireEvent.click(header);
+    openLevels();
+    expect(
+      screen
+        .getAllByRole('menuitemradio')
+        .map((item) => item.getAttribute('aria-label') ?? item.textContent),
+    ).toEqual(['Todos●', 'Solo menciones', 'Ninguno']);
+    expect(screen.queryByRole('menuitemradio', { name: /predeterminada/ })).not.toBeInTheDocument();
+
+    // Solo menciones es el default: no se guarda como nivel; sin silenciar, la fila se borra.
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Solo menciones' }));
+    expect(api.deleteServer).toHaveBeenCalledWith('server');
+    expect(api.putServer).not.toHaveBeenCalled();
+
+    fireEvent.click(header);
+    openLevels();
+    expect(screen.getByRole('menuitemradio', { name: 'Solo menciones' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    // Silenciado y en el default: level null, muted true.
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Silenciar servidor' }));
+    expect(api.putServer).toHaveBeenLastCalledWith('server', { level: null, muted: true });
+  });
+
+  it('explains Silenciar servidor and Ninguno in the server menu, but not in the channel one', async () => {
+    const { api } = setup();
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Opciones de Server' }));
+    openLevels();
+    expect(
+      screen.getByRole('menuitemcheckbox', { name: 'Silenciar servidor' }),
+    ).toHaveAccessibleDescription(
+      'No te avisa de nada en este servidor hasta que lo vuelvas a activar',
+    );
+    expect(screen.getByRole('menuitemradio', { name: 'Ninguno' })).toHaveAccessibleDescription(
+      'Sin avisos, salvo en los canales que configures aparte',
+    );
+    expect(screen.getByRole('menuitemradio', { name: 'Todos' })).toHaveAccessibleDescription('');
+    fireEvent.mouseDown(document.body);
+
+    openChannelMenu('general');
+    openLevels();
+    expect(screen.getByRole('menuitemradio', { name: 'Ninguno' })).toHaveAccessibleDescription('');
+    expect(
+      screen.getByRole('menuitemradio', { name: 'Usar la del servidor (Solo menciones)' }),
+    ).toBeInTheDocument();
   });
 });

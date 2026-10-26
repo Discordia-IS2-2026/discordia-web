@@ -57,8 +57,7 @@ export function ChannelContextMenu({
           muteLabel="Silenciar canal"
           withSeparator={Boolean(onSelect)}
           setting={setting}
-          inheritLabel="Usar la del servidor"
-          inheritedLevel={effectiveLevel(serverId).level}
+          inherit={{ label: 'Usar la del servidor', level: effectiveLevel(serverId).level }}
           onChange={onNotificationChange}
         />
       )}

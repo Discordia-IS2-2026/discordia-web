@@ -40,6 +40,7 @@ export * from './types/ownershipTransfer';
 export * from './types/profile';
 export * from './types/membershipEvents';
 export * from './types/readState';
+export * from './types/notificationSettings';
 export * from './types/push';
 export * from './types/server';
 export * from './types/user';
@@ -99,6 +100,7 @@ export { readStatesApi } from './api/readStates';
 export { useNotificationHistory } from './notifications/useNotificationHistory';
 export type { NotificationHistoryState } from './notifications/useNotificationHistory';
 export { pushApi } from './api/push';
+export { notificationSettingsApi } from './api/notificationSettings';
 export { mediaApi } from './api/media';
 export type { RemoteFileInput } from './api/media';
 export { profileApi } from './api/profile';
@@ -127,6 +129,22 @@ export type {
   UseMentionNotificationsResult,
 } from './realtime/useMentionNotifications';
 export { MentionEventsContext } from './realtime/MentionEventsContext';
+export { NotificationEventsContext } from './realtime/NotificationEventsContext';
+export type {
+  NotificationEventListeners,
+  NotificationEventsContextValue,
+} from './realtime/NotificationEventsContext';
+
+// Preferencias de notificación por canal y servidor (#64/#65).
+export { NotificationSettingsProvider } from './notificationSettings/NotificationSettingsProvider';
+export type { NotificationSettingsProviderProps } from './notificationSettings/NotificationSettingsProvider';
+export { NotificationSettingsContext } from './notificationSettings/NotificationSettingsContext';
+export type { NotificationSettingsContextValue } from './notificationSettings/NotificationSettingsContext';
+export { useNotificationSettings } from './notificationSettings/useNotificationSettings';
+export {
+  DEFAULT_NOTIFICATION_LEVEL,
+  resolveNotificationLevel,
+} from './notificationSettings/resolveNotificationLevel';
 export type { MentionEventsContextValue, MentionListener } from './realtime/MentionEventsContext';
 export {
   conversationReducer,

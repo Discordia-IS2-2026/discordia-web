@@ -4,3 +4,8 @@ export interface PublicUser {
   name: string;
   avatar_url: string | null;
 }
+
+/** Perfil publico individual (GET /users/{userId}). No incluye email ni rol. */
+export interface PublicUserProfile extends PublicUser {
+  bio: string | null;
+}

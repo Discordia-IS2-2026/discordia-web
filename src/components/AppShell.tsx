@@ -47,6 +47,7 @@ import { LeaveServerModal } from './LeaveServerModal';
 import { MembersSidebar } from './MembersSidebar';
 import { MentionToaster } from './MentionToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
+import { PublicProfileModal } from './PublicProfileModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
@@ -118,6 +119,7 @@ function AppShellContent() {
   const [inviteTarget, setInviteTarget] = useState<{ id: string; name: string } | null>(null);
   const [transferRecipient, setTransferRecipient] = useState<ServerMember | null>(null);
   const [banningMember, setBanningMember] = useState<ServerMember | null>(null);
+  const [profileMember, setProfileMember] = useState<ServerMember | null>(null);
   const [isBansOpen, setIsBansOpen] = useState(false);
   const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
@@ -157,6 +159,9 @@ function AppShellContent() {
     setEditingChannel(null);
     setDeletingChannel(null);
   }, [selectedChannelId]);
+  useEffect(() => {
+    setProfileMember(null);
+  }, [serverId]);
   useServerOrderRealtime(serverId, () => orderRefresh.current());
   const navigate = useNavigate();
   useEffect(() => {
@@ -571,6 +576,7 @@ function AppShellContent() {
           key={`members:${currentServer.id}`}
           currentUserId={user?.id}
           onOpenDirectMessage={(member) => navigate(`/messages/new/${member.userId}`)}
+          onOpenProfile={setProfileMember}
           isOpen={isMembersSidebarOpen}
           onClose={() => setIsMembersSidebarOpen(false)}
           onTransferOwnership={
@@ -579,6 +585,18 @@ function AppShellContent() {
           onBanMember={canModerateMembers ? setBanningMember : undefined}
           refreshKey={membersRefreshKey}
           server={currentServer}
+        />
+      )}
+
+      {profileMember && (
+        <PublicProfileModal
+          key={profileMember.userId}
+          onClose={() => setProfileMember(null)}
+          onSendDirectMessage={(userId) => {
+            setProfileMember(null);
+            navigate(`/messages/new/${userId}`);
+          }}
+          userId={profileMember.userId}
         />
       )}
 

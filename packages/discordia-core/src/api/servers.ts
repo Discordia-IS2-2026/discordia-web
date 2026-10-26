@@ -25,6 +25,7 @@ import type {
   BatchChannelPermissionsInput,
   DefaultRoleResponse,
   RoleMembersPage,
+  CommonServersResponse,
 } from '../types/server';
 
 export const serversApi = {
@@ -141,6 +142,16 @@ export const serversApi = {
       `/servers/${encodeURIComponent(serverId)}/categories/${encodeURIComponent(categoryId)}`,
       { position },
       { headers: getAuthHeaders() },
+    ),
+  /** Servidores activos en comun con otro usuario (CA1). */
+  listCommonServers: (userId: string, signal?: AbortSignal) =>
+    apiClient.get<CommonServersResponse>(
+      `/servers/common/${encodeURIComponent(userId)}`,
+      {
+        headers: getAuthHeaders(),
+        signal,
+        cache: 'no-store',
+      },
     ),
   listMembers: (serverId: string, cursor?: string, signal?: AbortSignal) => {
     const searchParams = new URLSearchParams({ limit: '50' });

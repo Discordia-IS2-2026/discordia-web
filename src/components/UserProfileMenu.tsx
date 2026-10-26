@@ -5,7 +5,8 @@ import { mediaApi } from '@discordia/core';
 import { profileApi } from '@discordia/core';
 import { ApiError } from '@discordia/core';
 import { useAuth } from '@discordia/core';
-import type { UserProfile } from '@discordia/core';
+import { usePresenceControls } from '@discordia/core';
+import type { PresenceChoice, UserProfile } from '@discordia/core';
 import { PushNotificationsToggle } from './PushNotificationsToggle';
 
 function formatJoinDate(isoDate: string): string {
@@ -13,8 +14,16 @@ function formatJoinDate(isoDate: string): string {
   return date.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
 }
 
+// CA3: la elección manual. `auto` = en línea / ausente según la actividad.
+const STATUS_OPTIONS: { value: PresenceChoice; label: string; dot: string }[] = [
+  { value: 'auto', label: 'En línea', dot: 'online' },
+  { value: 'dnd', label: 'No molestar', dot: 'dnd' },
+  { value: 'invisible', label: 'Invisible', dot: 'offline' },
+];
+
 export function UserProfileMenu() {
   const { user, updateUser } = useAuth();
+  const { choice, setChoice } = usePresenceControls();
   const [isOpen, setIsOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -191,6 +200,22 @@ export function UserProfileMenu() {
                   {profile?.bio && <p className="user-profile-popover-bio">{profile.bio}</p>}
                 </div>
               </div>
+              <fieldset className="user-profile-status">
+                <legend>Estado</legend>
+                {STATUS_OPTIONS.map((option) => (
+                  <label className="user-profile-status-option" key={option.value}>
+                    <input
+                      checked={choice === option.value}
+                      name="presence-choice"
+                      onChange={() => setChoice(option.value)}
+                      type="radio"
+                      value={option.value}
+                    />
+                    <span aria-hidden="true" className="presence-dot" data-status={option.dot} />
+                    {option.label}
+                  </label>
+                ))}
+              </fieldset>
               <button className="user-profile-edit-button" onClick={() => setIsEditing(true)} type="button">
                 Editar perfil
               </button>

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UserProfileMenu } from './UserProfileMenu';
 import { storeSession, removeStoredSession } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
-import type { RegisteredUser } from '@discordia/core';
+import { PresenceContext } from '@discordia/core';
+import type { PresenceContextValue, RegisteredUser } from '@discordia/core';
 
 const fakeUser: RegisteredUser = {
   id: 'user-1',
@@ -499,5 +500,52 @@ describe('UserProfileMenu', () => {
 
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
+describe('UserProfileMenu: estado manual (CA3)', () => {
+  beforeEach(() => {
+    storeSession({ user: fakeUser, access_token: 'fake-access-token', refresh_token: 'fake-refresh-token', expires_in: 3600 });
+  });
+
+  afterEach(() => {
+    removeStoredSession();
+  });
+
+  function renderWithPresence(choice: PresenceContextValue['choice'], setChoice = vi.fn()) {
+    global.fetch = vi.fn(async () =>
+      jsonResponse({ ...fakeUser, bio: null, avatar_url: null }),
+    ) as typeof fetch;
+    const value: PresenceContextValue = {
+      presence: {},
+      isConnected: true,
+      watch: vi.fn(() => () => undefined),
+      choice,
+      setChoice,
+      reportActivity: vi.fn(),
+    };
+    render(
+      <PresenceContext.Provider value={value}>
+        <UserProfileMenu />
+      </PresenceContext.Provider>,
+    );
+    return setChoice;
+  }
+
+  it('elegir No molestar lo aplica a la presencia', async () => {
+    const setChoice = renderWithPresence('auto');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tu perfil' }));
+
+    await userEvent.setup().click(screen.getByRole('radio', { name: /No molestar/ }));
+
+    expect(setChoice).toHaveBeenCalledWith('dnd');
+  });
+
+  it('marca la elección actual (invisible)', async () => {
+    renderWithPresence('invisible');
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Tu perfil' }));
+
+    expect(screen.getByRole('radio', { name: /Invisible/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /En línea/ })).not.toBeChecked();
   });
 });

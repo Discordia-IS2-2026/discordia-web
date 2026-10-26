@@ -36,6 +36,13 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       ws: true,
     };
+
+    // El gateway autentica el upgrade y rutea /presence-socket hacia discordia-presence.
+    proxy['/presence-socket'] = {
+      target: apiTarget,
+      changeOrigin: true,
+      ws: true,
+    };
   }
 
   return {

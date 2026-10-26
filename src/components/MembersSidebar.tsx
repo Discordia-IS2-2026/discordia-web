@@ -1,9 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { getUserErrorMessage, serversApi, useUserProfiles } from '@discordia/core';
-import type { ServerMember, ServerSummary } from '@discordia/core';
+import { getUserErrorMessage, serversApi, useUserProfiles, useUserPresence } from '@discordia/core';
+import type { ServerMember, ServerSummary, UserPresenceStatus } from '@discordia/core';
 import { DirectBlockControl } from './DirectBlockControl';
 import { MemberRoleMenu } from './roles/MemberRoleMenu';
+
+const NO_MEMBER_IDS: string[] = [];
+
+const PRESENCE_LABEL: Record<UserPresenceStatus, string> = {
+  online: 'En línea',
+  idle: 'Ausente',
+  dnd: 'No molestar',
+  offline: 'Desconectado',
+};
 
 interface MembersSidebarProps {
   server: ServerSummary;
@@ -73,6 +82,9 @@ export function MembersSidebar({
   const menuOriginRef = useRef<HTMLElement | null>(null);
   const memberIds = useMemo(() => members.map((member) => member.userId), [members]);
   const profiles = useUserProfiles(memberIds);
+  // Solo se mira la presencia con el panel abierto: cerrado, no hay suscripciones.
+  const presenceIds = isOpen ? memberIds : NO_MEMBER_IDS;
+  const { presence } = useUserPresence(presenceIds);
   const menuMember =
     isOpen && contextMenu?.serverId === server.id && contextMenu.actorId === currentUserId
       ? members.find((member) => member.membershipId === contextMenu.member.membershipId)
@@ -263,6 +275,7 @@ export function MembersSidebar({
                 const profile = profiles[member.userId];
                 const { canMessage, canTransfer, canBan } = actionsFor(member);
                 const hasActions = canMessage || canTransfer || canBan || !!currentUserId;
+                const status = presence[member.userId] ?? 'offline';
                 return (
                   <li
                     aria-haspopup={hasActions ? 'menu' : undefined}
@@ -307,6 +320,7 @@ export function MembersSidebar({
                       ) : (
                         '◉'
                       )}
+                      <span className="member-presence" data-status={status} />
                     </span>
                     <span className="member-identity">
                       {profile ? (
@@ -317,6 +331,7 @@ export function MembersSidebar({
                       <span className="visually-hidden">
                         Identificador completo: {member.userId}
                       </span>
+                      <span className="visually-hidden">{PRESENCE_LABEL[status]}</span>
                     </span>
                     {isOwner && <span className="member-owner-badge">Propietario</span>}
                   </li>

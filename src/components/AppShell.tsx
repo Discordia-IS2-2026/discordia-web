@@ -53,7 +53,7 @@ import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
-import { CameraStage } from './voice/CameraStage';
+import { CameraGrid } from './voice/CameraGrid';
 import { ScreenShareStage } from './voice/ScreenShareStage';
 import { VoiceProvider } from '../voice/VoiceProvider';
 
@@ -556,6 +556,7 @@ function AppShellContent() {
         servers={servers}
       />
       <main className="app-content">
+        <CameraGrid />
         {membershipNotice && (
           <div className="membership-notice" role="status">
             <span>{membershipNotice}</span>
@@ -572,7 +573,6 @@ function AppShellContent() {
       </main>
       {/* Flotante y fuera de <main>: se sigue viendo al navegar entre canales. */}
       <ScreenShareStage />
-      <CameraStage />
       {!isDirectMessages && currentServer && (
         <MembersSidebar
           key={`members:${currentServer.id}`}

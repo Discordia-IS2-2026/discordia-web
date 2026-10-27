@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VoiceContextValue } from '../../voice/VoiceContext';
-import { CameraStage } from './CameraStage';
+import { CameraGrid } from './CameraGrid';
 import { ScreenShareStage } from './ScreenShareStage';
 import { VoiceBar } from './VoiceBar';
 import { VoiceParticipantList } from './VoiceParticipantList';
@@ -29,6 +29,7 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   isCameraOn: false,
   cameraShares: [],
   cameraError: null,
+  callParticipants: [],
   join: vi.fn(),
   leave: vi.fn().mockResolvedValue(undefined),
   toggleMute: vi.fn().mockResolvedValue(undefined),
@@ -174,7 +175,7 @@ describe('VoiceBar — camara', () => {
   });
 });
 
-describe('CameraStage', () => {
+describe('CameraGrid', () => {
   const track = (id: string) => ({ id, attach: vi.fn(), detach: vi.fn(() => []) });
   const camera = (identity: string, isLocal = false) => ({
     identity,
@@ -182,17 +183,28 @@ describe('CameraStage', () => {
     isLocal,
     track: track(`camara-${identity}`) as unknown as VoiceContextValue['cameraShares'][number]['track'],
   });
+  const person = (identity: string, over: Partial<VoiceContextValue['callParticipants'][number]> = {}) => ({
+    identity,
+    name: `Nombre ${identity}`,
+    avatarUrl: null,
+    isLocal: false,
+    camera: null,
+    ...over,
+  });
 
   it('CA2: sin camaras encendidas no renderiza nada', () => {
-    voice.value = base();
-    const { container } = render(<CameraStage />);
+    voice.value = base({ callParticipants: [person('beto')] });
+    const { container } = render(<CameraGrid />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('CA1: muestra la camara de otro en un <video> y la suelta al desmontar', () => {
     const beto = camera('beto');
-    voice.value = base({ cameraShares: [beto] });
-    const { unmount } = render(<CameraStage />);
+    voice.value = base({
+      cameraShares: [beto],
+      callParticipants: [person('beto', { camera: beto })],
+    });
+    const { unmount } = render(<CameraGrid />);
 
     const video = screen.getByLabelText('Cámara de Nombre beto');
     expect(beto.track.attach).toHaveBeenCalledWith(video);
@@ -203,20 +215,47 @@ describe('CameraStage', () => {
   });
 
   it('mi camara se ve espejada', () => {
-    voice.value = base({ cameraShares: [camera('me', true)] });
-    render(<CameraStage />);
+    const me = camera('me', true);
+    voice.value = base({
+      cameraShares: [me],
+      callParticipants: [person('me', { isLocal: true, camera: me })],
+    });
+    render(<CameraGrid />);
     expect(screen.getByLabelText('Tu cámara')).toHaveClass('mirrored');
   });
 
-  it('no interfiere con la pantalla compartida: son paneles distintos', () => {
+  it('muestra una cuadricula con una tarjeta por persona: video o avatar', () => {
+    const beto = camera('beto');
     voice.value = base({
-      screenShares: [{ identity: 'ana', name: 'Nombre ana', isLocal: false, track: track('pantalla-ana') as never }],
-      cameraShares: [camera('beto')],
+      cameraShares: [beto],
+      callParticipants: [
+        person('beto', { camera: beto }),
+        person('caro', { avatarUrl: 'http://x/caro.png' }),
+        person('ana'),
+      ],
     });
-    render(<ScreenShareStage />);
-    render(<CameraStage />);
-    expect(screen.getByRole('region', { name: 'Cámaras' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Pantalla compartida' })).toBeInTheDocument();
+    render(<CameraGrid />);
+
+    const region = screen.getByRole('region', { name: 'Cámaras' });
+    expect(region.querySelectorAll('figure')).toHaveLength(3);
+    expect(region.querySelector('video')).not.toBeNull(); // beto: video
+    expect(region.querySelector('img')).toHaveAttribute('src', 'http://x/caro.png'); // caro: avatar
+    expect(region.querySelector('.camera-avatar-initial')).toHaveTextContent('N'); // ana: inicial de "Nombre ana"
+  });
+
+  it('marca a quien habla (aro verde) y el micrófono silenciado', () => {
+    const beto = camera('beto');
+    voice.value = base({
+      cameraShares: [beto],
+      callParticipants: [person('beto', { camera: beto }), person('ana')],
+      speaking: { beto: true },
+      liveMuted: { ana: true },
+    });
+    const { container } = render(<CameraGrid />);
+    const [betoTile, anaTile] = container.querySelectorAll('figure');
+    expect(betoTile).toHaveClass('speaking');
+    expect(anaTile).not.toHaveClass('speaking');
+    expect(anaTile.querySelector('svg')).not.toBeNull();
   });
 });
 

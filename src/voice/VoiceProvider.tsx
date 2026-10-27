@@ -9,6 +9,7 @@ import { ApiError, getUserErrorMessage, useAuth, voiceApi } from '@discordia/cor
 
 import { VoiceContext } from './VoiceContext';
 import type {
+  CallParticipant,
   CameraShare,
   ScreenShare,
   VoiceChannelRef,
@@ -23,6 +24,16 @@ type LiveKitModule = typeof LiveKit;
 const SCREEN_SHARE_SOURCE = 'screen_share' as LiveKit.Track.Source.ScreenShare;
 // Valor de Track.Source.Camera, por el mismo motivo que SCREEN_SHARE_SOURCE.
 const CAMERA_SOURCE = 'camera' as LiveKit.Track.Source.Camera;
+
+/** El avatar viaja en la metadata del participante, firmada por el servidor de voz. */
+const avatarFromMetadata = (metadata: string | undefined): string | null => {
+  try {
+    const value = JSON.parse(metadata || '{}') as { avatarUrl?: unknown };
+    return typeof value.avatarUrl === 'string' ? value.avatarUrl : null;
+  } catch {
+    return null;
+  }
+};
 
 /** Los moviles (y navegadores viejos) no tienen getDisplayMedia: no pueden compartir. */
 const browserCanShareScreen = () =>
@@ -65,6 +76,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
   const [screenFocus, setScreenFocus] = useState<{ identity: string } | null>(null);
   const [isCameraOn, setIsCameraOn] = useState(false);
   const [cameraShares, setCameraShares] = useState<CameraShare[]>([]);
+  const [callParticipants, setCallParticipants] = useState<CallParticipant[]>([]);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
   // La Room no vive en el estado de React: es un objeto mutable con sus propios eventos.
@@ -121,18 +133,31 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     setIsSharingScreen(room.localParticipant.isScreenShareEnabled);
   }, []);
 
-  /** Foto de las camaras encendidas (CA1/CA2), armada de cero igual que las pantallas. */
+  /**
+   * Foto de la llamada y de las camaras encendidas (CA1/CA2), armada de cero igual que las
+   * pantallas. Una camara apagada NO se quita de la publicacion: LiveKit la deja muteada, asi
+   * que hay que mirar isMuted o el video apagado seguiria mostrandose.
+   */
   const syncCameras = useCallback((room: Room) => {
-    const cameras: CameraShare[] = [];
+    const people: CallParticipant[] = [];
     const add = (participant: Participant, isLocal: boolean) => {
       const publication = participant.getTrackPublication(CAMERA_SOURCE);
       // La pista remota existe recien cuando termina la suscripcion (TrackSubscribed).
-      const track = publication?.videoTrack;
-      if (track) cameras.push({ identity: participant.identity, name: participant.name || 'Usuario', track, isLocal });
+      const track = publication && !publication.isMuted ? publication.videoTrack : undefined;
+      const identity = participant.identity;
+      const name = participant.name || 'Usuario';
+      people.push({
+        identity,
+        name,
+        avatarUrl: avatarFromMetadata(participant.metadata),
+        isLocal,
+        camera: track ? { identity, name, track, isLocal } : null,
+      });
     };
     add(room.localParticipant, true);
     room.remoteParticipants.forEach((participant) => add(participant, false));
-    setCameraShares(cameras);
+    setCallParticipants(people);
+    setCameraShares(people.flatMap((person) => (person.camera ? [person.camera] : [])));
     setIsCameraOn(room.localParticipant.isCameraEnabled);
   }, []);
 
@@ -158,6 +183,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     setScreenFocus(null);
     setIsCameraOn(false);
     setCameraShares([]);
+    setCallParticipants([]);
     setCameraError(null);
   }, []);
 
@@ -410,6 +436,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       watchScreenShare,
       isCameraOn,
       cameraShares,
+      callParticipants,
       cameraError,
       toggleCamera,
       dismissError: () => setError(null),
@@ -437,6 +464,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       watchScreenShare,
       isCameraOn,
       cameraShares,
+      callParticipants,
       cameraError,
       toggleCamera,
     ],

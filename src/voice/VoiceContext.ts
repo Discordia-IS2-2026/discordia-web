@@ -30,6 +30,16 @@ export interface CameraShare {
   isLocal: boolean;
 }
 
+/** Quien esta en la llamada, con o sin camara (para la cuadricula de video). */
+export interface CallParticipant {
+  identity: string;
+  name: string;
+  avatarUrl: string | null;
+  isLocal: boolean;
+  /** Su camara, si la tiene encendida; null = camara apagada (se ve su avatar). */
+  camera: CameraShare | null;
+}
+
 export interface VoiceContextValue {
   status: VoiceStatus;
   /** Canal al que estoy conectado (o intentando conectarme). */
@@ -71,6 +81,8 @@ export interface VoiceContextValue {
   isCameraOn: boolean;
   /** Camaras encendidas en el canal activo. */
   cameraShares: CameraShare[];
+  /** Todos los de la llamada (yo incluido), para la cuadricula de video. */
+  callParticipants: CallParticipant[];
   /** No se pudo encender la camara (la llamada sigue). */
   cameraError: string | null;
   /** Prende o apaga mi camara (CA1/CA2). No toca el microfono. */

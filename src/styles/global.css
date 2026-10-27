@@ -5687,9 +5687,6 @@ code {
   object-fit: contain;
   background: #000;
 }
-.screen-share-video.mirrored {
-  transform: scaleX(-1);
-}
 .screen-share-video-box:fullscreen .screen-share-video {
   max-height: none;
   height: 100%;
@@ -6029,4 +6026,42 @@ code {
 .public-profile-message:hover,
 .public-profile-message:focus-visible {
   background: #5f63df;
+}
+
+/* Camaras del canal de voz (CameraStage): abajo a la derecha, aparte de la pantalla compartida. */
+.camera-stage {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 240px;
+}
+.camera-tile {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid #393d49;
+  border-radius: 8px;
+  background: #000;
+}
+.camera-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: #000;
+}
+.camera-video.mirrored {
+  transform: scaleX(-1);
+}
+.camera-tile figcaption {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  color: #fff;
+  font-size: 12px;
+  text-shadow: 0 1px 2px #000;
 }

@@ -5,30 +5,18 @@ import { useVoice } from '../../voice/useVoice';
 import type { ScreenShare } from '../../voice/VoiceContext';
 import { ExpandIcon } from './VoiceIcons';
 
-/** Un video del canal: una pantalla compartida o una camara encendida. */
-interface VideoItem {
-  /** `screen:<userId>` o `camera:<userId>`: una persona puede tener las dos a la vez. */
-  key: string;
-  kind: 'screen' | 'camera';
-  identity: string;
-  name: string;
-  track: ScreenShare['track'];
-  isLocal: boolean;
-}
-
 /**
- * Pantallas compartidas y camaras del canal de voz activo (CA1), en un panel flotante para no
- * tapar el chat: la llamada sigue mientras se navega, y el panel tambien. Desaparece cuando
- * nadie comparte ni tiene la camara encendida (CA2) o cuando cierro todo lo que se ve; se
- * reabren con el "EN VIVO" de la lista de participantes. Si hay varios, se elige a quien mirar;
- * por defecto, a otro antes que a mi propia vista previa.
+ * Pantallas compartidas del canal de voz activo (CA1), en un panel flotante para no tapar el
+ * chat: la llamada sigue mientras se navega, y el panel tambien. Desaparece cuando nadie
+ * comparte (CA2) o cuando cierro las que se comparten; se reabren con el "EN VIVO" de la
+ * lista de participantes. Si comparten varios, se elige a quien mirar; por defecto, a otro
+ * antes que a mi propia vista previa.
  *
  * Se mueve arrastrando la barra de arriba (o con las flechas sobre la manija), para que cada
  * uno lo deje donde no le tape nada.
  */
-export function VideoStage() {
-  const { screenShares, closedScreenShares, screenFocus, closeScreenShare, cameraShares } =
-    useVoice();
+export function ScreenShareStage() {
+  const { screenShares, closedScreenShares, screenFocus, closeScreenShare } = useVoice();
   const [selected, setSelected] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
@@ -37,51 +25,25 @@ export function VideoStage() {
   // Pedir mirar una pantalla (desde la lista) la pone al frente y despliega el panel.
   useEffect(() => {
     if (!screenFocus) return;
-    setSelected(`screen:${screenFocus.identity}`);
+    setSelected(screenFocus.identity);
     setCollapsed(false);
   }, [screenFocus]);
 
-  const visible: VideoItem[] = [
-    ...screenShares
-      .filter((share) => !closedScreenShares[share.identity])
-      .map((share) => ({
-        key: `screen:${share.identity}`,
-        kind: 'screen' as const,
-        identity: share.identity,
-        name: share.name,
-        track: share.track,
-        isLocal: share.isLocal,
-      })),
-    ...cameraShares.map((camera) => ({
-      key: `camera:${camera.identity}`,
-      kind: 'camera' as const,
-      identity: camera.identity,
-      name: camera.name,
-      track: camera.track,
-      isLocal: camera.isLocal,
-    })),
-  ];
+  const visible = screenShares.filter((share) => !closedScreenShares[share.identity]);
   const current =
-    visible.find((item) => item.key === selected) ??
-    visible.find((item) => !item.isLocal) ??
+    visible.find((share) => share.identity === selected) ??
+    visible.find((share) => !share.isLocal) ??
     visible[0];
   // Cambia el tamaño del panel: hay que volver a encajarlo en la ventana.
-  const layoutKey = `${current?.key ?? ''}|${visible.length}|${collapsed}`;
+  const layoutKey = `${current?.identity ?? ''}|${visible.length}|${collapsed}`;
   const drag = useDraggablePanel(panelRef, layoutKey);
 
   if (!current) return null;
-  const title =
-    current.kind === 'screen'
-      ? current.isLocal
-        ? 'Estás compartiendo tu pantalla'
-        : `Pantalla de ${current.name}`
-      : current.isLocal
-        ? 'Tu cámara'
-        : `Cámara de ${current.name}`;
+  const title = current.isLocal ? 'Estás compartiendo tu pantalla' : `Pantalla de ${current.name}`;
 
   return (
     <section
-      aria-label="Video en vivo"
+      aria-label="Pantalla compartida"
       className={`screen-share-stage${drag.dragging ? ' dragging' : ''}`}
       ref={panelRef}
       style={drag.style}
@@ -121,19 +83,17 @@ export function VideoStage() {
           >
             <span aria-hidden="true">{collapsed ? '▴' : '▾'}</span>
           </button>
-          {current.kind === 'screen' && (
-            <button
-              aria-label={
-                current.isLocal ? 'Cerrar mi vista previa' : `Cerrar pantalla de ${current.name}`
-              }
-              className="screen-share-action"
-              onClick={() => closeScreenShare(current.identity)}
-              title="Cerrar (se vuelve a abrir desde EN VIVO en la lista del canal)"
-              type="button"
-            >
-              <span aria-hidden="true">×</span>
-            </button>
-          )}
+          <button
+            aria-label={
+              current.isLocal ? 'Cerrar mi vista previa' : `Cerrar pantalla de ${current.name}`
+            }
+            className="screen-share-action"
+            onClick={() => closeScreenShare(current.identity)}
+            title="Cerrar (se vuelve a abrir desde EN VIVO en la lista del canal)"
+            type="button"
+          >
+            <span aria-hidden="true">×</span>
+          </button>
         </div>
       </header>
 
@@ -141,21 +101,21 @@ export function VideoStage() {
         <>
           {visible.length > 1 && (
             <div aria-label="Elegir pantalla" className="screen-share-tabs" role="group">
-              {visible.map((item) => (
+              {visible.map((share) => (
                 <button
-                  aria-pressed={item.key === current.key}
+                  aria-pressed={share.identity === current.identity}
                   className="screen-share-tab"
-                  key={item.key}
-                  onClick={() => setSelected(item.key)}
+                  key={share.identity}
+                  onClick={() => setSelected(share.identity)}
                   type="button"
                 >
-                  {tabLabel(item)}
+                  {share.isLocal ? 'Tu pantalla' : share.name}
                 </button>
               ))}
             </div>
           )}
           <div className="screen-share-video-box" ref={videoBoxRef}>
-            <VideoElement label={title} item={current} />
+            <ScreenShareVideo label={title} share={current} />
           </div>
         </>
       )}
@@ -302,34 +262,25 @@ function useDraggablePanel(panelRef: RefObject<HTMLElement | null>, layoutKey: s
   };
 }
 
-function tabLabel(item: VideoItem) {
-  if (item.kind === 'screen') return item.isLocal ? 'Tu pantalla' : item.name;
-  return item.isLocal ? 'Tu cámara' : `Cámara · ${item.name}`;
-}
-
-/**
- * <video> de una pantalla o camara. LiveKit le enchufa la pista y la saca al desmontar o cambiar.
- * Mi propia camara se espeja, como en un espejo; las pantallas nunca.
- */
-function VideoElement({ item, label }: { item: VideoItem; label: string }) {
+/** <video> de una pantalla. LiveKit le enchufa la pista y la saca al desmontar o cambiar. */
+function ScreenShareVideo({ share, label }: { share: ScreenShare; label: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     const element = videoRef.current;
     if (!element) return;
-    item.track.attach(element);
+    share.track.attach(element);
     return () => {
-      item.track.detach(element);
+      share.track.detach(element);
     };
-  }, [item.track]);
+  }, [share.track]);
 
   // `muted`: el sonido de la pantalla (si lo hay) llega por su propia pista de audio.
-  const mirrored = item.kind === 'camera' && item.isLocal;
   return (
     <video
       aria-label={label}
       autoPlay
-      className={`screen-share-video${mirrored ? ' mirrored' : ''}`}
+      className="screen-share-video"
       muted
       playsInline
       ref={videoRef}

@@ -174,7 +174,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       });
       room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack, _publication, participant) => {
         // Solo los <audio> son nuestros: el <video> de una pantalla lo maneja React
-        // (VideoStage) y borrarlo del DOM aca lo romperia.
+        // (ScreenShareStage) y borrarlo del DOM aca lo romperia.
         if (track.kind !== Track.Kind.Audio) return;
         const detached = track.detach();
         detached.forEach((element) => element.remove());

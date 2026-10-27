@@ -6,28 +6,32 @@ import { MicIcon } from './VoiceIcons';
 
 /**
  * Cuadricula de video del canal de voz, como en Discord: una tarjeta por cada persona de la
- * llamada. Con la camara encendida muestra el video; si no, su avatar. Va dentro del area
- * principal, arriba del chat. Aparece cuando alguien tiene la camara encendida y desaparece
+ * llamada. Con la camara encendida muestra el video; si no, su avatar. Se superpone arriba del
+ * area de mensajes, sin empujarla. Aparece cuando alguien tiene la camara encendida y desaparece
  * cuando se apagan todas (CA2).
  */
 export function CameraGrid() {
   const { cameraShares, callParticipants, liveMuted, speaking } = useVoice();
   if (cameraShares.length === 0) return null;
 
+  // El ancla no ocupa espacio: la cuadricula se superpone arriba del chat sin empujarlo ni
+  // mover el campo de escribir.
   return (
-    <section aria-label="Cámaras" className="camera-grid">
-      {callParticipants.map((participant) => {
-        const muted = liveMuted[participant.identity] === true;
-        return (
-          <ParticipantTile
-            isSpeaking={!muted && speaking[participant.identity] === true}
-            isMuted={muted}
-            key={participant.identity}
-            participant={participant}
-          />
-        );
-      })}
-    </section>
+    <div className="camera-grid-anchor">
+      <section aria-label="Cámaras" className="camera-grid">
+        {callParticipants.map((participant) => {
+          const muted = liveMuted[participant.identity] === true;
+          return (
+            <ParticipantTile
+              isSpeaking={!muted && speaking[participant.identity] === true}
+              isMuted={muted}
+              key={participant.identity}
+              participant={participant}
+            />
+          );
+        })}
+      </section>
+    </div>
   );
 }
 

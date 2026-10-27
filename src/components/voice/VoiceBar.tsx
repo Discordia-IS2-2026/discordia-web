@@ -1,14 +1,28 @@
 import { useVoice } from '../../voice/useVoice';
-import { HangUpIcon, MicIcon } from './VoiceIcons';
+import { HangUpIcon, MicIcon, ScreenShareIcon } from './VoiceIcons';
 
 /**
  * Panel "conectado a voz", arriba del panel de usuario (como en Discord). Muestra el canal,
- * permite silenciar el microfono (SCRUM-23) y salir (SCRUM-22), y los errores de conexion.
+ * permite silenciar el microfono (SCRUM-23), compartir pantalla y salir (SCRUM-22), y los
+ * errores de conexion.
  * Solo se ve si hay una conexion en curso o un error para informar.
  */
 export function VoiceBar() {
-  const { status, activeChannel, isMuted, error, micError, toggleMute, leave, dismissError } =
-    useVoice();
+  const {
+    status,
+    activeChannel,
+    isMuted,
+    error,
+    micError,
+    canShareScreen,
+    isSharingScreen,
+    screenError,
+    toggleMute,
+    toggleScreenShare,
+    leave,
+    dismissError,
+  } = useVoice();
+  const shareLabel = isSharingScreen ? 'Dejar de compartir pantalla' : 'Compartir pantalla';
 
   if (status === 'idle' && !error) return null;
 
@@ -41,6 +55,11 @@ export function VoiceBar() {
               {micError}
             </p>
           )}
+          {screenError && (
+            <p className="voice-bar-warning" role="status">
+              {screenError}
+            </p>
+          )}
 
           <div className="voice-bar-actions">
             <button
@@ -54,6 +73,20 @@ export function VoiceBar() {
             >
               <MicIcon slashed={isMuted} />
             </button>
+            {/* Sin getDisplayMedia (navegadores moviles) no se ofrece: no funcionaria. */}
+            {canShareScreen && (
+              <button
+                aria-label={shareLabel}
+                aria-pressed={isSharingScreen}
+                className={`voice-button${isSharingScreen ? ' sharing' : ''}`}
+                disabled={status !== 'connected'}
+                onClick={() => void toggleScreenShare()}
+                title={shareLabel}
+                type="button"
+              >
+                <ScreenShareIcon slashed={isSharingScreen} />
+              </button>
+            )}
             <button
               aria-label="Salir del canal de voz"
               className="voice-button leave"

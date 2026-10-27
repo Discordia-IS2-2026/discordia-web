@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { Track } from 'livekit-client';
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected';
 
@@ -7,6 +8,16 @@ export interface VoiceChannelRef {
   id: string;
   name: string;
   serverId: string | null;
+}
+
+/** Una pantalla compartida en el canal activo (la mia incluida, como vista previa). */
+export interface ScreenShare {
+  /** userId de quien comparte. */
+  identity: string;
+  name: string;
+  /** Pista de video de la pantalla: se muestra con track.attach(<video>). */
+  track: Track;
+  isLocal: boolean;
 }
 
 export interface VoiceContextValue {
@@ -23,9 +34,29 @@ export interface VoiceContextValue {
   error: string | null;
   /** El navegador no dejo usar el microfono: se entra como oyente. */
   micError: string | null;
+  /** El navegador permite compartir pantalla (getDisplayMedia; los moviles no lo tienen). */
+  canShareScreen: boolean;
+  /** Estoy compartiendo mi pantalla. */
+  isSharingScreen: boolean;
+  /** Pantallas que se estan compartiendo en el canal activo. */
+  screenShares: ScreenShare[];
+  /** userId -> esta compartiendo pantalla, EN VIVO desde el SFU, solo para el canal activo. */
+  liveStreaming: Record<string, boolean>;
+  /** No se pudo compartir la pantalla (la llamada sigue). */
+  screenError: string | null;
+  /** userId -> cerre su pantalla (sigue compartiendo, pero no la miro). */
+  closedScreenShares: Record<string, boolean>;
+  /** Ultimo pedido de mirar una pantalla. Un objeto nuevo en cada pedido, aunque sea la misma. */
+  screenFocus: { identity: string } | null;
   join: (channel: VoiceChannelRef) => Promise<void>;
   leave: () => Promise<void>;
   toggleMute: () => Promise<void>;
+  /** Empieza o deja de compartir mi pantalla (SCRUM compartir pantalla, CA1/CA2). */
+  toggleScreenShare: () => Promise<void>;
+  /** Deja de mostrar la pantalla de alguien sin salir de la llamada. */
+  closeScreenShare: (identity: string) => void;
+  /** Vuelve a mostrar (y pone al frente) la pantalla de alguien. */
+  watchScreenShare: (identity: string) => void;
   dismissError: () => void;
 }
 

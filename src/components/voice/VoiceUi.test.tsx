@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VoiceContextValue } from '../../voice/VoiceContext';
+import { ScreenShareStage } from './ScreenShareStage';
 import { VoiceBar } from './VoiceBar';
 import { VoiceParticipantList } from './VoiceParticipantList';
 
@@ -17,9 +18,19 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   speaking: {},
   error: null,
   micError: null,
+  canShareScreen: true,
+  isSharingScreen: false,
+  screenShares: [],
+  liveStreaming: {},
+  screenError: null,
+  closedScreenShares: {},
+  screenFocus: null,
   join: vi.fn(),
   leave: vi.fn().mockResolvedValue(undefined),
   toggleMute: vi.fn().mockResolvedValue(undefined),
+  toggleScreenShare: vi.fn().mockResolvedValue(undefined),
+  closeScreenShare: vi.fn(),
+  watchScreenShare: vi.fn(),
   dismissError: vi.fn(),
   ...over,
 });
@@ -93,6 +104,190 @@ describe('VoiceBar', () => {
   });
 });
 
+describe('VoiceBar — compartir pantalla', () => {
+  const connected = (over: Partial<VoiceContextValue> = {}) =>
+    base({ status: 'connected', activeChannel: { id: 'c', name: 'General', serverId: 's' }, ...over });
+
+  it('ofrece compartir pantalla y llama a toggleScreenShare', async () => {
+    voice.value = connected();
+    render(<VoiceBar />);
+    const share = screen.getByRole('button', { name: 'Compartir pantalla' });
+    expect(share).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(share);
+    expect(voice.value.toggleScreenShare).toHaveBeenCalled();
+  });
+
+  it('compartiendo: el botón pasa a "Dejar de compartir pantalla"', () => {
+    voice.value = connected({ isSharingScreen: true });
+    render(<VoiceBar />);
+    expect(screen.getByRole('button', { name: 'Dejar de compartir pantalla' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('sin soporte del navegador (móvil) no se ofrece el botón', () => {
+    voice.value = connected({ canShareScreen: false });
+    render(<VoiceBar />);
+    expect(screen.queryByRole('button', { name: /compartir pantalla/i })).not.toBeInTheDocument();
+  });
+
+  it('muestra el error de compartir pantalla', () => {
+    voice.value = connected({ screenError: 'No pudimos compartir tu pantalla.' });
+    render(<VoiceBar />);
+    expect(screen.getByRole('status')).toHaveTextContent('No pudimos compartir tu pantalla.');
+  });
+});
+
+describe('ScreenShareStage', () => {
+  const track = (id: string) => ({ id, attach: vi.fn(), detach: vi.fn(() => []) });
+  const share = (identity: string, isLocal = false) => ({
+    identity,
+    name: `Nombre ${identity}`,
+    isLocal,
+    track: track(identity) as unknown as VoiceContextValue['screenShares'][number]['track'],
+  });
+
+  it('CA2: sin pantallas compartidas no renderiza nada', () => {
+    voice.value = base();
+    const { container } = render(<ScreenShareStage />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('CA1: muestra la pantalla de otro en un <video> y la suelta al desmontar', () => {
+    const beto = share('beto');
+    voice.value = base({ screenShares: [beto] });
+    const { unmount } = render(<ScreenShareStage />);
+
+    expect(screen.getByRole('region', { name: 'Pantalla compartida' })).toHaveTextContent('Pantalla de Nombre beto');
+    const video = screen.getByLabelText('Pantalla de Nombre beto');
+    expect(beto.track.attach).toHaveBeenCalledWith(video);
+
+    unmount();
+    expect(beto.track.detach).toHaveBeenCalledWith(video);
+  });
+
+  it('con varias pantallas prefiere la de otro y deja elegir', async () => {
+    const mine = share('me', true);
+    const beto = share('beto');
+    voice.value = base({ screenShares: [mine, beto] });
+    render(<ScreenShareStage />);
+
+    expect(screen.getByText('Pantalla de Nombre beto')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tu pantalla' }));
+    expect(screen.getByText('Estás compartiendo tu pantalla')).toBeInTheDocument();
+    expect(mine.track.attach).toHaveBeenCalled();
+  });
+
+  it('se puede cerrar la pantalla que estoy mirando', async () => {
+    voice.value = base({ screenShares: [share('beto')] });
+    render(<ScreenShareStage />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar pantalla de Nombre beto' }));
+    expect(voice.value.closeScreenShare).toHaveBeenCalledWith('beto');
+  });
+
+  it('una pantalla cerrada no se muestra; si todas están cerradas no hay panel', () => {
+    voice.value = base({ screenShares: [share('beto'), share('ana')], closedScreenShares: { beto: true } });
+    const { rerender, container } = render(<ScreenShareStage />);
+    expect(screen.getByText('Pantalla de Nombre ana')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Elegir pantalla' })).not.toBeInTheDocument();
+
+    voice.value = base({ screenShares: [share('beto')], closedScreenShares: { beto: true } });
+    rerender(<ScreenShareStage />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('pedir ver una pantalla la pone al frente y despliega el panel', async () => {
+    const shares = [share('beto'), share('ana')];
+    voice.value = base({ screenShares: shares });
+    const { rerender } = render(<ScreenShareStage />);
+    await userEvent.click(screen.getByRole('button', { name: 'Minimizar pantalla compartida' }));
+
+    voice.value = base({ screenShares: shares, screenFocus: { identity: 'ana' } });
+    rerender(<ScreenShareStage />);
+
+    expect(screen.getByLabelText('Pantalla de Nombre ana')).toBeInTheDocument();
+  });
+
+  describe('mover el panel', () => {
+    beforeEach(() => {
+      window.localStorage.clear();
+      Object.assign(window, { innerWidth: 1000, innerHeight: 800 });
+    });
+    const panel = () => screen.getByRole('region', { name: 'Pantalla compartida' });
+    const header = () => panel().querySelector('header')!;
+
+    it('arrastrando la barra de arriba lo lleva a donde suelto y lo recuerda', () => {
+      voice.value = base({ screenShares: [share('beto')] });
+      const { unmount } = render(<ScreenShareStage />);
+      expect(panel().style.left).toBe(''); // sin mover: su esquina por CSS
+
+      fireEvent.pointerDown(header(), { button: 0, pointerId: 1, clientX: 10, clientY: 10 });
+      fireEvent.pointerMove(header(), { pointerId: 1, clientX: 210, clientY: 310 });
+      fireEvent.pointerUp(header(), { pointerId: 1, clientX: 210, clientY: 310 });
+
+      expect(panel().style.left).toBe('200px');
+      expect(panel().style.top).toBe('300px');
+      unmount();
+
+      // Otra sesion de la misma persona: aparece donde lo dejo.
+      render(<ScreenShareStage />);
+      expect(panel().style.left).toBe('200px');
+      expect(panel().style.top).toBe('300px');
+    });
+
+    it('nunca queda fuera de la ventana', () => {
+      voice.value = base({ screenShares: [share('beto')] });
+      render(<ScreenShareStage />);
+
+      fireEvent.pointerDown(header(), { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+      fireEvent.pointerMove(header(), { pointerId: 1, clientX: 5000, clientY: -500 });
+      fireEvent.pointerUp(header(), { pointerId: 1 });
+
+      expect(panel().style.left).toBe('992px'); // 1000 - margen de 8 (en jsdom el panel mide 0)
+      expect(panel().style.top).toBe('8px');
+    });
+
+    it('los botones de la barra no arrastran', async () => {
+      voice.value = base({ screenShares: [share('beto')] });
+      render(<ScreenShareStage />);
+      const minimize = screen.getByRole('button', { name: 'Minimizar pantalla compartida' });
+
+      fireEvent.pointerDown(minimize, { button: 0, pointerId: 1, clientX: 0, clientY: 0 });
+      fireEvent.pointerMove(header(), { pointerId: 1, clientX: 300, clientY: 300 });
+
+      expect(panel().style.left).toBe('');
+    });
+
+    it('con el teclado: flechas sobre la manija lo mueven e Inicio lo devuelve a la esquina', async () => {
+      voice.value = base({ screenShares: [share('beto')] });
+      render(<ScreenShareStage />);
+      const grip = screen.getByRole('button', { name: 'Mover panel' });
+
+      grip.focus();
+      await userEvent.keyboard('{ArrowRight}{ArrowDown}');
+      // Parte de donde esta el panel (en jsdom, 0,0) y avanza 24px por tecla; la primera
+      // tecla ya lo encaja en el margen minimo de 8px, por eso top = 8 + 24.
+      expect(panel().style.left).toBe('24px');
+      expect(panel().style.top).toBe('32px');
+
+      await userEvent.keyboard('{Home}');
+      expect(panel().style.left).toBe('');
+      expect(window.localStorage.getItem('discordia:screen-share-position')).toBeNull();
+    });
+  });
+
+  it('se puede minimizar sin dejar de recibirla', async () => {
+    voice.value = base({ screenShares: [share('beto')] });
+    render(<ScreenShareStage />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Minimizar pantalla compartida' }));
+    expect(screen.queryByLabelText('Pantalla de Nombre beto')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mostrar pantalla compartida' })).toBeInTheDocument();
+  });
+});
+
 describe('VoiceParticipantList (SCRUM-24 CA1)', () => {
   const people = [
     { userId: 'a', name: 'Ana', avatarUrl: null, muted: false, joinedAt: '' },
@@ -137,5 +332,37 @@ describe('VoiceParticipantList (SCRUM-24 CA1)', () => {
   it('sin participantes no renderiza nada', () => {
     const { container } = render(<VoiceParticipantList participants={[]} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it('marca "EN VIVO" a quien comparte pantalla según la presencia', () => {
+    render(<VoiceParticipantList participants={[{ ...people[0], streaming: true }, people[1]]} />);
+    const items = screen.getAllByRole('listitem');
+    expect(items[0]).toContainElement(screen.getByRole('img', { name: 'Compartiendo pantalla' }));
+    expect(screen.getAllByRole('img', { name: 'Compartiendo pantalla' })).toHaveLength(1);
+  });
+
+  it('en el canal activo manda el dato en vivo del SFU', () => {
+    render(
+      <VoiceParticipantList
+        liveStreaming={{ b: true }}
+        participants={[{ ...people[0], streaming: true }, people[1]]}
+      />,
+    );
+    const items = screen.getAllByRole('listitem');
+    expect(items[1]).toContainElement(screen.getByRole('img', { name: 'Compartiendo pantalla' }));
+    expect(screen.getAllByRole('img', { name: 'Compartiendo pantalla' })).toHaveLength(1);
+  });
+
+  it('en mi canal, "EN VIVO" es un botón que abre la pantalla de esa persona', async () => {
+    const onWatchScreen = vi.fn();
+    render(
+      <VoiceParticipantList
+        liveStreaming={{ a: true }}
+        onWatchScreen={onWatchScreen}
+        participants={people}
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Ver pantalla de Ana' }));
+    expect(onWatchScreen).toHaveBeenCalledWith('a');
   });
 });

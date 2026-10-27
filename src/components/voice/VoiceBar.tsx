@@ -1,10 +1,10 @@
 import { useVoice } from '../../voice/useVoice';
-import { HangUpIcon, MicIcon, ScreenShareIcon } from './VoiceIcons';
+import { CameraIcon, HangUpIcon, MicIcon, ScreenShareIcon } from './VoiceIcons';
 
 /**
  * Panel "conectado a voz", arriba del panel de usuario (como en Discord). Muestra el canal,
- * permite silenciar el microfono (SCRUM-23), compartir pantalla y salir (SCRUM-22), y los
- * errores de conexion.
+ * permite silenciar el microfono (SCRUM-23), encender la camara, compartir pantalla y salir
+ * (SCRUM-22), y los errores de conexion.
  * Solo se ve si hay una conexion en curso o un error para informar.
  */
 export function VoiceBar() {
@@ -14,14 +14,18 @@ export function VoiceBar() {
     isMuted,
     error,
     micError,
+    isCameraOn,
+    cameraError,
     canShareScreen,
     isSharingScreen,
     screenError,
     toggleMute,
+    toggleCamera,
     toggleScreenShare,
     leave,
     dismissError,
   } = useVoice();
+  const cameraLabel = isCameraOn ? 'Apagar cámara' : 'Encender cámara';
   const shareLabel = isSharingScreen ? 'Dejar de compartir pantalla' : 'Compartir pantalla';
 
   if (status === 'idle' && !error) return null;
@@ -55,6 +59,11 @@ export function VoiceBar() {
               {micError}
             </p>
           )}
+          {cameraError && (
+            <p className="voice-bar-warning" role="status">
+              {cameraError}
+            </p>
+          )}
           {screenError && (
             <p className="voice-bar-warning" role="status">
               {screenError}
@@ -72,6 +81,17 @@ export function VoiceBar() {
               type="button"
             >
               <MicIcon slashed={isMuted} />
+            </button>
+            <button
+              aria-label={cameraLabel}
+              aria-pressed={isCameraOn}
+              className={`voice-button${isCameraOn ? ' sharing' : ''}`}
+              disabled={status !== 'connected'}
+              onClick={() => void toggleCamera()}
+              title={cameraLabel}
+              type="button"
+            >
+              <CameraIcon slashed={!isCameraOn} />
             </button>
             {/* Sin getDisplayMedia (navegadores moviles) no se ofrece: no funcionaria. */}
             {canShareScreen && (

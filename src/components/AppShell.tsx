@@ -53,6 +53,7 @@ import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
+import { CameraGrid } from './voice/CameraGrid';
 import { ScreenShareStage } from './voice/ScreenShareStage';
 import { VoiceProvider } from '../voice/VoiceProvider';
 
@@ -555,6 +556,7 @@ function AppShellContent() {
         servers={servers}
       />
       <main className="app-content">
+        <CameraGrid />
         {membershipNotice && (
           <div className="membership-notice" role="status">
             <span>{membershipNotice}</span>

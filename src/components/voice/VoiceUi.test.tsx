@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VoiceContextValue } from '../../voice/VoiceContext';
+import { CameraGrid } from './CameraGrid';
 import { ScreenShareStage } from './ScreenShareStage';
 import { VoiceBar } from './VoiceBar';
 import { VoiceParticipantList } from './VoiceParticipantList';
@@ -25,9 +26,14 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   screenError: null,
   closedScreenShares: {},
   screenFocus: null,
+  isCameraOn: false,
+  cameraShares: [],
+  cameraError: null,
+  callParticipants: [],
   join: vi.fn(),
   leave: vi.fn().mockResolvedValue(undefined),
   toggleMute: vi.fn().mockResolvedValue(undefined),
+  toggleCamera: vi.fn().mockResolvedValue(undefined),
   toggleScreenShare: vi.fn().mockResolvedValue(undefined),
   closeScreenShare: vi.fn(),
   watchScreenShare: vi.fn(),
@@ -136,6 +142,120 @@ describe('VoiceBar — compartir pantalla', () => {
     voice.value = connected({ screenError: 'No pudimos compartir tu pantalla.' });
     render(<VoiceBar />);
     expect(screen.getByRole('status')).toHaveTextContent('No pudimos compartir tu pantalla.');
+  });
+});
+
+describe('VoiceBar — camara', () => {
+  const connected = (over: Partial<VoiceContextValue> = {}) =>
+    base({ status: 'connected', activeChannel: { id: 'c', name: 'General', serverId: 's' }, ...over });
+
+  it('CA1: el botón enciende la camara', async () => {
+    voice.value = connected();
+    render(<VoiceBar />);
+    const camera = screen.getByRole('button', { name: 'Encender cámara' });
+    expect(camera).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(camera);
+    expect(voice.value.toggleCamera).toHaveBeenCalled();
+  });
+
+  it('CA2: con la camara encendida el botón la apaga y no toca el micrófono', async () => {
+    voice.value = connected({ isCameraOn: true });
+    render(<VoiceBar />);
+    const camera = screen.getByRole('button', { name: 'Apagar cámara' });
+    expect(camera).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(camera);
+    expect(voice.value.toggleCamera).toHaveBeenCalled();
+    expect(voice.value.toggleMute).not.toHaveBeenCalled();
+  });
+
+  it('muestra el error de la camara', () => {
+    voice.value = connected({ cameraError: 'No pudimos usar tu cámara.' });
+    render(<VoiceBar />);
+    expect(screen.getByRole('status')).toHaveTextContent('No pudimos usar tu cámara.');
+  });
+});
+
+describe('CameraGrid', () => {
+  const track = (id: string) => ({ id, attach: vi.fn(), detach: vi.fn(() => []) });
+  const camera = (identity: string, isLocal = false) => ({
+    identity,
+    name: `Nombre ${identity}`,
+    isLocal,
+    track: track(`camara-${identity}`) as unknown as VoiceContextValue['cameraShares'][number]['track'],
+  });
+  const person = (identity: string, over: Partial<VoiceContextValue['callParticipants'][number]> = {}) => ({
+    identity,
+    name: `Nombre ${identity}`,
+    avatarUrl: null,
+    isLocal: false,
+    camera: null,
+    ...over,
+  });
+
+  it('CA2: sin camaras encendidas no renderiza nada', () => {
+    voice.value = base({ callParticipants: [person('beto')] });
+    const { container } = render(<CameraGrid />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('CA1: muestra la camara de otro en un <video> y la suelta al desmontar', () => {
+    const beto = camera('beto');
+    voice.value = base({
+      cameraShares: [beto],
+      callParticipants: [person('beto', { camera: beto })],
+    });
+    const { unmount } = render(<CameraGrid />);
+
+    const video = screen.getByLabelText('Cámara de Nombre beto');
+    expect(beto.track.attach).toHaveBeenCalledWith(video);
+    expect(video).not.toHaveClass('mirrored');
+
+    unmount();
+    expect(beto.track.detach).toHaveBeenCalledWith(video);
+  });
+
+  it('mi camara se ve espejada', () => {
+    const me = camera('me', true);
+    voice.value = base({
+      cameraShares: [me],
+      callParticipants: [person('me', { isLocal: true, camera: me })],
+    });
+    render(<CameraGrid />);
+    expect(screen.getByLabelText('Tu cámara')).toHaveClass('mirrored');
+  });
+
+  it('muestra una cuadricula con una tarjeta por persona: video o avatar', () => {
+    const beto = camera('beto');
+    voice.value = base({
+      cameraShares: [beto],
+      callParticipants: [
+        person('beto', { camera: beto }),
+        person('caro', { avatarUrl: 'http://x/caro.png' }),
+        person('ana'),
+      ],
+    });
+    render(<CameraGrid />);
+
+    const region = screen.getByRole('region', { name: 'Cámaras' });
+    expect(region.querySelectorAll('figure')).toHaveLength(3);
+    expect(region.querySelector('video')).not.toBeNull(); // beto: video
+    expect(region.querySelector('img')).toHaveAttribute('src', 'http://x/caro.png'); // caro: avatar
+    expect(region.querySelector('.camera-avatar-initial')).toHaveTextContent('N'); // ana: inicial de "Nombre ana"
+  });
+
+  it('marca a quien habla (aro verde) y el micrófono silenciado', () => {
+    const beto = camera('beto');
+    voice.value = base({
+      cameraShares: [beto],
+      callParticipants: [person('beto', { camera: beto }), person('ana')],
+      speaking: { beto: true },
+      liveMuted: { ana: true },
+    });
+    const { container } = render(<CameraGrid />);
+    const [betoTile, anaTile] = container.querySelectorAll('figure');
+    expect(betoTile).toHaveClass('speaking');
+    expect(anaTile).not.toHaveClass('speaking');
+    expect(anaTile.querySelector('svg')).not.toBeNull();
   });
 });
 

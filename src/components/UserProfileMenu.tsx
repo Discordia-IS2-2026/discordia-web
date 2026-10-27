@@ -6,6 +6,7 @@ import { profileApi } from '@discordia/core';
 import { ApiError } from '@discordia/core';
 import { useAuth } from '@discordia/core';
 import { usePresenceControls } from '@discordia/core';
+import { updateCachedUserProfile } from '@discordia/core';
 import type { PresenceChoice, UserProfile } from '@discordia/core';
 import { PushNotificationsToggle } from './PushNotificationsToggle';
 
@@ -29,6 +30,7 @@ export function UserProfileMenu() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
+  const [customStatus, setCustomStatus] = useState('');
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarRemoved, setAvatarRemoved] = useState(false);
@@ -70,6 +72,7 @@ export function UserProfileMenu() {
         setProfile(data);
         setName(data.name);
         setBio(data.bio ?? '');
+        setCustomStatus(data.custom_status ?? '');
       })
       .catch(() => {
         if (active) setName(user.name);
@@ -127,13 +130,22 @@ export function UserProfileMenu() {
         avatar_url = null;
       }
 
+      const custom_status = customStatus.trim() || null;
       const updated = await profileApi.updateMe({
         name: name.trim(),
         bio: bio.trim() || null,
         avatar_url: avatar_url === undefined ? (profile?.avatar_url ?? null) : avatar_url,
+        custom_status,
       });
 
       setProfile(updated);
+      // Las listas de miembros usan la cache de perfiles publicos: si el usuario
+      // ya estaba cacheado, se actualiza en el acto (CA1/CA3).
+      updateCachedUserProfile(updated.id, {
+        name: updated.name,
+        avatar_url: updated.avatar_url,
+        custom_status: updated.custom_status ?? null,
+      });
       updateUser({ name: updated.name });
       setAvatarFile(null);
       setAvatarPreview(null);
@@ -148,6 +160,14 @@ export function UserProfileMenu() {
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function startEditing() {
+    setName(profile?.name ?? user?.name ?? '');
+    setBio(profile?.bio ?? '');
+    setCustomStatus(profile?.custom_status ?? '');
+    setError(null);
+    setIsEditing(true);
   }
 
   const initial = user.name.charAt(0).toUpperCase();
@@ -193,6 +213,11 @@ export function UserProfileMenu() {
                 )}
                 <div>
                   <p className="user-profile-popover-name">{user.name}</p>
+                  {profile?.custom_status ? (
+                    <p className="user-profile-popover-status">
+                      {profile.custom_status}
+                    </p>
+                  ) : null}
                   <p className="user-profile-popover-email">{user.email}</p>
                   <p className="user-profile-popover-joined">
                     Registrado en {formatJoinDate(profile?.created_at ?? user.created_at)}
@@ -216,7 +241,7 @@ export function UserProfileMenu() {
                   </label>
                 ))}
               </fieldset>
-              <button className="user-profile-edit-button" onClick={() => setIsEditing(true)} type="button">
+              <button className="user-profile-edit-button" onClick={startEditing} type="button">
                 Editar perfil
               </button>
               <PushNotificationsToggle />
@@ -265,6 +290,19 @@ export function UserProfileMenu() {
 
               <label htmlFor="menu-bio">Descripción</label>
               <textarea id="menu-bio" maxLength={190} onChange={(e) => setBio(e.target.value)} rows={2} value={bio} />
+
+              <label htmlFor="menu-custom-status">Estado personalizado</label>
+              <input
+                id="menu-custom-status"
+                maxLength={64}
+                onChange={(e) => setCustomStatus(e.target.value)}
+                placeholder="¿Qué estás haciendo?"
+                type="text"
+                value={customStatus}
+              />
+              <span className="user-profile-edit-hint">
+                Hasta 64 caracteres. Dejalo vacío para quitarlo.
+              </span>
 
               {error && (
                 <span className="form-error" role="alert">

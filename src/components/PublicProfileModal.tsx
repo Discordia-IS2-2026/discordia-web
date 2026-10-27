@@ -113,6 +113,11 @@ export function PublicProfileModal({
             </span>
             <div className="public-profile-identity">
               <h2>{profile.name}</h2>
+              {profile.custom_status?.trim() ? (
+                <p className="public-profile-custom-status">
+                  {profile.custom_status}
+                </p>
+              ) : null}
               <p className="public-profile-status">
                 <span aria-hidden="true" className="presence-dot" data-status={status} />
                 {PRESENCE_LABEL[status]}

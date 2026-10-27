@@ -67,7 +67,11 @@ export { apiClient, ApiError, setUnauthorizedHandler } from './api/client';
 export { authApi } from './api/auth';
 export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
-export { clearUserProfilesCache, useUserProfiles } from './users/useUserProfiles';
+export {
+  clearUserProfilesCache,
+  updateCachedUserProfile,
+  useUserProfiles,
+} from './users/useUserProfiles';
 export { usePublicProfile } from './users/usePublicProfile';
 export type { UsePublicProfileResult } from './users/usePublicProfile';
 export { useCommonServers } from './servers/useCommonServers';

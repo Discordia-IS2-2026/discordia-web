@@ -3,6 +3,11 @@ export interface PublicUser {
   id: string;
   name: string;
   avatar_url: string | null;
+  /**
+   * Estado personalizado (hasta 64 caracteres) que el usuario eligio mostrar
+   * junto a su nombre. `null`/ausente cuando no configuro uno (CA2).
+   */
+  custom_status?: string | null;
 }
 
 /** Perfil publico individual (GET /users/{userId}). No incluye email ni rol. */

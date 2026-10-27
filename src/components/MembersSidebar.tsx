@@ -359,6 +359,14 @@ export function MembersSidebar({
                       <span className="visually-hidden">
                         Identificador completo: {member.userId}
                       </span>
+                      {profile?.custom_status?.trim() ? (
+                        <span
+                          className="member-status-text"
+                          title={profile.custom_status}
+                        >
+                          {profile.custom_status}
+                        </span>
+                      ) : null}
                       <span className="visually-hidden">{PRESENCE_LABEL[status]}</span>
                     </span>
                     {isOwner && <span className="member-owner-badge">Propietario</span>}

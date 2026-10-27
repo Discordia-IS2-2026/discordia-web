@@ -330,6 +330,51 @@ describe('MembersSidebar', () => {
     clearUserProfilesCache();
   });
 
+  it('muestra el estado personalizado junto al nombre del miembro (CA1)', async () => {
+    clearUserProfilesCache();
+    const getByIds = vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
+      { id: ownerId, name: 'Ana Perez', avatar_url: null, custom_status: null },
+      {
+        id: memberId,
+        name: 'Beto Gomez',
+        avatar_url: null,
+        custom_status: 'Escuchando musica',
+      },
+    ]);
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-owner', ownerId), member('membership-member', memberId)],
+      nextCursor: null,
+    });
+
+    render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
+
+    const betoRow = (await screen.findByText('Beto Gomez')).closest('li') as HTMLElement;
+    expect(within(betoRow).getByText('Escuchando musica')).toBeVisible();
+
+    getByIds.mockRestore();
+    clearUserProfilesCache();
+  });
+
+  it('no muestra estado personalizado si el miembro no configuro uno (CA2)', async () => {
+    clearUserProfilesCache();
+    const getByIds = vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
+      { id: ownerId, name: 'Ana Perez', avatar_url: null, custom_status: null },
+      { id: memberId, name: 'Beto Gomez', avatar_url: null },
+    ]);
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-owner', ownerId), member('membership-member', memberId)],
+      nextCursor: null,
+    });
+
+    render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
+
+    const betoRow = (await screen.findByText('Beto Gomez')).closest('li') as HTMLElement;
+    expect(betoRow.querySelector('.member-status-text')).toBeNull();
+
+    getByIds.mockRestore();
+    clearUserProfilesCache();
+  });
+
   it('shows loaded members, their full identifiers and the actual owner', async () => {
     mocks.listMembers.mockResolvedValue({
       data: [member('membership-owner', ownerId), member('membership-member', memberId)],

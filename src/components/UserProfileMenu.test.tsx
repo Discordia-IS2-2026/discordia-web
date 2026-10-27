@@ -215,6 +215,121 @@ describe('UserProfileMenu', () => {
     expect(screen.getByLabelText(/descripción/i)).toHaveValue('Hola');
   });
 
+  it('el formulario de edicion precarga el estado personalizado (CA1)', async () => {
+    await openEditMode({
+      ...fakeUser,
+      bio: null,
+      avatar_url: null,
+      custom_status: 'En llamada',
+    });
+
+    expect(screen.getByLabelText(/estado personalizado/i)).toHaveValue('En llamada');
+  });
+
+  it('el estado personalizado se limita a 64 caracteres', async () => {
+    await openEditMode({ ...fakeUser, bio: null, avatar_url: null });
+
+    expect(screen.getByLabelText(/estado personalizado/i)).toHaveAttribute(
+      'maxLength',
+      '64',
+    );
+  });
+
+  it('guardar el estado personalizado lo envia en el PUT /users/me (CA1)', async () => {
+    const user = await openEditMode({ ...fakeUser, bio: null, avatar_url: null });
+
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      async (input: string | URL, init?: RequestInit) => {
+        const url = input.toString();
+        if (url.includes('/users/me') && init?.method === 'PUT') {
+          const body = JSON.parse(init.body as string);
+          expect(body.custom_status).toBe('Programando el TP');
+          return jsonResponse({
+            ...fakeUser,
+            bio: null,
+            avatar_url: null,
+            custom_status: body.custom_status,
+          });
+        }
+        return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
+      },
+    );
+
+    await user.type(
+      screen.getByLabelText(/estado personalizado/i),
+      'Programando el TP',
+    );
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }));
+
+    expect(await screen.findByText('Programando el TP')).toBeInTheDocument();
+  });
+
+  it('borrar el estado y guardar lo elimina del perfil (CA3)', async () => {
+    const user = await openEditMode({
+      ...fakeUser,
+      bio: null,
+      avatar_url: null,
+      custom_status: 'Estado viejo',
+    });
+
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      async (input: string | URL, init?: RequestInit) => {
+        const url = input.toString();
+        if (url.includes('/users/me') && init?.method === 'PUT') {
+          const body = JSON.parse(init.body as string);
+          expect(body.custom_status).toBeNull();
+          return jsonResponse({
+            ...fakeUser,
+            bio: null,
+            avatar_url: null,
+            custom_status: null,
+          });
+        }
+        return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
+      },
+    );
+
+    await user.clear(screen.getByLabelText(/estado personalizado/i));
+    await user.click(screen.getByRole('button', { name: /^guardar$/i }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: /^guardar$/i }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText('Estado viejo')).not.toBeInTheDocument();
+  });
+
+  it('muestra el estado personalizado en el perfil propio (CA1)', async () => {
+    const user = userEvent.setup();
+    mockFetch(() =>
+      jsonResponse({
+        ...fakeUser,
+        bio: null,
+        avatar_url: null,
+        custom_status: 'Escuchando musica',
+      }),
+    );
+
+    render(<UserProfileMenu />);
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+
+    expect(await screen.findByText('Escuchando musica')).toBeInTheDocument();
+  });
+
+  it('no muestra estado personalizado cuando no hay uno (CA2)', async () => {
+    const user = userEvent.setup();
+    mockFetch(() =>
+      jsonResponse({ ...fakeUser, bio: null, avatar_url: null, custom_status: null }),
+    );
+
+    render(<UserProfileMenu />);
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    expect(document.querySelector('.user-profile-popover-status')).toBeNull();
+  });
+
   it('guardar solo nombre/bio (sin avatar) llama a PUT /users/me y vuelve a modo vista', async () => {
     const user = await openEditMode();
 
@@ -222,8 +337,19 @@ describe('UserProfileMenu', () => {
       const url = input.toString();
       if (url.includes('/users/me') && init?.method === 'PUT') {
         const body = JSON.parse(init.body as string);
-        expect(body).toEqual({ name: 'Ana P. editada', bio: 'Nueva bio', avatar_url: null });
-        return jsonResponse({ ...fakeUser, name: 'Ana P. editada', bio: 'Nueva bio', avatar_url: null });
+        expect(body).toEqual({
+          name: 'Ana P. editada',
+          bio: 'Nueva bio',
+          avatar_url: null,
+          custom_status: null,
+        });
+        return jsonResponse({
+          ...fakeUser,
+          name: 'Ana P. editada',
+          bio: 'Nueva bio',
+          avatar_url: null,
+          custom_status: null,
+        });
       }
       return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
     });

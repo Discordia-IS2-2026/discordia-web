@@ -13,12 +13,17 @@ const lk = vi.hoisted(() => {
   type Handler = (...args: unknown[]) => void;
   const instances: FakeRoom[] = [];
   // Comportamientos que cada test activa para simular fallos del SFU o del navegador.
-  const behavior = { connectFails: false, micFails: false, screenFails: null as Error | null };
+  const behavior = {
+    connectFails: false,
+    micFails: false,
+    screenFails: null as Error | null,
+    cameraFails: null as Error | null,
+  };
   /** Pista de video falsa: alcanza con attach/detach. */
   const videoTrack = (id: string) => ({ id, attach: vi.fn(), detach: vi.fn(() => []) });
   type FakeVideoTrack = ReturnType<typeof videoTrack>;
   /**
-   * Participante remoto. `screen`: undefined = no comparte; null = publico la pantalla pero
+   * Participante remoto. `screen`/`camera`: undefined = no publica; null = publica pero
    * todavia no me suscribi; una pista = la estoy recibiendo.
    */
   const remote = (identity: string, over: { isMicrophoneEnabled?: boolean } = {}) => {
@@ -27,9 +32,15 @@ const lk = vi.hoisted(() => {
       name: `Nombre ${identity}`,
       isMicrophoneEnabled: over.isMicrophoneEnabled ?? true,
       screen: undefined as FakeVideoTrack | null | undefined,
+      camera: undefined as FakeVideoTrack | null | undefined,
       getTrackPublication(source: string) {
-        if (source !== 'screen_share' || participant.screen === undefined) return undefined;
-        return { videoTrack: participant.screen ?? undefined };
+        if (source === 'screen_share' && participant.screen !== undefined) {
+          return { videoTrack: participant.screen ?? undefined };
+        }
+        if (source === 'camera' && participant.camera !== undefined) {
+          return { videoTrack: participant.camera ?? undefined };
+        }
+        return undefined;
       },
     };
     return participant;
@@ -45,6 +56,7 @@ const lk = vi.hoisted(() => {
     startAudio = vi.fn(async () => undefined);
     remoteParticipants = new Map<string, ReturnType<typeof remote>>();
     screen: FakeVideoTrack | null = null;
+    camera: FakeVideoTrack | null = null;
     localParticipant = {
       identity: 'me',
       name: 'Yo',
@@ -54,6 +66,13 @@ const lk = vi.hoisted(() => {
       get isScreenShareEnabled() {
         return fake.screen !== null;
       },
+      get isCameraEnabled() {
+        return fake.camera !== null;
+      },
+      setCameraEnabled: vi.fn(async (enabled: boolean) => {
+        if (behavior.cameraFails) throw behavior.cameraFails;
+        fake.camera = enabled ? videoTrack('mi-camara') : null;
+      }),
       setMicrophoneEnabled: vi.fn(async (enabled: boolean) => {
         if (behavior.micFails) throw new Error('NotAllowedError');
         fake.micEnabled = enabled;
@@ -62,8 +81,11 @@ const lk = vi.hoisted(() => {
         if (behavior.screenFails) throw behavior.screenFails;
         fake.screen = enabled ? videoTrack('mi-pantalla') : null;
       }),
-      getTrackPublication: (source: string) =>
-        source === 'screen_share' && fake.screen ? { videoTrack: fake.screen } : undefined,
+      getTrackPublication: (source: string) => {
+        if (source === 'screen_share' && fake.screen) return { videoTrack: fake.screen };
+        if (source === 'camera' && fake.camera) return { videoTrack: fake.camera };
+        return undefined;
+      },
     };
     constructor() {
       // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -129,6 +151,7 @@ beforeEach(() => {
   lk.behavior.connectFails = false;
   lk.behavior.micFails = false;
   lk.behavior.screenFails = null;
+  lk.behavior.cameraFails = null;
   auth.user = { id: 'me' };
   voiceApi.join.mockImplementation(async (id: string) => access(id));
   voiceApi.leave.mockResolvedValue(undefined);
@@ -508,6 +531,106 @@ describe('VoiceProvider — compartir pantalla', () => {
     const { result } = setup();
     await act(() => result.current.toggleScreenShare());
     expect(result.current.isSharingScreen).toBe(false);
+  });
+});
+
+describe('VoiceProvider — camara', () => {
+  it('CA1: enciende mi camara y me la muestra como vista previa', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+
+    await act(() => result.current.toggleCamera());
+
+    expect(room.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+    expect(result.current.isCameraOn).toBe(true);
+    expect(result.current.cameraShares).toEqual([
+      expect.objectContaining({ identity: 'me', name: 'Yo', isLocal: true, track: room.camera }),
+    ]);
+  });
+
+  it('CA1: ve en vivo la camara de otro participante cuando termina la suscripción', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    room.remoteParticipants.set('beto', beto);
+
+    // Publicó la camara, pero todavia no llego la pista: aun no hay video.
+    beto.camera = null;
+    await act(async () => room.emit('trackPublished'));
+    expect(result.current.cameraShares).toEqual([]);
+
+    const track = lk.videoTrack('camara-beto');
+    beto.camera = track;
+    await act(async () => room.emit('trackSubscribed', { kind: 'video' }, {}, beto));
+    expect(result.current.cameraShares).toEqual([
+      expect.objectContaining({ identity: 'beto', name: 'Nombre beto', isLocal: false, track }),
+    ]);
+  });
+
+  it('CA2: al apagar la camara deja de verse y el audio sigue sin cambios', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    await act(() => result.current.toggleCamera());
+    expect(result.current.isMuted).toBe(false);
+
+    await act(() => result.current.toggleCamera());
+
+    expect(room.localParticipant.setCameraEnabled).toHaveBeenLastCalledWith(false);
+    expect(result.current.isCameraOn).toBe(false);
+    expect(result.current.cameraShares).toEqual([]);
+    // Apagar la camara no toca el microfono: sigue abierto y la llamada sigue.
+    expect(room.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalledWith(false);
+    expect(result.current.isMuted).toBe(false);
+    expect(result.current.status).toBe('connected');
+  });
+
+  it('CA2: si el otro apaga la camara, desaparece de mi vista', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    beto.camera = lk.videoTrack('camara-beto');
+    room.remoteParticipants.set('beto', beto);
+    await act(async () => room.emit('trackSubscribed', { kind: 'video' }, {}, beto));
+
+    beto.camera = undefined;
+    await act(async () => room.emit('trackUnpublished'));
+
+    expect(result.current.cameraShares).toEqual([]);
+  });
+
+  it('si el navegador niega la camara avisa, y la llamada sigue', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    lk.behavior.cameraFails = Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' });
+
+    await act(() => result.current.toggleCamera());
+
+    expect(result.current.cameraError).toMatch(/No pudimos usar tu cámara/);
+    expect(result.current.isCameraOn).toBe(false);
+    expect(result.current.status).toBe('connected');
+    spy.mockRestore();
+  });
+
+  it('al salir de la llamada no queda ninguna camara', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    await act(() => result.current.toggleCamera());
+
+    await act(() => result.current.leave());
+
+    expect(result.current.isCameraOn).toBe(false);
+    expect(result.current.cameraShares).toEqual([]);
+  });
+
+  it('toggleCamera sin conexión no hace nada', async () => {
+    const { result } = setup();
+    await act(() => result.current.toggleCamera());
+    expect(result.current.isCameraOn).toBe(false);
   });
 });
 

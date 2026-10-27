@@ -8,13 +8,21 @@ import type { Participant, RemoteTrack, Room } from 'livekit-client';
 import { ApiError, getUserErrorMessage, useAuth, voiceApi } from '@discordia/core';
 
 import { VoiceContext } from './VoiceContext';
-import type { ScreenShare, VoiceChannelRef, VoiceContextValue, VoiceStatus } from './VoiceContext';
+import type {
+  CameraShare,
+  ScreenShare,
+  VoiceChannelRef,
+  VoiceContextValue,
+  VoiceStatus,
+} from './VoiceContext';
 
 type LiveKitModule = typeof LiveKit;
 
 // Valor de Track.Source.ScreenShare. Va como constante porque livekit-client se carga recien
 // al unirse y la foto de pantallas se arma tambien desde toggleScreenShare.
 const SCREEN_SHARE_SOURCE = 'screen_share' as LiveKit.Track.Source.ScreenShare;
+// Valor de Track.Source.Camera, por el mismo motivo que SCREEN_SHARE_SOURCE.
+const CAMERA_SOURCE = 'camera' as LiveKit.Track.Source.Camera;
 
 /** Los moviles (y navegadores viejos) no tienen getDisplayMedia: no pueden compartir. */
 const browserCanShareScreen = () =>
@@ -55,6 +63,9 @@ export function VoiceProvider({ children }: PropsWithChildren) {
   const [screenError, setScreenError] = useState<string | null>(null);
   const [closedScreenShares, setClosedScreenShares] = useState<Record<string, boolean>>({});
   const [screenFocus, setScreenFocus] = useState<{ identity: string } | null>(null);
+  const [isCameraOn, setIsCameraOn] = useState(false);
+  const [cameraShares, setCameraShares] = useState<CameraShare[]>([]);
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   // La Room no vive en el estado de React: es un objeto mutable con sus propios eventos.
   const roomRef = useRef<Room | null>(null);
@@ -64,6 +75,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
   const joiningRef = useRef(false);
   // Evita abrir dos selectores de pantalla (doble click mientras el navegador pregunta).
   const sharingRef = useRef(false);
+  // Evita dos pedidos de camara seguidos (doble click mientras el navegador pregunta).
+  const cameraRef = useRef(false);
 
   /** Foto del estado de microfono de todos los presentes (yo incluido). */
   const syncMuted = useCallback((room: Room) => {
@@ -108,6 +121,21 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     setIsSharingScreen(room.localParticipant.isScreenShareEnabled);
   }, []);
 
+  /** Foto de las camaras encendidas (CA1/CA2), armada de cero igual que las pantallas. */
+  const syncCameras = useCallback((room: Room) => {
+    const cameras: CameraShare[] = [];
+    const add = (participant: Participant, isLocal: boolean) => {
+      const publication = participant.getTrackPublication(CAMERA_SOURCE);
+      // La pista remota existe recien cuando termina la suscripcion (TrackSubscribed).
+      const track = publication?.videoTrack;
+      if (track) cameras.push({ identity: participant.identity, name: participant.name || 'Usuario', track, isLocal });
+    };
+    add(room.localParticipant, true);
+    room.remoteParticipants.forEach((participant) => add(participant, false));
+    setCameraShares(cameras);
+    setIsCameraOn(room.localParticipant.isCameraEnabled);
+  }, []);
+
   /** Corta la conexion local y limpia el estado. NO avisa al servidor (lo hace leave()). */
   const teardown = useCallback(async () => {
     const room = roomRef.current;
@@ -128,6 +156,9 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     setScreenError(null);
     setClosedScreenShares({});
     setScreenFocus(null);
+    setIsCameraOn(false);
+    setCameraShares([]);
+    setCameraError(null);
   }, []);
 
   const wireRoom = useCallback(
@@ -143,7 +174,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       });
       room.on(RoomEvent.TrackUnsubscribed, (track: RemoteTrack, _publication, participant) => {
         // Solo los <audio> son nuestros: el <video> de una pantalla lo maneja React
-        // (ScreenShareStage) y borrarlo del DOM aca lo romperia.
+        // (VideoStage) y borrarlo del DOM aca lo romperia.
         if (track.kind !== Track.Kind.Audio) return;
         const detached = track.detach();
         detached.forEach((element) => element.remove());
@@ -161,10 +192,11 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       // LiveKit la publica DESPUES de conectarse. Publicar/suscribir una pista no dispara
       // TrackMuted/TrackUnmuted, asi que hay que escuchar tambien esos eventos: si no, el
       // estado queda en "silenciado" (porque no tenia pista) aunque el microfono este abierto.
-      // Los mismos eventos mantienen al dia las pantallas compartidas.
+      // Los mismos eventos mantienen al dia las pantallas compartidas y las camaras.
       const refresh = () => {
         syncMuted(room);
         syncScreenShares(room);
+        syncCameras(room);
       };
       room.on(RoomEvent.TrackMuted, refresh);
       room.on(RoomEvent.TrackUnmuted, refresh);
@@ -198,7 +230,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
         });
       });
     },
-    [syncMuted, syncScreenShares, teardown],
+    [syncMuted, syncScreenShares, syncCameras, teardown],
   );
 
   const join = useCallback(
@@ -315,6 +347,24 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     setClosedScreenShares((closed) => ({ ...closed, [identity]: true }));
   }, []);
 
+  const toggleCamera = useCallback(async () => {
+    const room = roomRef.current;
+    if (!room || cameraRef.current) return;
+    cameraRef.current = true;
+    const enable = !room.localParticipant.isCameraEnabled;
+    try {
+      // CA1/CA2: publica (o despublica) la pista de camara. Solo toca el video: el microfono sigue igual.
+      await room.localParticipant.setCameraEnabled(enable);
+      setCameraError(null);
+    } catch (caught) {
+      console.error('[voz] fallo al encender la camara', caught);
+      setCameraError('No pudimos usar tu cámara. Revisa el permiso del navegador.');
+    } finally {
+      cameraRef.current = false;
+      if (roomRef.current === room) syncCameras(room);
+    }
+  }, [syncCameras]);
+
   const watchScreenShare = useCallback((identity: string) => {
     setClosedScreenShares((closed) => {
       if (!closed[identity]) return closed;
@@ -358,6 +408,10 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       toggleScreenShare,
       closeScreenShare,
       watchScreenShare,
+      isCameraOn,
+      cameraShares,
+      cameraError,
+      toggleCamera,
       dismissError: () => setError(null),
     }),
     [
@@ -381,6 +435,10 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       toggleScreenShare,
       closeScreenShare,
       watchScreenShare,
+      isCameraOn,
+      cameraShares,
+      cameraError,
+      toggleCamera,
     ],
   );
 

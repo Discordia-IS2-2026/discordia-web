@@ -20,6 +20,16 @@ export interface ScreenShare {
   isLocal: boolean;
 }
 
+/** Una camara encendida en el canal activo (la mia incluida, como vista previa). */
+export interface CameraShare {
+  /** userId de quien tiene la camara encendida. */
+  identity: string;
+  name: string;
+  /** Pista de video de la camara: se muestra con track.attach(<video>). */
+  track: Track;
+  isLocal: boolean;
+}
+
 export interface VoiceContextValue {
   status: VoiceStatus;
   /** Canal al que estoy conectado (o intentando conectarme). */
@@ -57,6 +67,14 @@ export interface VoiceContextValue {
   closeScreenShare: (identity: string) => void;
   /** Vuelve a mostrar (y pone al frente) la pantalla de alguien. */
   watchScreenShare: (identity: string) => void;
+  /** Estoy con la camara encendida. */
+  isCameraOn: boolean;
+  /** Camaras encendidas en el canal activo. */
+  cameraShares: CameraShare[];
+  /** No se pudo encender la camara (la llamada sigue). */
+  cameraError: string | null;
+  /** Prende o apaga mi camara (CA1/CA2). No toca el microfono. */
+  toggleCamera: () => Promise<void>;
   dismissError: () => void;
 }
 

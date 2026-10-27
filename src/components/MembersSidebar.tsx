@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { getUserErrorMessage, serversApi, useUserProfiles, useUserPresence } from '@discordia/core';
+import {
+  formatCustomStatus,
+  getUserErrorMessage,
+  serversApi,
+  useUserProfiles,
+  useUserPresence,
+} from '@discordia/core';
 import type { ServerMember, ServerSummary, UserPresenceStatus } from '@discordia/core';
 import { DirectBlockControl } from './DirectBlockControl';
 import { MemberRoleMenu } from './roles/MemberRoleMenu';
@@ -359,12 +365,12 @@ export function MembersSidebar({
                       <span className="visually-hidden">
                         Identificador completo: {member.userId}
                       </span>
-                      {profile?.custom_status?.trim() ? (
+                      {formatCustomStatus(profile) ? (
                         <span
                           className="member-status-text"
-                          title={profile.custom_status}
+                          title={formatCustomStatus(profile)}
                         >
-                          {profile.custom_status}
+                          {formatCustomStatus(profile)}
                         </span>
                       ) : null}
                       <span className="visually-hidden">{PRESENCE_LABEL[status]}</span>

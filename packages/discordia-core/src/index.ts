@@ -72,6 +72,11 @@ export {
   updateCachedUserProfile,
   useUserProfiles,
 } from './users/useUserProfiles';
+export {
+  formatCustomStatus,
+  hasCustomStatus,
+} from './users/customStatus';
+export type { CustomStatusLike } from './users/customStatus';
 export { usePublicProfile } from './users/usePublicProfile';
 export type { UsePublicProfileResult } from './users/usePublicProfile';
 export { useCommonServers } from './servers/useCommonServers';

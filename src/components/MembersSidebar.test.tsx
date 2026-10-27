@@ -339,6 +339,7 @@ describe('MembersSidebar', () => {
         name: 'Beto Gomez',
         avatar_url: null,
         custom_status: 'Escuchando musica',
+        custom_status_emoji: '🎧',
       },
     ]);
     mocks.listMembers.mockResolvedValue({
@@ -349,7 +350,7 @@ describe('MembersSidebar', () => {
     render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
 
     const betoRow = (await screen.findByText('Beto Gomez')).closest('li') as HTMLElement;
-    expect(within(betoRow).getByText('Escuchando musica')).toBeVisible();
+    expect(within(betoRow).getByText('🎧 Escuchando musica')).toBeVisible();
 
     getByIds.mockRestore();
     clearUserProfilesCache();

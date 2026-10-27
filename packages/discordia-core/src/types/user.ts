@@ -8,6 +8,8 @@ export interface PublicUser {
    * junto a su nombre. `null`/ausente cuando no configuro uno (CA2).
    */
   custom_status?: string | null;
+  /** Emoji opcional que acompana al estado (hasta 32 caracteres). */
+  custom_status_emoji?: string | null;
 }
 
 /** Perfil publico individual (GET /users/{userId}). No incluye email ni rol. */

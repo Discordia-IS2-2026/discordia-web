@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import {
+  formatCustomStatus,
   useCommonServers,
   usePublicProfile,
   useUserPresence,
@@ -113,9 +114,9 @@ export function PublicProfileModal({
             </span>
             <div className="public-profile-identity">
               <h2>{profile.name}</h2>
-              {profile.custom_status?.trim() ? (
+              {formatCustomStatus(profile) ? (
                 <p className="public-profile-custom-status">
-                  {profile.custom_status}
+                  {formatCustomStatus(profile)}
                 </p>
               ) : null}
               <p className="public-profile-status">

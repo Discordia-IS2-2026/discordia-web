@@ -53,7 +53,7 @@ import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
 import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
-import { ScreenShareStage } from './voice/ScreenShareStage';
+import { VideoStage } from './voice/VideoStage';
 import { VoiceProvider } from '../voice/VoiceProvider';
 
 const NO_DENIED_CHANNELS: string[] = [];
@@ -570,7 +570,7 @@ function AppShellContent() {
         <Outlet context={shellContext} />
       </main>
       {/* Flotante y fuera de <main>: se sigue viendo al navegar entre canales. */}
-      <ScreenShareStage />
+      <VideoStage />
       {!isDirectMessages && currentServer && (
         <MembersSidebar
           key={`members:${currentServer.id}`}

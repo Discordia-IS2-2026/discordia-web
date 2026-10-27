@@ -3,6 +3,7 @@
  * - MicIcon: micrófono; con `slashed` aparece tachado (silenciado).
  * - HangUpIcon: teléfono para colgar / salir de la llamada.
  * - ScreenShareIcon: monitor con una flecha; con `slashed` aparece tachado (dejar de compartir).
+ * - CameraIcon: camara de video; con `slashed` aparece tachada (camara apagada).
  * - ExpandIcon: pantalla completa.
  * Son decorativos (aria-hidden): el nombre accesible lo da el aria-label del botón.
  */
@@ -77,6 +78,28 @@ export function ScreenShareIcon({ size = 20, slashed = false }: IconProps) {
           <path d="M9 9.5L12 6.5l3 3" />
         </>
       )}
+    </svg>
+  );
+}
+
+export function CameraIcon({ size = 20, slashed = false }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      className="voice-icon"
+      fill="none"
+      focusable="false"
+      height={size}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2"
+      viewBox="0 0 24 24"
+      width={size}
+    >
+      <rect height="12" rx="2" width="15" x="2" y="6" />
+      <path d="M17 10l5-3v10l-5-3" />
+      {slashed && <path d="M3 3l18 18" stroke="currentColor" strokeWidth="2.4" />}
     </svg>
   );
 }

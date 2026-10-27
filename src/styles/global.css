@@ -1642,6 +1642,16 @@ a {
   white-space: nowrap;
 }
 
+.member-status-text {
+  display: block;
+  overflow: hidden;
+  color: #8f95a3;
+  font-size: 0.74rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .member-short-id {
   display: block;
   overflow: hidden;
@@ -4706,6 +4716,13 @@ code {
   font-weight: 700;
 }
 
+.user-profile-popover-status {
+  margin: 3px 0 0;
+  color: #c4c7cf;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
 .user-profile-popover-email {
   margin: 3px 0 0;
   font-size: 0.75rem;
@@ -4809,6 +4826,93 @@ code {
   flex-direction: column;
   gap: 6px;
   font-size: 0.75rem;
+}
+
+.user-profile-status-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.user-profile-status-row input {
+  min-width: 0;
+  flex: 1;
+}
+
+.user-profile-status-emoji {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #232730;
+  border-radius: 7px;
+  padding: 0;
+  background: #0f1217;
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.user-profile-status-emoji:hover,
+.user-profile-status-emoji[aria-expanded='true'] {
+  border-color: #3a3f4d;
+  background: #1c2028;
+}
+
+.user-profile-status-emoji-clear {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  padding: 0;
+  color: #8c919c;
+  background: #232730;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.user-profile-status-emoji-clear:hover {
+  color: #f2f3f5;
+  background: #2b2f3a;
+}
+
+.modal.status-emoji-modal {
+  width: min(364px, calc(100% - 24px));
+  border: 0;
+  padding: 10px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.modal.status-emoji-modal::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.status-emoji-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 2px 2px 0 6px;
+  color: #b8bcc7;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.status-emoji-modal-header .public-profile-close {
+  position: static;
+  width: 26px;
+  height: 26px;
+  font-size: 1.1rem;
+}
+
+.user-profile-edit-hint {
+  color: #6f7480;
+  font-size: 0.68rem;
+  line-height: 1.35;
 }
 
 .user-profile-edit-form label {
@@ -5813,6 +5917,13 @@ code {
 
 .public-profile-identity h2 {
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.public-profile-custom-status {
+  margin: 0;
+  color: #e3e5ea;
+  font-size: 0.88rem;
   overflow-wrap: anywhere;
 }
 

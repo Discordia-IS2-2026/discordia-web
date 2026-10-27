@@ -25,6 +25,8 @@ const profile = {
   name: 'Beto Gomez',
   avatar_url: null,
   bio: 'Descripcion publica',
+  custom_status: null as string | null,
+  custom_status_emoji: null as string | null,
 };
 
 beforeEach(() => {
@@ -65,6 +67,83 @@ describe('PublicProfileModal', () => {
     expect(screen.getByText('En línea')).toBeInTheDocument();
     expect(screen.getByText('Discordia')).toBeInTheDocument();
     expect(screen.queryByText(/@/)).not.toBeInTheDocument();
+  });
+
+  it('muestra el estado personalizado junto al nombre (CA1)', () => {
+    mocks.usePublicProfile.mockReturnValue({
+      profile: { ...profile, custom_status: 'Programando el TP' },
+      isLoading: false,
+      notFound: false,
+      error: null,
+      reload: vi.fn(),
+    });
+
+    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+
+    expect(screen.getByText('Programando el TP')).toBeInTheDocument();
+  });
+
+  it('muestra el emoji del estado junto al texto (CA1)', () => {
+    mocks.usePublicProfile.mockReturnValue({
+      profile: {
+        ...profile,
+        custom_status: 'Programando el TP',
+        custom_status_emoji: '💻',
+      },
+      isLoading: false,
+      notFound: false,
+      error: null,
+      reload: vi.fn(),
+    });
+
+    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+
+    expect(screen.getByText('💻 Programando el TP')).toBeInTheDocument();
+  });
+
+  it('muestra un estado solo con emoji (CA1)', () => {
+    mocks.usePublicProfile.mockReturnValue({
+      profile: { ...profile, custom_status: null, custom_status_emoji: '🔥' },
+      isLoading: false,
+      notFound: false,
+      error: null,
+      reload: vi.fn(),
+    });
+
+    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+
+    expect(screen.getByText('🔥')).toBeInTheDocument();
+  });
+
+  it('no muestra texto de estado si el usuario no configuro uno (CA2)', () => {
+    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+
+    expect(screen.queryByText(/programando/i)).not.toBeInTheDocument();
+    expect(document.querySelector('.public-profile-custom-status')).toBeNull();
+  });
+
+  it('deja de mostrar el estado cuando se elimina (CA3)', () => {
+    mocks.usePublicProfile.mockReturnValue({
+      profile: { ...profile, custom_status: 'Estado temporal' },
+      isLoading: false,
+      notFound: false,
+      error: null,
+      reload: vi.fn(),
+    });
+
+    const view = render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    expect(screen.getByText('Estado temporal')).toBeInTheDocument();
+
+    mocks.usePublicProfile.mockReturnValue({
+      profile: { ...profile, custom_status: null },
+      isLoading: false,
+      notFound: false,
+      error: null,
+      reload: vi.fn(),
+    });
+    view.rerender(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+
+    expect(screen.queryByText('Estado temporal')).not.toBeInTheDocument();
   });
 
   it('avisa cuando no hay servidores en comun', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { mediaApi } from '@discordia/core';
@@ -6,8 +6,70 @@ import { profileApi } from '@discordia/core';
 import { ApiError } from '@discordia/core';
 import { useAuth } from '@discordia/core';
 import { usePresenceControls } from '@discordia/core';
+import { formatCustomStatus, updateCachedUserProfile } from '@discordia/core';
 import type { PresenceChoice, UserProfile } from '@discordia/core';
 import { PushNotificationsToggle } from './PushNotificationsToggle';
+
+const EmojiPicker = lazy(() =>
+  import('./messaging/EmojiPicker').then((module) => ({
+    default: module.EmojiPicker,
+  })),
+);
+
+interface StatusEmojiPickerProps {
+  onSelect: (emoji: string) => void;
+  onClose: () => void;
+}
+
+/** Selector de emojis para el estado, en un modal centrado. */
+function StatusEmojiPicker({ onSelect, onClose }: StatusEmojiPickerProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog) {
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      // Entornos sin <dialog> nativo (tests/jsdom) igual muestran el contenido.
+      else dialog.setAttribute('open', '');
+    }
+    return () => {
+      if (dialog && typeof dialog.close === 'function') dialog.close();
+    };
+  }, []);
+
+  return (
+    <dialog
+      aria-label="Elegir emoji para el estado"
+      className="modal status-emoji-modal"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      ref={dialogRef}
+    >
+      <div className="status-emoji-modal-header">
+        <span>Elegí un emoji para tu estado</span>
+        <button
+          aria-label="Cerrar selector de emoji"
+          className="public-profile-close"
+          onClick={onClose}
+          type="button"
+        >
+          ×
+        </button>
+      </div>
+      <Suspense
+        fallback={
+          <p className="public-profile-state" role="status">
+            Cargando emojis...
+          </p>
+        }
+      >
+        <EmojiPicker onClose={onClose} onSelect={onSelect} recentEmojis={[]} />
+      </Suspense>
+    </dialog>
+  );
+}
 
 function formatJoinDate(isoDate: string): string {
   const date = new Date(isoDate);
@@ -29,6 +91,9 @@ export function UserProfileMenu() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
+  const [customStatus, setCustomStatus] = useState('');
+  const [customStatusEmoji, setCustomStatusEmoji] = useState<string | null>(null);
+  const [isEmojiPickerOpen, setIsEmojiPickerOpen] = useState(false);
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [avatarRemoved, setAvatarRemoved] = useState(false);
@@ -46,7 +111,8 @@ export function UserProfileMenu() {
       }
     }
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
+      // El dialog del selector de emojis maneja su propio Escape.
+      if (event.key === 'Escape' && !isEmojiPickerOpen) {
         setIsOpen(false);
         setIsEditing(false);
       }
@@ -57,7 +123,7 @@ export function UserProfileMenu() {
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, []);
+  }, [isEmojiPickerOpen]);
 
   useEffect(() => {
     if (!user) return;
@@ -70,6 +136,8 @@ export function UserProfileMenu() {
         setProfile(data);
         setName(data.name);
         setBio(data.bio ?? '');
+        setCustomStatus(data.custom_status ?? '');
+        setCustomStatusEmoji(data.custom_status_emoji ?? null);
       })
       .catch(() => {
         if (active) setName(user.name);
@@ -127,13 +195,24 @@ export function UserProfileMenu() {
         avatar_url = null;
       }
 
+      const custom_status = customStatus.trim() || null;
       const updated = await profileApi.updateMe({
         name: name.trim(),
         bio: bio.trim() || null,
         avatar_url: avatar_url === undefined ? (profile?.avatar_url ?? null) : avatar_url,
+        custom_status,
+        custom_status_emoji: customStatusEmoji,
       });
 
       setProfile(updated);
+      // Las listas de miembros usan la cache de perfiles publicos: si el usuario
+      // ya estaba cacheado, se actualiza en el acto (CA1/CA3).
+      updateCachedUserProfile(updated.id, {
+        name: updated.name,
+        avatar_url: updated.avatar_url,
+        custom_status: updated.custom_status ?? null,
+        custom_status_emoji: updated.custom_status_emoji ?? null,
+      });
       updateUser({ name: updated.name });
       setAvatarFile(null);
       setAvatarPreview(null);
@@ -148,6 +227,15 @@ export function UserProfileMenu() {
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  function startEditing() {
+    setName(profile?.name ?? user?.name ?? '');
+    setBio(profile?.bio ?? '');
+    setCustomStatus(profile?.custom_status ?? '');
+    setCustomStatusEmoji(profile?.custom_status_emoji ?? null);
+    setError(null);
+    setIsEditing(true);
   }
 
   const initial = user.name.charAt(0).toUpperCase();
@@ -193,6 +281,11 @@ export function UserProfileMenu() {
                 )}
                 <div>
                   <p className="user-profile-popover-name">{user.name}</p>
+                  {formatCustomStatus(profile) ? (
+                    <p className="user-profile-popover-status">
+                      {formatCustomStatus(profile)}
+                    </p>
+                  ) : null}
                   <p className="user-profile-popover-email">{user.email}</p>
                   <p className="user-profile-popover-joined">
                     Registrado en {formatJoinDate(profile?.created_at ?? user.created_at)}
@@ -216,7 +309,7 @@ export function UserProfileMenu() {
                   </label>
                 ))}
               </fieldset>
-              <button className="user-profile-edit-button" onClick={() => setIsEditing(true)} type="button">
+              <button className="user-profile-edit-button" onClick={startEditing} type="button">
                 Editar perfil
               </button>
               <PushNotificationsToggle />
@@ -266,10 +359,59 @@ export function UserProfileMenu() {
               <label htmlFor="menu-bio">Descripción</label>
               <textarea id="menu-bio" maxLength={190} onChange={(e) => setBio(e.target.value)} rows={2} value={bio} />
 
+              <label htmlFor="menu-custom-status">Estado personalizado</label>
+              <div className="user-profile-status-row">
+                <button
+                  aria-expanded={isEmojiPickerOpen}
+                  aria-haspopup="dialog"
+                  aria-label={
+                    customStatusEmoji
+                      ? 'Cambiar emoji del estado'
+                      : 'Elegir emoji para el estado'
+                  }
+                  className="user-profile-status-emoji"
+                  onClick={() => setIsEmojiPickerOpen(true)}
+                  type="button"
+                >
+                  <span aria-hidden="true">{customStatusEmoji ?? '😀'}</span>
+                </button>
+                <input
+                  id="menu-custom-status"
+                  maxLength={64}
+                  onChange={(e) => setCustomStatus(e.target.value)}
+                  placeholder="¿Qué estás haciendo?"
+                  type="text"
+                  value={customStatus}
+                />
+                {customStatusEmoji && (
+                  <button
+                    aria-label="Quitar emoji del estado"
+                    className="user-profile-status-emoji-clear"
+                    onClick={() => setCustomStatusEmoji(null)}
+                    type="button"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+              <span className="user-profile-edit-hint">
+                Hasta 64 caracteres. Elegí un emoji y contá qué estás haciendo.
+              </span>
+
               {error && (
                 <span className="form-error" role="alert">
                   {error}
                 </span>
+              )}
+
+              {isEmojiPickerOpen && (
+                <StatusEmojiPicker
+                  onClose={() => setIsEmojiPickerOpen(false)}
+                  onSelect={(emoji) => {
+                    setCustomStatusEmoji(emoji);
+                    setIsEmojiPickerOpen(false);
+                  }}
+                />
               )}
 
               <div className="user-profile-edit-actions">

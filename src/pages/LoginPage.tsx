@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import type { FormEvent } from 'react';
 
+import { GoogleSignInButton } from '../auth/GoogleSignInButton';
+import { useGoogleLogin } from '../auth/useGoogleLogin';
 import { PageShell } from '../components/PageShell';
 import { authApi } from '@discordia/core';
 import { ApiError } from '@discordia/core';
@@ -15,6 +17,8 @@ export function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
+  // CA3: si Google falla, el formulario de email y contraseña sigue disponible.
+  const google = useGoogleLogin();
 
   if (isAuthenticated) {
     return <Navigate to="/app" replace />;
@@ -94,6 +98,18 @@ export function LoginPage() {
           {isSubmitting ? 'Iniciando sesión...' : 'Iniciar sesión'}
         </button>
       </form>
+
+      <div className="auth-divider">o</div>
+      <GoogleSignInButton
+        disabled={google.isSubmitting}
+        onCredential={google.handleCredential}
+        onUnavailable={google.handleUnavailable}
+      />
+      {google.error && (
+        <span className="form-error" role="alert">
+          {google.error}
+        </span>
+      )}
 
       <p className="field-help">
         ¿Necesitas una cuenta? <Link to="/register">Registrarse</Link>

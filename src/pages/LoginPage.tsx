@@ -3,6 +3,11 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import type { FormEvent } from 'react';
 
 import { PageShell } from '../components/PageShell';
+import {
+  INVALID_MFA_CODE_MESSAGE,
+  MFA_TOKEN_INVALID_MESSAGE,
+  retryAfterMessage,
+} from '../components/twoFactorMessages';
 import { ApiError, classifyTwoFactorLoginError, looksLikeRecoveryCode } from '@discordia/core';
 import { useAuth, useTwoFactorLogin } from '@discordia/core';
 
@@ -16,14 +21,6 @@ interface CodeError {
 
 const TOTP_LENGTH = 6;
 const RECOVERY_CODE_MAX_LENGTH = 19; // XXXX-XXXX-XXXX-XXXX
-
-function retryAfterMessage(retryAfterSeconds: number | null): string {
-  if (!retryAfterSeconds || retryAfterSeconds <= 0) {
-    return 'Demasiados intentos. Probá de nuevo en unos minutos.';
-  }
-  const minutes = Math.max(1, Math.ceil(retryAfterSeconds / 60));
-  return `Demasiados intentos. Probá de nuevo en ${minutes} ${minutes === 1 ? 'minuto' : 'minutos'}.`;
-}
 
 export function LoginPage() {
   const [email, setEmail] = useState('');
@@ -94,12 +91,12 @@ export function LoginPage() {
       switch (failure.kind) {
         case 'invalid-code':
           setCodeError({
-            message: 'Código incorrecto o vencido. Probá con el código actual de tu app.',
+            message: INVALID_MFA_CODE_MESSAGE,
             canRetry: false,
           });
           break;
         case 'mfa-token-invalid':
-          backToCredentials('La verificación venció. Ingresá de nuevo.');
+          backToCredentials(MFA_TOKEN_INVALID_MESSAGE);
           break;
         case 'too-many-attempts':
           setCodeError({ message: retryAfterMessage(failure.retryAfterSeconds), canRetry: false });

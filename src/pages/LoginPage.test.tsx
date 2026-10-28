@@ -262,7 +262,9 @@ describe('LoginPage con 2FA', () => {
     expect(
       await screen.findByRole('heading', { name: 'Te damos la bienvenida de nuevo' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent('La verificación venció. Ingresá de nuevo.');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'La verificación ya no es válida. Ingresá tu email y contraseña de nuevo.',
+    );
     expect(screen.getByLabelText('Correo electrónico')).toHaveValue('ana@example.com');
     expect(screen.getByLabelText('Contraseña')).toHaveValue('');
   });

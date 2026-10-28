@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { UserProfileMenu } from './UserProfileMenu';
@@ -68,7 +69,7 @@ describe('UserProfileMenu', () => {
   it('muestra nombre y email en el disparador de entrada, incluso antes de que el fetch del perfil resuelva', async () => {
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
 
     expect(screen.getByText('Ana Perez')).toBeInTheDocument();
     expect(screen.getByText('ana@discordia.com')).toBeInTheDocument();
@@ -81,9 +82,29 @@ describe('UserProfileMenu', () => {
       return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
     });
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
 
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+  });
+
+  it('el link "Seguridad" lleva a /settings/security y cierra el popover', async () => {
+    const user = userEvent.setup();
+    mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
+    render(
+      <MemoryRouter initialEntries={['/app']}>
+        <Routes>
+          <Route path="/app" element={<UserProfileMenu />} />
+          <Route path="/settings/security" element={<h1>Seguridad de la cuenta</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+    const link = await screen.findByRole('link', { name: 'Seguridad' });
+    expect(link).toHaveAttribute('href', '/settings/security');
+    await user.click(link);
+
+    expect(await screen.findByRole('heading', { name: 'Seguridad de la cuenta' })).toBeInTheDocument();
   });
 
   it('al abrir el menu, pide GET /users/me', async () => {
@@ -93,7 +114,7 @@ describe('UserProfileMenu', () => {
       return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
     });
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     expect(global.fetch).toHaveBeenCalled();
@@ -103,7 +124,7 @@ describe('UserProfileMenu', () => {
     const user = userEvent.setup();
     mockFetch(() => jsonResponse({ ...fakeUser, bio: 'Amante del pixel art', avatar_url: null }));
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     expect(await screen.findByText('Amante del pixel art')).toBeInTheDocument();
@@ -113,7 +134,7 @@ describe('UserProfileMenu', () => {
     const user = userEvent.setup();
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
@@ -126,7 +147,7 @@ describe('UserProfileMenu', () => {
       jsonResponse({ ...fakeUser, bio: null, avatar_url: 'http://localhost:9000/x/avatar/a.png' }),
     );
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     const images = await screen.findAllByAltText(/avatar de ana perez/i);
@@ -135,7 +156,7 @@ describe('UserProfileMenu', () => {
 
   it('muestra la inicial del nombre si no hay avatar', async () => {
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
 
     expect(screen.getByText('A')).toBeInTheDocument();
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
@@ -145,7 +166,7 @@ describe('UserProfileMenu', () => {
     const user = userEvent.setup();
     mockFetch(() => jsonResponse({ detail: 'boom' }, 500));
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
@@ -159,7 +180,7 @@ describe('UserProfileMenu', () => {
       return jsonResponse({ detail: 'Servicio no disponible' }, 500);
     });
 
-    const view = render(<UserProfileMenu />);
+    const view = render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
     expect(screen.getAllByText('Ana Perez').length).toBeGreaterThan(0);
@@ -175,7 +196,7 @@ describe('UserProfileMenu', () => {
       jsonResponse({ ...fakeUser, bio: null, avatar_url: null, created_at: '2026-01-15T00:00:00Z' }),
     );
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     expect(await screen.findByText(/registrado en/i)).toBeInTheDocument();
@@ -185,7 +206,7 @@ describe('UserProfileMenu', () => {
     const user = userEvent.setup();
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     expect(await screen.findByRole('button', { name: /editar perfil/i })).toBeInTheDocument();
@@ -202,7 +223,7 @@ describe('UserProfileMenu', () => {
       throw new Error(`fetch no mockeado para ${url}`);
     });
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
     await user.click(await screen.findByRole('button', { name: /editar perfil/i }));
     return user;
@@ -311,7 +332,7 @@ describe('UserProfileMenu', () => {
       }),
     );
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     expect(await screen.findByText('Escuchando musica')).toBeInTheDocument();
@@ -329,7 +350,7 @@ describe('UserProfileMenu', () => {
       }),
     );
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     expect(await screen.findByText('🎧 Escuchando musica')).toBeInTheDocument();
@@ -428,7 +449,7 @@ describe('UserProfileMenu', () => {
       jsonResponse({ ...fakeUser, bio: null, avatar_url: null, custom_status: null }),
     );
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
@@ -507,7 +528,7 @@ describe('UserProfileMenu', () => {
       return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
     });
 
-    render(<FreshMenu />);
+    render(<FreshMenu />, { wrapper: MemoryRouter });
     await testUser.click(screen.getByRole('button', { name: /tu perfil/i }));
     await testUser.click(await screen.findByRole('button', { name: /editar perfil/i }));
     await testUser.clear(screen.getByLabelText(/nombre/i));
@@ -715,6 +736,7 @@ describe('UserProfileMenu', () => {
         <div data-testid="outside">afuera</div>
         <UserProfileMenu />
       </div>,
+      { wrapper: MemoryRouter },
     );
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -727,7 +749,7 @@ describe('UserProfileMenu', () => {
     const user = userEvent.setup();
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
 
-    render(<UserProfileMenu />);
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
 
@@ -761,6 +783,7 @@ describe('UserProfileMenu: estado manual (CA3)', () => {
       <PresenceContext.Provider value={value}>
         <UserProfileMenu />
       </PresenceContext.Provider>,
+      { wrapper: MemoryRouter },
     );
     return setChoice;
   }

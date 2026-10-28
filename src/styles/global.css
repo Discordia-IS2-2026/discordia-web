@@ -2979,6 +2979,39 @@ a {
   background: #4a242a;
 }
 
+.recovery-code-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 16px 0;
+  border: 1px solid #6b5a2e;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #f3dfa8;
+  background: #2a2416;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.recovery-code-notice a {
+  color: #ffe8a3;
+  font-weight: 700;
+}
+
+.recovery-code-notice button {
+  border-radius: 5px;
+  padding: 2px 8px;
+  color: #f3dfa8;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.recovery-code-notice button:hover,
+.recovery-code-notice button:focus-visible {
+  background: #4a3f22;
+}
+
 .server-bans-notice {
   border: 1px solid #2f5a45;
   border-radius: 8px;
@@ -3711,6 +3744,22 @@ a {
 
 .stack .form-error {
   margin: -0.2rem 0 0;
+}
+
+/* Acciones secundarias del login (cambiar el tipo de código, volver). */
+.auth-link-button,
+.stack .auth-link-button {
+  justify-self: start;
+  padding: 0;
+  color: #b8bafc;
+  background: none;
+  font-size: 0.75rem;
+  text-decoration: underline;
+}
+
+.auth-link-button:hover:not(:disabled),
+.auth-link-button:focus-visible {
+  color: #d7d8ff;
 }
 
 .stack input {

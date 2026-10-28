@@ -61,10 +61,17 @@ export {
 export { AuthContext } from './auth/AuthContext';
 export { AuthProvider } from './auth/AuthProvider';
 export { useAuth } from './auth/useAuth';
+export { useTwoFactorLogin } from './auth/useTwoFactorLogin';
+export {
+  classifyTwoFactorLoginError,
+  looksLikeRecoveryCode,
+} from './auth/twoFactorErrors';
+export type { TwoFactorLoginError } from './auth/twoFactorErrors';
 
 // Cliente HTTP + APIs.
 export { apiClient, ApiError, setUnauthorizedHandler } from './api/client';
-export { authApi } from './api/auth';
+export { authApi, isMfaChallenge, MfaRequiredError, MFA_REQUIRED_MESSAGE } from './api/auth';
+export { twoFactorApi } from './api/twoFactor';
 export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
 export {

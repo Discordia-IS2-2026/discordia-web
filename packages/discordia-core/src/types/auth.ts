@@ -48,3 +48,34 @@ export interface ResetPasswordInput {
   new_password: string;
   new_password_confirmation: string;
 }
+
+// Login con Google.
+
+export interface GoogleLoginInput {
+  /** ID token que devuelve Google Identity Services (web) o Google Sign-In (Android). */
+  id_token: string;
+}
+
+/** Primer login con Google sin cuenta: falta elegir el nombre de usuario. */
+export interface GoogleUsernameRequired {
+  status: 'username_required';
+  /** Token corto (15 min) que habilita `/auth/google/complete`. */
+  signup_token: string;
+  email: string;
+  suggested_name: string;
+  avatar_url: string | null;
+}
+
+export type GoogleLoginResult =
+  | { status: 'authenticated'; session: AuthSession }
+  | GoogleUsernameRequired;
+
+export interface GoogleUsernameInput {
+  signup_token: string;
+  name: string;
+}
+
+export interface UsernameAvailability {
+  name: string;
+  available: boolean;
+}

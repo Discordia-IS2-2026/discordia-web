@@ -1,18 +1,42 @@
 /** suspended: el staff bloqueó el servidor; sus endpoints responden 403 hasta que lo reactive. */
 export type ServerStatus = 'active' | 'suspended';
 
+/** Mismo límite que discordia-servers para el nombre del servidor (sin espacios externos). */
+export const SERVER_NAME_MAX_LENGTH = 100;
+
 export interface ServerSummary {
   id: string;
   name: string;
   iconUrl: string | null;
+  /**
+   * Banner de la cabecera (SCRUM-53). discordia-servers siempre lo manda (null = sin
+   * banner); opcional para tolerar un backend anterior.
+   */
+  bannerUrl?: string | null;
   ownerId: string;
   /** GET /servers/me siempre lo manda; ausente (p. ej. al crear) equivale a active. */
   status?: ServerStatus;
+  /**
+   * Server.updatedAt de la última versión conocida. GET /servers/me no lo manda; lo
+   * completan la respuesta del PATCH y el evento server.updated, y sirve para
+   * descartar avisos más viejos (ver applyServerUpdate).
+   */
+  updatedAt?: string;
 }
 
 export interface Server extends ServerSummary {
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * PATCH /servers/{serverId}: solo los campos que cambian (al menos uno). null en
+ * iconUrl o bannerUrl quita la imagen. Las URLs tienen que venir de discordia-media.
+ */
+export interface UpdateServerInput {
+  name?: string;
+  iconUrl?: string | null;
+  bannerUrl?: string | null;
 }
 
 export interface ServerListResponse {

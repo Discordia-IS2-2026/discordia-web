@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import type { PropsWithChildren } from 'react';
 
 import { AuthContext } from '../auth/AuthContext';
@@ -7,11 +8,13 @@ import { removeStoredSession, storeSession } from '../auth/authStorage';
 import { UnreadProvider } from './UnreadProvider';
 import { useUnread } from './useUnread';
 import { useMembershipEvents } from './useMembershipEvents';
+import { useServerUpdates } from '../servers/serverUpdates';
 import type { MembershipEventListeners } from './MembershipEventsContext';
 import type { NotificationsSocket } from './notificationsSocket';
 import type { UnreadProviderProps } from './UnreadProvider';
 import type { AuthContextValue, RegisteredUser } from '../types/auth';
 import type { ReadStatesResponse } from '../types/readState';
+import type { ServerSummary } from '../types/server';
 
 const user: RegisteredUser = {
   id: 'me',
@@ -582,6 +585,91 @@ describe('UnreadProvider', () => {
 
       expect(onServerReactivated).toHaveBeenCalledWith({ serverId: 's1' });
       await waitFor(() => expect(text('servers')).toBe('s1'));
+    });
+
+    it('server.updated notifies valid snapshots without touching the unread state', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse]);
+      const onServerUpdated = vi.fn();
+      renderWithMembership({ api, createSocket }, { onServerUpdated });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      const event = {
+        serverId: 's1',
+        name: 'Renamed',
+        iconUrl: null,
+        bannerUrl: 'https://media.test/discordia-media/server_banner/b.webp',
+        updatedAt: at(5),
+      };
+      sockets[0]!.emit('server.updated', event);
+      for (const malformed of [
+        {},
+        { ...event, name: 3 },
+        { ...event, iconUrl: undefined },
+        { ...event, bannerUrl: 7 },
+        { ...event, updatedAt: 'yesterday' },
+      ])
+        sockets[0]!.emit('server.updated', malformed);
+
+      expect(onServerUpdated).toHaveBeenCalledTimes(1);
+      expect(onServerUpdated).toHaveBeenCalledWith(event);
+      expect(text('servers')).toBe('s1');
+      expect(list).toHaveBeenCalledTimes(1);
+    });
+
+    it('useServerUpdates keeps a server list current from server.updated', async () => {
+      const { api, createSocket, sockets } = setup([{ servers: [] }]);
+      const initial: ServerSummary[] = [
+        { id: 's1', name: 'First', iconUrl: null, ownerId: 'me' },
+        { id: 's2', name: 'Second', iconUrl: null, ownerId: 'me' },
+      ];
+      function ServerList() {
+        const [servers, setServers] = useState(initial);
+        useServerUpdates(setServers);
+        return (
+          <span data-testid="server-list">
+            {servers.map((server) => `${server.id}:${server.name}:${server.bannerUrl ?? '-'}`).join(',')}
+          </span>
+        );
+      }
+      render(
+        <AuthContext.Provider
+          value={{
+            ...auth,
+            isAuthenticated: true,
+            login: vi.fn(),
+            logout: vi.fn(),
+            updateUser: vi.fn(),
+          }}
+        >
+          <UnreadProvider api={api} createSocket={createSocket}>
+            <ServerList />
+          </UnreadProvider>
+        </AuthContext.Provider>,
+      );
+      await waitFor(() => expect(sockets).toHaveLength(1));
+      const update = (name: string, minute: number, serverId = 's1') => ({
+        serverId,
+        name,
+        iconUrl: null,
+        bannerUrl: 'banner.png',
+        updatedAt: at(minute),
+      });
+
+      sockets[0]!.emit('server.updated', update('Newest', 10));
+      expect(screen.getByTestId('server-list').textContent).toBe(
+        's1:Newest:banner.png,s2:Second:-',
+      );
+      // Más viejo o igual que el aplicado: se ignora. Un servidor que no está, también.
+      sockets[0]!.emit('server.updated', update('Stale', 9));
+      sockets[0]!.emit('server.updated', update('Same time', 10));
+      sockets[0]!.emit('server.updated', update('Elsewhere', 11, 's3'));
+      expect(screen.getByTestId('server-list').textContent).toBe(
+        's1:Newest:banner.png,s2:Second:-',
+      );
+      sockets[0]!.emit('server.updated', update('Later', 11));
+      expect(screen.getByTestId('server-list').textContent).toBe(
+        's1:Later:banner.png,s2:Second:-',
+      );
     });
 
     it('member.removed notifies without touching the unread state', async () => {

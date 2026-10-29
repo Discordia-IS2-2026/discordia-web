@@ -8,6 +8,7 @@ import type {
   VisibleChannel,
   CreateChannelInput,
   CreateServerInput,
+  UpdateServerInput,
   DefaultPermissions,
   LeaveServerResponse,
   Server,
@@ -215,6 +216,12 @@ export const serversApi = {
   create: (input: CreateServerInput) =>
     apiClient.post<Server>('/servers', input, {
       headers: getAuthHeaders(),
+    }),
+  /** Edita nombre, ícono o banner (owner o ADMINISTRATOR). Devuelve el servidor vigente. */
+  update: (serverId: string, input: UpdateServerInput, signal?: AbortSignal) =>
+    apiClient.patch<Server>(`/servers/${encodeURIComponent(serverId)}`, input, {
+      headers: getAuthHeaders(),
+      signal,
     }),
   listChannels: async (serverId: string, signal?: AbortSignal): Promise<VisibleChannel[]> => {
     const channels = await apiClient.get<Channel[]>(

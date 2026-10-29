@@ -35,3 +35,16 @@ export interface ServerReactivatedEvent {
 export interface ServerDeletedEvent {
   serverId: string;
 }
+
+/**
+ * Socket de notificaciones (room server:{id}): el owner o un administrador editó el
+ * servidor. Trae el estado vigente completo; null en iconUrl o bannerUrl = sin imagen.
+ */
+export interface ServerUpdatedEvent {
+  serverId: string;
+  name: string;
+  iconUrl: string | null;
+  bannerUrl: string | null;
+  /** Server.updatedAt (ISO 8601): ordena las ediciones. */
+  updatedAt: string;
+}

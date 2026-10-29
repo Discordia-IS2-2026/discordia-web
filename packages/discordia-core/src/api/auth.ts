@@ -2,6 +2,9 @@ import { ApiError, apiClient } from './client';
 import type {
   AuthSession,
   ForgotPasswordInput,
+  GoogleLoginInput,
+  GoogleLoginResult,
+  GoogleUsernameInput,
   LoginInput,
   LoginResponse,
   MessageResponse,
@@ -10,6 +13,7 @@ import type {
   ResetPasswordInput,
   TwoFactorLoginInput,
   TwoFactorLoginSession,
+  UsernameAvailability,
 } from '../types/auth';
 
 export const MFA_REQUIRED_MESSAGE =
@@ -55,6 +59,11 @@ export const authApi = {
       { refresh_token: session.refresh_token },
       { headers: { Authorization: `Bearer ${session.access_token}` } },
     ),
+  google: (input: GoogleLoginInput) => apiClient.post<GoogleLoginResult>('/auth/google', input),
+  googleUsernameCheck: (input: GoogleUsernameInput) =>
+    apiClient.post<UsernameAvailability>('/auth/google/username-check', input),
+  googleComplete: (input: GoogleUsernameInput) =>
+    apiClient.post<AuthSession>('/auth/google/complete', input),
   forgotPassword: (input: ForgotPasswordInput) =>
     apiClient.post<MessageResponse>('/auth/password/forgot', input),
   resetPassword: (input: ResetPasswordInput) =>

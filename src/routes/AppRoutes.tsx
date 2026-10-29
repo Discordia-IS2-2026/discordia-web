@@ -5,6 +5,7 @@ import { ProtectedRoute } from '../components/ProtectedRoute';
 import { useAuth } from '@discordia/core';
 import { AccountSecurityPage } from '../pages/AccountSecurityPage';
 import { AppPage } from '../pages/AppPage';
+import { ChooseUsernamePage } from '../pages/ChooseUsernamePage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { InvitePage } from '../pages/InvitePage';
 import { LoginPage } from '../pages/LoginPage';
@@ -29,6 +30,8 @@ export function AppRoutes() {
       <Route path="register" element={<RegisterPage />} />
       <Route path="forgot-password" element={<ForgotPasswordPage />} />
       <Route path="reset-password" element={<ResetPasswordPage />} />
+      {/* Primer login con Google: elegir el nombre de usuario antes de crear la cuenta. */}
+      <Route path="welcome/username" element={<ChooseUsernamePage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="app" element={<AppPage />} />

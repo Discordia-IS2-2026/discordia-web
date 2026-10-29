@@ -67,6 +67,13 @@ export {
   looksLikeRecoveryCode,
 } from './auth/twoFactorErrors';
 export type { TwoFactorLoginError } from './auth/twoFactorErrors';
+export {
+  GOOGLE_UNAVAILABLE_MESSAGE,
+  googleAuthErrorMessage,
+  isIdentityProviderUnavailable,
+} from './auth/googleAuth';
+export { useUsernameAvailability } from './auth/useUsernameAvailability';
+export type { UsernameAvailabilityState } from './auth/useUsernameAvailability';
 
 // Cliente HTTP + APIs.
 export { apiClient, ApiError, setUnauthorizedHandler } from './api/client';

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '../components/AppShell';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { useAuth } from '@discordia/core';
+import { AccountSecurityPage } from '../pages/AccountSecurityPage';
 import { AppPage } from '../pages/AppPage';
 import { ChooseUsernamePage } from '../pages/ChooseUsernamePage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
@@ -13,6 +14,7 @@ import { RegisterPage } from '../pages/RegisterPage';
 import { ResetPasswordPage } from '../pages/ResetPasswordPage';
 import { ServerPage } from '../pages/ServerPage';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
+import { ACCOUNT_SECURITY_PATH } from './paths';
 
 function HomeRedirect() {
   const { isAuthenticated } = useAuth();
@@ -39,6 +41,7 @@ export function AppRoutes() {
           <Route path="invite/:code" element={<InvitePage />} />
           <Route path="servers/:serverId" element={<ServerPage />} />
           <Route path="servers/:serverId/channels/:channelId" element={<ServerPage />} />
+          <Route path={ACCOUNT_SECURITY_PATH.slice(1)} element={<AccountSecurityPage />} />
         </Route>
       </Route>
       <Route path="*" element={<NotFoundPage />} />

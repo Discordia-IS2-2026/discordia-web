@@ -17,15 +17,44 @@ interface RequestOptions extends Omit<RequestInit, 'body'> {
   body?: unknown;
 }
 
+const PROBLEM_TYPE_PREFIX = 'https://api.discordia.com/problems/';
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status: number,
     public readonly body: ApiErrorBody | null,
+    /** Segundos del header Retry-After (429), o null si no vino. */
+    public readonly retryAfterSeconds: number | null = null,
   ) {
     super(message);
     this.name = 'ApiError';
   }
+
+  /** Slug del `type` problem+json (ej: "invalid-mfa-code"), o null si no tiene. */
+  get problemType(): string | null {
+    const type = this.body?.type;
+    if (typeof type !== 'string' || !type.startsWith(PROBLEM_TYPE_PREFIX)) {
+      return null;
+    }
+    return type.slice(PROBLEM_TYPE_PREFIX.length) || null;
+  }
+}
+
+// Retry-After puede venir en segundos o como fecha HTTP.
+function parseRetryAfter(value: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) {
+    return Number(trimmed);
+  }
+  const date = Date.parse(trimmed);
+  if (Number.isNaN(date)) {
+    return null;
+  }
+  return Math.max(0, Math.ceil((date - Date.now()) / 1000));
 }
 
 type UnauthorizedHandler = () => void;
@@ -152,7 +181,12 @@ async function request<T>(
       unauthorizedHandler?.();
     }
 
-    throw new ApiError(message, response.status, errorBody);
+    throw new ApiError(
+      message,
+      response.status,
+      errorBody,
+      parseRetryAfter(response.headers.get('Retry-After')),
+    );
   }
 
   return responseBody as T;

@@ -46,6 +46,7 @@ import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MembersSidebar } from './MembersSidebar';
 import { MentionToaster } from './MentionToaster';
+import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { PublicProfileModal } from './PublicProfileModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
@@ -557,6 +558,7 @@ function AppShellContent() {
       />
       <main className="app-content">
         <CameraGrid />
+        <RecoveryCodeNotice />
         {membershipNotice && (
           <div className="membership-notice" role="status">
             <span>{membershipNotice}</span>

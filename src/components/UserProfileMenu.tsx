@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 
 import { mediaApi } from '@discordia/core';
 import { profileApi } from '@discordia/core';
@@ -9,6 +10,7 @@ import { usePresenceControls } from '@discordia/core';
 import { formatCustomStatus, updateCachedUserProfile } from '@discordia/core';
 import type { PresenceChoice, UserProfile } from '@discordia/core';
 import { PushNotificationsToggle } from './PushNotificationsToggle';
+import { ACCOUNT_SECURITY_PATH } from '../routes/paths';
 
 const EmojiPicker = lazy(() =>
   import('./messaging/EmojiPicker').then((module) => ({
@@ -312,6 +314,13 @@ export function UserProfileMenu() {
               <button className="user-profile-edit-button" onClick={startEditing} type="button">
                 Editar perfil
               </button>
+              <Link
+                className="user-profile-edit-button user-profile-security-link"
+                onClick={() => setIsOpen(false)}
+                to={ACCOUNT_SECURITY_PATH}
+              >
+                Seguridad
+              </Link>
               <PushNotificationsToggle />
             </>
           ) : (

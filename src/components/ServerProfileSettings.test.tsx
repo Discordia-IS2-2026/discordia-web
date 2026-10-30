@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,7 +11,41 @@ const mocks = vi.hoisted(() => ({
   getDefaultPermissions: vi.fn(),
   update: vi.fn(),
   uploadImage: vi.fn(),
+  cropImage: vi.fn(),
+  // Lo que "elige" el usuario en el recortador (croppedAreaPixels).
+  cropArea: { x: 10, y: 20, width: 300, height: 300 },
 }));
+
+// react-easy-crop necesita layout real (jsdom no mide): un recortador falso que
+// muestra lo que recibió y entrega un recorte apenas monta, como al cargar la imagen.
+vi.mock('react-easy-crop', async () => {
+  const { useEffect } = await import('react');
+  function FakeCropper(props: {
+    aspect: number;
+    cropShape: string;
+    image: string;
+    zoom: number;
+    onCropComplete?: (area: unknown, pixels: unknown) => void;
+  }) {
+    useEffect(() => {
+      props.onCropComplete?.({ x: 0, y: 0, width: 100, height: 100 }, mocks.cropArea);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return (
+      <div
+        data-aspect={props.aspect}
+        data-image={props.image}
+        data-shape={props.cropShape}
+        data-testid="cropper"
+        data-zoom={props.zoom}
+      />
+    );
+  }
+  return { default: FakeCropper };
+});
+
+// canvas no existe en jsdom: el recorte se prueba aparte (cropImage.test.ts).
+vi.mock('./cropImage', () => ({ cropImage: mocks.cropImage }));
 
 vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
@@ -58,6 +92,21 @@ const imageFile = (type: string, size = 1024, name = 'image') => {
 const pick = (field: 'icon' | 'banner', file: File) =>
   fireEvent.change(screen.getByTestId(`server-${field}-input`), { target: { files: [file] } });
 
+const cropTitle = { icon: 'Recortar ícono', banner: 'Recortar banner' } as const;
+const cropDialog = (field: 'icon' | 'banner') =>
+  screen.findByRole('dialog', { name: cropTitle[field] });
+
+/** Elige el archivo y confirma el recorte, como el usuario. */
+const pickAndApply = async (field: 'icon' | 'banner', file: File) => {
+  pick(field, file);
+  const dialog = await cropDialog(field);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Aplicar' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: cropTitle[field] })).toBeNull());
+};
+
+/** Lo que devuelve el recorte: WebP chico, con nombre propio por imagen. */
+const croppedFile = (name: string, size = 1000) => imageFile('image/webp', size, name);
+
 const renderModal = (server: ServerSummary = baseServer, canManage = true) => {
   mocks.getDefaultPermissions.mockResolvedValue(permissions(canManage));
   const onServerSaved = vi.fn();
@@ -80,6 +129,11 @@ beforeEach(() => {
   mocks.getDefaultPermissions.mockReset();
   mocks.update.mockReset();
   mocks.uploadImage.mockReset();
+  mocks.cropImage
+    .mockReset()
+    .mockImplementation(async (_src: string, _area: unknown, output: { name: string }) =>
+      croppedFile(output.name),
+    );
   HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
   });
@@ -119,24 +173,26 @@ describe('ServerProfileSettings: información del servidor (SCRUM-53)', () => {
     const input = await nameInput();
     await user.clear(input);
     await user.type(input, '  Nuevo nombre ');
-    const icon = imageFile('image/png', 2048, 'icon');
-    const banner = imageFile('image/webp', 4096, 'banner');
-    pick('icon', icon);
-    pick('banner', banner);
+    await pickAndApply('icon', imageFile('image/png', 2048, 'icon'));
+    await pickAndApply('banner', imageFile('image/jpeg', 4096, 'banner'));
+    // object URLs: 1 y 3 son los originales (recortador), 2 y 4 los recortes.
     expect(screen.getByRole('img', { name: 'Ícono de Nuevo nombre' })).toHaveAttribute(
       'src',
-      'blob:preview-1',
+      'blob:preview-2',
     );
     expect(screen.getByRole('img', { name: 'Banner de Nuevo nombre' })).toHaveAttribute(
       'src',
-      'blob:preview-2',
+      'blob:preview-4',
     );
     await user.click(saveButton());
 
     expect(await screen.findByText('Cambios guardados.')).toBeVisible();
+    const [croppedIcon, croppedBanner] = await Promise.all(
+      mocks.cropImage.mock.results.map((result) => result.value as Promise<File>),
+    );
     expect(mocks.uploadImage.mock.calls).toEqual([
-      ['server_icon', { contentType: 'image/png', sizeBytes: 2048 }, icon],
-      ['server_banner', { contentType: 'image/webp', sizeBytes: 4096 }, banner],
+      ['server_icon', { contentType: 'image/webp', sizeBytes: 1000 }, croppedIcon],
+      ['server_banner', { contentType: 'image/webp', sizeBytes: 1000 }, croppedBanner],
     ]);
     expect(mocks.update).toHaveBeenCalledWith(baseServer.id, {
       name: 'Nuevo nombre',
@@ -185,7 +241,7 @@ describe('ServerProfileSettings: información del servidor (SCRUM-53)', () => {
     );
   });
 
-  it('rejects a wrong format or a file over 5 MB before uploading, with its own message', async () => {
+  it('a wrong format is rejected when picking it and does not open the cropper', async () => {
     renderModal();
     await nameInput();
 
@@ -193,13 +249,111 @@ describe('ServerProfileSettings: información del servidor (SCRUM-53)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'El ícono tiene que ser una imagen JPEG, PNG o WebP de hasta 5 MB.',
     );
-    pick('banner', imageFile('image/png', 5 * 1024 * 1024 + 1));
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/server_icon/);
+    pick('banner', imageFile('application/pdf'));
     expect(screen.getByRole('alert')).toHaveTextContent(
       'El banner tiene que ser una imagen JPEG, PNG o WebP de hasta 5 MB.',
     );
-    expect(screen.getByRole('alert')).not.toHaveTextContent(/server_(icon|banner)/);
+    expect(screen.queryByRole('dialog', { name: /Recortar/ })).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
     expect(saveButton()).toBeDisabled();
-    expect(mocks.uploadImage).not.toHaveBeenCalled();
+  });
+
+  it('the size limit applies to the cropped image, not to the original', async () => {
+    renderModal();
+    await nameInput();
+
+    // Una foto de 12 MB del celular pasa: el recorte la achica.
+    await pickAndApply('banner', imageFile('image/jpeg', 12 * 1024 * 1024));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Banner de Discordia' })).toHaveAttribute(
+      'src',
+      'blob:preview-2',
+    );
+
+    // Si aun recortada supera 5 MB, se avisa y no se usa.
+    mocks.cropImage.mockResolvedValueOnce(croppedFile('server-icon', 5 * 1024 * 1024 + 1));
+    await pickAndApply('icon', imageFile('image/png'));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'El ícono tiene que ser una imagen JPEG, PNG o WebP de hasta 5 MB.',
+    );
+    expect(screen.queryByRole('img', { name: 'Ícono de Discordia' })).toBeNull();
+  });
+
+  it.each([
+    ['icon', 'Recortar ícono', 1, 'round', { maxWidth: 512, maxHeight: 512, name: 'server-icon' }],
+    [
+      'banner',
+      'Recortar banner',
+      16 / 9,
+      'rect',
+      { maxWidth: 1600, maxHeight: 900, name: 'server-banner' },
+    ],
+  ] as const)(
+    'picking a %s opens the cropper with its aspect and shape, and Aplicar uses the crop',
+    async (field, title, aspect, shape, output) => {
+      renderModal();
+      await nameInput();
+      pick(field, imageFile('image/png'));
+
+      const dialog = await screen.findByRole('dialog', { name: title });
+      const cropper = within(dialog).getByTestId('cropper');
+      expect(Number(cropper.dataset.aspect)).toBeCloseTo(aspect);
+      expect(cropper.dataset.shape).toBe(shape);
+      expect(cropper.dataset.image).toBe('blob:preview-1');
+      expect(within(dialog).getByRole('slider', { name: 'Zoom' })).toHaveFocus();
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Aplicar' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: title })).toBeNull());
+      expect(mocks.cropImage).toHaveBeenCalledWith('blob:preview-1', mocks.cropArea, output);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1');
+      const label = field === 'icon' ? 'Ícono de Discordia' : 'Banner de Discordia';
+      expect(screen.getByRole('img', { name: label })).toHaveAttribute('src', 'blob:preview-2');
+      expect(saveButton()).toBeEnabled();
+    },
+  );
+
+  it('Cancelar (or Escape) closes the cropper without touching the form', async () => {
+    renderModal({ ...baseServer, bannerUrl: `${MEDIA}/server_banner/old.png` });
+    await nameInput();
+
+    pick('banner', imageFile('image/png'));
+    fireEvent.click(within(await cropDialog('banner')).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Recortar banner' })).toBeNull(),
+    );
+
+    pick('icon', imageFile('image/png'));
+    fireEvent(await cropDialog('icon'), new Event('cancel', { cancelable: true }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Recortar ícono' })).toBeNull(),
+    );
+
+    // El modal de ajustes sigue abierto y el formulario, como estaba.
+    expect(screen.getByRole('dialog', { name: 'Ajustes del servidor' })).toBeVisible();
+    expect(screen.getByRole('img', { name: 'Banner de Discordia' })).toHaveAttribute(
+      'src',
+      `${MEDIA}/server_banner/old.png`,
+    );
+    expect(screen.queryByRole('img', { name: 'Ícono de Discordia' })).toBeNull();
+    expect(saveButton()).toBeDisabled();
+    expect(mocks.cropImage).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-1');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview-2');
+  });
+
+  it('a crop that cannot be processed explains it and keeps the form', async () => {
+    mocks.cropImage.mockRejectedValueOnce(new Error('canvas not supported'));
+    renderModal();
+    await nameInput();
+
+    await pickAndApply('icon', imageFile('image/png'));
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'No pudimos procesar la imagen. Probá con otra.',
+    );
+    expect(saveButton()).toBeDisabled();
   });
 
   it('validates the name like the backend: 1 to 100 characters', async () => {
@@ -301,7 +455,7 @@ describe('ServerProfileSettings: información del servidor (SCRUM-53)', () => {
     );
     renderModal();
     await nameInput();
-    pick('banner', imageFile('image/png'));
+    await pickAndApply('banner', imageFile('image/png'));
     await user.click(saveButton());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -321,7 +475,7 @@ describe('ServerProfileSettings: información del servidor (SCRUM-53)', () => {
       .mockResolvedValueOnce(saved({ iconUrl: `${MEDIA}/server_icon/new.png` }));
     const { onServerSaved } = renderModal();
     await nameInput();
-    pick('icon', imageFile('image/jpeg'));
+    await pickAndApply('icon', imageFile('image/jpeg'));
     await user.click(saveButton());
 
     expect(await screen.findByRole('alert')).toHaveTextContent(

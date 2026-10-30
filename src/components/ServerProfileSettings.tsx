@@ -9,6 +9,9 @@ import {
   serversApi,
 } from '@discordia/core';
 import type { Server, ServerSummary, UpdateServerInput } from '@discordia/core';
+import { cropImage } from './cropImage';
+import type { CropArea, CropOutput } from './cropImage';
+import { ImageCropDialog } from './ImageCropDialog';
 import { SERVER_IMAGE_RULE_MESSAGES, describeServerSettingsError } from './serverSettingsErrors';
 import type { ServerImageField as ImageField, ServerSettingsError } from './serverSettingsErrors';
 
@@ -28,6 +31,27 @@ const PURPOSE: Record<ImageField, ImagePurpose> = {
   iconUrl: 'server_icon',
   bannerUrl: 'server_banner',
 };
+
+/** Recortador por imagen: el ícono como en el rail (1:1, redondo); el banner 16:9. */
+const CROP: Record<
+  ImageField,
+  { aspect: number; shape: 'round' | 'rect'; title: string; output: CropOutput }
+> = {
+  iconUrl: {
+    aspect: 1,
+    shape: 'round',
+    title: 'Recortar ícono',
+    output: { maxWidth: 512, maxHeight: 512, name: 'server-icon' },
+  },
+  bannerUrl: {
+    aspect: 16 / 9,
+    shape: 'rect',
+    title: 'Recortar banner',
+    output: { maxWidth: 1600, maxHeight: 900, name: 'server-banner' },
+  },
+};
+
+const CROP_FAILED_MESSAGE = 'No pudimos procesar la imagen. Probá con otra.';
 
 function nameProblem(name: string): string | null {
   const trimmed = name.trim();
@@ -83,12 +107,23 @@ export function ServerProfileSettings({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<ServerSettingsError | null>(null);
   const [saved, setSaved] = useState(false);
+  // Imagen elegida que todavía se está recortando (object URL del original).
+  const [cropping, setCropping] = useState<{ field: ImageField; src: string } | null>(null);
   const iconInput = useRef<HTMLInputElement>(null);
   const bannerInput = useRef<HTMLInputElement>(null);
   const imagesRef = useRef(images);
   imagesRef.current = images;
 
-  useEffect(() => () => Object.values(imagesRef.current).forEach(revokePreview), []);
+  const croppingRef = useRef(cropping);
+  croppingRef.current = cropping;
+
+  useEffect(
+    () => () => {
+      Object.values(imagesRef.current).forEach(revokePreview);
+      if (croppingRef.current) URL.revokeObjectURL(croppingRef.current.src);
+    },
+    [],
+  );
 
   const name = nameDraft ?? server.name;
   const nameError = nameDraft === null ? null : nameProblem(nameDraft);
@@ -112,16 +147,40 @@ export function ServerProfileSettings({
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    const problem = mediaUploadProblem(PURPOSE[field], {
-      contentType: file.type,
-      sizeBytes: file.size,
-    });
-    if (problem) {
+    // El formato se valida antes de recortar; el tamaño, sobre la imagen ya recortada
+    // (así una foto grande del celular pasa después de achicarla).
+    if (!MEDIA_IMAGE_RULES[PURPOSE[field]].types.includes(file.type)) {
       setError({ message: SERVER_IMAGE_RULE_MESSAGES[field], retryable: false });
       return;
     }
     setError(null);
-    setImage(field, { kind: 'file', file, preview: createPreview(file) });
+    setCropping({ field, src: URL.createObjectURL(file) });
+  };
+
+  const closeCropper = () => {
+    if (cropping) URL.revokeObjectURL(cropping.src);
+    setCropping(null);
+  };
+
+  const applyCrop = async (area: CropArea) => {
+    if (!cropping) return;
+    const { field, src } = cropping;
+    try {
+      const file = await cropImage(src, area, CROP[field].output);
+      const tooBig = mediaUploadProblem(PURPOSE[field], {
+        contentType: file.type,
+        sizeBytes: file.size,
+      });
+      if (tooBig) {
+        setError({ message: SERVER_IMAGE_RULE_MESSAGES[field], retryable: false });
+      } else {
+        setError(null);
+        setImage(field, { kind: 'file', file, preview: createPreview(file) });
+      }
+    } catch {
+      setError({ message: CROP_FAILED_MESSAGE, retryable: false });
+    }
+    closeCropper();
   };
 
   const discard = () => {
@@ -351,6 +410,17 @@ export function ServerProfileSettings({
           </button>
         </div>
       </form>
+      {cropping && (
+        <ImageCropDialog
+          aspect={CROP[cropping.field].aspect}
+          description="Arrastrá la imagen para encuadrarla y usá el zoom para acercarla."
+          imageSrc={cropping.src}
+          onApply={applyCrop}
+          onCancel={closeCropper}
+          shape={CROP[cropping.field].shape}
+          title={CROP[cropping.field].title}
+        />
+      )}
     </section>
   );
 }

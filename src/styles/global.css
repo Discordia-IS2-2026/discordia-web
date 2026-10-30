@@ -6917,3 +6917,40 @@ code {
   justify-content: space-between;
   gap: 8px;
 }
+
+/* Recortador de ícono y banner (ImageCropDialog), sobre el modal de ajustes. */
+.modal.image-crop-dialog {
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  margin: auto;
+  color: #f2f3f5;
+}
+
+.image-crop-dialog::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.image-crop-area {
+  position: relative;
+  height: min(340px, 55vh);
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0e1014;
+}
+
+.image-crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  color: #b9bdc8;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.image-crop-zoom input {
+  flex: 1;
+  accent-color: #6d72e7;
+}

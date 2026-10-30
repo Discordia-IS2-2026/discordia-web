@@ -6766,3 +6766,191 @@ code {
     padding: 1.75rem 1.25rem 1.5rem;
   }
 }
+
+/* SCRUM-53: banner del servidor en la cabecera de la barra de canales, como en
+   Discord. La imagen ocupa la cabecera y el nombre queda encima, abajo, sobre un
+   degradado para que se lea con cualquier imagen. */
+.sidebar-title-with-banner {
+  position: relative;
+  flex-basis: 136px;
+  align-items: flex-end;
+  padding-bottom: 12px;
+  overflow: hidden;
+  border-bottom-color: transparent;
+}
+
+.sidebar-banner {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sidebar-banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sidebar-banner::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0%) 35%, rgb(10 11 15 / 82%) 100%);
+  content: '';
+}
+
+.sidebar-title-with-banner > :not(.sidebar-banner) {
+  position: relative;
+  z-index: 1;
+}
+
+.sidebar-title-with-banner strong {
+  color: #fff;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 70%);
+}
+
+.sidebar-title-with-banner .sidebar-kicker {
+  color: #d5d8e2;
+}
+
+.sidebar-title-with-banner.sidebar-title-button:hover .sidebar-banner::after,
+.sidebar-title-with-banner.sidebar-title-button:focus-visible .sidebar-banner::after {
+  background: linear-gradient(180deg, rgb(0 0 0 / 15%) 20%, rgb(10 11 15 / 88%) 100%);
+}
+
+.sidebar-title-with-banner.sidebar-title-button:focus-visible {
+  outline: 2px solid #6d72e7;
+  outline-offset: -2px;
+}
+
+/* Cards de la home: el banner como portada y el ícono en el avatar. */
+.server-card-cover {
+  overflow: hidden;
+}
+
+.server-card-cover img,
+.server-card-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.server-card-avatar img {
+  border-radius: 12px;
+}
+
+/* Ajustes del servidor: Información del servidor. */
+.server-profile-form {
+  display: grid;
+  gap: 8px;
+}
+
+.server-profile-form > label,
+.server-profile-label {
+  color: #b9bdc8;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.server-profile-counter {
+  margin: 0;
+  font-size: 0.72rem;
+}
+
+.server-profile-image {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.server-profile-image-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.server-profile-image-actions,
+.server-profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.server-profile-actions {
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.server-profile-icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  place-items: center;
+  border-radius: 18px;
+  background: #333747;
+  font-weight: 800;
+  object-fit: cover;
+}
+
+.server-profile-banner {
+  width: 100%;
+  aspect-ratio: 17 / 6;
+  border-radius: 10px;
+  background: #22252c;
+  object-fit: cover;
+}
+
+.server-profile-banner-empty {
+  display: grid;
+  place-items: center;
+  border: 1px dashed #3a3e4a;
+  color: #7f8491;
+  font-size: 0.78rem;
+}
+
+.server-profile-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Recortador de ícono y banner (ImageCropDialog), sobre el modal de ajustes. */
+.modal.image-crop-dialog {
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  margin: auto;
+  color: #f2f3f5;
+}
+
+.image-crop-dialog::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.image-crop-area {
+  position: relative;
+  height: min(340px, 55vh);
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0e1014;
+}
+
+.image-crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  color: #b9bdc8;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.image-crop-zoom input {
+  flex: 1;
+  accent-color: #6d72e7;
+}

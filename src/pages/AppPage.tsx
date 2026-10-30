@@ -2,6 +2,22 @@ import { NavLink } from 'react-router-dom';
 
 import { useAppShell } from '../hooks/useAppShell';
 
+import type { ServerSummary } from '@discordia/core';
+
+/** Portada (banner) y avatar (ícono) de la card; sin imágenes, el degradado y las iniciales. */
+function ServerCardArt({ server }: { server: ServerSummary }) {
+  return (
+    <>
+      <div className="server-card-cover">
+        {server.bannerUrl && <img alt="" src={server.bannerUrl} />}
+      </div>
+      <div className="server-card-avatar">
+        {server.iconUrl ? <img alt="" src={server.iconUrl} /> : getInitials(server.name)}
+      </div>
+    </>
+  );
+}
+
 function getInitials(name: string) {
   return name
     .split(/\s+/)
@@ -69,8 +85,7 @@ export function AppPage() {
                 className="server-card server-card-suspended"
                 key={server.id}
               >
-                <div className="server-card-cover" />
-                <div className="server-card-avatar">{getInitials(server.name)}</div>
+                <ServerCardArt server={server} />
                 <div className="server-card-content">
                   <h2>{server.name}</h2>
                   <p>Suspendido por el staff de Discordia</p>
@@ -78,8 +93,7 @@ export function AppPage() {
               </div>
             ) : (
               <NavLink className="server-card" key={server.id} to={`/servers/${server.id}`}>
-                <div className="server-card-cover" />
-                <div className="server-card-avatar">{getInitials(server.name)}</div>
+                <ServerCardArt server={server} />
                 <div className="server-card-content">
                   <h2>{server.name}</h2>
                   <p>Servidor abierto · Listo para explorar</p>

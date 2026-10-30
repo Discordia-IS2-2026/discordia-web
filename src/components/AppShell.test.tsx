@@ -15,19 +15,21 @@ import {
 } from '@discordia/core';
 import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import type * as CoreNamespace from '@discordia/core';
-import type { MembershipEventListeners } from '@discordia/core';
+import type { MembershipEventListeners, ServerSummary, ServerUpdatedEvent } from '@discordia/core';
 import { AppShell } from './AppShell';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 import { managementContext } from '../test/roleFixtures';
 import { useAppShell } from '../hooks/useAppShell';
 import { ServerPage } from '../pages/ServerPage';
+import { AppPage } from '../pages/AppPage';
 
 const auth = vi.hoisted(() => ({
   admin: false,
   verifyOrder: vi.fn(),
   refreshOrder: null as (() => void) | null,
   membershipListeners: null as MembershipEventListeners | null,
+  serverUpdated: null as ((event: ServerUpdatedEvent) => void) | null,
   user: {
     id: 'member-id',
     name: 'Member',
@@ -66,6 +68,14 @@ vi.mock('@discordia/core', async (importOriginal) => {
     }),
     useMembershipEvents: (listeners: MembershipEventListeners) => {
       auth.membershipListeners = listeners;
+    },
+    // server.updated del socket: el hook real está probado en core; acá se dispara a mano
+    // con la misma regla (applyServerUpdate) sobre la lista de AppShell.
+    useServerUpdates: (
+      setServers: (update: (current: ServerSummary[]) => ServerSummary[]) => void,
+    ) => {
+      auth.serverUpdated = (event) =>
+        setServers((current) => actual.applyServerUpdate(current, event));
     },
     // La presencia de voz abre un socket: este test no la ejercita (tiene los suyos propios).
     useVoicePresence: () => ({ presence: {}, isConnected: false }),
@@ -168,6 +178,7 @@ function renderApp(
                 }
               />
               <Route path="app" element={<LocationProbe />} />
+              <Route path="home" element={<AppPage />} />
               <Route path="messages/new/:recipientId" element={<LocationProbe />} />
               <Route
                 path="messages"
@@ -636,6 +647,7 @@ describe('server leave flow', () => {
     listedBans = [];
     extraServers = [];
     auth.membershipListeners = null;
+    auth.serverUpdated = null;
     listedChannels = [channel];
     storeSession({
       user: auth.user,
@@ -1057,6 +1069,118 @@ describe('server leave flow', () => {
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
     expect(screen.queryByRole('button', { name: 'Ver vetados' })).not.toBeInTheDocument();
+  });
+
+  describe('server settings (SCRUM-53): name, icon and banner everywhere', () => {
+    const renamed = (minute: number, name = 'Renamed server'): ServerUpdatedEvent => ({
+      serverId: server.id,
+      name,
+      iconUrl: 'https://media.test/discordia-media/server_icon/new.png',
+      bannerUrl: 'https://media.test/discordia-media/server_banner/new.webp',
+      updatedAt: new Date(Date.UTC(2026, 9, 29, 15, minute)).toISOString(),
+    });
+    const railLink = (name: string) => screen.getByRole('link', { name });
+    const header = (name: string) => screen.getByRole('button', { name: `Opciones de ${name}` });
+
+    it('server.updated from another member updates the rail and the channel bar header live', async () => {
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      expect(header(server.name).querySelector('.sidebar-banner')).toBeNull();
+      await waitFor(() => expect(auth.serverUpdated).not.toBeNull());
+
+      act(() => auth.serverUpdated!(renamed(10)));
+
+      expect(railLink('Renamed server').querySelector('img')).toHaveAttribute(
+        'src',
+        'https://media.test/discordia-media/server_icon/new.png',
+      );
+      const bannerHeader = header('Renamed server');
+      expect(bannerHeader).toHaveClass('sidebar-title-with-banner');
+      expect(bannerHeader.querySelector('.sidebar-banner img')).toHaveAttribute(
+        'src',
+        'https://media.test/discordia-media/server_banner/new.webp',
+      );
+      expect(within(bannerHeader).getByText('Renamed server')).toBeVisible();
+
+      // Uno más viejo (desorden) no vuelve atrás.
+      act(() => auth.serverUpdated!(renamed(5, 'Old name')));
+      expect(screen.queryByRole('link', { name: 'Old name' })).not.toBeInTheDocument();
+      expect(railLink('Renamed server')).toBeVisible();
+
+      // Sin banner la cabecera vuelve a ser la de siempre.
+      act(() => auth.serverUpdated!({ ...renamed(11), bannerUrl: null }));
+      expect(header('Renamed server')).not.toHaveClass('sidebar-title-with-banner');
+      expect(header('Renamed server').querySelector('img')).toBeNull();
+    });
+
+    it('server.updated updates the home cards: name, icon and banner cover', async () => {
+      const { container } = renderApp('/home');
+      expect(await screen.findByRole('heading', { name: server.name })).toBeVisible();
+      await waitFor(() => expect(auth.serverUpdated).not.toBeNull());
+
+      act(() => auth.serverUpdated!(renamed(10)));
+
+      expect(screen.getByRole('heading', { name: 'Renamed server' })).toBeVisible();
+      const card = container.querySelector('.server-card')!;
+      expect(card.querySelector('.server-card-cover img')).toHaveAttribute(
+        'src',
+        'https://media.test/discordia-media/server_banner/new.webp',
+      );
+      expect(card.querySelector('.server-card-avatar img')).toHaveAttribute(
+        'src',
+        'https://media.test/discordia-media/server_icon/new.png',
+      );
+    });
+
+    it('the editor sees the saved name and banner right away, without waiting for the socket', async () => {
+      const user = userEvent.setup();
+      canManagePermissions = true;
+      const baseFetch = global.fetch;
+      const patches: unknown[] = [];
+      global.fetch = vi.fn(async (input, init) => {
+        if (input.toString().endsWith(`/servers/${server.id}`) && init?.method === 'PATCH') {
+          patches.push(JSON.parse(init.body as string));
+          return jsonResponse({
+            ...server,
+            name: 'Saved name',
+            bannerUrl: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-10-29T15:00:00.000Z',
+          });
+        }
+        return baseFetch(input, init);
+      }) as typeof fetch;
+      renderApp();
+      await user.click(await screen.findByRole('button', { name: /Ajustes del servidor/ }));
+      const nameInput = await screen.findByRole('textbox', { name: 'Nombre del servidor' });
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Saved name');
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByRole('link', { name: 'Saved name' })).toBeVisible();
+      expect(header('Saved name')).toBeVisible();
+      expect(patches).toEqual([{ name: 'Saved name' }]);
+      // El eco del socket con el mismo updatedAt no cambia nada.
+      act(() =>
+        auth.serverUpdated!({
+          serverId: server.id,
+          name: 'Saved name',
+          iconUrl: null,
+          bannerUrl: null,
+          updatedAt: '2026-10-29T15:00:00.000Z',
+        }),
+      );
+      expect(railLink('Saved name')).toBeVisible();
+    });
+
+    it('a member without canManage does not get the server information section', async () => {
+      const user = userEvent.setup();
+      renderApp();
+      await user.click(await screen.findByRole('button', { name: /Ajustes del servidor/ }));
+      await screen.findByRole('checkbox', { name: /mencionen roles/i });
+      expect(screen.queryByRole('heading', { name: 'Información del servidor' })).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Nombre del servidor' })).toBeNull();
+    });
   });
 
   describe('live membership events from the notifications socket', () => {

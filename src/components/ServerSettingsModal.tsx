@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { clearServerPermissionsCache, getUserErrorMessage, serversApi } from '@discordia/core';
-import type { DefaultPermissions, ServerSummary } from '@discordia/core';
+import type { DefaultPermissions, Server, ServerSummary } from '@discordia/core';
+import { ServerProfileSettings } from './ServerProfileSettings';
 import { ServerRolesSettings } from './roles/ServerRolesSettings';
 import { useLightDismiss } from '../hooks/useLightDismiss';
 
@@ -13,11 +14,16 @@ interface ServerSettingsModalProps {
   onLeave?: () => void;
   onOpenBans?: () => void;
   onOpenOwnershipTransfers: () => void;
+  /** Nombre, ícono o banner guardados: para actualizar la lista de servidores en el acto. */
+  onServerSaved?: (server: Server) => void;
   initialSection?: 'general' | 'roles';
 }
 
 /**
- * Ajustes del servidor. Incluye los toggles de menciones a roles (CA2) y a todo
+ * Ajustes del servidor. Con canManage (owner o ADMINISTRATOR) arranca con
+ * "Información del servidor": nombre, ícono y banner (SCRUM-53).
+ *
+ * Incluye los toggles de menciones a roles (CA2) y a todo
  * el servidor (CA3): lee `Server.defaultPermissions` y, si el usuario es owner o
  * ADMINISTRATOR (`canManage`), permite conceder o revocar `MENTION_ROLES` y
  * `MENTION_EVERYONE`.
@@ -33,6 +39,7 @@ export function ServerSettingsModal({
   onLeave,
   onOpenBans,
   onOpenOwnershipTransfers,
+  onServerSaved,
   initialSection = 'general',
 }: ServerSettingsModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -41,10 +48,11 @@ export function ServerSettingsModal({
   const [permissions, setPermissions] = useState<DefaultPermissions | null>(null);
   const [permissionsError, setPermissionsError] = useState<string | null>(null);
   const [isSavingPermissions, setIsSavingPermissions] = useState(false);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [section, setSection] = useState(initialSection);
   const rolesLeaveGuard = useRef<() => boolean>(() => true);
   const requestClose = () => {
-    if (isSavingPermissions) return;
+    if (isSavingPermissions || isSavingProfile) return;
     if (section !== 'roles' || rolesLeaveGuard.current()) onClose();
   };
   const lightDismiss = useLightDismiss<HTMLDialogElement>(requestClose);
@@ -141,6 +149,13 @@ export function ServerSettingsModal({
         <ServerRolesSettings key={server.id} serverId={server.id} leaveGuard={rolesLeaveGuard} />
       )}
       <div hidden={section !== 'general'}>
+        {permissions?.canManage && (
+          <ServerProfileSettings
+            onSaved={(saved) => onServerSaved?.(saved)}
+            onSavingChange={setIsSavingProfile}
+            server={server}
+          />
+        )}
         <section className="ownership-settings-zone" aria-labelledby="mention-roles-settings-title">
           <h3 id="mention-roles-settings-title">Menciones a roles</h3>
           <p>

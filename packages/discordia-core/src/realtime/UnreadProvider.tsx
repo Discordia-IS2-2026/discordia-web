@@ -42,6 +42,7 @@ import type {
   ServerDeletedEvent,
   ServerReactivatedEvent,
   ServerSuspendedEvent,
+  ServerUpdatedEvent,
 } from '../types/membershipEvents';
 import type {
   ChannelActivityEvent,
@@ -92,6 +93,14 @@ const hasServerId = (event: unknown): event is { serverId: string } =>
   event !== null &&
   typeof (event as { serverId?: unknown }).serverId === 'string';
 
+const isNullableString = (value: unknown): boolean => value === null || typeof value === 'string';
+
+const isServerUpdated = (event: unknown): event is ServerUpdatedEvent =>
+  hasStrings(event, ['serverId', 'name', 'updatedAt']) &&
+  !Number.isNaN(Date.parse((event as { updatedAt: string }).updatedAt)) &&
+  isNullableString((event as { iconUrl?: unknown }).iconUrl) &&
+  isNullableString((event as { bannerUrl?: unknown }).bannerUrl);
+
 export interface UnreadProviderProps extends PropsWithChildren {
   /** Inyectables para tests (o para otra plataforma). */
   api?: Pick<typeof readStatesApi, 'list' | 'ack' | 'ackAll' | 'ackDirect'>;
@@ -107,7 +116,8 @@ export interface UnreadProviderProps extends PropsWithChildren {
  *
  * El mismo socket trae los cambios de membresía (membership.revoked,
  * member.added y member.removed), de suspensión del servidor (server.suspended
- * y server.reactivated) y los avisos de mención (mention.received): se reparten
+ * y server.reactivated), las ediciones del servidor (server.updated) y los avisos
+ * de mención (mention.received): se reparten
  * a quien los escuche con useMembershipEvents y useMentionNotifications. También
  * las preferencias de notificación (notification_settings.updated, más cada
  * reconexión) y los avisos de nivel `all` (channel.notification), para
@@ -282,6 +292,11 @@ export function UnreadProvider({
       refresh();
       notifyMembership((listeners) => listeners.onServerDeleted?.(event));
     };
+    const onServerUpdated = (event: unknown) => {
+      // No toca los no leídos: solo nombre, ícono y banner de la lista de servidores.
+      if (!isServerUpdated(event)) return;
+      notifyMembership((listeners) => listeners.onServerUpdated?.(event));
+    };
     const onConnectError = (error: Error) => {
       logError('notifications socket connection failed', error);
       // Rechazo del servidor (token vencido, membresías no disponibles): Socket.IO
@@ -307,6 +322,7 @@ export function UnreadProvider({
       socket.off('server.suspended', onServerSuspended);
       socket.off('server.reactivated', onServerReactivated);
       socket.off('server.deleted', onServerDeleted);
+      socket.off('server.updated', onServerUpdated);
       socket.off('notification_settings.updated', onSettingsUpdated);
       socket.off('channel.notification', onChannelNotification);
       socket.disconnect();
@@ -334,6 +350,7 @@ export function UnreadProvider({
       socket.on('server.suspended', onServerSuspended);
       socket.on('server.reactivated', onServerReactivated);
       socket.on('server.deleted', onServerDeleted);
+      socket.on('server.updated', onServerUpdated);
       socket.on('notification_settings.updated', onSettingsUpdated);
       socket.on('channel.notification', onChannelNotification);
     }

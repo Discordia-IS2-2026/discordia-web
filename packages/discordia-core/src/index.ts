@@ -128,8 +128,13 @@ export { useNotificationHistory } from './notifications/useNotificationHistory';
 export type { NotificationHistoryState } from './notifications/useNotificationHistory';
 export { pushApi } from './api/push';
 export { notificationSettingsApi } from './api/notificationSettings';
-export { mediaApi } from './api/media';
-export type { RemoteFileInput } from './api/media';
+export {
+  MEDIA_IMAGE_RULES,
+  MediaUploadRejectedError,
+  mediaApi,
+  mediaUploadProblem,
+} from './api/media';
+export type { ImagePurpose, RemoteFileInput } from './api/media';
 export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';
@@ -216,6 +221,7 @@ export { UnreadContext } from './realtime/UnreadContext';
 export type { UnreadContextValue } from './realtime/UnreadContext';
 export { useUnread } from './realtime/useUnread';
 export { useMembershipEvents } from './realtime/useMembershipEvents';
+export { applyServerUpdate, serverUpdateFrom, useServerUpdates } from './servers/serverUpdates';
 export type {
   MembershipEventListeners,
   MembershipEventsContextValue,

@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useMatch, useNavigate } from 'react-router-dom';
 
 import {
+  applyServerUpdate,
   getUserErrorMessage,
   ApiError,
   isServerSuspendedError,
+  serverUpdateFrom,
+  useServerUpdates,
   useServerOrderRealtime,
   subscribeChannelAccessChanges,
   useServerOrderAccess,
@@ -95,6 +98,8 @@ function AppShellContent() {
   const [servers, setServers] = useState<ServerSummary[]>([]);
   const [isServersLoading, setIsServersLoading] = useState(true);
   const [serversError, setServersError] = useState<string | null>(null);
+  // Nombre, ícono y banner editados por cualquier miembro con permisos (server.updated).
+  useServerUpdates(setServers);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [isCreateCategoryOpen, setIsCreateCategoryOpen] = useState(false);
@@ -609,6 +614,9 @@ function AppShellContent() {
           key={currentServer.id}
           initialSection={serverSettingsSection}
           isOwner={currentServer.ownerId === user?.id}
+          onServerSaved={(saved) =>
+            setServers((current) => applyServerUpdate(current, serverUpdateFrom(saved)))
+          }
           server={currentServer}
           onClose={() => setIsServerSettingsOpen(false)}
           onDelete={

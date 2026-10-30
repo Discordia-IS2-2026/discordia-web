@@ -7,6 +7,7 @@ import type {
   ServerDeletedEvent,
   ServerReactivatedEvent,
   ServerSuspendedEvent,
+  ServerUpdatedEvent,
 } from '../types/membershipEvents';
 
 export interface MembershipEventListeners {
@@ -22,6 +23,8 @@ export interface MembershipEventListeners {
   onServerReactivated?: (event: ServerReactivatedEvent) => void;
   /** Se borró para siempre un servidor del usuario actual (lo borró el owner o el staff). */
   onServerDeleted?: (event: ServerDeletedEvent) => void;
+  /** Se editó el nombre, el ícono o el banner de un servidor del usuario actual. */
+  onServerUpdated?: (event: ServerUpdatedEvent) => void;
 }
 
 export interface MembershipEventsContextValue {

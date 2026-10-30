@@ -32,7 +32,7 @@ function setDragPreview(event: React.DragEvent, label: string) {
 }
 
 interface ServerSidebarProps {
-  server?: Pick<ServerSummary, 'name'>;
+  server?: Pick<ServerSummary, 'name' | 'bannerUrl'>;
   serverId?: string;
   channels: Channel[];
   categories: Category[];
@@ -71,6 +71,9 @@ export function ServerSidebar({
   const { pathname } = useLocation();
   const notificationSettings = useNotificationSettings();
   const [serverMenu, setServerMenu] = useState<{ x: number; y: number } | null>(null);
+  // Un banner que no carga (URL vencida o caída del storage) deja la cabecera de siempre.
+  const [failedBanner, setFailedBanner] = useState<string | null>(null);
+  const banner = server?.bannerUrl && server.bannerUrl !== failedBanner ? server.bannerUrl : null;
   const serverMenuOrigin = useRef<HTMLButtonElement | null>(null);
   const closeServerMenu = useCallback((restoreFocus = true) => {
     if (restoreFocus) serverMenuOrigin.current?.focus();
@@ -237,7 +240,7 @@ export function ServerSidebar({
           aria-expanded={Boolean(serverMenu)}
           aria-haspopup="menu"
           aria-label={`Opciones de ${server.name}`}
-          className="sidebar-title sidebar-title-button"
+          className={`sidebar-title sidebar-title-button${banner ? ' sidebar-title-with-banner' : ''}`}
           onClick={(event) => {
             if (serverMenu) {
               setServerMenu(null);
@@ -248,6 +251,12 @@ export function ServerSidebar({
           }}
           type="button"
         >
+          {/* Como en Discord: imagen ancha arriba de los canales, con el nombre encima. */}
+          {banner && (
+            <span aria-hidden="true" className="sidebar-banner">
+              <img alt="" onError={() => setFailedBanner(banner)} src={banner} />
+            </span>
+          )}
           <div>
             <span className="sidebar-kicker">Servidor</span>
             <strong>{server.name}</strong>

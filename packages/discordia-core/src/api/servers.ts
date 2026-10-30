@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import { getAuthHeaders } from './authHeaders';
 import { withChannelAccessRefresh } from '../servers/channelAccessChanges';
+import type { ServerActivityMetrics, ServerActivityPeriod } from '../types/serverActivity';
 import type {
   Category,
   CreateCategoryInput,
@@ -30,6 +31,15 @@ import type {
 } from '../types/server';
 
 export const serversApi = {
+  getActivityMetrics: (
+    serverId: string,
+    period: ServerActivityPeriod,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.get<ServerActivityMetrics>(
+      `/servers/${encodeURIComponent(serverId)}/activity-metrics?period=${period}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
   setDefaultRole: (serverId: string, roleId: string | null, signal?: AbortSignal) =>
     apiClient.put<DefaultRoleResponse>(
       `/servers/${encodeURIComponent(serverId)}/default-role`,

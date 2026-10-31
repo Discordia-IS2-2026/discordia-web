@@ -2176,7 +2176,36 @@ a {
   display: flex;
   gap: 8px;
   margin: 16px 0;
+  flex-wrap: wrap;
 }
+
+.server-activity-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.server-activity-periods [aria-pressed='true'] {
+  background: #383f58;
+  outline: 2px solid #8491ed;
+  outline-offset: -2px;
+}
+
+.server-activity-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.server-activity-values > div {
+  padding: 16px;
+  border: 1px solid #383f58;
+  border-radius: 8px;
+}
+
+.server-activity-values dt { color: #9297a2; }
+.server-activity-values dd { margin: 8px 0 0; font-size: 1.75rem; font-weight: 700; }
 
 .server-settings-tabs [aria-pressed='true'],
 .server-role-list [aria-pressed='true'] {

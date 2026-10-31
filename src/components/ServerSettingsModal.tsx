@@ -4,6 +4,7 @@ import { clearServerPermissionsCache, getUserErrorMessage, serversApi } from '@d
 import type { DefaultPermissions, Server, ServerSummary } from '@discordia/core';
 import { ServerProfileSettings } from './ServerProfileSettings';
 import { ServerRolesSettings } from './roles/ServerRolesSettings';
+import { ServerActivityMetricsPanel } from './ServerActivityMetricsPanel';
 import { useLightDismiss } from '../hooks/useLightDismiss';
 
 interface ServerSettingsModalProps {
@@ -49,7 +50,7 @@ export function ServerSettingsModal({
   const [permissionsError, setPermissionsError] = useState<string | null>(null);
   const [isSavingPermissions, setIsSavingPermissions] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [section, setSection] = useState(initialSection);
+  const [section, setSection] = useState<'general' | 'roles' | 'metrics'>(initialSection);
   const rolesLeaveGuard = useRef<() => boolean>(() => true);
   const requestClose = () => {
     if (isSavingPermissions || isSavingProfile) return;
@@ -144,7 +145,22 @@ export function ServerSettingsModal({
         >
           Roles
         </button>
+        {permissions?.canManage && (
+          <button
+            aria-pressed={section === 'metrics'}
+            className="secondary-button"
+            onClick={() => {
+              if (section !== 'roles' || rolesLeaveGuard.current()) setSection('metrics');
+            }}
+            type="button"
+          >
+            Actividad
+          </button>
+        )}
       </nav>
+      {section === 'metrics' && permissions?.canManage && (
+        <ServerActivityMetricsPanel serverId={server.id} />
+      )}
       {section === 'roles' && (
         <ServerRolesSettings key={server.id} serverId={server.id} leaveGuard={rolesLeaveGuard} />
       )}

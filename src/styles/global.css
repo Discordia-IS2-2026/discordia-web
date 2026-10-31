@@ -2192,6 +2192,13 @@ a {
   outline-offset: -2px;
 }
 
+.server-activity-empty {
+  padding: 16px;
+  border: 1px solid #383f58;
+  border-radius: 8px;
+  color: #9297a2;
+}
+
 .server-activity-values {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

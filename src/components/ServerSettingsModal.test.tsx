@@ -10,6 +10,7 @@ import { ServerSettingsModal } from './ServerSettingsModal';
 const mocks = vi.hoisted(() => ({
   getDefaultPermissions: vi.fn(),
   updateDefaultPermissions: vi.fn(),
+  getActivityMetrics: vi.fn(),
 }));
 
 vi.mock('@discordia/core', async (importOriginal) => {
@@ -20,6 +21,7 @@ vi.mock('@discordia/core', async (importOriginal) => {
       ...actual.serversApi,
       getDefaultPermissions: mocks.getDefaultPermissions,
       updateDefaultPermissions: mocks.updateDefaultPermissions,
+      getActivityMetrics: mocks.getActivityMetrics,
     },
   };
 });
@@ -56,6 +58,7 @@ const mentionEveryoneToggle = () =>
 beforeEach(() => {
   mocks.getDefaultPermissions.mockReset();
   mocks.updateDefaultPermissions.mockReset();
+  mocks.getActivityMetrics.mockReset();
   HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
   });
@@ -67,6 +70,37 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.clearAllMocks();
+});
+
+describe('ServerSettingsModal: acceso a métricas (CA3)', () => {
+  it('no ofrece Actividad ni consulta métricas a un miembro sin administración', async () => {
+    mocks.getDefaultPermissions.mockResolvedValue(defaults(['VIEW_CHANNEL'], false));
+    renderModal();
+
+    await mentionRolesToggle();
+    expect(screen.queryByRole('button', { name: 'Actividad' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Actividad del servidor')).not.toBeInTheDocument();
+    expect(mocks.getActivityMetrics).not.toHaveBeenCalled();
+  });
+
+  it('ofrece Actividad a quien tiene canManage', async () => {
+    mocks.getDefaultPermissions.mockResolvedValue(defaults(['VIEW_CHANNEL'], true));
+    mocks.getActivityMetrics.mockResolvedValue({
+      serverId: server.id,
+      period: '7d',
+      from: '2026-10-23T00:00:00.000Z',
+      to: '2026-10-30T00:00:00.000Z',
+      activeMembers: 0,
+      messagesSent: 0,
+      newMembers: 0,
+      hasActivity: false,
+    });
+    renderModal();
+
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Actividad' }));
+    expect(await screen.findByText('Actividad del servidor')).toBeInTheDocument();
+    expect(mocks.getActivityMetrics).toHaveBeenCalledWith(server.id, '7d', expect.any(AbortSignal));
+  });
 });
 
 describe('ServerSettingsModal: menciones a roles (CA2)', () => {

@@ -6,7 +6,7 @@ import type { Channel, VoiceParticipant } from '@discordia/core';
 
 import { BellOffIcon } from '../../../components/BellOffIcon';
 import { MentionBadge } from '../../../components/MentionBadge';
-import { VoiceParticipantList } from '../../../components/voice/VoiceParticipantList';
+import { VoiceParticipantList } from '../../voice/VoiceParticipantList';
 import { cx } from '../../../ui/cx';
 import { Icon } from '../../../ui/Icon';
 import { IconButton } from '../../../ui/IconButton';

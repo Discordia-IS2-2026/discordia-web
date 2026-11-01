@@ -33,6 +33,8 @@ import { ChannelSidebar } from '../features/layout/sidebar/ChannelSidebar';
 import { MemberList } from '../features/members/MemberList';
 import { MemberProfileModal } from '../features/profile/MemberProfileModal';
 import { ProfileModal } from '../features/profile/ProfileModal';
+import { VoiceStatusCard } from '../features/voice/VoiceStatusBar';
+import { ServerDirectoryContext } from '../state/ServerDirectoryContext';
 import {
   BanMemberDialog,
   TransferOwnershipDialog,
@@ -62,8 +64,8 @@ import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { ReportModal } from './ReportModal';
 import { ReportToaster } from './ReportToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
-import { CameraGrid } from './voice/CameraGrid';
-import { ScreenShareStage } from './voice/ScreenShareStage';
+import { CameraGrid } from '../features/voice/CameraGrid';
+import { ScreenShareStage } from '../features/voice/ScreenShareStage';
 import { VoiceProvider } from '../voice/VoiceProvider';
 
 /** Desde este ancho los miembros van fijos a la derecha (xl del prototipo). */
@@ -327,475 +329,481 @@ function AppShellContent() {
   };
 
   return (
-    <div
-      className="ui relative flex h-dvh overflow-hidden bg-surface text-fg"
-      data-members-open={membersVisible || undefined}
-      data-mode={isDirectMessages ? 'direct' : 'server'}
-    >
-      <ServerRail
-        error={serverList.error}
-        isLoading={serverList.isLoading}
-        onCreateServer={shellContext.openCreateServer}
-        onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
-        onRetry={() => void serverList.reload()}
-        servers={servers}
-      />
-      {!isDirectMessages && (
-        <ChannelSidebar
-          key={`channels:${serverId ?? 'home'}`}
-          categories={channelData.categories}
-          channels={visibleChannels}
-          drawer={ui.isChannelsDrawerOpen}
-          error={channelData.error}
-          isLoading={channelData.isLoading}
-          onCloseDrawer={closeDrawers}
-          onCreateChannel={(channelType, categoryId) =>
-            dispatch({ type: 'open', modal: { type: 'createChannel', channelType, categoryId } })
-          }
-          onCreateCategory={
-            isOwner
-              ? () => dispatch({ type: 'open', modal: { type: 'createCategory' } })
-              : undefined
-          }
-          onEditChannel={
-            canEditChannels || canManageChannelPermissions
-              ? (channel, section = 'general') => {
-                  if (channel.serverId !== serverId) return;
-                  if (editChannel && !channelLeaveGuard.current()) return;
-                  dispatch({ type: 'open', modal: { type: 'editChannel', channel, section } });
-                }
-              : undefined
-          }
-          canEditChannels={canEditChannels}
-          onMoveChannel={
-            orderAccess.canReorder
-              ? async (movedChannel, categoryId, position) => {
-                  if (movedChannel.serverId !== serverId) return;
-                  if (!(await orderAccess.verify()))
-                    throw new Error('Ya no tenés permisos para reordenar.');
-                  await serversApi.updateChannel(movedChannel.serverId, movedChannel.id, {
-                    categoryId,
-                    position,
-                  });
-                  await loadChannels(movedChannel.serverId, undefined, true);
-                }
-              : undefined
-          }
-          onMoveCategory={
-            orderAccess.canReorder
-              ? async (category, position) => {
-                  if (category.serverId !== serverId) return;
-                  if (!(await orderAccess.verify()))
-                    throw new Error('Ya no tenés permisos para reordenar.');
-                  await serversApi.reorderCategory(category.serverId, category.id, position);
-                  await loadChannels(category.serverId, undefined, true);
-                }
-              : undefined
-          }
-          onInvitePeople={
-            serverId
-              ? () =>
-                  dispatch({
-                    type: 'open',
-                    modal: {
-                      type: 'invite',
-                      serverId,
-                      serverName: displayedServer?.name ?? 'Servidor de Discordia',
-                    },
-                  })
-              : undefined
-          }
-          onOpenAdmin={
-            currentServer ? () => openAdmin(defaultAdminTab(adminCapabilities)) : undefined
-          }
+    <ServerDirectoryContext.Provider value={servers}>
+      <div
+        className="ui relative flex h-dvh overflow-hidden bg-surface text-fg"
+        data-members-open={membersVisible || undefined}
+        data-mode={isDirectMessages ? 'direct' : 'server'}
+      >
+        <ServerRail
+          error={serverList.error}
+          isLoading={serverList.isLoading}
+          onCreateServer={shellContext.openCreateServer}
           onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
-          onOpenRoles={currentServer ? () => openAdmin('roles') : undefined}
-          onOpenSearch={serverId ? () => navigate({ search: '?search=messages' }) : undefined}
-          onOpenSettings={currentServer ? () => openAdmin('general') : undefined}
-          onRetry={() => serverId && void loadChannels(serverId)}
-          server={displayedServer}
-          serverId={serverId}
+          onRetry={() => void serverList.reload()}
+          servers={servers}
         />
-      )}
-
-      <section className="flex min-w-0 flex-1 flex-col bg-surface">
         {!isDirectMessages && (
-          <AppHeader
+          <ChannelSidebar
+            key={`channels:${serverId ?? 'home'}`}
+            categories={channelData.categories}
             channels={visibleChannels}
-            icon={header.icon}
-            isMembersOpen={membersVisible}
-            mentionCount={totalMentionCount}
-            onOpenChannels={() => dispatch({ type: 'setChannelsDrawer', open: true })}
-            onOpenOwnershipTransfers={() =>
-              dispatch({ type: 'open', modal: { type: 'ownershipTransfers' } })
+            drawer={ui.isChannelsDrawerOpen}
+            error={channelData.error}
+            isLoading={channelData.isLoading}
+            onCloseDrawer={closeDrawers}
+            onCreateChannel={(channelType, categoryId) =>
+              dispatch({ type: 'open', modal: { type: 'createChannel', channelType, categoryId } })
             }
-            onToggleMembers={
-              showMembers
-                ? () =>
-                    isWide
-                      ? dispatch({ type: 'toggleMembers' })
-                      : dispatch({ type: 'setMembersDrawer', open: !ui.isMembersDrawerOpen })
+            onCreateCategory={
+              isOwner
+                ? () => dispatch({ type: 'open', modal: { type: 'createCategory' } })
                 : undefined
             }
+            onEditChannel={
+              canEditChannels || canManageChannelPermissions
+                ? (channel, section = 'general') => {
+                    if (channel.serverId !== serverId) return;
+                    if (editChannel && !channelLeaveGuard.current()) return;
+                    dispatch({ type: 'open', modal: { type: 'editChannel', channel, section } });
+                  }
+                : undefined
+            }
+            canEditChannels={canEditChannels}
+            onMoveChannel={
+              orderAccess.canReorder
+                ? async (movedChannel, categoryId, position) => {
+                    if (movedChannel.serverId !== serverId) return;
+                    if (!(await orderAccess.verify()))
+                      throw new Error('Ya no tenés permisos para reordenar.');
+                    await serversApi.updateChannel(movedChannel.serverId, movedChannel.id, {
+                      categoryId,
+                      position,
+                    });
+                    await loadChannels(movedChannel.serverId, undefined, true);
+                  }
+                : undefined
+            }
+            onMoveCategory={
+              orderAccess.canReorder
+                ? async (category, position) => {
+                    if (category.serverId !== serverId) return;
+                    if (!(await orderAccess.verify()))
+                      throw new Error('Ya no tenés permisos para reordenar.');
+                    await serversApi.reorderCategory(category.serverId, category.id, position);
+                    await loadChannels(category.serverId, undefined, true);
+                  }
+                : undefined
+            }
+            onInvitePeople={
+              serverId
+                ? () =>
+                    dispatch({
+                      type: 'open',
+                      modal: {
+                        type: 'invite',
+                        serverId,
+                        serverName: displayedServer?.name ?? 'Servidor de Discordia',
+                      },
+                    })
+                : undefined
+            }
+            onOpenAdmin={
+              currentServer ? () => openAdmin(defaultAdminTab(adminCapabilities)) : undefined
+            }
+            onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
+            onOpenRoles={currentServer ? () => openAdmin('roles') : undefined}
+            onOpenSearch={serverId ? () => navigate({ search: '?search=messages' }) : undefined}
+            onOpenSettings={currentServer ? () => openAdmin('general') : undefined}
+            onRetry={() => serverId && void loadChannels(serverId)}
+            server={displayedServer}
             serverId={serverId}
-            servers={servers}
-            subtitle={selectedChannel ? displayedServer?.name : undefined}
-            title={header.title}
           />
         )}
-        <main className="relative flex min-h-0 flex-1 flex-col">
-          {/* TODO(estilos): cámaras y aviso de códigos todavía usan global.css. */}
-          <div className="legacy contents">
-            <CameraGrid />
-            <RecoveryCodeNotice />
-          </div>
-          <Outlet context={shellContext} />
-        </main>
-      </section>
 
-      {/* Flotante y fuera de <main>: se sigue viendo al navegar entre canales. */}
-      <div className="legacy contents">
-        <ScreenShareStage />
-      </div>
+        <section className="flex min-w-0 flex-1 flex-col bg-surface">
+          {!isDirectMessages && (
+            <AppHeader
+              channels={visibleChannels}
+              icon={header.icon}
+              isMembersOpen={membersVisible}
+              mentionCount={totalMentionCount}
+              onOpenChannels={() => dispatch({ type: 'setChannelsDrawer', open: true })}
+              onOpenOwnershipTransfers={() =>
+                dispatch({ type: 'open', modal: { type: 'ownershipTransfers' } })
+              }
+              onToggleMembers={
+                showMembers
+                  ? () =>
+                      isWide
+                        ? dispatch({ type: 'toggleMembers' })
+                        : dispatch({ type: 'setMembersDrawer', open: !ui.isMembersDrawerOpen })
+                  : undefined
+              }
+              serverId={serverId}
+              servers={servers}
+              subtitle={selectedChannel ? displayedServer?.name : undefined}
+              title={header.title}
+            />
+          )}
+          <main className="relative flex min-h-0 flex-1 flex-col">
+            {/* TODO(estilos): cámaras y aviso de códigos todavía usan global.css. */}
+            <div className="legacy contents">
+              <CameraGrid />
+              <RecoveryCodeNotice />
+            </div>
+            <Outlet context={shellContext} />
+            {/* Móvil: voz conectada flotando sobre el composer (el sidebar está oculto). */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-[84px] z-10 flex justify-center">
+              <VoiceStatusCard />
+            </div>
+          </main>
+        </section>
 
-      {isSearching && (
-        <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />
-      )}
-      {(ui.isChannelsDrawerOpen || (!isWide && (ui.isMembersDrawerOpen || isSearching))) && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 z-20 animate-scrim-in bg-black/50 backdrop-blur-[2px]"
-          data-drawer-scrim=""
-          onClick={() => {
-            closeDrawers();
-            if (isSearching) navigate(location.pathname);
-          }}
-        />
-      )}
-      {membersVisible && currentServer && (
-        <div
-          className={
-            isWide
-              ? 'flex w-members shrink-0'
-              : 'absolute inset-y-0 right-0 z-30 flex w-drawer max-w-[calc(100%-var(--spacing-rail))] animate-drawer-right shadow-2xl'
-          }
-        >
-          <MemberList
-            key={`members:${currentServer.id}`}
-            currentUserId={user?.id}
-            onOpenDirectMessage={(member) => navigate(`/messages/new/${member.userId}`)}
-            onOpenProfile={(member) =>
-              dispatch({ type: 'open', modal: { type: 'profile', member } })
-            }
-            onClose={() =>
+        {/* Flotante y fuera de <main>: se sigue viendo al navegar entre canales. */}
+        <div className="legacy contents">
+          <ScreenShareStage />
+        </div>
+
+        {isSearching && (
+          <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />
+        )}
+        {(ui.isChannelsDrawerOpen || (!isWide && (ui.isMembersDrawerOpen || isSearching))) && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 z-20 animate-scrim-in bg-black/50 backdrop-blur-[2px]"
+            data-drawer-scrim=""
+            onClick={() => {
+              closeDrawers();
+              if (isSearching) navigate(location.pathname);
+            }}
+          />
+        )}
+        {membersVisible && currentServer && (
+          <div
+            className={
               isWide
-                ? dispatch({ type: 'setMembersOpen', open: false })
-                : dispatch({ type: 'setMembersDrawer', open: false })
+                ? 'flex w-members shrink-0'
+                : 'absolute inset-y-0 right-0 z-30 flex w-drawer max-w-[calc(100%-var(--spacing-rail))] animate-drawer-right shadow-2xl'
             }
-            onTransferOwnership={
-              isOwner
-                ? (recipient) =>
-                    dispatch({ type: 'open', modal: { type: 'transferOwnership', recipient } })
-                : undefined
-            }
-            onBanMember={
-              canModerateMembers
-                ? (member) => dispatch({ type: 'open', modal: { type: 'banMember', member } })
-                : undefined
-            }
-            onReportMember={(member) =>
-              dispatch({ type: 'open', modal: { type: 'reportMember', member } })
-            }
-            refreshKey={membersRefreshKey}
+          >
+            <MemberList
+              key={`members:${currentServer.id}`}
+              currentUserId={user?.id}
+              onOpenDirectMessage={(member) => navigate(`/messages/new/${member.userId}`)}
+              onOpenProfile={(member) =>
+                dispatch({ type: 'open', modal: { type: 'profile', member } })
+              }
+              onClose={() =>
+                isWide
+                  ? dispatch({ type: 'setMembersOpen', open: false })
+                  : dispatch({ type: 'setMembersDrawer', open: false })
+              }
+              onTransferOwnership={
+                isOwner
+                  ? (recipient) =>
+                      dispatch({ type: 'open', modal: { type: 'transferOwnership', recipient } })
+                  : undefined
+              }
+              onBanMember={
+                canModerateMembers
+                  ? (member) => dispatch({ type: 'open', modal: { type: 'banMember', member } })
+                  : undefined
+              }
+              onReportMember={(member) =>
+                dispatch({ type: 'open', modal: { type: 'reportMember', member } })
+              }
+              refreshKey={membersRefreshKey}
+              server={currentServer}
+            />
+          </div>
+        )}
+
+        {myProfile && (
+          <ProfileModal
+            onClose={() => dispatch({ type: 'closeType', modal: 'myProfile' })}
+            serverCount={servers.length}
+          />
+        )}
+
+        {profile && (
+          <MemberProfileModal
+            key={profile.member.userId}
+            onClose={() => dispatch({ type: 'closeType', modal: 'profile' })}
+            onSendDirectMessage={(userId) => {
+              dispatch({ type: 'closeType', modal: 'profile' });
+              navigate(`/messages/new/${userId}`);
+            }}
+            userId={profile.member.userId}
+          />
+        )}
+
+        {settingsRoute &&
+          currentServer &&
+          (isAdminTab(settingsTab) ? (
+            <AdminPanel
+              capabilities={adminCapabilities}
+              channelNames={Object.fromEntries(
+                channelData.allChannels.map((channel) => [channel.id, channel.name]),
+              )}
+              currentUserId={user?.id}
+              onClose={closeAdmin}
+              onDelete={() =>
+                dispatch({ type: 'open', modal: { type: 'deleteServer', server: currentServer } })
+              }
+              onLeave={() =>
+                dispatch({ type: 'open', modal: { type: 'leaveServer', server: currentServer } })
+              }
+              onMembersChanged={forceMembersRefresh}
+              onOwnershipChanged={() => void serverList.reload()}
+              onSelectTab={(tab) =>
+                navigate(adminPath(currentServer.id, tab), {
+                  replace: true,
+                  state: location.state,
+                })
+              }
+              onServerSaved={(saved) =>
+                setServers((current) => applyServerUpdate(current, serverUpdateFrom(saved)))
+              }
+              server={currentServer}
+              tab={settingsTab}
+            />
+          ) : (
+            <Navigate replace state={location.state} to={adminPath(currentServer.id, 'general')} />
+          ))}
+
+        {reportMember && currentServer && (
+          <ReportModal
+            onClose={() => dispatch({ type: 'closeType', modal: 'reportMember' })}
+            serverId={currentServer.id}
+            serverName={currentServer.name}
+            target={{
+              targetType: 'USER',
+              userId: reportMember.member.userId,
+            }}
+          />
+        )}
+
+        {transfer && currentServer && isOwner && (
+          <TransferOwnershipDialog
+            member={transfer.recipient}
+            onClose={() => dispatch({ type: 'closeType', modal: 'transferOwnership' })}
+            onDone={() => {
+              dispatch({ type: 'closeType', modal: 'transferOwnership' });
+              openAdmin('ownership');
+            }}
             server={currentServer}
           />
-        </div>
-      )}
+        )}
 
-      {myProfile && (
-        <ProfileModal
-          onClose={() => dispatch({ type: 'closeType', modal: 'myProfile' })}
-          serverCount={servers.length}
-        />
-      )}
+        {banMember && currentServer && canModerateMembers && (
+          <BanMemberDialog
+            member={banMember.member}
+            onClose={() => dispatch({ type: 'closeType', modal: 'banMember' })}
+            onDone={() => {
+              dispatch({ type: 'closeType', modal: 'banMember' });
+              forceMembersRefresh();
+            }}
+            server={currentServer}
+          />
+        )}
 
-      {profile && (
-        <MemberProfileModal
-          key={profile.member.userId}
-          onClose={() => dispatch({ type: 'closeType', modal: 'profile' })}
-          onSendDirectMessage={(userId) => {
-            dispatch({ type: 'closeType', modal: 'profile' });
-            navigate(`/messages/new/${userId}`);
-          }}
-          userId={profile.member.userId}
-        />
-      )}
+        {ownershipTransfers && user && (
+          <OwnershipTransfersModal
+            currentUserId={user.id}
+            serverId={ownershipTransfers.serverId}
+            servers={servers}
+            onClose={() => dispatch({ type: 'closeType', modal: 'ownershipTransfers' })}
+            onOwnershipChanged={() => serverList.reload()}
+          />
+        )}
 
-      {settingsRoute &&
-        currentServer &&
-        (isAdminTab(settingsTab) ? (
-          <AdminPanel
-            capabilities={adminCapabilities}
-            channelNames={Object.fromEntries(
-              channelData.allChannels.map((channel) => [channel.id, channel.name]),
-            )}
-            currentUserId={user?.id}
-            onClose={closeAdmin}
+        {leaveServer &&
+          leaveServer.server.id === serverId &&
+          leaveServer.server.ownerId !== user?.id && (
+            <LeaveServerModal
+              server={leaveServer.server}
+              onClose={closeModal}
+              onLeave={() => serversApi.leave(leaveServer.server.id)}
+              onLeft={() => leaveCurrentServer(leaveServer.server.id)}
+            />
+          )}
+
+        {deleteServer &&
+          deleteServer.server.id === serverId &&
+          deleteServer.server.ownerId === user?.id && (
+            <DeleteServerModal
+              server={deleteServer.server}
+              onClose={closeModal}
+              onDelete={(name) => serversApi.delete(deleteServer.server.id, name)}
+              onDeleted={() => leaveCurrentServer(deleteServer.server.id)}
+            />
+          )}
+
+        {createServer && (
+          <CreateServerModal
+            onClose={() => dispatch({ type: 'closeType', modal: 'createServer' })}
+            onCreate={(name) => serversApi.create({ name })}
+            onCreated={(server) => {
+              setServers((currentServers) => [
+                ...currentServers.filter((existing) => existing.id !== server.id),
+                server,
+              ]);
+              dispatch({ type: 'closeType', modal: 'createServer' });
+              navigate(`/servers/${server.id}`);
+            }}
+          />
+        )}
+
+        {editChannel && editChannel.channel.serverId === serverId && (
+          <EditChannelModal
+            key={editChannel.channel.id}
+            channel={editChannel.channel}
+            canEditGeneral={canEditChannels}
+            canEditPermissions={canManageChannelPermissions}
+            leaveGuard={channelLeaveGuard}
+            initialSection={editChannel.section}
+            categories={channelData.rawCategories}
+            onClose={() => dispatch({ type: 'closeType', modal: 'editChannel' })}
             onDelete={() =>
-              dispatch({ type: 'open', modal: { type: 'deleteServer', server: currentServer } })
-            }
-            onLeave={() =>
-              dispatch({ type: 'open', modal: { type: 'leaveServer', server: currentServer } })
-            }
-            onMembersChanged={forceMembersRefresh}
-            onOwnershipChanged={() => void serverList.reload()}
-            onSelectTab={(tab) =>
-              navigate(adminPath(currentServer.id, tab), {
-                replace: true,
-                state: location.state,
+              dispatch({
+                type: 'open',
+                modal: { type: 'deleteChannel', channel: editChannel.channel },
               })
             }
-            onServerSaved={(saved) =>
-              setServers((current) => applyServerUpdate(current, serverUpdateFrom(saved)))
+            onSave={(input) =>
+              serversApi.updateChannel(editChannel.channel.serverId, editChannel.channel.id, input)
             }
-            server={currentServer}
-            tab={settingsTab}
-          />
-        ) : (
-          <Navigate replace state={location.state} to={adminPath(currentServer.id, 'general')} />
-        ))}
-
-      {reportMember && currentServer && (
-        <ReportModal
-          onClose={() => dispatch({ type: 'closeType', modal: 'reportMember' })}
-          serverId={currentServer.id}
-          serverName={currentServer.name}
-          target={{
-            targetType: 'USER',
-            userId: reportMember.member.userId,
-          }}
-        />
-      )}
-
-      {transfer && currentServer && isOwner && (
-        <TransferOwnershipDialog
-          member={transfer.recipient}
-          onClose={() => dispatch({ type: 'closeType', modal: 'transferOwnership' })}
-          onDone={() => {
-            dispatch({ type: 'closeType', modal: 'transferOwnership' });
-            openAdmin('ownership');
-          }}
-          server={currentServer}
-        />
-      )}
-
-      {banMember && currentServer && canModerateMembers && (
-        <BanMemberDialog
-          member={banMember.member}
-          onClose={() => dispatch({ type: 'closeType', modal: 'banMember' })}
-          onDone={() => {
-            dispatch({ type: 'closeType', modal: 'banMember' });
-            forceMembersRefresh();
-          }}
-          server={currentServer}
-        />
-      )}
-
-      {ownershipTransfers && user && (
-        <OwnershipTransfersModal
-          currentUserId={user.id}
-          serverId={ownershipTransfers.serverId}
-          servers={servers}
-          onClose={() => dispatch({ type: 'closeType', modal: 'ownershipTransfers' })}
-          onOwnershipChanged={() => serverList.reload()}
-        />
-      )}
-
-      {leaveServer &&
-        leaveServer.server.id === serverId &&
-        leaveServer.server.ownerId !== user?.id && (
-          <LeaveServerModal
-            server={leaveServer.server}
-            onClose={closeModal}
-            onLeave={() => serversApi.leave(leaveServer.server.id)}
-            onLeft={() => leaveCurrentServer(leaveServer.server.id)}
-          />
-        )}
-
-      {deleteServer &&
-        deleteServer.server.id === serverId &&
-        deleteServer.server.ownerId === user?.id && (
-          <DeleteServerModal
-            server={deleteServer.server}
-            onClose={closeModal}
-            onDelete={(name) => serversApi.delete(deleteServer.server.id, name)}
-            onDeleted={() => leaveCurrentServer(deleteServer.server.id)}
-          />
-        )}
-
-      {createServer && (
-        <CreateServerModal
-          onClose={() => dispatch({ type: 'closeType', modal: 'createServer' })}
-          onCreate={(name) => serversApi.create({ name })}
-          onCreated={(server) => {
-            setServers((currentServers) => [
-              ...currentServers.filter((existing) => existing.id !== server.id),
-              server,
-            ]);
-            dispatch({ type: 'closeType', modal: 'createServer' });
-            navigate(`/servers/${server.id}`);
-          }}
-        />
-      )}
-
-      {editChannel && editChannel.channel.serverId === serverId && (
-        <EditChannelModal
-          key={editChannel.channel.id}
-          channel={editChannel.channel}
-          canEditGeneral={canEditChannels}
-          canEditPermissions={canManageChannelPermissions}
-          leaveGuard={channelLeaveGuard}
-          initialSection={editChannel.section}
-          categories={channelData.rawCategories}
-          onClose={() => dispatch({ type: 'closeType', modal: 'editChannel' })}
-          onDelete={() =>
-            dispatch({
-              type: 'open',
-              modal: { type: 'deleteChannel', channel: editChannel.channel },
-            })
-          }
-          onSave={(input) =>
-            serversApi.updateChannel(editChannel.channel.serverId, editChannel.channel.id, input)
-          }
-          onSaved={(updatedChannel, keepOpen) => {
-            const editing = editChannel.channel;
-            channelData.setChannels((currentChannels) =>
-              currentChannels.map((channel) => {
-                if (channel.serverId !== updatedChannel.serverId) return channel;
-                if (channel.id === updatedChannel.id) return { ...channel, ...updatedChannel };
-                if (
-                  editing.categoryId !== updatedChannel.categoryId &&
-                  channel.categoryId === editing.categoryId &&
-                  channel.position > editing.position
-                ) {
-                  return { ...channel, position: channel.position - 1 };
-                }
-                return channel;
-              }),
-            );
-            if (editing.id === updatedChannel.id) {
-              dispatch(
-                keepOpen
-                  ? {
-                      type: 'update',
-                      modal: { ...editChannel, channel: updatedChannel },
-                    }
-                  : { type: 'closeType', modal: 'editChannel' },
+            onSaved={(updatedChannel, keepOpen) => {
+              const editing = editChannel.channel;
+              channelData.setChannels((currentChannels) =>
+                currentChannels.map((channel) => {
+                  if (channel.serverId !== updatedChannel.serverId) return channel;
+                  if (channel.id === updatedChannel.id) return { ...channel, ...updatedChannel };
+                  if (
+                    editing.categoryId !== updatedChannel.categoryId &&
+                    channel.categoryId === editing.categoryId &&
+                    channel.position > editing.position
+                  ) {
+                    return { ...channel, position: channel.position - 1 };
+                  }
+                  return channel;
+                }),
               );
-            }
-            void loadChannels(updatedChannel.serverId, undefined, true);
-          }}
-        />
-      )}
+              if (editing.id === updatedChannel.id) {
+                dispatch(
+                  keepOpen
+                    ? {
+                        type: 'update',
+                        modal: { ...editChannel, channel: updatedChannel },
+                      }
+                    : { type: 'closeType', modal: 'editChannel' },
+                );
+              }
+              void loadChannels(updatedChannel.serverId, undefined, true);
+            }}
+          />
+        )}
 
-      {deleteChannel && deleteChannel.channel.serverId === serverId && (
-        <DeleteChannelModal
-          key={deleteChannel.channel.id}
-          channel={deleteChannel.channel}
-          onClose={() =>
-            dispatch({
-              type: 'open',
-              modal: { type: 'editChannel', channel: deleteChannel.channel, section: 'general' },
+        {deleteChannel && deleteChannel.channel.serverId === serverId && (
+          <DeleteChannelModal
+            key={deleteChannel.channel.id}
+            channel={deleteChannel.channel}
+            onClose={() =>
+              dispatch({
+                type: 'open',
+                modal: { type: 'editChannel', channel: deleteChannel.channel, section: 'general' },
+              })
+            }
+            onDelete={() =>
+              serversApi.deleteChannel(deleteChannel.channel.serverId, deleteChannel.channel.id)
+            }
+            onDeleted={() => {
+              const deleted = deleteChannel.channel;
+              channelData.setChannels((currentChannels) =>
+                currentChannels
+                  .filter(
+                    (channel) => channel.id !== deleted.id || channel.serverId !== deleted.serverId,
+                  )
+                  .map((channel) =>
+                    channel.serverId === deleted.serverId &&
+                    channel.categoryId === deleted.categoryId &&
+                    channel.position > deleted.position
+                      ? { ...channel, position: channel.position - 1 }
+                      : channel,
+                  ),
+              );
+              dispatch({ type: 'closeType', modal: 'deleteChannel' });
+              void loadChannels(deleted.serverId, undefined, true);
+            }}
+          />
+        )}
+
+        {invite && invite.serverId === serverId && (
+          <CreateInviteModal
+            onClose={() => dispatch({ type: 'closeType', modal: 'invite' })}
+            onCreate={() => invitesApi.create(invite.serverId)}
+            serverName={invite.serverName}
+          />
+        )}
+
+        {joinServer && (
+          <JoinServerModal
+            onClose={() => dispatch({ type: 'closeType', modal: 'joinServer' })}
+            onContinue={(code) => {
+              dispatch({ type: 'closeType', modal: 'joinServer' });
+              navigate(`/invite/${encodeURIComponent(code)}`);
+            }}
+          />
+        )}
+
+        {createCategory && serverId && (
+          <CreateCategoryModal
+            onClose={() => dispatch({ type: 'closeType', modal: 'createCategory' })}
+            onCreate={(input) => serversApi.createCategory(serverId, input)}
+            onCreated={(category) => {
+              channelData.setCategories((current) =>
+                [...current, category].sort(
+                  (first, second) =>
+                    first.position - second.position || first.id.localeCompare(second.id),
+                ),
+              );
+              dispatch({ type: 'closeType', modal: 'createCategory' });
+            }}
+          />
+        )}
+
+        {createChannel && serverId && (
+          <CreateChannelModal
+            categoryId={createChannel.categoryId}
+            onClose={() => dispatch({ type: 'closeType', modal: 'createChannel' })}
+            onCreate={(input) => serversApi.createChannel(serverId, input)}
+            onCreated={(channel) => {
+              void loadChannels(channel.serverId, undefined, true);
+              dispatch({ type: 'closeType', modal: 'createChannel' });
+            }}
+            type={createChannel.channelType}
+          />
+        )}
+
+        <ReportToaster
+          notifications={reportNotifications}
+          onDismiss={dismissReportNotification}
+          onOpen={(notification) =>
+            navigate(adminPath(notification.serverId, 'reports'), {
+              state: { from: location.pathname },
             })
           }
-          onDelete={() =>
-            serversApi.deleteChannel(deleteChannel.channel.serverId, deleteChannel.channel.id)
-          }
-          onDeleted={() => {
-            const deleted = deleteChannel.channel;
-            channelData.setChannels((currentChannels) =>
-              currentChannels
-                .filter(
-                  (channel) => channel.id !== deleted.id || channel.serverId !== deleted.serverId,
-                )
-                .map((channel) =>
-                  channel.serverId === deleted.serverId &&
-                  channel.categoryId === deleted.categoryId &&
-                  channel.position > deleted.position
-                    ? { ...channel, position: channel.position - 1 }
-                    : channel,
-                ),
-            );
-            dispatch({ type: 'closeType', modal: 'deleteChannel' });
-            void loadChannels(deleted.serverId, undefined, true);
-          }}
+          servers={servers}
         />
-      )}
 
-      {invite && invite.serverId === serverId && (
-        <CreateInviteModal
-          onClose={() => dispatch({ type: 'closeType', modal: 'invite' })}
-          onCreate={() => invitesApi.create(invite.serverId)}
-          serverName={invite.serverName}
+        <MentionToaster
+          mentions={mentions}
+          onDismiss={dismiss}
+          messages={channelNotifications}
+          onDismissMessage={dismissChannelNotification}
         />
-      )}
-
-      {joinServer && (
-        <JoinServerModal
-          onClose={() => dispatch({ type: 'closeType', modal: 'joinServer' })}
-          onContinue={(code) => {
-            dispatch({ type: 'closeType', modal: 'joinServer' });
-            navigate(`/invite/${encodeURIComponent(code)}`);
-          }}
-        />
-      )}
-
-      {createCategory && serverId && (
-        <CreateCategoryModal
-          onClose={() => dispatch({ type: 'closeType', modal: 'createCategory' })}
-          onCreate={(input) => serversApi.createCategory(serverId, input)}
-          onCreated={(category) => {
-            channelData.setCategories((current) =>
-              [...current, category].sort(
-                (first, second) =>
-                  first.position - second.position || first.id.localeCompare(second.id),
-              ),
-            );
-            dispatch({ type: 'closeType', modal: 'createCategory' });
-          }}
-        />
-      )}
-
-      {createChannel && serverId && (
-        <CreateChannelModal
-          categoryId={createChannel.categoryId}
-          onClose={() => dispatch({ type: 'closeType', modal: 'createChannel' })}
-          onCreate={(input) => serversApi.createChannel(serverId, input)}
-          onCreated={(channel) => {
-            void loadChannels(channel.serverId, undefined, true);
-            dispatch({ type: 'closeType', modal: 'createChannel' });
-          }}
-          type={createChannel.channelType}
-        />
-      )}
-
-      <ReportToaster
-        notifications={reportNotifications}
-        onDismiss={dismissReportNotification}
-        onOpen={(notification) =>
-          navigate(adminPath(notification.serverId, 'reports'), {
-            state: { from: location.pathname },
-          })
-        }
-        servers={servers}
-      />
-
-      <MentionToaster
-        mentions={mentions}
-        onDismiss={dismiss}
-        messages={channelNotifications}
-        onDismissMessage={dismissChannelNotification}
-      />
-    </div>
+      </div>
+    </ServerDirectoryContext.Provider>
   );
 }

@@ -3,7 +3,8 @@ import type { KeyboardEvent, PointerEvent, RefObject } from 'react';
 
 import { useVoice } from '../../voice/useVoice';
 import type { ScreenShare } from '../../voice/VoiceContext';
-import { ExpandIcon } from './VoiceIcons';
+import { ExpandIcon } from '../../components/voice/VoiceIcons';
+import { cx } from '../../ui/cx';
 
 /**
  * Pantallas compartidas del canal de voz activo (CA1), en un panel flotante para no tapar el
@@ -15,6 +16,10 @@ import { ExpandIcon } from './VoiceIcons';
  * Se mueve arrastrando la barra de arriba (o con las flechas sobre la manija), para que cada
  * uno lo deje donde no le tape nada.
  */
+
+const stageAction =
+  'grid h-7 w-7 place-items-center rounded-lg text-fg-muted transition-colors hover:bg-white/5 hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300';
+
 export function ScreenShareStage() {
   const { screenShares, closedScreenShares, screenFocus, closeScreenShare } = useVoice();
   const [selected, setSelected] = useState<string | null>(null);
@@ -44,14 +49,24 @@ export function ScreenShareStage() {
   return (
     <section
       aria-label="Pantalla compartida"
-      className={`screen-share-stage${drag.dragging ? ' dragging' : ''}`}
+      className={cx(
+        'ui fixed top-16 right-4 z-40 flex w-[min(560px,calc(100vw-32px))] animate-card-in flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface-sunken text-fg shadow-2xl',
+        drag.dragging && 'shadow-black/60',
+      )}
+      data-dragging={drag.dragging || undefined}
       ref={panelRef}
       style={drag.style}
     >
-      <header className="screen-share-header" {...drag.handleProps}>
+      <header
+        className={cx(
+          'flex items-center gap-2 border-b border-white/5 px-2 py-1.5',
+          drag.dragging ? 'cursor-grabbing' : 'cursor-grab',
+        )}
+        {...drag.handleProps}
+      >
         <button
           aria-label="Mover panel"
-          className="screen-share-grip"
+          className="grid h-7 w-5 place-items-center rounded text-fg-subtle focus-visible:outline-2 focus-visible:outline-primary-300"
           onDoubleClick={drag.reset}
           onKeyDown={drag.onGripKeyDown}
           title="Arrastrá para mover · flechas del teclado · doble clic para volver a la esquina"
@@ -59,13 +74,13 @@ export function ScreenShareStage() {
         >
           <span aria-hidden="true">⠿</span>
         </button>
-        <span className="voice-participant-live">EN VIVO</span>
-        <strong className="screen-share-title">{title}</strong>
-        <div className="screen-share-actions">
+        <span className="rounded bg-danger-500 px-1.5 text-[9px] font-black">EN VIVO</span>
+        <strong className="min-w-0 flex-1 truncate text-sm">{title}</strong>
+        <div className="flex gap-1" data-stage-actions="">
           {!collapsed && (
             <button
               aria-label="Pantalla completa"
-              className="screen-share-action"
+              className={stageAction}
               onClick={() => void videoBoxRef.current?.requestFullscreen?.().catch(() => undefined)}
               title="Pantalla completa"
               type="button"
@@ -76,7 +91,7 @@ export function ScreenShareStage() {
           <button
             aria-expanded={!collapsed}
             aria-label={collapsed ? 'Mostrar pantalla compartida' : 'Minimizar pantalla compartida'}
-            className="screen-share-action"
+            className={stageAction}
             onClick={() => setCollapsed((value) => !value)}
             title={collapsed ? 'Mostrar' : 'Minimizar'}
             type="button"
@@ -87,7 +102,7 @@ export function ScreenShareStage() {
             aria-label={
               current.isLocal ? 'Cerrar mi vista previa' : `Cerrar pantalla de ${current.name}`
             }
-            className="screen-share-action"
+            className={stageAction}
             onClick={() => closeScreenShare(current.identity)}
             title="Cerrar (se vuelve a abrir desde EN VIVO en la lista del canal)"
             type="button"
@@ -100,11 +115,15 @@ export function ScreenShareStage() {
       {!collapsed && (
         <>
           {visible.length > 1 && (
-            <div aria-label="Elegir pantalla" className="screen-share-tabs" role="group">
+            <div
+              aria-label="Elegir pantalla"
+              className="flex gap-1 border-b border-white/5 p-1.5"
+              role="group"
+            >
               {visible.map((share) => (
                 <button
                   aria-pressed={share.identity === current.identity}
-                  className="screen-share-tab"
+                  className="rounded-lg px-2.5 py-1 text-xs text-fg-muted aria-pressed:bg-primary-500/15 aria-pressed:text-primary-200"
                   key={share.identity}
                   onClick={() => setSelected(share.identity)}
                   type="button"
@@ -114,7 +133,7 @@ export function ScreenShareStage() {
               ))}
             </div>
           )}
-          <div className="screen-share-video-box" ref={videoBoxRef}>
+          <div className="bg-black" ref={videoBoxRef}>
             <ScreenShareVideo label={title} share={current} />
           </div>
         </>
@@ -203,7 +222,7 @@ function useDraggablePanel(panelRef: RefObject<HTMLElement | null>, layoutKey: s
     onPointerDown: (event: PointerEvent<HTMLElement>) => {
       // Los botones de la barra (minimizar, cerrar...) no arrastran; la manija si.
       const target = event.target as HTMLElement;
-      if (event.button !== 0 || target.closest('.screen-share-actions')) return;
+      if (event.button !== 0 || target.closest('[data-stage-actions]')) return;
       const panel = panelRef.current;
       if (!panel) return;
       const rect = panel.getBoundingClientRect();
@@ -280,7 +299,7 @@ function ScreenShareVideo({ share, label }: { share: ScreenShare; label: string 
     <video
       aria-label={label}
       autoPlay
-      className="screen-share-video"
+      className="block aspect-video w-full object-contain"
       muted
       playsInline
       ref={videoRef}

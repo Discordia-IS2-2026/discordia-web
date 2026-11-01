@@ -9,7 +9,7 @@ import { ChannelContextMenu } from '../../../components/ChannelContextMenu';
 import type { ChannelSettingsSection } from '../../../components/ChannelContextMenu';
 import { ChannelTopicModal } from '../../../components/ChannelTopicModal';
 import { ServerNotificationsMenu } from '../../../components/ServerNotificationsMenu';
-import { VoiceBar } from '../../../components/voice/VoiceBar';
+import { VoiceStatusBar } from '../../voice/VoiceStatusBar';
 import { Button } from '../../../ui/Button';
 import { cx } from '../../../ui/cx';
 import { Icon } from '../../../ui/Icon';
@@ -336,7 +336,7 @@ export function ChannelSidebar({
       </div>
 
       {/* Panel de voz conectada (silenciar / salir). */}
-      <VoiceBar />
+      <VoiceStatusBar />
       <UserPanel onOpenProfile={onOpenProfile} />
 
       {topicChannel && (

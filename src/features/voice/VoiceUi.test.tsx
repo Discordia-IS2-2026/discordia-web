@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VoiceContextValue } from '../../voice/VoiceContext';
 import { CameraGrid } from './CameraGrid';
 import { ScreenShareStage } from './ScreenShareStage';
-import { VoiceBar } from './VoiceBar';
+import { VoiceStatusBar as VoiceBar } from './VoiceStatusBar';
 import { VoiceParticipantList } from './VoiceParticipantList';
 
 const voice = vi.hoisted(() => ({ value: {} as VoiceContextValue }));
@@ -49,7 +49,10 @@ describe('VoiceBar', () => {
   });
 
   it('conectado: muestra el canal y permite silenciar y salir', async () => {
-    voice.value = base({ status: 'connected', activeChannel: { id: 'c', name: 'General', serverId: 's' } });
+    voice.value = base({
+      status: 'connected',
+      activeChannel: { id: 'c', name: 'General', serverId: 's' },
+    });
     render(<VoiceBar />);
 
     expect(screen.getByText('Voz conectada')).toBeInTheDocument();
@@ -62,13 +65,23 @@ describe('VoiceBar', () => {
   });
 
   it('silenciado: el botón lo indica con aria-pressed y ofrece reactivar', () => {
-    voice.value = base({ status: 'connected', isMuted: true, activeChannel: { id: 'c', name: 'General', serverId: 's' } });
+    voice.value = base({
+      status: 'connected',
+      isMuted: true,
+      activeChannel: { id: 'c', name: 'General', serverId: 's' },
+    });
     render(<VoiceBar />);
-    expect(screen.getByRole('button', { name: /activar micrófono/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /activar micrófono/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('los botones son íconos (micrófono y teléfono), sin texto visible', () => {
-    voice.value = base({ status: 'connected', activeChannel: { id: 'c', name: 'General', serverId: 's' } });
+    voice.value = base({
+      status: 'connected',
+      activeChannel: { id: 'c', name: 'General', serverId: 's' },
+    });
     render(<VoiceBar />);
     const mic = screen.getByRole('button', { name: /silenciar micrófono/i });
     const hangUp = screen.getByRole('button', { name: /salir del canal de voz/i });
@@ -81,14 +94,21 @@ describe('VoiceBar', () => {
   });
 
   it('silenciado: el ícono del micrófono aparece tachado', () => {
-    voice.value = base({ status: 'connected', isMuted: true, activeChannel: { id: 'c', name: 'General', serverId: 's' } });
+    voice.value = base({
+      status: 'connected',
+      isMuted: true,
+      activeChannel: { id: 'c', name: 'General', serverId: 's' },
+    });
     render(<VoiceBar />);
     const mic = screen.getByRole('button', { name: /activar micrófono/i });
     expect(mic.querySelectorAll('path')).toHaveLength(3); // + la línea diagonal
   });
 
   it('conectando: el botón de mute está deshabilitado', () => {
-    voice.value = base({ status: 'connecting', activeChannel: { id: 'c', name: 'General', serverId: 's' } });
+    voice.value = base({
+      status: 'connecting',
+      activeChannel: { id: 'c', name: 'General', serverId: 's' },
+    });
     render(<VoiceBar />);
     expect(screen.getByText('Conectando…')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /silenciar micrófono/i })).toBeDisabled();
@@ -104,7 +124,11 @@ describe('VoiceBar', () => {
   });
 
   it('avisa si el micrófono no está disponible (entró como oyente)', () => {
-    voice.value = base({ status: 'connected', micError: 'No pudimos usar tu micrófono.', activeChannel: { id: 'c', name: 'G', serverId: 's' } });
+    voice.value = base({
+      status: 'connected',
+      micError: 'No pudimos usar tu micrófono.',
+      activeChannel: { id: 'c', name: 'G', serverId: 's' },
+    });
     render(<VoiceBar />);
     expect(screen.getByRole('status')).toHaveTextContent('No pudimos usar tu micrófono.');
   });
@@ -112,7 +136,11 @@ describe('VoiceBar', () => {
 
 describe('VoiceBar — compartir pantalla', () => {
   const connected = (over: Partial<VoiceContextValue> = {}) =>
-    base({ status: 'connected', activeChannel: { id: 'c', name: 'General', serverId: 's' }, ...over });
+    base({
+      status: 'connected',
+      activeChannel: { id: 'c', name: 'General', serverId: 's' },
+      ...over,
+    });
 
   it('ofrece compartir pantalla y llama a toggleScreenShare', async () => {
     voice.value = connected();
@@ -147,7 +175,11 @@ describe('VoiceBar — compartir pantalla', () => {
 
 describe('VoiceBar — camara', () => {
   const connected = (over: Partial<VoiceContextValue> = {}) =>
-    base({ status: 'connected', activeChannel: { id: 'c', name: 'General', serverId: 's' }, ...over });
+    base({
+      status: 'connected',
+      activeChannel: { id: 'c', name: 'General', serverId: 's' },
+      ...over,
+    });
 
   it('CA1: el botón enciende la camara', async () => {
     voice.value = connected();
@@ -181,9 +213,14 @@ describe('CameraGrid', () => {
     identity,
     name: `Nombre ${identity}`,
     isLocal,
-    track: track(`camara-${identity}`) as unknown as VoiceContextValue['cameraShares'][number]['track'],
+    track: track(
+      `camara-${identity}`,
+    ) as unknown as VoiceContextValue['cameraShares'][number]['track'],
   });
-  const person = (identity: string, over: Partial<VoiceContextValue['callParticipants'][number]> = {}) => ({
+  const person = (
+    identity: string,
+    over: Partial<VoiceContextValue['callParticipants'][number]> = {},
+  ) => ({
     identity,
     name: `Nombre ${identity}`,
     avatarUrl: null,
@@ -208,7 +245,7 @@ describe('CameraGrid', () => {
 
     const video = screen.getByLabelText('Cámara de Nombre beto');
     expect(beto.track.attach).toHaveBeenCalledWith(video);
-    expect(video).not.toHaveClass('mirrored');
+    expect(video).not.toHaveAttribute('data-mirrored');
 
     unmount();
     expect(beto.track.detach).toHaveBeenCalledWith(video);
@@ -221,7 +258,7 @@ describe('CameraGrid', () => {
       callParticipants: [person('me', { isLocal: true, camera: me })],
     });
     render(<CameraGrid />);
-    expect(screen.getByLabelText('Tu cámara')).toHaveClass('mirrored');
+    expect(screen.getByLabelText('Tu cámara')).toHaveAttribute('data-mirrored');
   });
 
   it('muestra una cuadricula con una tarjeta por persona: video o avatar', () => {
@@ -240,7 +277,7 @@ describe('CameraGrid', () => {
     expect(region.querySelectorAll('figure')).toHaveLength(3);
     expect(region.querySelector('video')).not.toBeNull(); // beto: video
     expect(region.querySelector('img')).toHaveAttribute('src', 'http://x/caro.png'); // caro: avatar
-    expect(region.querySelector('.camera-avatar-initial')).toHaveTextContent('N'); // ana: inicial de "Nombre ana"
+    expect(region.querySelector('[data-avatar-initial]')).toHaveTextContent('N'); // ana: inicial de "Nombre ana"
   });
 
   it('marca a quien habla (aro verde) y el micrófono silenciado', () => {
@@ -253,8 +290,8 @@ describe('CameraGrid', () => {
     });
     const { container } = render(<CameraGrid />);
     const [betoTile, anaTile] = container.querySelectorAll('figure');
-    expect(betoTile).toHaveClass('speaking');
-    expect(anaTile).not.toHaveClass('speaking');
+    expect(betoTile).toHaveAttribute('data-speaking', 'true');
+    expect(anaTile).not.toHaveAttribute('data-speaking');
     expect(anaTile.querySelector('svg')).not.toBeNull();
   });
 });
@@ -279,7 +316,9 @@ describe('ScreenShareStage', () => {
     voice.value = base({ screenShares: [beto] });
     const { unmount } = render(<ScreenShareStage />);
 
-    expect(screen.getByRole('region', { name: 'Pantalla compartida' })).toHaveTextContent('Pantalla de Nombre beto');
+    expect(screen.getByRole('region', { name: 'Pantalla compartida' })).toHaveTextContent(
+      'Pantalla de Nombre beto',
+    );
     const video = screen.getByLabelText('Pantalla de Nombre beto');
     expect(beto.track.attach).toHaveBeenCalledWith(video);
 
@@ -308,7 +347,10 @@ describe('ScreenShareStage', () => {
   });
 
   it('una pantalla cerrada no se muestra; si todas están cerradas no hay panel', () => {
-    voice.value = base({ screenShares: [share('beto'), share('ana')], closedScreenShares: { beto: true } });
+    voice.value = base({
+      screenShares: [share('beto'), share('ana')],
+      closedScreenShares: { beto: true },
+    });
     const { rerender, container } = render(<ScreenShareStage />);
     expect(screen.getByText('Pantalla de Nombre ana')).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Elegir pantalla' })).not.toBeInTheDocument();
@@ -439,7 +481,6 @@ describe('VoiceParticipantList (SCRUM-24 CA1)', () => {
     const items = screen.getAllByRole('listitem');
     expect(items[0]).not.toHaveAttribute('data-speaking');
     expect(items[1]).toHaveAttribute('data-speaking', 'true');
-    expect(items[1]).toHaveClass('voice-participant-speaking');
   });
 
   it('quien está silenciado no se muestra como hablando', () => {

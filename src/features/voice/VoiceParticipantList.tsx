@@ -1,6 +1,8 @@
 import type { VoiceParticipant } from '@discordia/core';
 
-import { MicIcon } from './VoiceIcons';
+import { MicIcon } from '../../components/voice/VoiceIcons';
+import { Avatar } from '../../ui/Avatar';
+import { cx } from '../../ui/cx';
 
 interface VoiceParticipantListProps {
   participants: VoiceParticipant[];
@@ -36,7 +38,7 @@ export function VoiceParticipantList({
   if (participants.length === 0) return null;
 
   return (
-    <ul aria-label="Participantes conectados" className="voice-participants">
+    <ul aria-label="Participantes conectados" className="mb-1 ml-8 space-y-0.5">
       {participants.map((participant) => {
         const muted = liveMuted?.[participant.userId] === true;
         const isSpeaking = !muted && speaking?.[participant.userId] === true;
@@ -45,24 +47,29 @@ export function VoiceParticipantList({
           : participant.streaming === true;
         return (
           <li
-            className={`voice-participant${isSpeaking ? ' voice-participant-speaking' : ''}`}
+            className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-fg-muted"
             data-speaking={isSpeaking ? 'true' : undefined}
             key={participant.userId}
           >
-            {participant.avatarUrl ? (
-              <img alt="" className="voice-participant-avatar" src={participant.avatarUrl} />
-            ) : (
-              <span aria-hidden="true" className="voice-participant-avatar voice-participant-initial">
-                {participant.name.charAt(0).toUpperCase()}
-              </span>
-            )}
-            <span className="voice-participant-name">{participant.name}</span>
+            <Avatar
+              className={cx(
+                'h-6 w-6 rounded-full text-[10px] transition-shadow',
+                isSpeaking && 'ring-2 ring-success-400',
+              )}
+              id={participant.userId}
+              name={participant.name}
+              size="sm"
+              src={participant.avatarUrl}
+            />
+            <span className={cx('min-w-0 flex-1 truncate', isSpeaking && 'text-fg')}>
+              {participant.name}
+            </span>
             {isStreaming &&
               (onWatchScreen ? (
-                // En mi canal, "EN VIVO" abre su pantalla (por ejemplo, despues de cerrarla).
+                // En mi canal, "EN VIVO" abre su pantalla (por ejemplo, después de cerrarla).
                 <button
                   aria-label={`Ver pantalla de ${participant.name}`}
-                  className="voice-participant-live voice-participant-live-button"
+                  className="rounded bg-danger-500 px-1.5 text-[9px] font-black text-fg"
                   onClick={() => onWatchScreen(participant.userId)}
                   title={`Ver pantalla de ${participant.name}`}
                   type="button"
@@ -70,12 +77,16 @@ export function VoiceParticipantList({
                   EN VIVO
                 </button>
               ) : (
-                <span aria-label="Compartiendo pantalla" className="voice-participant-live" role="img">
+                <span
+                  aria-label="Compartiendo pantalla"
+                  className="rounded bg-danger-500 px-1.5 text-[9px] font-black text-fg"
+                  role="img"
+                >
                   EN VIVO
                 </span>
               ))}
             {muted && (
-              <span aria-label="Micrófono silenciado" className="voice-participant-muted" role="img">
+              <span aria-label="Micrófono silenciado" className="text-danger-400" role="img">
                 <MicIcon size={14} slashed />
               </span>
             )}

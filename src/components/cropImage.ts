@@ -57,7 +57,10 @@ export async function cropImage(src: string, area: CropArea, output: CropOutput)
   flat.height = height;
   const flatContext = flat.getContext('2d');
   if (!flatContext) throw new Error('El navegador no permite procesar imágenes.');
-  flatContext.fillStyle = '#16191f';
+  // Fondo de las imágenes sin transparencia (JPEG): la superficie de la app.
+  flatContext.fillStyle =
+    getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim() ||
+    'black';
   flatContext.fillRect(0, 0, width, height);
   flatContext.drawImage(canvas, 0, 0);
   const jpeg = await toBlob(flat, 'image/jpeg');

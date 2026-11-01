@@ -15,6 +15,7 @@ import { cx } from '../../../ui/cx';
 import { Icon } from '../../../ui/Icon';
 import type { IconName } from '../../../ui/Icon';
 import { Spinner } from '../../../ui/Spinner';
+import { handleArrowNavigation } from '../../../ui/arrowNavigation';
 import { UserPanel } from '../UserPanel';
 import { ChannelCategory } from './ChannelCategory';
 import { ChannelRow } from './ChannelRow';
@@ -175,7 +176,10 @@ export function ChannelSidebar({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div
+        className="min-h-0 flex-1 overflow-y-auto p-3"
+        onKeyDown={(event) => handleArrowNavigation(event, '[data-channel-link]')}
+      >
         {server ? (
           <>
             {onOpenSearch && (

@@ -14,6 +14,7 @@ import { initialsOf, toneFor } from '../../ui/avatarTone';
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Spinner';
+import { handleArrowNavigation } from '../../ui/arrowNavigation';
 
 interface ServerRailProps {
   servers: ServerSummary[];
@@ -72,6 +73,7 @@ export function ServerRail({
   return (
     <aside
       aria-label="Servidores"
+      onKeyDown={(event) => handleArrowNavigation(event, 'a[href], button, [tabindex="0"]')}
       className="z-40 flex h-full w-rail shrink-0 flex-col items-center gap-3 border-r border-white/5 bg-surface-sunken py-4"
     >
       <NavLink

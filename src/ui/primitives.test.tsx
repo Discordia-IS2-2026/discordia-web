@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import { handleArrowNavigation } from './arrowNavigation';
 import { Avatar } from './Avatar';
 import { initialsOf, toneFor } from './avatarTone';
 import { CountBadge } from './Badge';
@@ -39,5 +41,25 @@ describe('primitivos de UI', () => {
     const input = screen.getByLabelText('Motivo');
     expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveAccessibleDescription('Es obligatorio');
+  });
+});
+
+describe('navegación con flechas', () => {
+  it('mueve el foco entre los elementos de la lista y respeta Inicio y Fin', async () => {
+    const user = userEvent.setup();
+    render(
+      <nav onKeyDown={(event) => handleArrowNavigation(event, 'a')}>
+        <a href="#uno">Uno</a>
+        <a href="#dos">Dos</a>
+        <a href="#tres">Tres</a>
+      </nav>,
+    );
+    screen.getByRole('link', { name: 'Uno' }).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('link', { name: 'Dos' })).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(screen.getByRole('link', { name: 'Tres' })).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('link', { name: 'Uno' })).toHaveFocus();
   });
 });

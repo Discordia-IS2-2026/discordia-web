@@ -320,6 +320,7 @@ it('keeps a network error and the draft visible, and permits a deliberate retry 
   expect(serversApi.getChannelPermissions).toHaveBeenCalledTimes(1);
 });
 
+// Arma 51 roles con sus permisos: en la suite completa tarda más que los 5 s por defecto.
 it('blocks over-limit role batches without splitting requests or discarding drafts', async () => {
   snapshot = channelPermissionsSnapshot('channel-a', 'TEXT', 51);
   open();
@@ -333,7 +334,7 @@ it('blocks over-limit role batches without splitting requests or discarding draf
   expect(screen.getByText(/hasta 50 roles/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
   expect(serversApi.batchChannelPermissions).not.toHaveBeenCalled();
-});
+}, 20_000);
 
 it('supports radio-group keyboard navigation with accessible permission names and descriptions', async () => {
   open();

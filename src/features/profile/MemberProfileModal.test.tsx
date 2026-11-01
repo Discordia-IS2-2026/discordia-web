@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as CoreNamespace from '@discordia/core';
-import { PublicProfileModal } from './PublicProfileModal';
+import { MemberProfileModal } from './MemberProfileModal';
 
 const mocks = vi.hoisted(() => ({
   usePublicProfile: vi.fn(),
@@ -58,9 +58,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('PublicProfileModal', () => {
+describe('MemberProfileModal', () => {
   it('muestra solo los datos publicos y los servidores en comun', () => {
-    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.getByRole('heading', { name: 'Beto Gomez' })).toBeInTheDocument();
     expect(screen.getByText('Descripcion publica')).toBeInTheDocument();
@@ -78,7 +78,7 @@ describe('PublicProfileModal', () => {
       reload: vi.fn(),
     });
 
-    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.getByText('Programando el TP')).toBeInTheDocument();
   });
@@ -96,7 +96,7 @@ describe('PublicProfileModal', () => {
       reload: vi.fn(),
     });
 
-    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.getByText('💻 Programando el TP')).toBeInTheDocument();
   });
@@ -110,16 +110,16 @@ describe('PublicProfileModal', () => {
       reload: vi.fn(),
     });
 
-    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.getByText('🔥')).toBeInTheDocument();
   });
 
   it('no muestra texto de estado si el usuario no configuro uno (CA2)', () => {
-    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.queryByText(/programando/i)).not.toBeInTheDocument();
-    expect(document.querySelector('.public-profile-custom-status')).toBeNull();
+    expect(document.querySelector('[data-custom-status]')).toBeNull();
   });
 
   it('deja de mostrar el estado cuando se elimina (CA3)', () => {
@@ -131,7 +131,7 @@ describe('PublicProfileModal', () => {
       reload: vi.fn(),
     });
 
-    const view = render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    const view = render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
     expect(screen.getByText('Estado temporal')).toBeInTheDocument();
 
     mocks.usePublicProfile.mockReturnValue({
@@ -141,7 +141,7 @@ describe('PublicProfileModal', () => {
       error: null,
       reload: vi.fn(),
     });
-    view.rerender(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    view.rerender(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.queryByText('Estado temporal')).not.toBeInTheDocument();
   });
@@ -154,7 +154,7 @@ describe('PublicProfileModal', () => {
       reload: vi.fn(),
     });
 
-    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.getByText('No tienen servidores en común.')).toBeInTheDocument();
   });
@@ -168,7 +168,7 @@ describe('PublicProfileModal', () => {
       reload: vi.fn(),
     });
 
-    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.getByText('Perfil no disponible')).toBeInTheDocument();
     expect(screen.getByText('Este perfil no está disponible.')).toBeInTheDocument();
@@ -182,7 +182,7 @@ describe('PublicProfileModal', () => {
     const onSendDirectMessage = vi.fn();
 
     render(
-      <PublicProfileModal
+      <MemberProfileModal
         onClose={vi.fn()}
         onSendDirectMessage={onSendDirectMessage}
         userId={profile.id}
@@ -196,7 +196,7 @@ describe('PublicProfileModal', () => {
   });
 
   it('no muestra la accion de MD si no se provee el handler', () => {
-    render(<PublicProfileModal userId={profile.id} onClose={vi.fn()} />);
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
 
     expect(screen.queryByRole('button', { name: 'Mandar MD' })).not.toBeInTheDocument();
   });
@@ -212,7 +212,7 @@ describe('PublicProfileModal', () => {
       reload,
     });
 
-    render(<PublicProfileModal userId={profile.id} onClose={onClose} />);
+    render(<MemberProfileModal userId={profile.id} onClose={onClose} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(reload).toHaveBeenCalledTimes(1);

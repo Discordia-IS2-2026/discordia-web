@@ -90,7 +90,6 @@ vi.mock('@discordia/core', async (importOriginal) => {
   };
 });
 
-vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
 
 const server = {
   id: 'server-1',

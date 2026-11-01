@@ -3,7 +3,23 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { UserProfileMenu } from './UserProfileMenu';
+import { useState } from 'react';
+
+import { TestPointerEvent } from '../../test/pointerEvents';
+import { ProfileModal } from './ProfileModal';
+
+/** Como en la app: un botón (el panel de usuario) abre el perfil en un modal. */
+function UserProfileMenu() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen((current) => !current)} type="button">
+        Tu perfil
+      </button>
+      {open && <ProfileModal onClose={() => setOpen(false)} />}
+    </>
+  );
+}
 import { storeSession, removeStoredSession } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 import { PresenceContext } from '@discordia/core';
@@ -66,24 +82,13 @@ describe('UserProfileMenu', () => {
   // Visualizacion del perfil propio (US: Visualizacion de perfil propio)
   // ---------------------------------------------------------------
 
-  it('muestra nombre y email en el disparador de entrada, incluso antes de que el fetch del perfil resuelva', async () => {
+  it('muestra nombre y email en el perfil, incluso antes de que el fetch del perfil resuelva', async () => {
+    const user = userEvent.setup();
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
-
     render(<UserProfileMenu />, { wrapper: MemoryRouter });
-
-    expect(screen.getByText('Ana Perez')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+    expect(screen.getByRole('heading', { name: 'Ana Perez' })).toBeInTheDocument();
     expect(screen.getByText('ana@discordia.com')).toBeInTheDocument();
-    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-  });
-
-  it('pide GET /users/me apenas hay sesion, sin esperar a que se abra el menu (para que el avatar ya se vea desde el arranque)', async () => {
-    mockFetch((url) => {
-      expect(url).toContain('/users/me');
-      return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
-    });
-
-    render(<UserProfileMenu />, { wrapper: MemoryRouter });
-
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
   });
 
@@ -104,7 +109,9 @@ describe('UserProfileMenu', () => {
     expect(link).toHaveAttribute('href', '/settings/security');
     await user.click(link);
 
-    expect(await screen.findByRole('heading', { name: 'Seguridad de la cuenta' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Seguridad de la cuenta' }),
+    ).toBeInTheDocument();
   });
 
   it('al abrir el menu, pide GET /users/me', async () => {
@@ -155,8 +162,10 @@ describe('UserProfileMenu', () => {
   });
 
   it('muestra la inicial del nombre si no hay avatar', async () => {
+    const user = userEvent.setup();
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
     render(<UserProfileMenu />, { wrapper: MemoryRouter });
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
 
     expect(screen.getByText('A')).toBeInTheDocument();
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
@@ -173,27 +182,35 @@ describe('UserProfileMenu', () => {
     expect(screen.getAllByText('Ana Perez').length).toBeGreaterThan(0);
   });
 
-  it.each(['http', 'network'])('no repite GET /users/me en un bucle ante un error %s', async (failure) => {
-    const user = userEvent.setup();
-    mockFetch(() => {
-      if (failure === 'network') throw new TypeError('Failed to fetch');
-      return jsonResponse({ detail: 'Servicio no disponible' }, 500);
-    });
+  it.each(['http', 'network'])(
+    'no repite GET /users/me en un bucle ante un error %s',
+    async (failure) => {
+      const user = userEvent.setup();
+      mockFetch(() => {
+        if (failure === 'network') throw new TypeError('Failed to fetch');
+        return jsonResponse({ detail: 'Servicio no disponible' }, 500);
+      });
 
-    const view = render(<UserProfileMenu />, { wrapper: MemoryRouter });
-    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
-    expect(screen.getAllByText('Ana Perez').length).toBeGreaterThan(0);
+      const view = render(<UserProfileMenu />, { wrapper: MemoryRouter });
+      await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+      await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+      expect(screen.getAllByText('Ana Perez').length).toBeGreaterThan(0);
 
-    view.rerender(<UserProfileMenu />);
-    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
-    expect(global.fetch).toHaveBeenCalledTimes(1);
-  });
+      view.rerender(<UserProfileMenu />);
+      await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('muestra la fecha de registro ("registrado en...")', async () => {
     const user = userEvent.setup();
     mockFetch(() =>
-      jsonResponse({ ...fakeUser, bio: null, avatar_url: null, created_at: '2026-01-15T00:00:00Z' }),
+      jsonResponse({
+        ...fakeUser,
+        bio: null,
+        avatar_url: null,
+        created_at: '2026-01-15T00:00:00Z',
+      }),
     );
 
     render(<UserProfileMenu />, { wrapper: MemoryRouter });
@@ -216,7 +233,9 @@ describe('UserProfileMenu', () => {
   // Edicion de perfil (US: Edicion de perfil)
   // ---------------------------------------------------------------
 
-  async function openEditMode(getMeResponse: unknown = { ...fakeUser, bio: null, avatar_url: null }) {
+  async function openEditMode(
+    getMeResponse: unknown = { ...fakeUser, bio: null, avatar_url: null },
+  ) {
     const user = userEvent.setup();
     mockFetch((url) => {
       if (url.includes('/users/me')) return jsonResponse(getMeResponse);
@@ -250,10 +269,7 @@ describe('UserProfileMenu', () => {
   it('el estado personalizado se limita a 64 caracteres', async () => {
     await openEditMode({ ...fakeUser, bio: null, avatar_url: null });
 
-    expect(screen.getByLabelText(/estado personalizado/i)).toHaveAttribute(
-      'maxLength',
-      '64',
-    );
+    expect(screen.getByLabelText(/estado personalizado/i)).toHaveAttribute('maxLength', '64');
   });
 
   it('guardar el estado personalizado lo envia en el PUT /users/me (CA1)', async () => {
@@ -276,10 +292,7 @@ describe('UserProfileMenu', () => {
       },
     );
 
-    await user.type(
-      screen.getByLabelText(/estado personalizado/i),
-      'Programando el TP',
-    );
+    await user.type(screen.getByLabelText(/estado personalizado/i), 'Programando el TP');
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
     expect(await screen.findByText('Programando el TP')).toBeInTheDocument();
@@ -314,9 +327,7 @@ describe('UserProfileMenu', () => {
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
     await waitFor(() =>
-      expect(
-        screen.queryByRole('button', { name: /^guardar$/i }),
-      ).not.toBeInTheDocument(),
+      expect(screen.queryByRole('button', { name: /^guardar$/i })).not.toBeInTheDocument(),
     );
     expect(screen.queryByText('Estado viejo')).not.toBeInTheDocument();
   });
@@ -365,9 +376,7 @@ describe('UserProfileMenu', () => {
       custom_status_emoji: null,
     });
 
-    await user.click(
-      screen.getByRole('button', { name: /elegir emoji para el estado/i }),
-    );
+    await user.click(screen.getByRole('button', { name: /elegir emoji para el estado/i }));
     await user.type(await screen.findByLabelText('Buscar emoji'), 'pizza');
     const options = await screen.findAllByRole('option', { name: /pizza/i });
     const emoji = options[0].textContent ?? '';
@@ -393,12 +402,10 @@ describe('UserProfileMenu', () => {
     );
 
     await user.click(options[0]);
-    expect(
-      screen.queryByRole('dialog', { name: 'Selector de emojis' }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: /cambiar emoji del estado/i }),
-    ).toHaveTextContent(emoji);
+    expect(screen.queryByRole('dialog', { name: 'Selector de emojis' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /cambiar emoji del estado/i })).toHaveTextContent(
+      emoji,
+    );
 
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
@@ -434,9 +441,7 @@ describe('UserProfileMenu', () => {
       },
     );
 
-    await user.click(
-      screen.getByRole('button', { name: /quitar emoji del estado/i }),
-    );
+    await user.click(screen.getByRole('button', { name: /quitar emoji del estado/i }));
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
     expect(await screen.findByText('Programando')).toBeInTheDocument();
@@ -459,28 +464,30 @@ describe('UserProfileMenu', () => {
   it('guardar solo nombre/bio (sin avatar) llama a PUT /users/me y vuelve a modo vista', async () => {
     const user = await openEditMode();
 
-    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: string | URL, init?: RequestInit) => {
-      const url = input.toString();
-      if (url.includes('/users/me') && init?.method === 'PUT') {
-        const body = JSON.parse(init.body as string);
-        expect(body).toEqual({
-          name: 'Ana P. editada',
-          bio: 'Nueva bio',
-          avatar_url: null,
-          custom_status: null,
-          custom_status_emoji: null,
-        });
-        return jsonResponse({
-          ...fakeUser,
-          name: 'Ana P. editada',
-          bio: 'Nueva bio',
-          avatar_url: null,
-          custom_status: null,
-          custom_status_emoji: null,
-        });
-      }
-      return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
-    });
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      async (input: string | URL, init?: RequestInit) => {
+        const url = input.toString();
+        if (url.includes('/users/me') && init?.method === 'PUT') {
+          const body = JSON.parse(init.body as string);
+          expect(body).toEqual({
+            name: 'Ana P. editada',
+            bio: 'Nueva bio',
+            avatar_url: null,
+            custom_status: null,
+            custom_status_emoji: null,
+          });
+          return jsonResponse({
+            ...fakeUser,
+            name: 'Ana P. editada',
+            bio: 'Nueva bio',
+            avatar_url: null,
+            custom_status: null,
+            custom_status_emoji: null,
+          });
+        }
+        return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
+      },
+    );
 
     await user.clear(screen.getByLabelText(/nombre/i));
     await user.type(screen.getByLabelText(/nombre/i), 'Ana P. editada');
@@ -488,7 +495,9 @@ describe('UserProfileMenu', () => {
     await user.type(screen.getByLabelText(/descripción/i), 'Nueva bio');
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
-    await waitFor(() => expect(screen.queryByRole('button', { name: /^guardar$/i })).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^guardar$/i })).not.toBeInTheDocument(),
+    );
     expect(screen.getByRole('button', { name: /editar perfil/i })).toBeInTheDocument();
   });
 
@@ -517,7 +526,8 @@ describe('UserProfileMenu', () => {
       refresh_token: 'fake-refresh-token',
       expires_in: 3600,
     });
-    const { UserProfileMenu: FreshMenu } = await import('./UserProfileMenu');
+    const { ProfileModal: FreshModal } = await import('./ProfileModal');
+    const FreshMenu = () => <FreshModal onClose={vi.fn()} />;
 
     const testUser = userEvent.setup();
     mockFetch((url, init) => {
@@ -529,7 +539,6 @@ describe('UserProfileMenu', () => {
     });
 
     render(<FreshMenu />, { wrapper: MemoryRouter });
-    await testUser.click(screen.getByRole('button', { name: /tu perfil/i }));
     await testUser.click(await screen.findByRole('button', { name: /editar perfil/i }));
     await testUser.clear(screen.getByLabelText(/nombre/i));
     await testUser.type(screen.getByLabelText(/nombre/i), 'Nombre Nuevo');
@@ -557,13 +566,15 @@ describe('UserProfileMenu', () => {
 
   it('si el backend rechaza los datos, muestra el error sin salir de modo edicion', async () => {
     const user = await openEditMode();
-    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: string | URL, init?: RequestInit) => {
-      const url = input.toString();
-      if (url.includes('/users/me') && init?.method === 'PUT') {
-        return problemResponse('La descripcion es demasiado larga');
-      }
-      return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
-    });
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      async (input: string | URL, init?: RequestInit) => {
+        const url = input.toString();
+        if (url.includes('/users/me') && init?.method === 'PUT') {
+          return problemResponse('La descripcion es demasiado larga');
+        }
+        return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
+      },
+    );
 
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
@@ -601,35 +612,43 @@ describe('UserProfileMenu', () => {
     const user = await openEditMode();
     const file = makeFile('avatar.png', 'image/png', 800_000);
 
-    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: string | URL, init?: RequestInit) => {
-      const url = input.toString();
-      if (url.includes('/media/presign')) {
-        const body = JSON.parse(init!.body as string);
-        expect(body).toEqual({ purpose: 'avatar', content_type: 'image/png', size_bytes: 800_000 });
-        return jsonResponse({
-          upload_url: 'http://localhost:9000/x/avatar/new.png?signed=1',
-          public_url: 'http://localhost:9000/x/avatar/new.png',
-          object_key: 'avatar/new.png',
-          expires_in_seconds: 300,
-        });
-      }
-      if (url.includes('avatar/new.png?signed=1')) {
-        expect(init?.method).toBe('PUT');
-        return new Response(null, { status: 200 });
-      }
-      if (url.includes('/users/me') && init?.method === 'PUT') {
-        const body = JSON.parse(init.body as string);
-        expect(body.avatar_url).toBe('http://localhost:9000/x/avatar/new.png');
-        return jsonResponse({ ...fakeUser, bio: null, avatar_url: body.avatar_url });
-      }
-      return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
-    });
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      async (input: string | URL, init?: RequestInit) => {
+        const url = input.toString();
+        if (url.includes('/media/presign')) {
+          const body = JSON.parse(init!.body as string);
+          expect(body).toEqual({
+            purpose: 'avatar',
+            content_type: 'image/png',
+            size_bytes: 800_000,
+          });
+          return jsonResponse({
+            upload_url: 'http://localhost:9000/x/avatar/new.png?signed=1',
+            public_url: 'http://localhost:9000/x/avatar/new.png',
+            object_key: 'avatar/new.png',
+            expires_in_seconds: 300,
+          });
+        }
+        if (url.includes('avatar/new.png?signed=1')) {
+          expect(init?.method).toBe('PUT');
+          return new Response(null, { status: 200 });
+        }
+        if (url.includes('/users/me') && init?.method === 'PUT') {
+          const body = JSON.parse(init.body as string);
+          expect(body.avatar_url).toBe('http://localhost:9000/x/avatar/new.png');
+          return jsonResponse({ ...fakeUser, bio: null, avatar_url: body.avatar_url });
+        }
+        return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
+      },
+    );
 
     const input = document.querySelector('input[type="file"]') as HTMLInputElement;
     fireEvent.change(input, { target: { files: [file] } });
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /editar perfil/i })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /editar perfil/i })).toBeInTheDocument(),
+    );
     const images = screen.getAllByAltText(/avatar de ana perez/i);
     expect(images.some((img) => img.getAttribute('src')?.includes('avatar/new.png'))).toBe(true);
   });
@@ -641,7 +660,9 @@ describe('UserProfileMenu', () => {
     (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: string | URL) => {
       const url = input.toString();
       if (url.includes('/media/presign')) {
-        return problemResponse("Formato no soportado para 'avatar'. Permitidos: image/jpeg, image/png, image/webp");
+        return problemResponse(
+          "Formato no soportado para 'avatar'. Permitidos: image/jpeg, image/png, image/webp",
+        );
       }
       return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
     });
@@ -705,62 +726,77 @@ describe('UserProfileMenu', () => {
   });
 
   it('quitar avatar y guardar manda avatar_url: null', async () => {
-    const user = await openEditMode({ ...fakeUser, bio: null, avatar_url: 'http://localhost:9000/x/avatar/old.png' });
-
-    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(async (input: string | URL, init?: RequestInit) => {
-      const url = input.toString();
-      if (url.includes('/users/me') && init?.method === 'PUT') {
-        const body = JSON.parse(init.body as string);
-        expect(body.avatar_url).toBeNull();
-        return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
-      }
-      return jsonResponse({ ...fakeUser, bio: null, avatar_url: 'http://localhost:9000/x/avatar/old.png' });
+    const user = await openEditMode({
+      ...fakeUser,
+      bio: null,
+      avatar_url: 'http://localhost:9000/x/avatar/old.png',
     });
+
+    (global.fetch as ReturnType<typeof vi.fn>).mockImplementation(
+      async (input: string | URL, init?: RequestInit) => {
+        const url = input.toString();
+        if (url.includes('/users/me') && init?.method === 'PUT') {
+          const body = JSON.parse(init.body as string);
+          expect(body.avatar_url).toBeNull();
+          return jsonResponse({ ...fakeUser, bio: null, avatar_url: null });
+        }
+        return jsonResponse({
+          ...fakeUser,
+          bio: null,
+          avatar_url: 'http://localhost:9000/x/avatar/old.png',
+        });
+      },
+    );
 
     await user.click(await screen.findByRole('button', { name: /quitar avatar/i }));
     await user.click(screen.getByRole('button', { name: /^guardar$/i }));
 
-    await waitFor(() => expect(screen.getByRole('button', { name: /editar perfil/i })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /editar perfil/i })).toBeInTheDocument(),
+    );
   });
 
   // ---------------------------------------------------------------
   // Cierre del popover
   // ---------------------------------------------------------------
 
-  it('clickear afuera cierra el popover', async () => {
-    const user = userEvent.setup();
-    mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
-
-    render(
-      <div>
-        <div data-testid="outside">afuera</div>
-        <UserProfileMenu />
-      </div>,
-      { wrapper: MemoryRouter },
-    );
-    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
-
-    await user.click(screen.getByTestId('outside'));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('la tecla Escape cierra el popover', async () => {
+  it('un clic en el fondo cierra el perfil', async () => {
     const user = userEvent.setup();
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
 
     render(<UserProfileMenu />, { wrapper: MemoryRouter });
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    const dialog = await screen.findByRole('dialog');
 
-    await user.keyboard('{Escape}');
+    vi.stubGlobal('PointerEvent', TestPointerEvent);
+    const outside = { pointerId: 1, button: 0, clientX: -10, clientY: -10 };
+    fireEvent.pointerDown(dialog, outside);
+    fireEvent.pointerUp(dialog, outside);
+    fireEvent.click(dialog, outside);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('la tecla Escape cierra el perfil', async () => {
+    const user = userEvent.setup();
+    mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
+
+    render(<UserProfileMenu />, { wrapper: MemoryRouter });
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    fireEvent(dialog, new Event('cancel', { bubbles: true, cancelable: true }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 
 describe('UserProfileMenu: estado manual (CA3)', () => {
   beforeEach(() => {
-    storeSession({ user: fakeUser, access_token: 'fake-access-token', refresh_token: 'fake-refresh-token', expires_in: 3600 });
+    storeSession({
+      user: fakeUser,
+      access_token: 'fake-access-token',
+      refresh_token: 'fake-refresh-token',
+      expires_in: 3600,
+    });
   });
 
   afterEach(() => {

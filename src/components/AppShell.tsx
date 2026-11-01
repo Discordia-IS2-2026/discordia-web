@@ -31,6 +31,8 @@ import { headerFor } from '../features/layout/headerFor';
 import { ServerRail } from '../features/layout/ServerRail';
 import { ChannelSidebar } from '../features/layout/sidebar/ChannelSidebar';
 import { MemberList } from '../features/members/MemberList';
+import { MemberProfileModal } from '../features/profile/MemberProfileModal';
+import { ProfileModal } from '../features/profile/ProfileModal';
 import {
   BanMemberDialog,
   TransferOwnershipDialog,
@@ -60,7 +62,6 @@ import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { ReportModal } from './ReportModal';
 import { ReportToaster } from './ReportToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
-import { PublicProfileModal } from './PublicProfileModal';
 import { CameraGrid } from './voice/CameraGrid';
 import { ScreenShareStage } from './voice/ScreenShareStage';
 import { VoiceProvider } from '../voice/VoiceProvider';
@@ -296,6 +297,7 @@ function AppShellContent() {
   };
 
   const profile = findModal(ui, 'profile');
+  const myProfile = findModal(ui, 'myProfile');
   const reportMember = findModal(ui, 'reportMember');
   const transfer = findModal(ui, 'transferOwnership');
   const banMember = findModal(ui, 'banMember');
@@ -510,8 +512,15 @@ function AppShellContent() {
         </div>
       )}
 
+      {myProfile && (
+        <ProfileModal
+          onClose={() => dispatch({ type: 'closeType', modal: 'myProfile' })}
+          serverCount={servers.length}
+        />
+      )}
+
       {profile && (
-        <PublicProfileModal
+        <MemberProfileModal
           key={profile.member.userId}
           onClose={() => dispatch({ type: 'closeType', modal: 'profile' })}
           onSendDirectMessage={(userId) => {

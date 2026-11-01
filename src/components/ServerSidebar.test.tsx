@@ -11,7 +11,6 @@ vi.mock('@discordia/core', async (importOriginal) => ({
   useAuth: () => ({ logout: vi.fn() }),
   useVoicePresence: () => ({ presence: {}, isConnected: false }),
 }));
-vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
 // La voz (VoiceProvider / presencia por socket) se prueba en sus propios tests.
 vi.mock('../voice/useVoice', () => ({
   useVoice: () => ({

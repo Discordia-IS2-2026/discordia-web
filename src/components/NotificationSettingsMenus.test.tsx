@@ -20,7 +20,6 @@ vi.mock('@discordia/core', async (importOriginal) => ({
   useAuth: () => ({ logout: vi.fn() }),
   useVoicePresence: () => ({ presence: {}, isConnected: false }),
 }));
-vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
 vi.mock('../voice/useVoice', () => ({
   useVoice: () => ({
     status: 'idle',

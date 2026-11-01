@@ -12,7 +12,6 @@ import {
   applyServerUpdate,
   invitesApi,
   NotificationSettingsProvider,
-  ownershipTransfersApi,
   serversApi,
   serverUpdateFrom,
   UnreadProvider,
@@ -31,6 +30,11 @@ import { AppHeader } from '../features/layout/AppHeader';
 import { headerFor } from '../features/layout/headerFor';
 import { ServerRail } from '../features/layout/ServerRail';
 import { ChannelSidebar } from '../features/layout/sidebar/ChannelSidebar';
+import { MemberList } from '../features/members/MemberList';
+import {
+  BanMemberDialog,
+  TransferOwnershipDialog,
+} from '../features/admin/MemberModerationDialogs';
 import { SearchPanelSlot } from '../features/search/SearchPanelSlot';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import type { AdminTab } from '../features/admin/adminTabs';
@@ -42,7 +46,6 @@ import { useUi } from '../state/UiContext';
 import { findModal } from '../state/uiState';
 import { useServerChannels } from '../state/useServerChannels';
 import { useServerList } from '../state/useServerList';
-import { BanMemberModal } from './BanMemberModal';
 import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
@@ -52,14 +55,12 @@ import { DeleteServerModal } from './DeleteServerModal';
 import { EditChannelModal } from './EditChannelModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
-import { MembersSidebar } from './MembersSidebar';
 import { MentionToaster } from './MentionToaster';
 import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { ReportModal } from './ReportModal';
 import { ReportToaster } from './ReportToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { PublicProfileModal } from './PublicProfileModal';
-import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
 import { CameraGrid } from './voice/CameraGrid';
 import { ScreenShareStage } from './voice/ScreenShareStage';
 import { VoiceProvider } from '../voice/VoiceProvider';
@@ -477,38 +478,35 @@ function AppShellContent() {
               : 'absolute inset-y-0 right-0 z-30 flex w-drawer max-w-[calc(100%-var(--spacing-rail))] animate-drawer-right shadow-2xl'
           }
         >
-          <div className="legacy contents">
-            <MembersSidebar
-              key={`members:${currentServer.id}`}
-              currentUserId={user?.id}
-              onOpenDirectMessage={(member) => navigate(`/messages/new/${member.userId}`)}
-              onOpenProfile={(member) =>
-                dispatch({ type: 'open', modal: { type: 'profile', member } })
-              }
-              isOpen
-              onClose={() =>
-                isWide
-                  ? dispatch({ type: 'setMembersOpen', open: false })
-                  : dispatch({ type: 'setMembersDrawer', open: false })
-              }
-              onTransferOwnership={
-                isOwner
-                  ? (recipient) =>
-                      dispatch({ type: 'open', modal: { type: 'transferOwnership', recipient } })
-                  : undefined
-              }
-              onBanMember={
-                canModerateMembers
-                  ? (member) => dispatch({ type: 'open', modal: { type: 'banMember', member } })
-                  : undefined
-              }
-              onReportMember={(member) =>
-                dispatch({ type: 'open', modal: { type: 'reportMember', member } })
-              }
-              refreshKey={membersRefreshKey}
-              server={currentServer}
-            />
-          </div>
+          <MemberList
+            key={`members:${currentServer.id}`}
+            currentUserId={user?.id}
+            onOpenDirectMessage={(member) => navigate(`/messages/new/${member.userId}`)}
+            onOpenProfile={(member) =>
+              dispatch({ type: 'open', modal: { type: 'profile', member } })
+            }
+            onClose={() =>
+              isWide
+                ? dispatch({ type: 'setMembersOpen', open: false })
+                : dispatch({ type: 'setMembersDrawer', open: false })
+            }
+            onTransferOwnership={
+              isOwner
+                ? (recipient) =>
+                    dispatch({ type: 'open', modal: { type: 'transferOwnership', recipient } })
+                : undefined
+            }
+            onBanMember={
+              canModerateMembers
+                ? (member) => dispatch({ type: 'open', modal: { type: 'banMember', member } })
+                : undefined
+            }
+            onReportMember={(member) =>
+              dispatch({ type: 'open', modal: { type: 'reportMember', member } })
+            }
+            refreshKey={membersRefreshKey}
+            server={currentServer}
+          />
         </div>
       )}
 
@@ -571,36 +569,26 @@ function AppShellContent() {
       )}
 
       {transfer && currentServer && isOwner && (
-        <RequestOwnershipTransferModal
-          recipient={transfer.recipient}
-          server={currentServer}
+        <TransferOwnershipDialog
+          member={transfer.recipient}
           onClose={() => dispatch({ type: 'closeType', modal: 'transferOwnership' })}
-          onRequest={() =>
-            ownershipTransfersApi.create(currentServer.id, transfer.recipient.userId)
-          }
-          onRefreshMembers={() => {
-            dispatch({ type: 'closeType', modal: 'transferOwnership' });
-            forceMembersRefresh();
-          }}
-          onRequested={() => {
+          onDone={() => {
             dispatch({ type: 'closeType', modal: 'transferOwnership' });
             openAdmin('ownership');
           }}
+          server={currentServer}
         />
       )}
 
       {banMember && currentServer && canModerateMembers && (
-        <BanMemberModal
+        <BanMemberDialog
           member={banMember.member}
-          server={currentServer}
           onClose={() => dispatch({ type: 'closeType', modal: 'banMember' })}
-          onBan={(reason) =>
-            serversApi.banMember(currentServer.id, banMember.member.userId, reason)
-          }
-          onBanned={() => {
+          onDone={() => {
             dispatch({ type: 'closeType', modal: 'banMember' });
             forceMembersRefresh();
           }}
+          server={currentServer}
         />
       )}
 

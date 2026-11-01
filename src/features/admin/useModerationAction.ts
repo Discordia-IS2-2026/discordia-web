@@ -8,6 +8,8 @@ interface UseModerationActionOptions<Target, Result> {
   /** Traduce el error del backend a un mensaje para el usuario. */
   errorMessage: (error: unknown) => string;
   onSuccess?: (target: Target, result: Result) => void;
+  /** Abre directamente la confirmación de este objetivo (diálogos que se montan para uno). */
+  initialTarget?: Target;
 }
 
 /**
@@ -20,9 +22,12 @@ export function useModerationAction<Target, Result = unknown>({
   run,
   errorMessage,
   onSuccess,
+  initialTarget,
 }: UseModerationActionOptions<Target, Result>) {
-  const [target, setTarget] = useState<Target | null>(null);
-  const [status, setStatus] = useState<ModerationStatus>('idle');
+  const [target, setTarget] = useState<Target | null>(initialTarget ?? null);
+  const [status, setStatus] = useState<ModerationStatus>(
+    initialTarget === undefined ? 'idle' : 'confirming',
+  );
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);

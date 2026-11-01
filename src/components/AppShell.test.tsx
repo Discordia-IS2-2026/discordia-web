@@ -907,11 +907,11 @@ describe('server leave flow', () => {
     const recipientRow = (await screen.findByText(recipientId.slice(0, 8))).closest('li')!;
     fireEvent.contextMenu(recipientRow, { clientX: 100, clientY: 100 });
     await user.click(screen.getByRole('menuitem', { name: 'Transferir propiedad' }));
-    const requestDialog = screen.getByRole('dialog', { name: 'Transferir propiedad' });
-    expect(within(requestDialog).getByText(recipientId)).toBeVisible();
-    await user.click(
-      within(requestDialog).getByRole('button', { name: 'Solicitar transferencia' }),
-    );
+    const requestDialog = screen.getByRole('dialog', {
+      name: `Transferir ownership a ${recipientId.slice(0, 8)}`,
+    });
+    expect(requestDialog).toHaveTextContent('La propiedad cambia recién cuando la acepte');
+    await user.click(within(requestDialog).getByRole('button', { name: 'Enviar solicitud' }));
 
     // La solicitud se sigue desde la pestaña Ownership de la administración.
     const admin = await screen.findByRole('dialog', { name: 'Administrar servidor' });
@@ -959,13 +959,13 @@ describe('server leave flow', () => {
 
     const bannedRow = (await screen.findByText(bannedId.slice(0, 8))).closest('li')!;
     fireEvent.contextMenu(bannedRow, { clientX: 100, clientY: 100 });
-    await user.click(screen.getByRole('menuitem', { name: 'Vetar miembro' }));
-    const banDialog = screen.getByRole('dialog', { name: 'Vetar miembro' });
+    await user.click(screen.getByRole('menuitem', { name: 'Banear miembro' }));
+    const banDialog = screen.getByRole('dialog', { name: `Banear a ${bannedId.slice(0, 8)}` });
     await user.type(within(banDialog).getByLabelText('Motivo (opcional)'), '  spam  ');
-    await user.click(within(banDialog).getByRole('button', { name: 'Vetar' }));
+    await user.click(within(banDialog).getByRole('button', { name: 'Banear' }));
 
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Vetar miembro' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('dialog', { name: /^Banear a/ })).not.toBeInTheDocument(),
     );
     await waitFor(() => expect(screen.queryByText(bannedId.slice(0, 8))).not.toBeInTheDocument());
     const banCall = vi
@@ -1012,7 +1012,7 @@ describe('server leave flow', () => {
       ).toBe(true),
     );
     fireEvent.contextMenu(otherRow, { clientX: 10, clientY: 10 });
-    expect(await screen.findByRole('menuitem', { name: 'Vetar miembro' })).toBeVisible();
+    expect(await screen.findByRole('menuitem', { name: 'Banear miembro' })).toBeVisible();
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await user.click(screen.getByRole('button', { name: /ajustes del servidor/i }));
@@ -1035,7 +1035,7 @@ describe('server leave flow', () => {
     renderApp();
 
     fireEvent.contextMenu((await screen.findByText('other-me')).closest('li')!);
-    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
   });
 
   it('lets the owner revoke a ban from server settings', async () => {

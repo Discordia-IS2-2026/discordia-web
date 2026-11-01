@@ -11,9 +11,9 @@ import {
 } from '@discordia/core';
 import type { ServerMembersPage, ServerSummary } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
-import type * as DirectApiModule from '../../packages/discordia-core/src/api/directMessages';
-import type * as ServersApiModule from '../../packages/discordia-core/src/api/servers';
-import { MembersSidebar } from './MembersSidebar';
+import type * as DirectApiModule from '../../../packages/discordia-core/src/api/directMessages';
+import type * as ServersApiModule from '../../../packages/discordia-core/src/api/servers';
+import { MemberList as MembersSidebar } from './MemberList';
 
 const mocks = vi.hoisted(() => {
   vi.resetModules();
@@ -26,12 +26,12 @@ const mocks = vi.hoisted(() => {
   };
 });
 
-vi.mock('../../packages/discordia-core/src/api/servers', async (importOriginal) => {
+vi.mock('../../../packages/discordia-core/src/api/servers', async (importOriginal) => {
   const actual = await importOriginal<typeof ServersApiModule>();
   return { ...actual, serversApi: { ...actual.serversApi, getMemberRoles: mocks.getMemberRoles } };
 });
 
-vi.mock('../../packages/discordia-core/src/api/directMessages', async (importOriginal) => {
+vi.mock('../../../packages/discordia-core/src/api/directMessages', async (importOriginal) => {
   const actual = await importOriginal<typeof DirectApiModule>();
   return {
     ...actual,
@@ -370,7 +370,7 @@ describe('MembersSidebar', () => {
     render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
 
     const betoRow = (await screen.findByText('Beto Gomez')).closest('li') as HTMLElement;
-    expect(betoRow.querySelector('.member-status-text')).toBeNull();
+    expect(betoRow.querySelector('[data-custom-status]')).toBeNull();
 
     getByIds.mockRestore();
     clearUserProfilesCache();
@@ -461,12 +461,12 @@ describe('MembersSidebar', () => {
     const memberRow = screen.getByText(memberId.slice(0, 8)).closest('li')!;
 
     fireEvent.contextMenu(ownerRow);
-    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
 
     fireEvent.contextMenu(memberRow, { clientX: 40, clientY: 40 });
     const menu = await screen.findByRole('menu');
     expect(within(menu).queryByRole('menuitem', { name: 'Transferir propiedad' })).toBeNull();
-    const banItem = within(menu).getByRole('menuitem', { name: 'Vetar miembro' });
+    const banItem = within(menu).getByRole('menuitem', { name: 'Banear miembro' });
     await waitFor(() => expect(banItem).toHaveFocus());
     await user.click(banItem);
     expect(onBanMember).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
@@ -482,7 +482,7 @@ describe('MembersSidebar', () => {
       />,
     );
     fireEvent.contextMenu(ownerRow);
-    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
   });
 
   it('cualquier miembro puede reportar a otro (incluido el owner), nunca a sí mismo', async () => {
@@ -510,7 +510,7 @@ describe('MembersSidebar', () => {
 
     fireEvent.contextMenu(ownerRow, { clientX: 40, clientY: 40 });
     const menu = await screen.findByRole('menu');
-    expect(within(menu).queryByRole('menuitem', { name: 'Vetar miembro' })).toBeNull();
+    expect(within(menu).queryByRole('menuitem', { name: 'Banear miembro' })).toBeNull();
     await user.click(within(menu).getByRole('menuitem', { name: 'Reportar miembro' }));
     expect(onReportMember).toHaveBeenCalledWith(expect.objectContaining({ userId: ownerId }));
   });
@@ -538,14 +538,14 @@ describe('MembersSidebar', () => {
     );
 
     fireEvent.contextMenu((await screen.findByText(ownerId.slice(0, 8))).closest('li')!);
-    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
     fireEvent.contextMenu(screen.getByText(adminId.slice(0, 8)).closest('li')!);
-    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
 
     fireEvent.contextMenu(screen.getByText(memberId.slice(0, 8)).closest('li')!);
     const menu = await screen.findByRole('menu');
     expect(within(menu).queryByRole('menuitem', { name: 'Transferir propiedad' })).toBeNull();
-    await user.click(within(menu).getByRole('menuitem', { name: 'Vetar miembro' }));
+    await user.click(within(menu).getByRole('menuitem', { name: 'Banear miembro' }));
     expect(onBanMember).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
   });
 
@@ -583,7 +583,7 @@ describe('MembersSidebar', () => {
       'Cargando bloqueo…',
       'Dar rol ›',
       'Quitar rol ›',
-      'Vetar miembro',
+      'Banear miembro',
     ]);
     expect(initialItems[2]).toBeDisabled();
     await act(async () => {
@@ -600,9 +600,9 @@ describe('MembersSidebar', () => {
       'Bloquear usuario',
       'Dar rol ›',
       'Quitar rol ›',
-      'Vetar miembro',
+      'Banear miembro',
     ]);
-    await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Vetar miembro' }));
+    await userEvent.setup().click(within(menu).getByRole('menuitem', { name: 'Banear miembro' }));
     expect(onBanMember).toHaveBeenCalledWith(expect.objectContaining({ userId: memberId }));
     expect(onOpenDirectMessage).not.toHaveBeenCalled();
     expect(onTransferOwnership).not.toHaveBeenCalled();
@@ -631,7 +631,7 @@ describe('MembersSidebar', () => {
       'Transferir propiedad',
       'Dar rol ›',
       'Quitar rol ›',
-      'Vetar miembro',
+      'Banear miembro',
     ]);
   });
 
@@ -804,8 +804,8 @@ describe('MembersSidebar presencia (CA1)', () => {
 
     const juan = (await screen.findByText('Juan')).closest('li')!;
     const ana = screen.getByText('Ana').closest('li')!;
-    expect(juan.querySelector('.member-presence')).toHaveAttribute('data-status', 'online');
-    expect(ana.querySelector('.member-presence')).toHaveAttribute('data-status', 'offline');
+    expect(juan.querySelector('[data-presence]')).toHaveAttribute('data-presence', 'online');
+    expect(ana.querySelector('[data-presence]')).toHaveAttribute('data-presence', 'offline');
     expect(within(juan).getByText('En línea')).toBeInTheDocument();
     expect(within(ana).getByText('Desconectado')).toBeInTheDocument();
     vi.restoreAllMocks();
@@ -817,7 +817,16 @@ describe('MembersSidebar presencia (CA1)', () => {
     const watch = vi.fn(() => () => undefined);
 
     const { rerender } = render(
-      <PresenceContext.Provider value={{ presence: {}, isConnected: true, watch, choice: 'auto' as const, setChoice: vi.fn(), reportActivity: vi.fn() }}>
+      <PresenceContext.Provider
+        value={{
+          presence: {},
+          isConnected: true,
+          watch,
+          choice: 'auto' as const,
+          setChoice: vi.fn(),
+          reportActivity: vi.fn(),
+        }}
+      >
         <MembersSidebar isOpen={false} currentUserId={ownerId} onClose={vi.fn()} server={server} />
       </PresenceContext.Provider>,
     );
@@ -825,7 +834,16 @@ describe('MembersSidebar presencia (CA1)', () => {
     expect(watch).not.toHaveBeenCalledWith([memberId]);
 
     rerender(
-      <PresenceContext.Provider value={{ presence: {}, isConnected: true, watch, choice: 'auto' as const, setChoice: vi.fn(), reportActivity: vi.fn() }}>
+      <PresenceContext.Provider
+        value={{
+          presence: {},
+          isConnected: true,
+          watch,
+          choice: 'auto' as const,
+          setChoice: vi.fn(),
+          reportActivity: vi.fn(),
+        }}
+      >
         <MembersSidebar isOpen currentUserId={ownerId} onClose={vi.fn()} server={server} />
       </PresenceContext.Provider>,
     );

@@ -39,6 +39,8 @@
   --animate-card-in: card-in var(--duration-modal) var(--ease-spring) both;
   /* Tarjeta de onboarding: la versión larga. */
   --animate-card-in-slow: card-in-slow var(--duration-enter) var(--ease-spring) both;
+  /* Paneles de pantalla completa (administración del servidor). */
+  --animate-panel-in: panel-in var(--duration-modal) var(--ease-standard) both;
   --animate-scrim-in: fade var(--duration-base) var(--ease-standard) both;
   --animate-fade-in: fade 500ms var(--ease-standard) both;
   --animate-pop: pop var(--duration-pop) var(--ease-pop-strong) both;
@@ -76,6 +78,12 @@
     from {
       opacity: 0;
       transform: translateY(24px) scale(0.96);
+    }
+  }
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: scale(0.98);
     }
   }
   @keyframes fade {

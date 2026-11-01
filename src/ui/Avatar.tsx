@@ -1,0 +1,81 @@
+import { cx } from './cx';
+import { initialsOf, toneFor } from './avatarTone';
+import type { AvatarTone } from './avatarTone';
+
+export type Presence = 'online' | 'away' | 'offline';
+
+const sizes = {
+  sm: 'h-9 w-9 text-xs rounded-xl',
+  md: 'h-10 w-10 text-sm rounded-xl',
+  lg: 'h-16 w-16 text-xl rounded-avatar-xl',
+  xl: 'h-24 w-24 text-3xl rounded-avatar-2xl',
+} as const;
+
+const dots = {
+  sm: '-bottom-0.5 -right-0.5 h-3 w-3 border-2',
+  md: '-bottom-0.5 -right-0.5 h-3.5 w-3.5 border-[3px]',
+  lg: 'bottom-0 right-0 h-4 w-4 border-[3px]',
+  xl: 'bottom-1 right-1 h-5 w-5 border-4',
+} as const;
+
+const presenceColor: Record<Presence, string> = {
+  online: 'bg-status-online',
+  away: 'bg-status-away',
+  offline: 'bg-status-offline',
+};
+
+interface AvatarProps {
+  name: string;
+  /** Id estable del usuario o servidor: define el tono del degradado. */
+  id?: string;
+  src?: string | null;
+  size?: keyof typeof sizes;
+  tone?: AvatarTone;
+  /** Cantidad máxima de iniciales (los servidores usan 2: "NC"). */
+  initials?: number;
+  presence?: Presence;
+  /** Color del borde del punto de presencia: el mismo fondo sobre el que está el avatar. */
+  presenceRing?: string;
+  className?: string;
+}
+
+/** Avatar con imagen o iniciales sobre un degradado estable por id. Decorativo. */
+export function Avatar({
+  name,
+  id,
+  src,
+  size = 'md',
+  tone,
+  initials = 1,
+  presence,
+  presenceRing = 'border-surface',
+  className,
+}: AvatarProps) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cx(
+        'relative grid shrink-0 place-items-center font-bold text-fg',
+        sizes[size],
+        !src && (tone ?? toneFor(id ?? name)),
+        className,
+      )}
+    >
+      {src ? (
+        <img
+          alt=""
+          className="absolute inset-0 h-full w-full rounded-[inherit] object-cover"
+          referrerPolicy="no-referrer"
+          src={src}
+        />
+      ) : (
+        initialsOf(name, initials)
+      )}
+      {presence && (
+        <span
+          className={cx('absolute rounded-full', dots[size], presenceColor[presence], presenceRing)}
+        />
+      )}
+    </span>
+  );
+}

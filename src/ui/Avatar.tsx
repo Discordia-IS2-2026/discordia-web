@@ -2,7 +2,7 @@ import { cx } from './cx';
 import { initialsOf, toneFor } from './avatarTone';
 import type { AvatarTone } from './avatarTone';
 
-export type Presence = 'online' | 'away' | 'offline';
+export type Presence = 'online' | 'away' | 'dnd' | 'offline';
 
 const sizes = {
   sm: 'h-9 w-9 text-xs rounded-xl',
@@ -21,6 +21,7 @@ const dots = {
 const presenceColor: Record<Presence, string> = {
   online: 'bg-status-online',
   away: 'bg-status-away',
+  dnd: 'bg-status-dnd',
   offline: 'bg-status-offline',
 };
 

@@ -17,7 +17,8 @@ export type ModalState =
   | { type: 'banMember'; member: ServerMember }
   | { type: 'reportMember'; member: ServerMember }
   | { type: 'ownershipTransfers'; serverId?: string }
-  | { type: 'profile'; member: ServerMember };
+  | { type: 'profile'; member: ServerMember }
+  | { type: 'myProfile' };
 
 export type ModalType = ModalState['type'];
 export type ModalOf<T extends ModalType> = Extract<ModalState, { type: T }>;
@@ -29,7 +30,11 @@ export interface UiState {
    * al cancelar. La administración del servidor no está acá: es una ruta.
    */
   modals: ModalState[];
+  /** Miembros a la derecha en escritorio (se puede ocultar). */
   isMembersOpen: boolean;
+  /** Paneles desplegables de pantallas chicas. */
+  isChannelsDrawerOpen: boolean;
+  isMembersDrawerOpen: boolean;
 }
 
 export type UiAction =
@@ -47,13 +52,20 @@ export type UiAction =
   | { type: 'serverChanged' }
   | { type: 'channelChanged' }
   | { type: 'setMembersOpen'; open: boolean }
-  | { type: 'toggleMembers' };
+  | { type: 'toggleMembers' }
+  | { type: 'setChannelsDrawer'; open: boolean }
+  | { type: 'setMembersDrawer'; open: boolean };
 
-export const initialUiState: UiState = { modals: [], isMembersOpen: true };
+export const initialUiState: UiState = {
+  modals: [],
+  isMembersOpen: true,
+  isChannelsDrawerOpen: false,
+  isMembersDrawerOpen: false,
+};
 
 /** Modales que sobreviven al cambio de servidor (navegan ellos mismos o son globales). */
 const keepsAcrossServers = (modal: ModalState) =>
-  modal.type === 'createServer' || modal.type === 'joinServer';
+  modal.type === 'createServer' || modal.type === 'joinServer' || modal.type === 'myProfile';
 
 export function uiReducer(state: UiState, action: UiAction): UiState {
   switch (action.type) {
@@ -76,7 +88,9 @@ export function uiReducer(state: UiState, action: UiAction): UiState {
     }
     case 'serverChanged': {
       const modals = state.modals.filter(keepsAcrossServers);
-      return modals.length === state.modals.length ? state : { ...state, modals };
+      return modals.length === state.modals.length && !state.isMembersDrawerOpen
+        ? state
+        : { ...state, modals, isMembersDrawerOpen: false };
     }
     case 'channelChanged': {
       const modals = state.modals.filter(
@@ -88,6 +102,14 @@ export function uiReducer(state: UiState, action: UiAction): UiState {
       return state.isMembersOpen === action.open ? state : { ...state, isMembersOpen: action.open };
     case 'toggleMembers':
       return { ...state, isMembersOpen: !state.isMembersOpen };
+    case 'setChannelsDrawer':
+      return state.isChannelsDrawerOpen === action.open
+        ? state
+        : { ...state, isChannelsDrawerOpen: action.open, isMembersDrawerOpen: false };
+    case 'setMembersDrawer':
+      return state.isMembersDrawerOpen === action.open
+        ? state
+        : { ...state, isMembersDrawerOpen: action.open, isChannelsDrawerOpen: false };
   }
 }
 

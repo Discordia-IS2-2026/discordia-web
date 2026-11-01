@@ -812,7 +812,7 @@ describe('unread direct messages', () => {
     expect(link).toHaveClass('unread');
     const badge = within(link).getByRole('img', { name: '2 mensajes sin leer' });
     expect(badge).toHaveTextContent('2');
-    expect(badge).toHaveClass('mention-count-badge', 'direct-unread-badge');
+    expect(badge).toHaveAttribute('data-mention-badge');
   });
 
   it('never shows the open conversation as unread', async () => {

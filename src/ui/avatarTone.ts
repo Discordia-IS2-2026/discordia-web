@@ -28,6 +28,9 @@ export function toneFor(id: string): AvatarTone {
 export function initialsOf(name: string, max = 1): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return '?';
+  // Un nombre que arranca con un símbolo o emoji ("🎨 Design Club") usa solo ese símbolo.
+  const first = [...words[0]][0];
+  if (!/[\p{L}\p{N}]/u.test(first)) return first;
   const letters =
     max > 1 && words.length > 1
       ? words.slice(0, max).map((word) => [...word][0])

@@ -89,6 +89,13 @@ const glyphs = {
   reply: <path d="m9 17-5-5 5-5M4 12h9a7 7 0 0 1 7 7" />,
   flag: <path d="M4 22V4s1.5-1 5-1 5 2 8 2 3-1 3-1v11s-1 1-3 1-5-2-8-2-5 1-5 1" />,
   check: <path d="m5 12 5 5L20 7" />,
+  logout: <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />,
+  micOff: (
+    <>
+      <path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.8" />
+      <path d="M19 10a7 7 0 0 1-1.1 3.8M5 10a7 7 0 0 0 11.5 5.3M12 17v5M8 22h8M3 3l18 18" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof glyphs;

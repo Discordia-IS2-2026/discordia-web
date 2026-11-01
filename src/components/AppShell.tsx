@@ -19,7 +19,12 @@ import {
   useUnread,
 } from '@discordia/core';
 import { AdminPanel } from '../features/admin/AdminPanel';
-import { adminPath, isAdminTab } from '../features/admin/adminTabs';
+import { adminPath, defaultAdminTab, isAdminTab } from '../features/admin/adminTabs';
+import { AppHeader } from '../features/layout/AppHeader';
+import { headerFor } from '../features/layout/headerFor';
+import { ServerRail } from '../features/layout/ServerRail';
+import { ChannelSidebar } from '../features/layout/sidebar/ChannelSidebar';
+import { useMediaQuery } from '../ui/useMediaQuery';
 import type { AdminTab } from '../features/admin/adminTabs';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import { ToastProvider } from '../state/ToastProvider';
@@ -47,12 +52,12 @@ import { ReportToaster } from './ReportToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { PublicProfileModal } from './PublicProfileModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
-import { ServerRail } from './ServerRail';
-import { ServerSidebar } from './ServerSidebar';
-import { TopNavigation } from './TopNavigation';
 import { CameraGrid } from './voice/CameraGrid';
 import { ScreenShareStage } from './voice/ScreenShareStage';
 import { VoiceProvider } from '../voice/VoiceProvider';
+
+/** Desde este ancho los miembros van fijos a la derecha (xl del prototipo). */
+const WIDE_QUERY = '(min-width: 1280px)';
 
 /** Los avisos de membresía no se apilan: uno nuevo reemplaza al anterior. */
 const MEMBERSHIP_NOTICE = 'membership';
@@ -191,15 +196,20 @@ function AppShellContent() {
   }, [currentServer, isCurrentServerSuspended, navigate, notify]);
 
   const isMembersOpen = ui.isMembersOpen;
+  const hasDrawer = ui.isChannelsDrawerOpen || ui.isMembersDrawerOpen;
   useEffect(() => {
-    if (!currentServer || !isMembersOpen || settingsRoute) return;
+    if (settingsRoute || (!hasDrawer && (!currentServer || !isMembersOpen))) return;
 
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') dispatch({ type: 'setMembersOpen', open: false });
+      if (event.key !== 'Escape') return;
+      if (hasDrawer) {
+        dispatch({ type: 'setChannelsDrawer', open: false });
+        dispatch({ type: 'setMembersDrawer', open: false });
+      } else dispatch({ type: 'setMembersOpen', open: false });
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [currentServer, isMembersOpen, settingsRoute, dispatch]);
+  }, [currentServer, isMembersOpen, hasDrawer, settingsRoute, dispatch]);
 
   // Avisos en vivo del socket de notificaciones: sin refrescar la página.
   useMembershipEvents({
@@ -292,24 +302,39 @@ function AppShellContent() {
   const createChannel = findModal(ui, 'createChannel');
   const closeModal = () => dispatch({ type: 'close' });
 
+  const isWide = useMediaQuery(WIDE_QUERY);
+  const showMembers = !isDirectMessages && Boolean(currentServer);
+  const membersVisible = showMembers && (isWide ? isMembersOpen : ui.isMembersDrawerOpen);
+  const selectedChannel = visibleChannels.find((channel) => channel.id === selectedChannelId);
+  const header = headerFor(location.pathname, displayedServer?.name, selectedChannel?.name);
+  const closeDrawers = () => {
+    dispatch({ type: 'setChannelsDrawer', open: false });
+    dispatch({ type: 'setMembersDrawer', open: false });
+  };
+
   return (
     <div
-      className={`app-shell${!isDirectMessages && currentServer && isMembersOpen ? ' members-panel-open' : ''}${isDirectMessages ? ' direct-messages-mode' : ''}`}
+      className="ui relative flex h-dvh overflow-hidden bg-surface text-fg"
+      data-members-open={membersVisible || undefined}
+      data-mode={isDirectMessages ? 'direct' : 'server'}
     >
       <ServerRail
         error={serverList.error}
         isLoading={serverList.isLoading}
         onCreateServer={shellContext.openCreateServer}
+        onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
         onRetry={() => void serverList.reload()}
         servers={servers}
       />
       {!isDirectMessages && (
-        <ServerSidebar
+        <ChannelSidebar
           key={`channels:${serverId ?? 'home'}`}
           categories={channelData.categories}
           channels={visibleChannels}
+          drawer={ui.isChannelsDrawerOpen}
           error={channelData.error}
           isLoading={channelData.isLoading}
+          onCloseDrawer={closeDrawers}
           onCreateChannel={(channelType, categoryId) =>
             dispatch({ type: 'open', modal: { type: 'createChannel', channelType, categoryId } })
           }
@@ -366,56 +391,108 @@ function AppShellContent() {
                   })
               : undefined
           }
+          onOpenAdmin={
+            currentServer ? () => openAdmin(defaultAdminTab(adminCapabilities)) : undefined
+          }
+          onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
+          onOpenRoles={currentServer ? () => openAdmin('roles') : undefined}
+          onOpenSearch={serverId ? () => navigate({ search: '?search=messages' }) : undefined}
+          onOpenSettings={currentServer ? () => openAdmin('general') : undefined}
           onRetry={() => serverId && void loadChannels(serverId)}
           server={displayedServer}
-          onOpenSettings={currentServer ? () => openAdmin('general') : undefined}
-          onOpenRoles={currentServer ? () => openAdmin('roles') : undefined}
           serverId={serverId}
         />
       )}
-      <TopNavigation
-        channels={visibleChannels}
-        isMembersOpen={isMembersOpen}
-        mentionCount={totalMentionCount}
-        onOpenOwnershipTransfers={() =>
-          dispatch({ type: 'open', modal: { type: 'ownershipTransfers' } })
-        }
-        onToggleMembers={currentServer ? () => dispatch({ type: 'toggleMembers' }) : undefined}
-        serverName={displayedServer?.name}
-        servers={servers}
-      />
-      <main className="app-content">
-        <CameraGrid />
-        <RecoveryCodeNotice />
-        <Outlet context={shellContext} />
-      </main>
+
+      <section className="flex min-w-0 flex-1 flex-col bg-surface">
+        {!isDirectMessages && (
+          <AppHeader
+            channels={visibleChannels}
+            icon={header.icon}
+            isMembersOpen={membersVisible}
+            mentionCount={totalMentionCount}
+            onOpenChannels={() => dispatch({ type: 'setChannelsDrawer', open: true })}
+            onOpenOwnershipTransfers={() =>
+              dispatch({ type: 'open', modal: { type: 'ownershipTransfers' } })
+            }
+            onToggleMembers={
+              showMembers
+                ? () =>
+                    isWide
+                      ? dispatch({ type: 'toggleMembers' })
+                      : dispatch({ type: 'setMembersDrawer', open: !ui.isMembersDrawerOpen })
+                : undefined
+            }
+            serverId={serverId}
+            servers={servers}
+            subtitle={selectedChannel ? displayedServer?.name : undefined}
+            title={header.title}
+          />
+        )}
+        <main className="relative flex min-h-0 flex-1 flex-col">
+          {/* TODO(estilos): pantallas que todavía usan global.css. */}
+          <div className="legacy contents">
+            <CameraGrid />
+            <RecoveryCodeNotice />
+            <Outlet context={shellContext} />
+          </div>
+        </main>
+      </section>
+
       {/* Flotante y fuera de <main>: se sigue viendo al navegar entre canales. */}
-      <ScreenShareStage />
-      {!isDirectMessages && currentServer && (
-        <MembersSidebar
-          key={`members:${currentServer.id}`}
-          currentUserId={user?.id}
-          onOpenDirectMessage={(member) => navigate(`/messages/new/${member.userId}`)}
-          onOpenProfile={(member) => dispatch({ type: 'open', modal: { type: 'profile', member } })}
-          isOpen={isMembersOpen}
-          onClose={() => dispatch({ type: 'setMembersOpen', open: false })}
-          onTransferOwnership={
-            isOwner
-              ? (recipient) =>
-                  dispatch({ type: 'open', modal: { type: 'transferOwnership', recipient } })
-              : undefined
-          }
-          onBanMember={
-            canModerateMembers
-              ? (member) => dispatch({ type: 'open', modal: { type: 'banMember', member } })
-              : undefined
-          }
-          onReportMember={(member) =>
-            dispatch({ type: 'open', modal: { type: 'reportMember', member } })
-          }
-          refreshKey={membersRefreshKey}
-          server={currentServer}
+      <div className="legacy contents">
+        <ScreenShareStage />
+      </div>
+
+      {(ui.isChannelsDrawerOpen || (!isWide && ui.isMembersDrawerOpen)) && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 z-20 animate-scrim-in bg-black/50 backdrop-blur-[2px]"
+          data-drawer-scrim=""
+          onClick={closeDrawers}
         />
+      )}
+      {membersVisible && currentServer && (
+        <div
+          className={
+            isWide
+              ? 'flex w-members shrink-0'
+              : 'absolute inset-y-0 right-0 z-30 flex w-drawer max-w-[calc(100%-var(--spacing-rail))] animate-drawer-right shadow-2xl'
+          }
+        >
+          <div className="legacy contents">
+            <MembersSidebar
+              key={`members:${currentServer.id}`}
+              currentUserId={user?.id}
+              onOpenDirectMessage={(member) => navigate(`/messages/new/${member.userId}`)}
+              onOpenProfile={(member) =>
+                dispatch({ type: 'open', modal: { type: 'profile', member } })
+              }
+              isOpen
+              onClose={() =>
+                isWide
+                  ? dispatch({ type: 'setMembersOpen', open: false })
+                  : dispatch({ type: 'setMembersDrawer', open: false })
+              }
+              onTransferOwnership={
+                isOwner
+                  ? (recipient) =>
+                      dispatch({ type: 'open', modal: { type: 'transferOwnership', recipient } })
+                  : undefined
+              }
+              onBanMember={
+                canModerateMembers
+                  ? (member) => dispatch({ type: 'open', modal: { type: 'banMember', member } })
+                  : undefined
+              }
+              onReportMember={(member) =>
+                dispatch({ type: 'open', modal: { type: 'reportMember', member } })
+              }
+              refreshKey={membersRefreshKey}
+              server={currentServer}
+            />
+          </div>
+        </div>
       )}
 
       {profile && (

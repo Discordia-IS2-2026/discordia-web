@@ -221,27 +221,24 @@ describe('server leave flow', () => {
     });
     expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
   });
-  it('opens the messages area from primary navigation', async () => {
+  it('opens the messages area from the server rail', async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole('link', { name: 'general' });
-    expect(document.querySelector('.server-sidebar')).toBeInTheDocument();
-    await user.click(
-      within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', {
-        name: /Mensajes/,
-      }),
-    );
+    expect(document.querySelector('[data-server-sidebar]')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: /^Mensajes directos/ }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
-    expect(document.querySelector('.app-shell')).toHaveClass('direct-messages-mode');
-    expect(document.querySelector('.app-shell')).not.toHaveClass('members-panel-open');
-    expect(document.querySelector('.server-sidebar')).not.toBeInTheDocument();
+    const shell = document.querySelector('[data-mode]');
+    expect(shell).toHaveAttribute('data-mode', 'direct');
+    expect(shell).not.toHaveAttribute('data-members-open');
+    expect(document.querySelector('[data-server-sidebar]')).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: /miembros de/i })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tus conversaciones privadas' })).toBeVisible();
     expect(screen.queryByPlaceholderText('Search channels...')).not.toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: server.name }));
     await screen.findByRole('link', { name: 'general' });
-    expect(document.querySelector('.app-shell')).not.toHaveClass('direct-messages-mode');
-    expect(document.querySelector('.server-sidebar')).toBeInTheDocument();
+    expect(document.querySelector('[data-mode]')).toHaveAttribute('data-mode', 'server');
+    expect(document.querySelector('[data-server-sidebar]')).toBeInTheDocument();
   });
   let leaveStatus: number;
   let listedMembers: Array<{ membershipId: string; userId: string; joinedAt: string }>;
@@ -772,7 +769,7 @@ describe('server leave flow', () => {
       renderApp();
       const source = await screen.findByRole('link', { name: 'second' });
       expect(source).toHaveAttribute('draggable', 'true');
-      const target = screen.getByRole('link', { name: 'general' }).closest('.channel-row')!;
+      const target = screen.getByRole('link', { name: 'general' }).closest('[data-channel-row]')!;
       const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
       fireEvent.dragStart(source, { dataTransfer });
       fireEvent.drop(target, { dataTransfer });
@@ -1098,12 +1095,14 @@ describe('server leave flow', () => {
       updatedAt: new Date(Date.UTC(2026, 9, 29, 15, minute)).toISOString(),
     });
     const railLink = (name: string) => screen.getByRole('link', { name });
-    const header = (name: string) => screen.getByRole('button', { name: `Opciones de ${name}` });
+    // La cabecera del sidebar: el botón del menú del servidor y, si hay, el banner.
+    const header = (name: string) =>
+      screen.getByRole('button', { name: `Opciones de ${name}` }).parentElement!;
 
     it('server.updated from another member updates the rail and the channel bar header live', async () => {
       renderApp();
       expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
-      expect(header(server.name).querySelector('.sidebar-banner')).toBeNull();
+      expect(header(server.name)).not.toHaveAttribute('data-banner');
       await waitFor(() => expect(auth.serverUpdated).not.toBeNull());
 
       act(() => auth.serverUpdated!(renamed(10)));
@@ -1113,8 +1112,8 @@ describe('server leave flow', () => {
         'https://media.test/discordia-media/server_icon/new.png',
       );
       const bannerHeader = header('Renamed server');
-      expect(bannerHeader).toHaveClass('sidebar-title-with-banner');
-      expect(bannerHeader.querySelector('.sidebar-banner img')).toHaveAttribute(
+      expect(bannerHeader).toHaveAttribute('data-banner');
+      expect(bannerHeader.querySelector('img')).toHaveAttribute(
         'src',
         'https://media.test/discordia-media/server_banner/new.webp',
       );
@@ -1127,7 +1126,7 @@ describe('server leave flow', () => {
 
       // Sin banner la cabecera vuelve a ser la de siempre.
       act(() => auth.serverUpdated!({ ...renamed(11), bannerUrl: null }));
-      expect(header('Renamed server')).not.toHaveClass('sidebar-title-with-banner');
+      expect(header('Renamed server')).not.toHaveAttribute('data-banner');
       expect(header('Renamed server').querySelector('img')).toBeNull();
     });
 
@@ -1269,7 +1268,7 @@ describe('server leave flow', () => {
       // Sigue siendo miembro: aparece, marcado, pero sin enlace.
       expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
       expect(
-        screen.getByText(`${server.name} (suspendido)`).closest('.server-button'),
+        screen.getByText(`${server.name} (suspendido)`).closest('[data-suspended]'),
       ).toHaveAttribute('aria-disabled', 'true');
 
       act(() => auth.membershipListeners!.onServerReactivated!({ serverId: server.id }));

@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearUserProfilesCache, messagesApi, serversApi, usersApi } from '@discordia/core';
-import { TopNavigation } from '../TopNavigation';
+import { AppHeader } from '../../features/layout/AppHeader';
 import { ServerPage } from '../../pages/ServerPage';
 
 vi.mock('../../hooks/useAppShell', () => ({
@@ -31,11 +31,26 @@ const result = {
   createdAt: '2026-10-18T12:00:00Z',
 };
 
+function Header() {
+  const { serverId } = useParams();
+  return (
+    <AppHeader
+      channels={[]}
+      icon="hash"
+      mentionCount={0}
+      onOpenOwnershipTransfers={() => {}}
+      serverId={serverId}
+      servers={[]}
+      title="general"
+    />
+  );
+}
+
 function Workspace() {
   const navigate = useNavigate();
   return (
     <>
-      <TopNavigation serverName="Facultad" onOpenOwnershipTransfers={() => {}} />
+      <Header />
       <button onClick={() => navigate('/servers/server-b')}>Ir a otro servidor</button>
       <ServerPage />
     </>
@@ -48,7 +63,7 @@ function mount(entry = '/servers/server-a/channels/channel-a') {
       <Routes>
         <Route path="/servers/:serverId" element={<Workspace />} />
         <Route path="/servers/:serverId/channels/:channelId" element={<Workspace />} />
-        <Route path="/app" element={<TopNavigation onOpenOwnershipTransfers={() => {}} />} />
+        <Route path="/app" element={<Header />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -155,7 +170,8 @@ describe('message search from the top navigation', () => {
 
   it('requires choosing a server from the home screen', () => {
     mount('/app');
-    expect(screen.getByRole('searchbox', { name: 'Buscar mensajes' })).toBeDisabled();
+    // Sin servidor no hay búsqueda de mensajes en la cabecera.
+    expect(screen.queryByRole('searchbox', { name: 'Buscar mensajes' })).not.toBeInTheDocument();
     expect(messagesApi.search).not.toHaveBeenCalled();
   });
 });

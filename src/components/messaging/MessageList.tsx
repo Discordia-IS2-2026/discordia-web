@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 
 import { MessageItem } from './MessageItem';
-import type { ConversationView } from '@discordia/core';
+import type { ConversationView, Message } from '@discordia/core';
 import {
   extractMentionedUserIds,
   mentionLabel,
@@ -16,6 +16,8 @@ interface MessageListProps {
   roleNames?: Record<string, string>;
   emptyDescription?: string;
   disableRetries?: boolean;
+  /** Solo canales de servidor (no MDs): habilita "Reportar mensaje". */
+  onReport?: (message: Message) => void;
 }
 
 export function MessageList({
@@ -24,6 +26,7 @@ export function MessageList({
   roleNames = {},
   emptyDescription = 'Sé el primero en escribir en este canal.',
   disableRetries = false,
+  onReport,
 }: MessageListProps) {
   const {
     messages,
@@ -171,6 +174,7 @@ export function MessageList({
               onEdit={edit}
               onLoadReactions={loadReactions}
               onRemove={remove}
+              onReport={onReport}
               onToggleReaction={toggleReaction}
               reactionDetail={reactionDetails[message.messageId] ?? {}}
               roleNames={roleNames}

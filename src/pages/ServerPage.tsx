@@ -81,6 +81,7 @@ export function ServerPage() {
         channelId={channelId}
         key={`${serverId}:${channelId}`}
         serverId={serverId}
+        serverName={servers.find((server) => server.id === serverId)?.name}
         permissionsRevision={channelsRevision}
         permissionsUnavailable={Boolean(channelsError) || isChannelsRefreshing}
         reloadPermissions={reloadChannels}

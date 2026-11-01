@@ -70,6 +70,8 @@ interface MessageItemProps {
   onRemove: (messageId: string) => Promise<void>;
   onToggleReaction: (messageId: string, emoji: string) => Promise<void>;
   onLoadReactions: (messageId: string) => Promise<void>;
+  /** Solo en canales de servidor: reportar el mensaje de otro miembro a los moderadores. */
+  onReport?: (message: Message) => void;
 }
 
 export function MessageItem({
@@ -83,6 +85,7 @@ export function MessageItem({
   onRemove,
   onToggleReaction,
   onLoadReactions,
+  onReport,
 }: MessageItemProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
@@ -102,6 +105,7 @@ export function MessageItem({
   const recentReactions = useRecentReactions();
 
   const isOwn = Boolean(currentUserId && message.authorId === currentUserId);
+  const canReport = Boolean(onReport && currentUserId && !isOwn);
   const mentionsCurrentUser =
     !message.deleted &&
     mentionsUser(message.content, message.mentions, message.authorId, currentUserId);
@@ -377,7 +381,7 @@ export function MessageItem({
             className={`message-hover-reactions${isPickerOpen || isActionsOpen ? ' open' : ''}`}
             ref={pickerRef}
           >
-            {isOwn && (
+            {(isOwn || canReport) && (
               <span className="message-actions-wrap" ref={actionsRef}>
                 <button
                   aria-expanded={isActionsOpen}
@@ -398,28 +402,45 @@ export function MessageItem({
                       role="menu"
                       style={{ left: actionsMenuPos.left, top: actionsMenuPos.top }}
                     >
-                      <button
-                        onClick={() => {
-                          setDraft(message.content);
-                          setIsEditing(true);
-                          setIsActionsOpen(false);
-                        }}
-                        role="menuitem"
-                        type="button"
-                      >
-                        Editar
-                      </button>
-                      <button
-                        className="danger"
-                        onClick={() => {
-                          setIsActionsOpen(false);
-                          void handleRemove();
-                        }}
-                        role="menuitem"
-                        type="button"
-                      >
-                        Eliminar
-                      </button>
+                      {isOwn && (
+                        <>
+                          <button
+                            onClick={() => {
+                              setDraft(message.content);
+                              setIsEditing(true);
+                              setIsActionsOpen(false);
+                            }}
+                            role="menuitem"
+                            type="button"
+                          >
+                            Editar
+                          </button>
+                          <button
+                            className="danger"
+                            onClick={() => {
+                              setIsActionsOpen(false);
+                              void handleRemove();
+                            }}
+                            role="menuitem"
+                            type="button"
+                          >
+                            Eliminar
+                          </button>
+                        </>
+                      )}
+                      {canReport && (
+                        <button
+                          className="danger"
+                          onClick={() => {
+                            setIsActionsOpen(false);
+                            onReport?.(message);
+                          }}
+                          role="menuitem"
+                          type="button"
+                        >
+                          Reportar mensaje
+                        </button>
+                      )}
                     </div>,
                     document.body,
                   )}

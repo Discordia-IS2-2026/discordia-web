@@ -13,6 +13,8 @@ interface ServerSettingsModalProps {
   onDelete?: () => void;
   onLeave?: () => void;
   onOpenBans?: () => void;
+  /** Solo moderadores: abre la lista de reportes del servidor. */
+  onOpenReports?: () => void;
   onOpenOwnershipTransfers: () => void;
   /** Nombre, ícono o banner guardados: para actualizar la lista de servidores en el acto. */
   onServerSaved?: (server: Server) => void;
@@ -38,6 +40,7 @@ export function ServerSettingsModal({
   onDelete,
   onLeave,
   onOpenBans,
+  onOpenReports,
   onOpenOwnershipTransfers,
   onServerSaved,
   initialSection = 'general',
@@ -227,6 +230,18 @@ export function ServerSettingsModal({
             <p>Revisa quiénes están vetados en este servidor y levanta vetos.</p>
             <button className="secondary-button" onClick={onOpenBans} type="button">
               Ver vetados
+            </button>
+          </section>
+        )}
+        {onOpenReports && (
+          <section
+            className="ownership-settings-zone"
+            aria-labelledby="server-reports-settings-title"
+          >
+            <h3 id="server-reports-settings-title">Reportes</h3>
+            <p>Revisa los mensajes y miembros que reportaron, y resuélvelos o descártalos.</p>
+            <button className="secondary-button" onClick={onOpenReports} type="button">
+              Ver reportes
             </button>
           </section>
         )}

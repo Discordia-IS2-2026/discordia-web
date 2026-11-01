@@ -9,7 +9,10 @@ export const BAN_REASON_MAX_LENGTH = 512;
 
 interface BanMemberModalProps {
   server: ServerSummary;
-  member: ServerMember;
+  /** Solo se usa userId: sirve también para vetar desde un reporte. */
+  member: Pick<ServerMember, 'userId'>;
+  /** Motivo con el que arranca el campo (p. ej. el del reporte). */
+  initialReason?: string;
   onClose: () => void;
   onBan: (reason?: string) => Promise<ServerBan>;
   onBanned: (ban: ServerBan) => void;
@@ -22,8 +25,15 @@ const banErrorsByStatus = {
   409: 'No se puede vetar al propietario del servidor.',
 };
 
-export function BanMemberModal({ server, member, onClose, onBan, onBanned }: BanMemberModalProps) {
-  const [reason, setReason] = useState('');
+export function BanMemberModal({
+  server,
+  member,
+  initialReason = '',
+  onClose,
+  onBan,
+  onBanned,
+}: BanMemberModalProps) {
+  const [reason, setReason] = useState(initialReason.slice(0, BAN_REASON_MAX_LENGTH));
   const [error, setError] = useState<string | null>(null);
   const [isBanning, setIsBanning] = useState(false);
   const memberProfile = useUserProfiles([member.userId])[member.userId];

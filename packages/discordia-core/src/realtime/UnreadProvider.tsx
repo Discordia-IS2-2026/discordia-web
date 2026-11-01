@@ -51,6 +51,7 @@ import type {
   MentionReceivedEvent,
   ReadStateUpdatedEvent,
 } from '../types/readState';
+import type { ReportCreatedEvent, ReportResolvedEvent } from '../types/report';
 import type {
   ChannelNotificationEvent,
   NotificationSettingsUpdatedEvent,
@@ -100,6 +101,14 @@ const isServerUpdated = (event: unknown): event is ServerUpdatedEvent =>
   !Number.isNaN(Date.parse((event as { updatedAt: string }).updatedAt)) &&
   isNullableString((event as { iconUrl?: unknown }).iconUrl) &&
   isNullableString((event as { bannerUrl?: unknown }).bannerUrl);
+
+const isReportCreated = (event: unknown): event is ReportCreatedEvent =>
+  hasStrings(event, ['serverId', 'reportId', 'createdAt']) &&
+  ['MESSAGE', 'USER'].includes((event as { targetType?: unknown }).targetType as string);
+
+const isReportResolved = (event: unknown): event is ReportResolvedEvent =>
+  hasStrings(event, ['serverId', 'reportId', 'resolvedBy', 'resolvedAt']) &&
+  ['RESOLVED', 'DISMISSED'].includes((event as { status?: unknown }).status as string);
 
 export interface UnreadProviderProps extends PropsWithChildren {
   /** Inyectables para tests (o para otra plataforma). */
@@ -297,6 +306,15 @@ export function UnreadProvider({
       if (!isServerUpdated(event)) return;
       notifyMembership((listeners) => listeners.onServerUpdated?.(event));
     };
+    // Solo les llegan a los moderadores (room user:{id}); no tocan los no leídos.
+    const onReportCreated = (event: unknown) => {
+      if (!isReportCreated(event)) return;
+      notifyMembership((listeners) => listeners.onReportCreated?.(event));
+    };
+    const onReportResolved = (event: unknown) => {
+      if (!isReportResolved(event)) return;
+      notifyMembership((listeners) => listeners.onReportResolved?.(event));
+    };
     const onConnectError = (error: Error) => {
       logError('notifications socket connection failed', error);
       // Rechazo del servidor (token vencido, membresías no disponibles): Socket.IO
@@ -323,6 +341,8 @@ export function UnreadProvider({
       socket.off('server.reactivated', onServerReactivated);
       socket.off('server.deleted', onServerDeleted);
       socket.off('server.updated', onServerUpdated);
+      socket.off('report.created', onReportCreated);
+      socket.off('report.resolved', onReportResolved);
       socket.off('notification_settings.updated', onSettingsUpdated);
       socket.off('channel.notification', onChannelNotification);
       socket.disconnect();
@@ -351,6 +371,8 @@ export function UnreadProvider({
       socket.on('server.reactivated', onServerReactivated);
       socket.on('server.deleted', onServerDeleted);
       socket.on('server.updated', onServerUpdated);
+      socket.on('report.created', onReportCreated);
+      socket.on('report.resolved', onReportResolved);
       socket.on('notification_settings.updated', onSettingsUpdated);
       socket.on('channel.notification', onChannelNotification);
     }

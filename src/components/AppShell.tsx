@@ -23,6 +23,7 @@ import {
   useChannelNotifications,
   useMembershipEvents,
   useMentionNotifications,
+  useReportNotifications,
   useUnread,
   useServerPermissions,
 } from '@discordia/core';
@@ -50,6 +51,9 @@ import { LeaveServerModal } from './LeaveServerModal';
 import { MembersSidebar } from './MembersSidebar';
 import { MentionToaster } from './MentionToaster';
 import { RecoveryCodeNotice } from './RecoveryCodeNotice';
+import { ReportModal } from './ReportModal';
+import { ReportsModal } from './ReportsModal';
+import { ReportToaster } from './ReportToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { PublicProfileModal } from './PublicProfileModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
@@ -81,6 +85,8 @@ function AppShellContent() {
   const orderRefresh = useRef<() => void>(() => {});
   const { user } = useAuth();
   const { mentions, dismiss } = useMentionNotifications();
+  const { notifications: reportNotifications, dismiss: dismissReportNotification } =
+    useReportNotifications();
   const { notifications: channelNotifications, dismiss: dismissChannelNotification } =
     useChannelNotifications();
   const { totalMentionCount } = useUnread();
@@ -128,6 +134,9 @@ function AppShellContent() {
   const [banningMember, setBanningMember] = useState<ServerMember | null>(null);
   const [profileMember, setProfileMember] = useState<ServerMember | null>(null);
   const [isBansOpen, setIsBansOpen] = useState(false);
+  const [reportingMember, setReportingMember] = useState<ServerMember | null>(null);
+  // Por servidor: el aviso de un reporte navega al servidor y abre la lista ahí.
+  const [reportsServerId, setReportsServerId] = useState<string | null>(null);
   const [membershipNotice, setMembershipNotice] = useState<string | null>(null);
   const [ownershipTransfersScope, setOwnershipTransfersScope] = useState<{
     serverId?: string;
@@ -347,6 +356,8 @@ function AppShellContent() {
     setTransferRecipient(null);
     setBanningMember(null);
     setIsBansOpen(false);
+    setReportingMember(null);
+    setReportsServerId((current) => (current === serverId ? current : null));
     setOwnershipTransfersScope(null);
     setIsCreateCategoryOpen(false);
     setCreateChannelType(null);
@@ -592,6 +603,7 @@ function AppShellContent() {
             currentServer.ownerId === user?.id ? setTransferRecipient : undefined
           }
           onBanMember={canModerateMembers ? setBanningMember : undefined}
+          onReportMember={setReportingMember}
           refreshKey={membersRefreshKey}
           server={currentServer}
         />
@@ -633,9 +645,37 @@ function AppShellContent() {
                 }
               : undefined
           }
+          onOpenReports={
+            canModerateMembers
+              ? () => {
+                  setIsServerSettingsOpen(false);
+                  setReportsServerId(currentServer.id);
+                }
+              : undefined
+          }
           onOpenOwnershipTransfers={() => {
             setIsServerSettingsOpen(false);
             setOwnershipTransfersScope({ serverId: currentServer.id });
+          }}
+        />
+      )}
+
+      {reportsServerId && currentServer?.id === reportsServerId && canModerateMembers && (
+        <ReportsModal
+          channelNames={Object.fromEntries(channels.map((channel) => [channel.id, channel.name]))}
+          onClose={() => setReportsServerId(null)}
+          server={currentServer}
+        />
+      )}
+
+      {reportingMember && currentServer && (
+        <ReportModal
+          onClose={() => setReportingMember(null)}
+          serverId={currentServer.id}
+          serverName={currentServer.name}
+          target={{
+            targetType: 'USER',
+            userId: reportingMember.userId,
           }}
         />
       )}
@@ -850,6 +890,18 @@ function AppShellContent() {
           type={createChannelType}
         />
       )}
+
+      <ReportToaster
+        notifications={reportNotifications}
+        onDismiss={dismissReportNotification}
+        onOpen={(notification) => {
+          setReportsServerId(notification.serverId);
+          if (notification.serverId !== serverId) {
+            navigate(`/servers/${encodeURIComponent(notification.serverId)}`);
+          }
+        }}
+        servers={servers}
+      />
 
       <MentionToaster
         mentions={mentions}

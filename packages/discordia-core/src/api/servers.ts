@@ -28,6 +28,13 @@ import type {
   RoleMembersPage,
   CommonServersResponse,
 } from '../types/server';
+import type {
+  CreateReportInput,
+  ReportClosingStatus,
+  ReportStatus,
+  ServerReport,
+  ServerReportsPage,
+} from '../types/report';
 
 export const serversApi = {
   setDefaultRole: (serverId: string, roleId: string | null, signal?: AbortSignal) =>
@@ -287,6 +294,33 @@ export const serversApi = {
   revokeBan: (serverId: string, userId: string) =>
     apiClient.delete<void>(
       `/servers/${encodeURIComponent(serverId)}/bans/${encodeURIComponent(userId)}`,
+      { headers: getAuthHeaders() },
+    ),
+
+  /** Cualquier miembro. 409 con code REPORT_ALREADY_PENDING si ya reportó ese contenido. */
+  createReport: (serverId: string, input: CreateReportInput) =>
+    apiClient.post<ServerReport>(`/servers/${encodeURIComponent(serverId)}/reports`, input, {
+      headers: getAuthHeaders(),
+    }),
+  /** Solo moderadores (owner o ADMINISTRATOR). Más nuevos primero. */
+  listReports: (
+    serverId: string,
+    status: ReportStatus = 'PENDING',
+    cursor?: string,
+    signal?: AbortSignal,
+  ) => {
+    const searchParams = new URLSearchParams({ status, limit: '50' });
+    if (cursor) searchParams.set('cursor', cursor);
+
+    return apiClient.get<ServerReportsPage>(
+      `/servers/${encodeURIComponent(serverId)}/reports?${searchParams.toString()}`,
+      { headers: getAuthHeaders(), signal },
+    );
+  },
+  resolveReport: (serverId: string, reportId: string, status: ReportClosingStatus) =>
+    apiClient.patch<ServerReport>(
+      `/servers/${encodeURIComponent(serverId)}/reports/${encodeURIComponent(reportId)}`,
+      { status },
       { headers: getAuthHeaders() },
     ),
 };

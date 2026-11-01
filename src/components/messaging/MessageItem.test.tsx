@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { MessageItem } from './MessageItem';
@@ -236,5 +237,50 @@ describe('MessageItem', () => {
     expect(screen.getByText(`hola <@${outsiderId}>`)).toBeInTheDocument();
     expect(document.querySelector('.message-content .mention')).toBeNull();
     expect(document.querySelector('.message-row.mentioned')).toBeNull();
+  });
+
+  it('ofrece "Reportar mensaje" solo en mensajes ajenos de un canal de servidor', async () => {
+    const user = userEvent.setup();
+    const onReport = vi.fn();
+    const { rerender } = render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        message={message}
+        onReport={onReport}
+        reactionDetail={{}}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Acciones del mensaje' }));
+    expect(screen.queryByRole('menuitem', { name: 'Editar' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Reportar mensaje' }));
+    expect(onReport).toHaveBeenCalledWith(message);
+
+    // Propio: editar y eliminar, pero no reportar.
+    rerender(
+      <MessageItem
+        {...handlers}
+        currentUserId={AUTHOR_ID}
+        message={message}
+        onReport={onReport}
+        reactionDetail={{}}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Acciones del mensaje' }));
+    expect(screen.getByRole('menuitem', { name: 'Editar' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Reportar mensaje' })).not.toBeInTheDocument();
+  });
+
+  it('sin onReport (MDs) no muestra acciones sobre mensajes ajenos', () => {
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        message={message}
+        reactionDetail={{}}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Acciones del mensaje' })).not.toBeInTheDocument();
   });
 });

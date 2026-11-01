@@ -177,6 +177,10 @@ function renderApp(
                   </>
                 }
               />
+              <Route
+                path="servers/:serverId/settings/:tab"
+                element={<LocationProbe accessProbe={accessProbe} />}
+              />
               <Route path="app" element={<LocationProbe />} />
               <Route path="home" element={<AppPage />} />
               <Route path="messages/new/:recipientId" element={<LocationProbe />} />
@@ -784,19 +788,28 @@ describe('server leave flow', () => {
     },
   );
 
-  it('opens Roles from the server placeholder inside the existing settings dialog', async () => {
+  it('opens Roles from the server placeholder in the administration panel, with its own URL', async () => {
     const user = userEvent.setup();
     renderApp();
     await user.click(await screen.findByRole('button', { name: /Canales y roles/ }));
-    const dialog = await screen.findByRole('dialog', { name: 'Ajustes del servidor' });
-    expect(within(dialog).getByRole('button', { name: 'Roles' })).toHaveAttribute(
-      'aria-pressed',
+    const dialog = await screen.findByRole('dialog', { name: 'Administrar servidor' });
+    expect(within(dialog).getByRole('tab', { name: 'Roles' })).toHaveAttribute(
+      'aria-selected',
       'true',
     );
     await within(dialog).findByRole('button', { name: /^Miembros/ });
-    expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
-    await user.click(within(dialog).getByRole('button', { name: 'General' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      `/servers/${server.id}/settings/roles`,
+    );
+    await user.click(within(dialog).getByRole('tab', { name: 'General' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      `/servers/${server.id}/settings/general`,
+    );
     expect(within(dialog).getByRole('heading', { name: 'Menciones a roles' })).toBeVisible();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar administración' }));
+    expect(screen.queryByRole('dialog', { name: 'Administrar servidor' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
   });
 
   it('refreshes shared channel order on focus and realtime notifications without polling', async () => {
@@ -827,7 +840,7 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
+    const settings = await screen.findByRole('dialog', { name: 'Administrar servidor' });
     expect(within(settings).getByRole('button', { name: 'Abandonar servidor' })).toBeVisible();
     expect(
       within(settings).queryByRole('button', { name: /eliminar servidor/i }),
@@ -868,7 +881,7 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
+    const settings = await screen.findByRole('dialog', { name: 'Administrar servidor' });
     expect(within(settings).getByRole('button', { name: /eliminar servidor/i })).toBeVisible();
     expect(
       within(settings).queryByRole('button', { name: 'Abandonar servidor' }),
@@ -903,9 +916,12 @@ describe('server leave flow', () => {
       within(requestDialog).getByRole('button', { name: 'Solicitar transferencia' }),
     );
 
-    const pendingDialog = await screen.findByRole('dialog', {
-      name: 'Transferencias del servidor',
-    });
+    // La solicitud se sigue desde la pestaña Ownership de la administración.
+    const admin = await screen.findByRole('dialog', { name: 'Administrar servidor' });
+    expect(within(admin).getByRole('tab', { name: 'Ownership' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     const requestCall = vi
       .mocked(global.fetch)
       .mock.calls.find(
@@ -915,12 +931,13 @@ describe('server leave flow', () => {
       );
     expect(JSON.parse(requestCall?.[1]?.body as string)).toEqual({ recipientId });
 
-    await user.click(within(pendingDialog).getByRole('button', { name: 'Cerrar' }));
+    await user.click(within(admin).getByRole('button', { name: 'Cerrar administración' }));
     await user.click(screen.getByRole('button', { name: /ajustes del servidor/i }));
     expect(
-      within(screen.getByRole('dialog', { name: /ajustes del servidor/i })).getByRole('button', {
-        name: /eliminar servidor/i,
-      }),
+      within(await screen.findByRole('dialog', { name: 'Administrar servidor' })).getByRole(
+        'button',
+        { name: /eliminar servidor/i },
+      ),
     ).toBeVisible();
   });
 
@@ -1002,7 +1019,7 @@ describe('server leave flow', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await user.click(screen.getByRole('button', { name: /ajustes del servidor/i }));
-    expect(screen.getByRole('button', { name: 'Ver vetados' })).toBeVisible();
+    expect(await screen.findByRole('tab', { name: 'Baneados' })).toBeVisible();
   });
 
   it('does not offer ban actions to regular members', async () => {
@@ -1042,16 +1059,16 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    await user.click(screen.getByRole('button', { name: 'Ver vetados' }));
-    const bansDialog = await screen.findByRole('dialog', { name: `Vetos de ${server.name}` });
+    await user.click(await screen.findByRole('tab', { name: 'Baneados' }));
     await user.click(
-      await within(bansDialog).findByRole('button', {
-        name: `Levantar veto de ${bannedId.slice(0, 8)}`,
-      }),
+      await screen.findByRole('button', { name: `Desbanear a ${bannedId.slice(0, 8)}` }),
     );
-    await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
+    const confirmation = screen.getByRole('dialog', {
+      name: `Desbanear a ${bannedId.slice(0, 8)}`,
+    });
+    await user.click(within(confirmation).getByRole('button', { name: 'Desbanear' }));
 
-    expect(await screen.findByText('No hay usuarios vetados.')).toBeVisible();
+    expect(await screen.findByText('No hay usuarios baneados')).toBeVisible();
     expect(
       vi
         .mocked(global.fetch)
@@ -1068,7 +1085,8 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    expect(screen.queryByRole('button', { name: 'Ver vetados' })).not.toBeInTheDocument();
+    await screen.findByRole('dialog', { name: 'Administrar servidor' });
+    expect(screen.queryByRole('tab', { name: 'Baneados' })).not.toBeInTheDocument();
   });
 
   describe('server settings (SCRUM-53): name, icon and banner everywhere', () => {
@@ -1420,7 +1438,7 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
+    const settings = await screen.findByRole('dialog', { name: 'Administrar servidor' });
     await user.click(within(settings).getByRole('button', { name: 'Abandonar servidor' }));
     const confirmation = screen.getByRole('dialog', { name: 'Abandonar servidor' });
     await user.click(within(confirmation).getByRole('button', { name: 'Abandonar servidor' }));

@@ -30,7 +30,8 @@ interface AvatarProps {
   id?: string;
   src?: string | null;
   size?: keyof typeof sizes;
-  tone?: AvatarTone;
+  /** 'none': sin degradado, el fondo lo pone className (p. ej. baneados en gris). */
+  tone?: AvatarTone | 'none';
   /** Cantidad máxima de iniciales (los servidores usan 2: "NC"). */
   initials?: number;
   presence?: Presence;
@@ -57,7 +58,7 @@ export function Avatar({
       className={cx(
         'relative grid shrink-0 place-items-center font-bold text-fg',
         sizes[size],
-        !src && (tone ?? toneFor(id ?? name)),
+        !src && tone !== 'none' && (tone ?? toneFor(id ?? name)),
         className,
       )}
     >

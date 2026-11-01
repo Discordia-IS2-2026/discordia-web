@@ -34,6 +34,9 @@ export const unbanErrorMessage = (error: unknown) =>
     403: 'No tenés permiso para desbanear en este servidor.',
   });
 
+export const loadBansErrorMessage = (error: unknown) =>
+  moderationMessage(error, 'No se pudieron cargar los baneados.');
+
 export const kickErrorMessage = (error: unknown) =>
   moderationMessage(error, 'No se pudo expulsar al miembro. Probá de nuevo.');
 
@@ -43,7 +46,13 @@ export const transferErrorMessage = (error: unknown) =>
 export const cancelTransferErrorMessage = (error: unknown) =>
   getOwnershipErrorMessage(error, 'No se pudo cancelar la solicitud. Probá de nuevo.');
 
+export const respondTransferErrorMessage = (error: unknown) =>
+  getOwnershipErrorMessage(error, 'No se pudo responder la solicitud. Probá de nuevo.');
+
 export const reportReviewErrorMessage = getReviewErrorMessage;
+
+export const reportsLoadErrorMessage = (error: unknown) =>
+  moderationMessage(error, 'No se pudieron cargar los reportes.');
 
 /** 404 al desbanear: otro moderador ya lo hizo, la lista estaba desactualizada. */
 export const isAlreadyUnbanned = (error: unknown) =>

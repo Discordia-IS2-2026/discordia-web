@@ -5,6 +5,7 @@ import type {
   ServerBan,
   ServerMember,
   ServerReport,
+  ServerRole,
   UserOwnershipTransfer,
 } from '@discordia/core';
 
@@ -27,6 +28,13 @@ export interface MockedResult {
  */
 export interface ModerationService {
   listMembers(serverId: string, cursor?: string, signal?: AbortSignal): Promise<Page<ServerMember>>;
+  /** Roles del servidor, del más alto al más bajo. */
+  listRoles(serverId: string, signal?: AbortSignal): Promise<ServerRole[]>;
+  listRoleMembers(
+    serverId: string,
+    roleId: string,
+    signal?: AbortSignal,
+  ): Promise<Page<ServerMember>>;
   listBans(serverId: string, cursor?: string, signal?: AbortSignal): Promise<Page<ServerBan>>;
   ban(serverId: string, userId: string, reason?: string): Promise<ServerBan>;
   unban(serverId: string, userId: string): Promise<void>;
@@ -38,6 +46,8 @@ export interface ModerationService {
   /** La transferencia es una solicitud: el destinatario la acepta o la rechaza. */
   requestOwnershipTransfer(serverId: string, recipientId: string): Promise<OwnershipTransfer>;
   cancelOwnershipTransfer(serverId: string, transferId: string): Promise<OwnershipTransfer>;
+  acceptOwnershipTransfer(serverId: string, transferId: string): Promise<OwnershipTransfer>;
+  rejectOwnershipTransfer(serverId: string, transferId: string): Promise<OwnershipTransfer>;
   listMyOwnershipTransfers(signal?: AbortSignal): Promise<UserOwnershipTransfer[]>;
   listReports(
     serverId: string,

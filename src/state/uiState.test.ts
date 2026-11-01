@@ -11,23 +11,20 @@ const withModals = (...modals: UiState['modals']): UiState => ({ ...initialUiSta
 
 describe('uiReducer', () => {
   it('open reemplaza la pila y push apila encima', () => {
-    let state = uiReducer(initialUiState, {
-      type: 'open',
-      modal: { type: 'serverSettings', section: 'general' },
-    });
+    let state = uiReducer(initialUiState, { type: 'open', modal: { type: 'createCategory' } });
     state = uiReducer(state, { type: 'push', modal: { type: 'deleteServer', server } });
-    expect(state.modals.map((modal) => modal.type)).toEqual(['serverSettings', 'deleteServer']);
+    expect(state.modals.map((modal) => modal.type)).toEqual(['createCategory', 'deleteServer']);
 
-    state = uiReducer(state, { type: 'open', modal: { type: 'bans' } });
-    expect(state.modals.map((modal) => modal.type)).toEqual(['bans']);
+    state = uiReducer(state, { type: 'open', modal: { type: 'joinServer' } });
+    expect(state.modals.map((modal) => modal.type)).toEqual(['joinServer']);
   });
 
-  it('close vuelve al modal de abajo: cancelar eliminar regresa a los ajustes', () => {
+  it('close vuelve al modal de abajo', () => {
     const state = uiReducer(
-      withModals({ type: 'serverSettings', section: 'general' }, { type: 'deleteServer', server }),
+      withModals({ type: 'createCategory' }, { type: 'deleteServer', server }),
       { type: 'close' },
     );
-    expect(findModal(state, 'serverSettings')).toBeDefined();
+    expect(findModal(state, 'createCategory')).toBeDefined();
     expect(findModal(state, 'deleteServer')).toBeUndefined();
   });
 
@@ -35,26 +32,25 @@ describe('uiReducer', () => {
     const state = uiReducer(
       withModals(
         { type: 'createServer' },
-        { type: 'reports', serverId: 's2' },
-        { type: 'bans' },
-        { type: 'serverSettings', section: 'roles' },
+        { type: 'createCategory' },
+        { type: 'leaveServer', server },
       ),
-      { type: 'serverChanged', serverId: 's2' },
+      { type: 'serverChanged' },
     );
-    expect(state.modals.map((modal) => modal.type)).toEqual(['createServer', 'reports']);
+    expect(state.modals.map((modal) => modal.type)).toEqual(['createServer']);
   });
 
   it('al cambiar de canal cierra la edición y el borrado de canales', () => {
     const channel = { id: 'c1', serverId: 's1' } as never;
     const state = uiReducer(
-      withModals({ type: 'editChannel', channel, section: 'general' }, { type: 'bans' }),
+      withModals({ type: 'editChannel', channel, section: 'general' }, { type: 'createCategory' }),
       { type: 'channelChanged' },
     );
-    expect(state.modals.map((modal) => modal.type)).toEqual(['bans']);
+    expect(state.modals.map((modal) => modal.type)).toEqual(['createCategory']);
   });
 
   it('update solo toca el modal de arriba si es del mismo tipo', () => {
-    const state = withModals({ type: 'reports', serverId: 's1' });
+    const state = withModals({ type: 'createCategory' });
     expect(
       uiReducer(state, { type: 'update', modal: { type: 'ownershipTransfers', serverId: 's1' } }),
     ).toBe(state);

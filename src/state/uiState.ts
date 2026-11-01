@@ -6,7 +6,6 @@ import type { ChannelSettingsSection } from '../components/ChannelContextMenu';
 export type ModalState =
   | { type: 'createServer' }
   | { type: 'joinServer' }
-  | { type: 'serverSettings'; section: 'general' | 'roles' }
   | { type: 'deleteServer'; server: ServerSummary }
   | { type: 'leaveServer'; server: ServerSummary }
   | { type: 'editChannel'; channel: Channel; section: ChannelSettingsSection }
@@ -16,9 +15,7 @@ export type ModalState =
   | { type: 'invite'; serverId: string; serverName: string }
   | { type: 'transferOwnership'; recipient: ServerMember }
   | { type: 'banMember'; member: ServerMember }
-  | { type: 'bans' }
   | { type: 'reportMember'; member: ServerMember }
-  | { type: 'reports'; serverId: string }
   | { type: 'ownershipTransfers'; serverId?: string }
   | { type: 'profile'; member: ServerMember };
 
@@ -28,8 +25,8 @@ export type ModalOf<T extends ModalType> = Extract<ModalState, { type: T }>;
 export interface UiState {
   /**
    * Pila de modales: el último es el que se ve. Casi siempre hay uno solo; se
-   * apilan las confirmaciones que se abren desde otro modal (eliminar o
-   * abandonar el servidor desde sus ajustes) para volver a él al cancelar.
+   * apilan las confirmaciones que se abren desde otro modal para volver a él
+   * al cancelar. La administración del servidor no está acá: es una ruta.
    */
   modals: ModalState[];
   isMembersOpen: boolean;
@@ -47,7 +44,7 @@ export type UiAction =
   | { type: 'closeAll' }
   /** Reemplaza los datos del modal de arriba si sigue siendo del mismo tipo. */
   | { type: 'update'; modal: ModalState }
-  | { type: 'serverChanged'; serverId: string | undefined }
+  | { type: 'serverChanged' }
   | { type: 'channelChanged' }
   | { type: 'setMembersOpen'; open: boolean }
   | { type: 'toggleMembers' };
@@ -55,10 +52,8 @@ export type UiAction =
 export const initialUiState: UiState = { modals: [], isMembersOpen: true };
 
 /** Modales que sobreviven al cambio de servidor (navegan ellos mismos o son globales). */
-const keepsAcrossServers = (modal: ModalState, serverId: string | undefined) =>
-  modal.type === 'createServer' ||
-  modal.type === 'joinServer' ||
-  (modal.type === 'reports' && modal.serverId === serverId);
+const keepsAcrossServers = (modal: ModalState) =>
+  modal.type === 'createServer' || modal.type === 'joinServer';
 
 export function uiReducer(state: UiState, action: UiAction): UiState {
   switch (action.type) {
@@ -80,7 +75,7 @@ export function uiReducer(state: UiState, action: UiAction): UiState {
       return { ...state, modals: [...state.modals.slice(0, -1), action.modal] };
     }
     case 'serverChanged': {
-      const modals = state.modals.filter((modal) => keepsAcrossServers(modal, action.serverId));
+      const modals = state.modals.filter(keepsAcrossServers);
       return modals.length === state.modals.length ? state : { ...state, modals };
     }
     case 'channelChanged': {

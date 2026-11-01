@@ -19,6 +19,14 @@ const variants = {
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const isVisible = (element: HTMLElement) => element.checkVisibility?.() ?? true;
+
+/** El primer `[data-autofocus]` visible y, si no hay, el primer control enfocable. */
+function firstFocusTarget(dialog: HTMLElement): HTMLElement | null {
+  const preferred = [...dialog.querySelectorAll<HTMLElement>('[data-autofocus]')].find(isVisible);
+  return preferred ?? dialog.querySelector<HTMLElement>(FOCUSABLE);
+}
+
 interface ModalProps {
   onClose: () => void;
   children: ReactNode;
@@ -31,7 +39,7 @@ interface ModalProps {
   busy?: boolean;
   /** Cerrar al hacer clic en el fondo. */
   dismissible?: boolean;
-  /** Elemento que recibe el foco al abrir; por defecto, el primero enfocable. */
+  /** Elemento que recibe el foco al abrir; por defecto, `[data-autofocus]` o el primero enfocable. */
   initialFocus?: RefObject<HTMLElement | null>;
   className?: string;
 }
@@ -66,7 +74,7 @@ export function Modal({
     const dialog = dialogRef.current;
     const previousFocus = document.activeElement;
     if (dialog && !dialog.open) dialog.showModal();
-    const target = initialFocus?.current ?? dialog?.querySelector<HTMLElement>(FOCUSABLE);
+    const target = initialFocus?.current ?? (dialog && firstFocusTarget(dialog));
     target?.focus();
     return () => {
       dialog?.close();
@@ -105,7 +113,7 @@ export function Modal({
       aria-describedby={describedBy}
       aria-label={label}
       aria-labelledby={labelledBy}
-      className={cx('text-fg backdrop:animate-scrim-in', variants[variant], className)}
+      className={cx('ui text-fg backdrop:animate-scrim-in', variants[variant], className)}
       onCancel={(event) => {
         event.preventDefault();
         requestClose();

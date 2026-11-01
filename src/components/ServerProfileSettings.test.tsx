@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@discordia/core';
 import type { DefaultPermissions, Server, ServerSummary } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
-import { ServerSettingsModal } from './ServerSettingsModal';
+import { AdminPanelHarness } from '../test/AdminPanelHarness';
 
 const mocks = vi.hoisted(() => ({
   getDefaultPermissions: vi.fn(),
@@ -111,13 +111,7 @@ const renderModal = (server: ServerSummary = baseServer, canManage = true) => {
   mocks.getDefaultPermissions.mockResolvedValue(permissions(canManage));
   const onServerSaved = vi.fn();
   render(
-    <ServerSettingsModal
-      isOwner
-      onClose={vi.fn()}
-      onOpenOwnershipTransfers={vi.fn()}
-      onServerSaved={onServerSaved}
-      server={server}
-    />,
+    <AdminPanelHarness isOwner onServerSaved={onServerSaved} server={server} tab="general" />,
   );
   return { onServerSaved };
 };
@@ -331,7 +325,7 @@ describe('ServerProfileSettings: información del servidor (SCRUM-53)', () => {
     );
 
     // El modal de ajustes sigue abierto y el formulario, como estaba.
-    expect(screen.getByRole('dialog', { name: 'Ajustes del servidor' })).toBeVisible();
+    expect(screen.getByRole('dialog', { name: 'Administrar servidor' })).toBeVisible();
     expect(screen.getByRole('img', { name: 'Banner de Discordia' })).toHaveAttribute(
       'src',
       `${MEDIA}/server_banner/old.png`,

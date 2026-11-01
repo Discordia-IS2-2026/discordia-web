@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -10,7 +10,6 @@ import { CreateInviteModal } from './CreateInviteModal';
 import { CreateServerModal } from './CreateServerModal';
 import { JoinServerModal } from './JoinServerModal';
 import { EditChannelModal } from './EditChannelModal';
-import { ServerSettingsModal } from './ServerSettingsModal';
 import { DeleteChannelModal } from './DeleteChannelModal';
 import { useLightDismiss } from '../hooks/useLightDismiss';
 import { TestPointerEvent } from '../test/pointerEvents';
@@ -54,7 +53,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(['topic', 'category', 'channel', 'invite', 'server', 'join', 'settings', 'edit'])(
+// La administración del servidor es de pantalla completa: no tiene fondo para cerrar.
+it.each(['topic', 'category', 'channel', 'invite', 'server', 'join', 'edit'])(
   'enables light dismiss only after a complete backdrop click in ordinary %s modal',
   async (kind) => {
     const close = vi.fn();
@@ -73,14 +73,6 @@ it.each(['topic', 'category', 'channel', 'invite', 'server', 'join', 'settings',
       invite: <CreateInviteModal serverName="Servidor" onClose={close} onCreate={vi.fn()} />,
       server: <CreateServerModal onClose={close} onCreate={vi.fn()} onCreated={vi.fn()} />,
       join: <JoinServerModal onClose={close} onContinue={vi.fn()} />,
-      settings: (
-        <ServerSettingsModal
-          server={server}
-          isOwner
-          onClose={close}
-          onOpenOwnershipTransfers={vi.fn()}
-        />
-      ),
       edit: (
         <EditChannelModal
           channel={channel}
@@ -103,8 +95,6 @@ it.each(['topic', 'category', 'channel', 'invite', 'server', 'join', 'settings',
     expect(close).not.toHaveBeenCalled();
     backdropClick(root);
     expect(close).toHaveBeenCalledTimes(1);
-    if (kind === 'settings')
-      await waitFor(() => expect(serversApi.getDefaultPermissions).toHaveBeenCalled());
   },
 );
 

@@ -6,7 +6,7 @@
  * El preflight de Tailwind todavía no se carga: resetearía las pantallas que
  * siguen usando global.css. Se activa cuando termine la migración.
  */
-@layer theme, base, legacy, components, utilities;
+@layer theme, base, legacy, ui-reset, components, utilities;
 
 @import '@fontsource-variable/dm-sans/index.css' layer(base);
 @import 'tailwindcss/theme.css' layer(theme);
@@ -14,6 +14,7 @@
 @import './tokens.css';
 @import './motion.css';
 @import './global.css' layer(legacy);
+@import './reset.css';
 
 /* El prototipo es solo referencia: que Tailwind no genere clases a partir de él. */
 @source not '../../prototype';

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Outlet, useMatch, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
 
 import {
   applyServerUpdate,
@@ -18,6 +18,9 @@ import {
   useServerPermissions,
   useUnread,
 } from '@discordia/core';
+import { AdminPanel } from '../features/admin/AdminPanel';
+import { adminPath, isAdminTab } from '../features/admin/adminTabs';
+import type { AdminTab } from '../features/admin/adminTabs';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import { ToastProvider } from '../state/ToastProvider';
 import { useToast } from '../state/ToastContext';
@@ -27,7 +30,6 @@ import { findModal } from '../state/uiState';
 import { useServerChannels } from '../state/useServerChannels';
 import { useServerList } from '../state/useServerList';
 import { BanMemberModal } from './BanMemberModal';
-import { BansModal } from './BansModal';
 import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
@@ -41,14 +43,12 @@ import { MembersSidebar } from './MembersSidebar';
 import { MentionToaster } from './MentionToaster';
 import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { ReportModal } from './ReportModal';
-import { ReportsModal } from './ReportsModal';
 import { ReportToaster } from './ReportToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { PublicProfileModal } from './PublicProfileModal';
 import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
 import { ServerRail } from './ServerRail';
 import { ServerSidebar } from './ServerSidebar';
-import { ServerSettingsModal } from './ServerSettingsModal';
 import { TopNavigation } from './TopNavigation';
 import { CameraGrid } from './voice/CameraGrid';
 import { ScreenShareStage } from './voice/ScreenShareStage';
@@ -78,6 +78,7 @@ export function AppShell() {
 function AppShellContent() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { state: ui, dispatch } = useUi();
   const toast = useToast();
   const { mentions, dismiss } = useMentionNotifications();
@@ -96,6 +97,8 @@ function AppShellContent() {
   const serverId = serverRoute?.params.serverId;
   const channelRoute = useMatch('/servers/:serverId/channels/:channelId');
   const selectedChannelId = channelRoute?.params.channelId;
+  const settingsRoute = useMatch('/servers/:serverId/settings/:tab');
+  const settingsTab = settingsRoute?.params.tab;
 
   const notify = useCallback(
     (message: string) => toast.show(message, { duration: null, key: MEMBERSHIP_NOTICE }),
@@ -136,7 +139,7 @@ function AppShellContent() {
     dispatch({ type: 'channelChanged' });
   }, [dispatch, selectedChannelId]);
   useEffect(() => {
-    dispatch({ type: 'serverChanged', serverId });
+    dispatch({ type: 'serverChanged' });
   }, [dispatch, serverId]);
 
   useEffect(() => {
@@ -189,14 +192,14 @@ function AppShellContent() {
 
   const isMembersOpen = ui.isMembersOpen;
   useEffect(() => {
-    if (!currentServer || !isMembersOpen) return;
+    if (!currentServer || !isMembersOpen || settingsRoute) return;
 
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') dispatch({ type: 'setMembersOpen', open: false });
     };
     window.addEventListener('keydown', closeOnEscape);
     return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [currentServer, isMembersOpen, dispatch]);
+  }, [currentServer, isMembersOpen, settingsRoute, dispatch]);
 
   // Avisos en vivo del socket de notificaciones: sin refrescar la página.
   useMembershipEvents({
@@ -245,6 +248,17 @@ function AppShellContent() {
     navigate('/app', { replace: true });
   };
 
+  const adminCapabilities = { isOwner, canModerate: canModerateMembers };
+  // Al cerrar la administración se vuelve a donde estaba (canal o DM), no a la home.
+  const openAdmin = (tab: AdminTab) => {
+    if (!serverId) return;
+    navigate(adminPath(serverId, tab), {
+      state: { from: settingsRoute ? location.state?.from : location.pathname },
+    });
+  };
+  const closeAdmin = () =>
+    navigate(location.state?.from ?? `/servers/${encodeURIComponent(serverId ?? '')}`);
+
   const shellContext: AppShellContextValue = {
     servers,
     channels: visibleChannels,
@@ -263,10 +277,7 @@ function AppShellContent() {
   };
 
   const profile = findModal(ui, 'profile');
-  const serverSettings = findModal(ui, 'serverSettings');
-  const reports = findModal(ui, 'reports');
   const reportMember = findModal(ui, 'reportMember');
-  const bans = findModal(ui, 'bans');
   const transfer = findModal(ui, 'transferOwnership');
   const banMember = findModal(ui, 'banMember');
   const ownershipTransfers = findModal(ui, 'ownershipTransfers');
@@ -357,18 +368,8 @@ function AppShellContent() {
           }
           onRetry={() => serverId && void loadChannels(serverId)}
           server={displayedServer}
-          onOpenSettings={
-            currentServer
-              ? () =>
-                  dispatch({ type: 'open', modal: { type: 'serverSettings', section: 'general' } })
-              : undefined
-          }
-          onOpenRoles={
-            currentServer
-              ? () =>
-                  dispatch({ type: 'open', modal: { type: 'serverSettings', section: 'roles' } })
-              : undefined
-          }
+          onOpenSettings={currentServer ? () => openAdmin('general') : undefined}
+          onOpenRoles={currentServer ? () => openAdmin('roles') : undefined}
           serverId={serverId}
         />
       )}
@@ -429,57 +430,39 @@ function AppShellContent() {
         />
       )}
 
-      {serverSettings && currentServer && (
-        <ServerSettingsModal
-          key={currentServer.id}
-          initialSection={serverSettings.section}
-          isOwner={isOwner}
-          onServerSaved={(saved) =>
-            setServers((current) => applyServerUpdate(current, serverUpdateFrom(saved)))
-          }
-          server={currentServer}
-          onClose={() => dispatch({ type: 'closeType', modal: 'serverSettings' })}
-          onDelete={
-            isOwner
-              ? () =>
-                  dispatch({ type: 'push', modal: { type: 'deleteServer', server: currentServer } })
-              : undefined
-          }
-          onLeave={
-            !isOwner
-              ? () =>
-                  dispatch({ type: 'push', modal: { type: 'leaveServer', server: currentServer } })
-              : undefined
-          }
-          onOpenBans={
-            canModerateMembers
-              ? () => dispatch({ type: 'open', modal: { type: 'bans' } })
-              : undefined
-          }
-          onOpenReports={
-            canModerateMembers
-              ? () =>
-                  dispatch({ type: 'open', modal: { type: 'reports', serverId: currentServer.id } })
-              : undefined
-          }
-          onOpenOwnershipTransfers={() =>
-            dispatch({
-              type: 'open',
-              modal: { type: 'ownershipTransfers', serverId: currentServer.id },
-            })
-          }
-        />
-      )}
-
-      {reports && currentServer?.id === reports.serverId && canModerateMembers && (
-        <ReportsModal
-          channelNames={Object.fromEntries(
-            channelData.allChannels.map((channel) => [channel.id, channel.name]),
-          )}
-          onClose={() => dispatch({ type: 'closeType', modal: 'reports' })}
-          server={currentServer}
-        />
-      )}
+      {settingsRoute &&
+        currentServer &&
+        (isAdminTab(settingsTab) ? (
+          <AdminPanel
+            capabilities={adminCapabilities}
+            channelNames={Object.fromEntries(
+              channelData.allChannels.map((channel) => [channel.id, channel.name]),
+            )}
+            currentUserId={user?.id}
+            onClose={closeAdmin}
+            onDelete={() =>
+              dispatch({ type: 'open', modal: { type: 'deleteServer', server: currentServer } })
+            }
+            onLeave={() =>
+              dispatch({ type: 'open', modal: { type: 'leaveServer', server: currentServer } })
+            }
+            onMembersChanged={forceMembersRefresh}
+            onOwnershipChanged={() => void serverList.reload()}
+            onSelectTab={(tab) =>
+              navigate(adminPath(currentServer.id, tab), {
+                replace: true,
+                state: location.state,
+              })
+            }
+            onServerSaved={(saved) =>
+              setServers((current) => applyServerUpdate(current, serverUpdateFrom(saved)))
+            }
+            server={currentServer}
+            tab={settingsTab}
+          />
+        ) : (
+          <Navigate replace state={location.state} to={adminPath(currentServer.id, 'general')} />
+        ))}
 
       {reportMember && currentServer && (
         <ReportModal
@@ -490,13 +473,6 @@ function AppShellContent() {
             targetType: 'USER',
             userId: reportMember.member.userId,
           }}
-        />
-      )}
-
-      {bans && currentServer && canModerateMembers && (
-        <BansModal
-          server={currentServer}
-          onClose={() => dispatch({ type: 'closeType', modal: 'bans' })}
         />
       )}
 
@@ -512,12 +488,10 @@ function AppShellContent() {
             dispatch({ type: 'closeType', modal: 'transferOwnership' });
             forceMembersRefresh();
           }}
-          onRequested={() =>
-            dispatch({
-              type: 'open',
-              modal: { type: 'ownershipTransfers', serverId: currentServer.id },
-            })
-          }
+          onRequested={() => {
+            dispatch({ type: 'closeType', modal: 'transferOwnership' });
+            openAdmin('ownership');
+          }}
         />
       )}
 
@@ -717,12 +691,11 @@ function AppShellContent() {
       <ReportToaster
         notifications={reportNotifications}
         onDismiss={dismissReportNotification}
-        onOpen={(notification) => {
-          dispatch({ type: 'open', modal: { type: 'reports', serverId: notification.serverId } });
-          if (notification.serverId !== serverId) {
-            navigate(`/servers/${encodeURIComponent(notification.serverId)}`);
-          }
-        }}
+        onOpen={(notification) =>
+          navigate(adminPath(notification.serverId, 'reports'), {
+            state: { from: location.pathname },
+          })
+        }
         servers={servers}
       />
 

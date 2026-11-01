@@ -1,19 +1,23 @@
 import { useEffect, useId, useRef, useState } from 'react';
+
 import type { PublicUser } from '@discordia/core';
 
-function AuthorAvatar({ name, url }: { name: string; url?: string | null }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <span className="member-avatar" aria-hidden="true">
-      {url && !failed ? (
-        <img alt="" src={url} onError={() => setFailed(true)} />
-      ) : (
-        name.trim().slice(0, 1).toUpperCase()
-      )}
-    </span>
-  );
-}
+import { Avatar } from '../../ui/Avatar';
+import { cx } from '../../ui/cx';
+import { Icon } from '../../ui/Icon';
 
+const option =
+  'flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-sm transition-colors hover:bg-white/5 aria-pressed:bg-primary-500/15 aria-pressed:text-primary-200';
+const everyone = (
+  <span
+    aria-hidden="true"
+    className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/5 text-xs text-fg-muted"
+  >
+    @
+  </span>
+);
+
+/** Filtro de autor de la búsqueda: un chip que abre una lista con buscador. */
 export function AuthorPicker({
   ids,
   profiles,
@@ -57,7 +61,7 @@ export function AuthorPicker({
 
   return (
     <div
-      className="author-picker"
+      className="relative"
       ref={container}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open) {
@@ -71,10 +75,12 @@ export function AuthorPicker({
         if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}
     >
-      <span className="author-picker-label">Autor</span>
       <button
         type="button"
-        className="author-picker-trigger member-row"
+        className={cx(
+          'flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-primary-300',
+          value ? 'bg-primary-500/10 text-primary-300' : 'bg-white/5 text-fg-muted hover:text-fg',
+        )}
         ref={trigger}
         aria-label="Elegir autor"
         aria-haspopup="dialog"
@@ -85,30 +91,19 @@ export function AuthorPicker({
           setOpen(!open);
         }}
       >
-        {value ? (
-          <AuthorAvatar
-            key={`${value}:${profiles[value]?.avatar_url}`}
-            name={name(value)}
-            url={profiles[value]?.avatar_url}
-          />
-        ) : (
-          <span className="member-avatar" aria-hidden="true">
-            @
-          </span>
-        )}
-        <span className="member-identity member-name">
-          {value ? name(value) : 'Todos los autores'}
-        </span>
-        <span aria-hidden="true">⌄</span>
+        <span>de:</span>
+        <span>{value ? name(value) : 'todos'}</span>
+        <Icon name="chevron" size={12} />
       </button>
       {open && (
         <div
-          className="author-picker-popup"
+          className="absolute top-full left-0 z-30 mt-2 w-64 animate-card-in rounded-2xl border border-white/10 bg-surface-raised p-2 shadow-2xl"
           role="dialog"
           aria-label="Filtrar por autor"
           id={popupId}
         >
           <input
+            className="field-compact mb-2 w-full rounded-xl bg-white/5 px-3 py-2 text-sm text-fg outline-none placeholder:text-fg-faint"
             ref={input}
             type="search"
             aria-label="Buscar autor"
@@ -119,46 +114,48 @@ export function AuthorPicker({
               if (event.key === 'Enter') event.preventDefault();
             }}
           />
-          <ul className="members-list author-picker-list" aria-label="Autores">
+          <ul aria-label="Autores" className="max-h-60 overflow-y-auto">
             <li>
               <button
                 type="button"
-                className="member-row author-picker-option"
+                className={option}
                 aria-pressed={!value}
                 onClick={() => choose('')}
               >
-                <span className="member-avatar" aria-hidden="true">
-                  @
-                </span>
-                <span className="member-identity member-name">Todos los autores</span>
-                {!value && <span aria-hidden="true">✓</span>}
+                {everyone}
+                <span className="flex-1">Todos los autores</span>
+                {!value && <Icon name="check" size={14} />}
               </button>
             </li>
             {visible.map((id) => (
               <li key={id}>
                 <button
                   type="button"
-                  className="member-row author-picker-option"
+                  className={option}
                   aria-pressed={value === id}
                   onClick={() => choose(id)}
                 >
-                  <AuthorAvatar
-                    key={`${id}:${profiles[id]?.avatar_url}`}
+                  <Avatar
+                    className="h-6 w-6 rounded-full text-[10px]"
+                    id={id}
                     name={name(id)}
-                    url={profiles[id]?.avatar_url}
+                    size="sm"
+                    src={profiles[id]?.avatar_url}
                   />
-                  <span className="member-identity member-name">{name(id)}</span>
-                  {value === id && <span aria-hidden="true">✓</span>}
+                  <span className="flex-1 truncate">{name(id)}</span>
+                  {value === id && <Icon name="check" size={14} />}
                 </button>
               </li>
             ))}
           </ul>
           {loading && (
-            <p className="search-hint" role="status">
+            <p className="px-2 py-1 text-xs text-fg-subtle" role="status">
               Cargando autores…
             </p>
           )}
-          {!loading && !visible.length && <p className="search-hint">No se encontraron autores.</p>}
+          {!loading && !visible.length && (
+            <p className="px-2 py-1 text-xs text-fg-subtle">No se encontraron autores.</p>
+          )}
         </div>
       )}
     </div>

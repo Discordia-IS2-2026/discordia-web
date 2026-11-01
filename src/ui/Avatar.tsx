@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { cx } from './cx';
 import { initialsOf, toneFor } from './avatarTone';
 import type { AvatarTone } from './avatarTone';
@@ -53,22 +55,26 @@ export function Avatar({
   presenceRing = 'border-surface',
   className,
 }: AvatarProps) {
+  // Una foto que no carga (URL vencida, storage caído) vuelve a las iniciales.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const image = src && src !== failedSrc ? src : null;
   return (
     <span
       aria-hidden="true"
       className={cx(
         'relative grid shrink-0 place-items-center font-bold text-fg',
         sizes[size],
-        !src && tone !== 'none' && (tone ?? toneFor(id ?? name)),
+        !image && tone !== 'none' && (tone ?? toneFor(id ?? name)),
         className,
       )}
     >
-      {src ? (
+      {image ? (
         <img
           alt=""
+          onError={() => setFailedSrc(image)}
           className="absolute inset-0 h-full w-full rounded-[inherit] object-cover"
           referrerPolicy="no-referrer"
-          src={src}
+          src={image}
         />
       ) : (
         initialsOf(name, initials)

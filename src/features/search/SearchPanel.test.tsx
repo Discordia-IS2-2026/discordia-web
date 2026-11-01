@@ -10,7 +10,7 @@ import {
   usersApi,
 } from '@discordia/core';
 import type { MessageSearchPage } from '@discordia/core';
-import { MessageSearchPanel } from './MessageSearch';
+import { SearchPanel as MessageSearchPanel } from './SearchPanel';
 
 const SERVER = 'server-a';
 const AUTHOR = 'author-a';
@@ -77,7 +77,7 @@ describe('Web server message search', () => {
     fireEvent.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Todos los autores' }),
     );
-    expect(screen.getByRole('button', { name: 'Buscar' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Aplicar filtro' })).toBeDisabled();
   });
 
   it('falls back to an initial on image failure and closes the author list with Escape or an outside click', async () => {
@@ -104,8 +104,8 @@ describe('Web server message search', () => {
       .mockResolvedValueOnce({ ...page, nextCursor: 'next' })
       .mockRejectedValueOnce(new ApiError('Ya no tenés acceso al servidor.', 403, null));
     render(panel());
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), { target: { value: 'entrega' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), { target: { value: 'entrega' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     await screen.findByText(result.content);
     fireEvent.click(screen.getByRole('button', { name: 'Cargar más resultados' }));
     await screen.findByRole('alert');
@@ -114,10 +114,10 @@ describe('Web server message search', () => {
   });
   it('submits text and renders the message, author and channel link', async () => {
     render(panel());
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), {
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), {
       target: { value: ' entrega ' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     expect(await screen.findByText(result.content)).toBeInTheDocument();
     expect(search).toHaveBeenCalledWith(
       SERVER,
@@ -138,7 +138,7 @@ describe('Web server message search', () => {
         name: 'Ana',
       }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     await waitFor(() =>
       expect(search).toHaveBeenCalledWith(
         SERVER,
@@ -146,8 +146,8 @@ describe('Web server message search', () => {
         expect.any(AbortSignal),
       ),
     );
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), { target: { value: 'entrega' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), { target: { value: 'entrega' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     await waitFor(() =>
       expect(search).toHaveBeenLastCalledWith(
         SERVER,
@@ -160,18 +160,18 @@ describe('Web server message search', () => {
     search.mockResolvedValue({ items: [], nextCursor: null });
     render(panel());
     expect(screen.queryByText('No se encontraron mensajes.')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Buscar' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), {
+    expect(screen.getByRole('button', { name: 'Aplicar filtro' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), {
       target: { value: 'inexistente' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     expect(await screen.findByText('No se encontraron mensajes.')).toBeInTheDocument();
   });
   it('follows empty continuation pages before showing results', async () => {
     search.mockResolvedValueOnce({ items: [], nextCursor: 'continue' }).mockResolvedValueOnce(page);
     render(panel());
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), { target: { value: 'entrega' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), { target: { value: 'entrega' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     expect(await screen.findByText(result.content)).toBeInTheDocument();
     expect(search).toHaveBeenCalledTimes(2);
     expect(search.mock.calls[1]![1].cursor).toBe('continue');
@@ -186,10 +186,10 @@ describe('Web server message search', () => {
         nextCursor: null,
       });
     render(panel());
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), { target: { value: 'entrega' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), { target: { value: 'entrega' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     await screen.findByText(result.content);
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), {
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), {
       target: { value: 'otro borrador' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Cargar más resultados' }));
@@ -210,10 +210,10 @@ describe('Web server message search', () => {
       )
       .mockResolvedValueOnce({ items: [], nextCursor: null });
     const view = render(panel());
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), { target: { value: 'primera' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), { target: { value: 'segunda' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), { target: { value: 'primera' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), { target: { value: 'segunda' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     await screen.findByText('No se encontraron mensajes.');
     await act(async () => resolveOld(page));
     expect(screen.queryByText(result.content)).not.toBeInTheDocument();
@@ -225,8 +225,8 @@ describe('Web server message search', () => {
   it('shows a dependency error with retry instead of the empty state', async () => {
     search.mockRejectedValueOnce(new Error('Servicio no disponible')).mockResolvedValueOnce(page);
     render(panel());
-    fireEvent.change(screen.getByLabelText('Texto del mensaje'), { target: { value: 'entrega' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    fireEvent.change(screen.getByLabelText('Texto a buscar'), { target: { value: 'entrega' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Aplicar filtro' }));
     await screen.findByRole('alert');
     expect(screen.queryByText('No se encontraron mensajes.')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));

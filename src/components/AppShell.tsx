@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Navigate, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
+import {
+  Navigate,
+  Outlet,
+  useLocation,
+  useMatch,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 
 import {
   applyServerUpdate,
@@ -24,6 +31,7 @@ import { AppHeader } from '../features/layout/AppHeader';
 import { headerFor } from '../features/layout/headerFor';
 import { ServerRail } from '../features/layout/ServerRail';
 import { ChannelSidebar } from '../features/layout/sidebar/ChannelSidebar';
+import { SearchPanelSlot } from '../features/search/SearchPanelSlot';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import type { AdminTab } from '../features/admin/adminTabs';
 import type { AppShellContextValue } from '../hooks/useAppShell';
@@ -303,7 +311,10 @@ function AppShellContent() {
   const closeModal = () => dispatch({ type: 'close' });
 
   const isWide = useMediaQuery(WIDE_QUERY);
-  const showMembers = !isDirectMessages && Boolean(currentServer);
+  const [searchParams] = useSearchParams();
+  // La búsqueda de mensajes ocupa el lugar de los miembros, como en el prototipo.
+  const isSearching = Boolean(serverId) && searchParams.get('search') === 'messages';
+  const showMembers = !isDirectMessages && Boolean(currentServer) && !isSearching;
   const membersVisible = showMembers && (isWide ? isMembersOpen : ui.isMembersDrawerOpen);
   const selectedChannel = visibleChannels.find((channel) => channel.id === selectedChannelId);
   const header = headerFor(location.pathname, displayedServer?.name, selectedChannel?.name);
@@ -444,12 +455,18 @@ function AppShellContent() {
         <ScreenShareStage />
       </div>
 
-      {(ui.isChannelsDrawerOpen || (!isWide && ui.isMembersDrawerOpen)) && (
+      {isSearching && (
+        <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />
+      )}
+      {(ui.isChannelsDrawerOpen || (!isWide && (ui.isMembersDrawerOpen || isSearching))) && (
         <div
           aria-hidden="true"
           className="absolute inset-0 z-20 animate-scrim-in bg-black/50 backdrop-blur-[2px]"
           data-drawer-scrim=""
-          onClick={closeDrawers}
+          onClick={() => {
+            closeDrawers();
+            if (isSearching) navigate(location.pathname);
+          }}
         />
       )}
       {membersVisible && currentServer && (

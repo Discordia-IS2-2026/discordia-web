@@ -2,7 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearUserProfilesCache, messagesApi, serversApi, usersApi } from '@discordia/core';
+import type { Channel } from '@discordia/core';
+
 import { AppHeader } from '../../features/layout/AppHeader';
+import { SearchPanelSlot } from '../../features/search/SearchPanelSlot';
 import { ServerPage } from '../../pages/ServerPage';
 
 vi.mock('../../hooks/useAppShell', () => ({
@@ -51,6 +54,7 @@ function Workspace() {
   return (
     <>
       <Header />
+      <SearchPanelSlot channels={[{ id: 'channel-a', name: 'general' } as Channel]} />
       <button onClick={() => navigate('/servers/server-b')}>Ir a otro servidor</button>
       <ServerPage />
     </>
@@ -105,14 +109,17 @@ describe('message search from the top navigation', () => {
       { q: 'entrega', authorId: undefined, cursor: undefined },
       expect.any(AbortSignal),
     );
-    expect(screen.getByText('#general')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Texto del mensaje')).not.toBeInTheDocument();
+    expect(screen.getByText('en #general')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Abrir canal' })).toHaveAttribute(
       'href',
       '/servers/server-a/channels/channel-a',
     );
+    // El panel no tapa el canal: al cerrarlo, el historial sigue ahí.
+    expect(screen.getByText('Historial del canal')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: 'Cerrar búsqueda' }));
-    expect(await screen.findByText('Historial del canal')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'Cerrar búsqueda' })).not.toBeInTheDocument(),
+    );
     expect(screen.getByText('Historial del canal')).toHaveAttribute('data-server-id', 'server-a');
   });
 

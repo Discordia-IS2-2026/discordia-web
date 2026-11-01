@@ -7,9 +7,9 @@ import {
   useState,
 } from "react"
 
-type IconProps = { children: ReactNode size?: number }
+type IconProps = { children: ReactNode; size?: number }
 type AdminTab = "members" | "roles" | "bans" | "ownership"
-type ConfirmAction = { type: string user: string } | null
+type ConfirmAction = { type: string; user: string } | null
 
 function Icon({ children, size = 20 }: IconProps) {
   return (

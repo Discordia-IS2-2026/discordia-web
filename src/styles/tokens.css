@@ -15,6 +15,7 @@
   --palette-zinc-400: oklch(70.5% 0.015 286.067);
   --palette-zinc-500: oklch(55.2% 0.016 285.938);
   --palette-zinc-600: oklch(44.2% 0.017 285.786);
+  --palette-zinc-700: oklch(37% 0.013 285.805);
   --palette-zinc-800: oklch(27.4% 0.006 286.033);
   --palette-zinc-950: oklch(14.1% 0.005 285.823);
 
@@ -30,6 +31,7 @@
   --palette-fuchsia-600: oklch(59.1% 0.293 322.896);
   --palette-fuchsia-700: oklch(51.8% 0.253 323.949);
   --palette-pink-500: oklch(65.6% 0.241 354.308);
+  --palette-teal-500: oklch(70.4% 0.14 182.503);
   --palette-orange-400: oklch(75% 0.183 55.934);
   --palette-orange-600: oklch(64.6% 0.222 41.116);
   --palette-emerald-300: oklch(84.5% 0.143 164.978);
@@ -66,6 +68,8 @@
   --color-field: #292b35;
   --color-bubble-incoming: #272933;
   --color-surface-chip: var(--palette-zinc-800);
+  /* Bordes y fondos de hover marcados. */
+  --color-surface-strong: var(--palette-zinc-700);
   --color-surface-tooltip: var(--palette-zinc-950);
 
   /* Texto sobre superficies oscuras. */
@@ -73,7 +77,8 @@
   --color-fg-soft: var(--palette-zinc-200);
   --color-fg-secondary: var(--palette-zinc-300);
   --color-fg-muted: var(--palette-zinc-400);
-  --color-fg-subtle: var(--palette-zinc-500);
+  /* zinc-500 aclarado (55% → 58%): con 55% no llegaba a 3:1 sobre los campos. */
+  --color-fg-subtle: oklch(58% 0.016 285.938);
   --color-fg-faint: var(--palette-zinc-600);
 
   /* Primario (indigo) y secundario (violeta, para degradados). */
@@ -96,6 +101,11 @@
   --color-warning-300: var(--palette-amber-300);
   --color-warning-400: var(--palette-amber-400);
   --color-warning-500: var(--palette-amber-500);
+
+  /* Aurora de las pantallas de bienvenida (login, registro, username). */
+  --color-aurora-1: var(--palette-indigo-600);
+  --color-aurora-2: var(--palette-fuchsia-700);
+  --color-aurora-3: var(--palette-teal-600);
 
   /* Presencia. */
   --color-status-online: var(--palette-emerald-400);

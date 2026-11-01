@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getUserErrorMessage } from '@discordia/core';
 
 import type { Channel, ChannelType, CreateChannelInput } from '@discordia/core';
-import { useLightDismiss } from '../hooks/useLightDismiss';
+import { Modal } from '../ui/Modal';
 
 interface CreateChannelModalProps {
   type: ChannelType;
@@ -34,128 +34,111 @@ export function CreateChannelModal({
     )
       onClose();
   }, [isLoading, name, type, initialType, onClose]);
-  const lightDismiss = useLightDismiss<HTMLDivElement>(requestClose);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') requestClose();
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [requestClose]);
-
   return (
-    <div className="modal-backdrop" {...lightDismiss}>
-      <section
-        aria-labelledby="create-channel-title"
-        aria-modal="true"
-        className="modal"
-        role="dialog"
+    <Modal labelledBy="create-channel-title" className="modal" onClose={requestClose}>
+      <div className="modal-icon channel-modal-icon" aria-hidden="true">
+        {type === 'TEXT' ? '#' : '◖'}
+      </div>
+      <h2 id="create-channel-title">Crear canal</h2>
+      <p>Agrega un nuevo espacio para que tu comunidad se conecte.</p>
+
+      <div className="channel-type-summary">
+        <span>{type === 'TEXT' ? '#' : '◖'}</span>
+        <div>
+          <strong>{typeLabel}</strong>
+          <small>
+            {type === 'TEXT'
+              ? 'Envía mensajes y comparte novedades'
+              : 'Habla con los demás por voz'}
+          </small>
+        </div>
+      </div>
+
+      <form
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const trimmedName = name.trim();
+
+          if (!trimmedName) {
+            setError('Escribe un nombre para el canal.');
+            return;
+          }
+
+          setError(null);
+          setIsLoading(true);
+
+          try {
+            const channel = await onCreate({
+              name: trimmedName,
+              type,
+              categoryId,
+            });
+            onCreated(channel);
+          } catch (caughtError) {
+            setError(getUserErrorMessage(caughtError, 'Ocurrió un error al crear el canal.'));
+            setIsLoading(false);
+          }
+        }}
       >
-        <div className="modal-icon channel-modal-icon" aria-hidden="true">
-          {type === 'TEXT' ? '#' : '◖'}
-        </div>
-        <h2 id="create-channel-title">Crear canal</h2>
-        <p>Agrega un nuevo espacio para que tu comunidad se conecte.</p>
-
-        <div className="channel-type-summary">
-          <span>{type === 'TEXT' ? '#' : '◖'}</span>
-          <div>
-            <strong>{typeLabel}</strong>
-            <small>
-              {type === 'TEXT'
-                ? 'Envía mensajes y comparte novedades'
-                : 'Habla con los demás por voz'}
-            </small>
-          </div>
-        </div>
-
-        <form
-          onSubmit={async (event) => {
-            event.preventDefault();
-            const trimmedName = name.trim();
-
-            if (!trimmedName) {
-              setError('Escribe un nombre para el canal.');
-              return;
-            }
-
-            setError(null);
-            setIsLoading(true);
-
-            try {
-              const channel = await onCreate({
-                name: trimmedName,
-                type,
-                categoryId,
-              });
-              onCreated(channel);
-            } catch (caughtError) {
-              setError(getUserErrorMessage(caughtError, 'Ocurrió un error al crear el canal.'));
-              setIsLoading(false);
-            }
-          }}
+        <label htmlFor="channel-type">Tipo de canal</label>
+        <select
+          id="channel-type"
+          value={type}
+          disabled={isLoading}
+          onChange={(event) => setType(event.target.value as ChannelType)}
         >
-          <label htmlFor="channel-type">Tipo de canal</label>
-          <select
-            id="channel-type"
-            value={type}
+          <option value="TEXT">Canal de texto</option>
+          <option value="VOICE">Canal de voz</option>
+        </select>
+        <label htmlFor="channel-name">Nombre del canal</label>
+        <div className="channel-name-field">
+          <span aria-hidden="true">{type === 'TEXT' ? '#' : '◖'}</span>
+          <input
+            autoComplete="off"
             disabled={isLoading}
-            onChange={(event) => setType(event.target.value as ChannelType)}
+            id="channel-name"
+            maxLength={100}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(null);
+            }}
+            placeholder={type === 'TEXT' ? 'nuevo-canal' : 'Sala'}
+            ref={inputRef}
+            value={name}
+          />
+        </div>
+
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="modal-actions">
+          <button
+            className="secondary-button"
+            disabled={isLoading}
+            onClick={requestClose}
+            type="button"
           >
-            <option value="TEXT">Canal de texto</option>
-            <option value="VOICE">Canal de voz</option>
-          </select>
-          <label htmlFor="channel-name">Nombre del canal</label>
-          <div className="channel-name-field">
-            <span aria-hidden="true">{type === 'TEXT' ? '#' : '◖'}</span>
-            <input
-              autoComplete="off"
-              disabled={isLoading}
-              id="channel-name"
-              maxLength={100}
-              onChange={(event) => {
-                setName(event.target.value);
-                setError(null);
-              }}
-              placeholder={type === 'TEXT' ? 'nuevo-canal' : 'Sala'}
-              ref={inputRef}
-              value={name}
-            />
-          </div>
-
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          <div className="modal-actions">
-            <button
-              className="secondary-button"
-              disabled={isLoading}
-              onClick={requestClose}
-              type="button"
-            >
-              Cancelar
-            </button>
-            <button className="primary-button" disabled={isLoading || !name.trim()} type="submit">
-              {isLoading ? (
-                <>
-                  <span className="spinner" aria-hidden="true" /> Creando...
-                </>
-              ) : (
-                'Crear canal'
-              )}
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
+            Cancelar
+          </button>
+          <button className="primary-button" disabled={isLoading || !name.trim()} type="submit">
+            {isLoading ? (
+              <>
+                <span className="spinner" aria-hidden="true" /> Creando...
+              </>
+            ) : (
+              'Crear canal'
+            )}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

@@ -50,7 +50,7 @@ export function ScreenShareStage() {
     <section
       aria-label="Pantalla compartida"
       className={cx(
-        'ui fixed top-16 right-4 z-40 flex w-[min(560px,calc(100vw-32px))] animate-card-in flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface-sunken text-fg shadow-2xl',
+        'fixed top-16 right-4 z-40 flex w-[min(560px,calc(100vw-32px))] animate-card-in flex-col overflow-hidden rounded-2xl border border-white/10 bg-surface-sunken text-fg shadow-2xl',
         drag.dragging && 'shadow-black/60',
       )}
       data-dragging={drag.dragging || undefined}

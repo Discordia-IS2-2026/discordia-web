@@ -104,8 +104,7 @@ export function GeneralTab({
         title="General"
       />
       {permissions?.canManage && (
-        // TODO(estilos): migrar el formulario de perfil a tokens; mientras, isla heredada.
-        <SettingsCard className="legacy">
+        <SettingsCard>
           <ServerProfileSettings
             onSaved={onServerSaved}
             onSavingChange={setIsSavingProfile}

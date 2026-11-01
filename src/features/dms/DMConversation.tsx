@@ -86,15 +86,13 @@ export function DMConversation({
   const sendingUnavailable = block.canSend === false || block.blocked === true;
   // TODO(estilos): el control de bloqueo todavía usa global.css.
   const blockActions = (
-    <div className="legacy contents">
-      <DirectBlockActions
-        actorId={user?.id}
-        block={block}
-        showDescription={false}
-        userId={recipientId}
-        userName={name}
-      />
-    </div>
+    <DirectBlockActions
+      actorId={user?.id}
+      block={block}
+      showDescription={false}
+      userId={recipientId}
+      userName={name}
+    />
   );
   // TODO(backend): no hay llamadas ni videollamadas entre usuarios.
   const notAvailable = (what: string) =>

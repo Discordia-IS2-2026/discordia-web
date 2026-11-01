@@ -182,10 +182,7 @@ export function ProfileView({
             <Icon name="shield" size={16} />
             Seguridad
           </Link>
-          {/* TODO(estilos): el interruptor de push todavía usa global.css. */}
-          <div className="legacy">
-            <PushNotificationsToggle />
-          </div>
+          <PushNotificationsToggle />
           <LogoutButton className="ml-auto rounded-xl p-2.5 text-fg-muted hover:bg-white/5 hover:text-danger-400" />
         </div>
       </div>

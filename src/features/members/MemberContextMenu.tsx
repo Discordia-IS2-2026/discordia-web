@@ -122,25 +122,22 @@ export function MemberContextMenu({
       {actions.canMessage && item('Mandar MD', () => handlers.onOpenDirectMessage?.(member))}
       {actions.canTransfer &&
         item('Transferir propiedad', () => handlers.onTransferOwnership?.(member))}
-      {/* TODO(estilos): bloqueo y roles todavía usan global.css dentro del menú. */}
-      <div className="legacy contents">
-        {actions.canMessage && (
-          <DirectBlockControl
-            actorId={currentUserId}
-            inMenu
-            userId={member.userId}
-            userName={memberName}
-          />
-        )}
-        {currentUserId && (
-          <MemberRoleMenu
-            actorId={currentUserId}
-            key={`${server.id}:${member.membershipId}:${currentUserId}`}
-            membershipId={member.membershipId}
-            serverId={server.id}
-          />
-        )}
-      </div>
+      {actions.canMessage && (
+        <DirectBlockControl
+          actorId={currentUserId}
+          inMenu
+          userId={member.userId}
+          userName={memberName}
+        />
+      )}
+      {currentUserId && (
+        <MemberRoleMenu
+          actorId={currentUserId}
+          key={`${server.id}:${member.membershipId}:${currentUserId}`}
+          membershipId={member.membershipId}
+          serverId={server.id}
+        />
+      )}
       {actions.canReport && item('Reportar miembro', () => handlers.onReportMember?.(member), true)}
       {actions.canBan && item('Banear miembro', () => handlers.onBanMember?.(member), true)}
     </div>

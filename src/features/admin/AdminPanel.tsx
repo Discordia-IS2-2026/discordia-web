@@ -147,10 +147,7 @@ export function AdminPanel({
                 />
               )}
               {activeTab === 'roles' && (
-                // TODO(estilos): migrar el editor de roles a tokens; mientras, isla heredada.
-                <div className="legacy">
-                  <ServerRolesSettings leaveGuard={rolesLeaveGuard} serverId={server.id} />
-                </div>
+                <ServerRolesSettings leaveGuard={rolesLeaveGuard} serverId={server.id} />
               )}
               {activeTab === 'bans' && <BansTab server={server} />}
               {activeTab === 'ownership' && (

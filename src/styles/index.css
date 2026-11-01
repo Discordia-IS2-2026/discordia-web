@@ -1,20 +1,17 @@
 /*
- * Punto de entrada de estilos. El orden de capas importa: los estilos heredados
- * (global.css, en migración) quedan por debajo de las utilidades de Tailwind, así
- * un componente migrado nunca pierde contra un selector viejo.
- *
- * El preflight de Tailwind todavía no se carga: resetearía las pantallas que
- * siguen usando global.css. Se activa cuando termine la migración.
+ * Punto de entrada de estilos, con las capas estándar de Tailwind:
+ * theme (tokens) < base (preflight y fuente) < components (clases compartidas
+ * de los componentes que todavía no usan utilidades) < utilities.
  */
-@layer theme, base, legacy, ui-reset, components, utilities;
+@layer theme, base, components, utilities;
 
 @import '@fontsource-variable/dm-sans/index.css' layer(base);
 @import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
 @import 'tailwindcss/utilities.css' layer(utilities);
 @import './tokens.css';
 @import './motion.css';
-@import './global.css' layer(legacy);
-@import './reset.css';
+@import './global.css' layer(components);
 
 /* El prototipo es solo referencia: que Tailwind no genere clases a partir de él. */
 @source not '../../prototype';
@@ -24,7 +21,34 @@
     color-scheme: dark;
   }
 
+  body {
+    min-width: 320px;
+    min-height: 100dvh;
+    background: var(--color-surface-base);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+
   ::selection {
     background: color-mix(in oklab, var(--color-primary-500) 45%, transparent);
+  }
+
+  ::-webkit-scrollbar {
+    width: 4px;
+    height: 4px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 99px;
+    background: rgb(255 255 255 / 10%);
+  }
+
+  button,
+  [role='button'] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
   }
 }

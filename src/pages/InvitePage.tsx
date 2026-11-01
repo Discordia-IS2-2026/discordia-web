@@ -89,7 +89,7 @@ export function InvitePage() {
   }, [code, reloadKey]);
 
   return (
-    <div className="legacy invite-view">
+    <div className="invite-view">
       {isLoading && (
         <div className="invite-state-card" role="status">
           <span className="spinner invite-spinner" aria-hidden="true" />

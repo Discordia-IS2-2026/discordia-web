@@ -331,7 +331,7 @@ function AppShellContent() {
   return (
     <ServerDirectoryContext.Provider value={servers}>
       <div
-        className="ui relative flex h-dvh overflow-hidden bg-surface text-fg"
+        className="relative flex h-dvh overflow-hidden bg-surface text-fg"
         data-members-open={membersVisible || undefined}
         data-mode={isDirectMessages ? 'direct' : 'server'}
       >
@@ -447,11 +447,8 @@ function AppShellContent() {
             />
           )}
           <main className="relative flex min-h-0 flex-1 flex-col">
-            {/* TODO(estilos): cámaras y aviso de códigos todavía usan global.css. */}
-            <div className="legacy contents">
-              <CameraGrid />
-              <RecoveryCodeNotice />
-            </div>
+            <CameraGrid />
+            <RecoveryCodeNotice />
             <Outlet context={shellContext} />
             {/* Móvil: voz conectada flotando sobre el composer (el sidebar está oculto). */}
             <div className="pointer-events-none absolute inset-x-0 bottom-[84px] z-10 flex justify-center">
@@ -461,9 +458,7 @@ function AppShellContent() {
         </section>
 
         {/* Flotante y fuera de <main>: se sigue viendo al navegar entre canales. */}
-        <div className="legacy contents">
-          <ScreenShareStage />
-        </div>
+        <ScreenShareStage />
 
         {isSearching && (
           <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />

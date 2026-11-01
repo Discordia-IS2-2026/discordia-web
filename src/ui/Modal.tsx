@@ -84,9 +84,19 @@ export function Modal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // El navegador ya vuelve inerte el resto de la página; esto además hace que
-  // Tab circule dentro del modal en lugar de salir a la barra del navegador.
-  const trapFocus = (event: KeyboardEvent<HTMLDialogElement>) => {
+  // Esc cierra; Tab y Shift+Tab circulan dentro del modal (el navegador ya
+  // vuelve inerte el resto de la página, pero Tab saldría a su barra).
+  const handleKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
+    if (event.key === 'Escape') {
+      // Un menú o selector de adentro ya usó el Escape: no cierra el modal.
+      if (event.defaultPrevented) return;
+      // preventDefault evita además el `cancel` nativo (no cierra dos veces) y
+      // stopPropagation que un modal anidado cierre también al de abajo.
+      event.preventDefault();
+      event.stopPropagation();
+      requestClose();
+      return;
+    }
     if (event.key !== 'Tab') return;
     const focusable = [...event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
       (element) => !element.closest('[hidden], [inert]'),
@@ -113,12 +123,12 @@ export function Modal({
       aria-describedby={describedBy}
       aria-label={label}
       aria-labelledby={labelledBy}
-      className={cx('ui text-fg backdrop:animate-scrim-in', variants[variant], className)}
+      className={cx('text-fg backdrop:animate-scrim-in', variants[variant], className)}
       onCancel={(event) => {
         event.preventDefault();
         requestClose();
       }}
-      onKeyDown={trapFocus}
+      onKeyDown={handleKeyDown}
       ref={dialogRef}
     >
       {children}

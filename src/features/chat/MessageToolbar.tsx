@@ -141,7 +141,7 @@ export function MessageToolbar({
         menuPosition &&
         createPortal(
           <div
-            className="ui fixed z-50 w-[168px] animate-card-in rounded-xl border border-white/10 bg-surface-raised p-1 text-fg shadow-2xl"
+            className="fixed z-50 w-[168px] animate-card-in rounded-xl border border-white/10 bg-surface-raised p-1 text-fg shadow-2xl"
             ref={popoverRef}
             role="menu"
             style={menuPosition}

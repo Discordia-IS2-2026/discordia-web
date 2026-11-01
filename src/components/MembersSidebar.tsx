@@ -29,6 +29,8 @@ interface MembersSidebarProps {
   onOpenDirectMessage?: (member: ServerMember) => void;
   onOpenProfile?: (member: ServerMember) => void;
   onBanMember?: (member: ServerMember) => void;
+  /** Cualquier miembro puede reportar a otro. */
+  onReportMember?: (member: ServerMember) => void;
   refreshKey?: number;
 }
 
@@ -44,6 +46,7 @@ function memberActions(
   hasDirectMessage: boolean,
   hasTransfer: boolean,
   hasBan: boolean,
+  hasReport: boolean,
 ) {
   const actorId = currentUserId?.toLowerCase();
   const memberId = member.userId.toLowerCase();
@@ -57,6 +60,7 @@ function memberActions(
     // onBanMember solo llega si el actor modera (owner o ADMINISTRATOR). Al owner
     // no lo veta nadie; la jerarquía entre roles la valida el backend.
     canBan: isOther && memberId !== ownerId && hasBan,
+    canReport: isOther && hasReport,
   };
 }
 
@@ -69,6 +73,7 @@ export function MembersSidebar({
   onOpenDirectMessage,
   onOpenProfile,
   onBanMember,
+  onReportMember,
   refreshKey = 0,
 }: MembersSidebarProps) {
   const [members, setMembers] = useState<ServerMember[]>([]);
@@ -105,14 +110,16 @@ export function MembersSidebar({
       !!onOpenDirectMessage,
       !!onTransferOwnership,
       !!onBanMember,
+      !!onReportMember,
     );
   const menuActions = menuMember
     ? actionsFor(menuMember)
-    : { canMessage: false, canTransfer: false, canBan: false };
+    : { canMessage: false, canTransfer: false, canBan: false, canReport: false };
   const activeMenu =
     menuActions.canMessage ||
     menuActions.canTransfer ||
     menuActions.canBan ||
+    menuActions.canReport ||
     (menuMember && currentUserId)
       ? contextMenu
       : null;
@@ -491,6 +498,24 @@ export function MembersSidebar({
               actorId={currentUserId}
             />
           )}
+          {menuActions.canReport && (
+            <button
+              className="member-context-danger"
+              onClick={() => {
+                setContextMenu(null);
+                onReportMember?.(menuMember);
+              }}
+              ref={
+                menuCanViewProfile || menuActions.canMessage || menuActions.canTransfer
+                  ? undefined
+                  : contextActionRef
+              }
+              role="menuitem"
+              type="button"
+            >
+              Reportar miembro
+            </button>
+          )}
           {menuActions.canBan && (
             <button
               className="member-context-danger"
@@ -499,7 +524,10 @@ export function MembersSidebar({
                 onBanMember?.(menuMember);
               }}
               ref={
-                menuCanViewProfile || menuActions.canMessage || menuActions.canTransfer
+                menuCanViewProfile ||
+                menuActions.canMessage ||
+                menuActions.canTransfer ||
+                menuActions.canReport
                   ? undefined
                   : contextActionRef
               }

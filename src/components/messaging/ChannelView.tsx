@@ -6,7 +6,9 @@ import { useAuth } from '@discordia/core';
 import { useChannelRealtime, useUnread } from '@discordia/core';
 import { useServerMembers, useServerPermissions, useServerRoles } from '@discordia/core';
 import { useUserProfiles } from '@discordia/core';
-import type { Channel, MentionCandidate, RoleMentionCandidate } from '@discordia/core';
+import type { Channel, MentionCandidate, Message, RoleMentionCandidate } from '@discordia/core';
+
+import { ReportModal } from '../ReportModal';
 
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
 import { useChannelReadRefresh } from '../../hooks/useChannelReadRefresh';
@@ -17,6 +19,8 @@ interface ChannelViewProps {
   channelId: string;
   channel?: Channel;
   serverId?: string;
+  /** Para el modal de reporte: "los moderadores de {serverName}". */
+  serverName?: string;
   onAccessDenied?: () => void;
   permissionsRevision?: number;
   permissionsUnavailable?: boolean;
@@ -27,6 +31,7 @@ export function ChannelView({
   channelId,
   channel,
   serverId,
+  serverName,
   onAccessDenied,
   permissionsRevision,
   permissionsUnavailable = false,
@@ -70,6 +75,7 @@ export function ChannelView({
     },
   });
   const currentUserId = user?.id ?? null;
+  const [reportingMessage, setReportingMessage] = useState<Message | null>(null);
   const { markChannelRead, setActiveChannel } = useUnread();
   const isVisible = useDocumentVisible();
   const { lastMessageId } = conversation;
@@ -166,7 +172,22 @@ export function ChannelView({
         currentUserId={currentUserId}
         roleNames={roleNames}
         disableRetries={sendingUnavailable}
+        onReport={serverId ? setReportingMessage : undefined}
       />
+
+      {reportingMessage && serverId && (
+        <ReportModal
+          onClose={() => setReportingMessage(null)}
+          serverId={serverId}
+          serverName={serverName ?? 'este servidor'}
+          target={{
+            targetType: 'MESSAGE',
+            messageId: reportingMessage.messageId,
+            authorId: reportingMessage.authorId,
+            content: reportingMessage.content,
+          }}
+        />
+      )}
 
       {readRefresh.error && (
         <div className="connection-banner" role="alert">

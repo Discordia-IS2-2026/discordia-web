@@ -485,6 +485,36 @@ describe('MembersSidebar', () => {
     expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
   });
 
+  it('cualquier miembro puede reportar a otro (incluido el owner), nunca a sí mismo', async () => {
+    mocks.listMembers.mockResolvedValue({
+      data: [member('membership-owner', ownerId), member('membership-member', memberId)],
+      nextCursor: null,
+    });
+    const onReportMember = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <MembersSidebar
+        currentUserId={memberId}
+        isOpen
+        onClose={vi.fn()}
+        onReportMember={onReportMember}
+        server={server}
+      />,
+    );
+    const ownerRow = (await screen.findByText(ownerId.slice(0, 8))).closest('li')!;
+    const memberRow = screen.getByText(memberId.slice(0, 8)).closest('li')!;
+
+    fireEvent.contextMenu(memberRow);
+    expect(screen.queryByRole('menuitem', { name: 'Reportar miembro' })).not.toBeInTheDocument();
+
+    fireEvent.contextMenu(ownerRow, { clientX: 40, clientY: 40 });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).queryByRole('menuitem', { name: 'Vetar miembro' })).toBeNull();
+    await user.click(within(menu).getByRole('menuitem', { name: 'Reportar miembro' }));
+    expect(onReportMember).toHaveBeenCalledWith(expect.objectContaining({ userId: ownerId }));
+  });
+
   it('un administrador que no es owner puede vetar a otros miembros, pero no al owner', async () => {
     const adminId = 'admin-0000-0000';
     mocks.listMembers.mockResolvedValue({

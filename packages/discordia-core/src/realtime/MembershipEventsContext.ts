@@ -9,6 +9,7 @@ import type {
   ServerSuspendedEvent,
   ServerUpdatedEvent,
 } from '../types/membershipEvents';
+import type { ReportCreatedEvent, ReportResolvedEvent } from '../types/report';
 
 export interface MembershipEventListeners {
   /** Al usuario actual se le cerró la membresía de un servidor (se fue o lo vetaron). */
@@ -25,6 +26,10 @@ export interface MembershipEventListeners {
   onServerDeleted?: (event: ServerDeletedEvent) => void;
   /** Se editó el nombre, el ícono o el banner de un servidor del usuario actual. */
   onServerUpdated?: (event: ServerUpdatedEvent) => void;
+  /** Llegó un reporte nuevo a un servidor que el usuario actual modera. */
+  onReportCreated?: (event: ReportCreatedEvent) => void;
+  /** Un moderador (puede ser el mismo usuario en otra pestaña) cerró un reporte. */
+  onReportResolved?: (event: ReportResolvedEvent) => void;
 }
 
 export interface MembershipEventsContextValue {

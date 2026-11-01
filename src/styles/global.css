@@ -770,6 +770,7 @@ a {
 .modal.leave-server-modal,
 .modal.ownership-transfer-modal,
 .modal.ban-member-modal,
+.modal.report-modal,
 .modal.ownership-transfers-modal,
 .modal.channel-topic-modal,
 .modal.delete-channel-modal,
@@ -789,6 +790,7 @@ a {
 .leave-server-modal::backdrop,
 .ownership-transfer-modal::backdrop,
 .ban-member-modal::backdrop,
+.report-modal::backdrop,
 .ownership-transfers-modal::backdrop,
 .channel-topic-modal::backdrop,
 .delete-channel-modal::backdrop,
@@ -817,18 +819,35 @@ a {
 }
 
 .edit-channel-modal textarea,
-.ban-member-modal textarea {
+.ban-member-modal textarea,
+.report-modal textarea {
   resize: vertical;
   font: inherit;
 }
 
-.ban-member-modal label {
+.ban-member-modal label,
+.report-modal label {
   display: block;
   margin: 18px 0 6px;
 }
 
-.ban-member-modal textarea {
+.ban-member-modal textarea,
+.report-modal textarea {
   width: 100%;
+}
+
+/* Lo reportado: el mensaje (copia del texto) o el miembro. */
+.report-target {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 0 0;
+  border-left: 3px solid #5865f2;
+  border-radius: 4px;
+  padding: 8px 12px;
+  background: #1e1f22;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .leave-server-zone {
@@ -2947,9 +2966,31 @@ a {
   font-size: 0.72rem;
 }
 
-.server-bans-modal dd {
+.server-bans-modal dd,
+.server-reports-modal dd {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
+}
+
+.report-tabs {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0;
+  border-bottom: 1px solid #3f4147;
+}
+
+.report-tabs button {
+  border-bottom: 2px solid transparent;
+  padding: 8px 12px;
+  color: #b5bac1;
+  font-size: 0.78rem;
+}
+
+.report-tabs button.active,
+.report-tabs button:hover,
+.report-tabs button:focus-visible {
+  border-bottom-color: #5865f2;
+  color: #f2f3f5;
 }
 
 .membership-notice {
@@ -3021,7 +3062,8 @@ a {
   font-size: 0.74rem;
 }
 
-.server-bans-modal .members-load-more {
+.server-bans-modal .members-load-more,
+.server-reports-modal .members-load-more {
   width: 100%;
   margin: 12px 0 0;
 }

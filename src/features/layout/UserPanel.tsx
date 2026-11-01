@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { usePresenceControls } from '@discordia/core';
@@ -8,7 +9,7 @@ import { ACCOUNT_SECURITY_PATH } from '../../routes/paths';
 import { Avatar } from '../../ui/Avatar';
 import type { Presence } from '../../ui/Avatar';
 import { IconButton } from '../../ui/IconButton';
-import { useVoice } from '../../voice/useVoice';
+import { VoiceContext } from '../../voice/VoiceContext';
 import { useCurrentUser } from '../profile/useCurrentUser';
 
 const presenceOf: Record<PresenceChoice, { presence: Presence; label: string }> = {
@@ -24,11 +25,12 @@ const presenceOf: Record<PresenceChoice, { presence: Presence; label: string }> 
 export function UserPanel({ onOpenProfile }: { onOpenProfile: () => void }) {
   const { user, avatarUrl } = useCurrentUser();
   const { choice } = usePresenceControls();
-  const voice = useVoice();
+  // Sin <VoiceProvider> (paneles sueltos) no hay llamada: el micrófono queda deshabilitado.
+  const voice = useContext(VoiceContext);
   const navigate = useNavigate();
   if (!user) return null;
   const status = presenceOf[choice];
-  const inCall = voice.status === 'connected';
+  const inCall = voice?.status === 'connected';
 
   return (
     <div className="flex h-user-panel shrink-0 items-center gap-1 border-t border-white/5 bg-surface-sunken px-2">
@@ -54,9 +56,9 @@ export function UserPanel({ onOpenProfile }: { onOpenProfile: () => void }) {
         </span>
       </button>
       <IconButton
-        aria-pressed={inCall ? voice.isMuted : undefined}
+        aria-pressed={inCall ? voice?.isMuted : undefined}
         disabled={!inCall}
-        icon={inCall && voice.isMuted ? 'micOff' : 'mic'}
+        icon={inCall && voice?.isMuted ? 'micOff' : 'mic'}
         iconSize={18}
         label={
           inCall
@@ -65,7 +67,7 @@ export function UserPanel({ onOpenProfile }: { onOpenProfile: () => void }) {
               : 'Silenciar micrófono'
             : 'Micrófono (sin llamada)'
         }
-        onClick={() => void voice.toggleMute()}
+        onClick={() => void voice?.toggleMute()}
         variant="soft"
       />
       <IconButton

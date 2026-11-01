@@ -87,8 +87,8 @@ describe('MessageItem', () => {
 
     const mention = screen.getByText('@Ana');
     expect(mention).toBeInTheDocument();
-    expect(mention).toHaveClass('mention', 'mention-own');
-    expect(document.querySelector('.message-row.mentioned')).not.toBeNull();
+    expect(mention).toHaveAttribute('data-mention', 'own');
+    expect(document.querySelector('[data-message-row][data-mentioned]')).not.toBeNull();
   });
 
   it('no resalta el mensaje cuando la mención es a otro usuario', () => {
@@ -104,7 +104,7 @@ describe('MessageItem', () => {
     );
 
     expect(screen.getByText('@Ana')).toBeInTheDocument();
-    expect(document.querySelector('.message-row.mentioned')).toBeNull();
+    expect(document.querySelector('[data-message-row][data-mentioned]')).toBeNull();
   });
 
   it('renderiza y resalta la auto-mención (aunque no esté en `mentions`)', () => {
@@ -120,9 +120,9 @@ describe('MessageItem', () => {
     );
 
     const mention = screen.getByText('@Beto Gomez');
-    expect(mention).toHaveClass('mention', 'mention-own');
+    expect(mention).toHaveAttribute('data-mention', 'own');
     expect(screen.queryByText(`<@${AUTHOR_ID}>`)).not.toBeInTheDocument();
-    expect(document.querySelector('.message-row.mentioned')).not.toBeNull();
+    expect(document.querySelector('[data-message-row][data-mentioned]')).not.toBeNull();
   });
 
   it('deja como texto los tokens malformados y @everyone sin validar', () => {
@@ -154,8 +154,8 @@ describe('MessageItem', () => {
     );
 
     const chip = screen.getByText('@everyone');
-    expect(chip).toHaveClass('mention', 'mention-everyone');
-    expect(document.querySelector('.message-row.mentioned')).not.toBeNull();
+    expect(chip).toHaveAttribute('data-mention', 'everyone');
+    expect(document.querySelector('[data-message-row][data-mentioned]')).not.toBeNull();
   });
 
   it('renderiza una mención de rol validada como chip con su nombre', () => {
@@ -176,11 +176,11 @@ describe('MessageItem', () => {
     );
 
     const chip = screen.getByText('@Moderadores');
-    expect(chip).toHaveClass('mention', 'mention-role');
+    expect(chip).toHaveAttribute('data-mention', 'role');
     expect(screen.queryByText(`<@&${roleId}>`)).not.toBeInTheDocument();
     // La mención a un rol no resalta el mensaje: el backend expande a los miembros
     // en `mentions`, así que el resaltado sigue siendo por usuario.
-    expect(document.querySelector('.message-row.mentioned')).toBeNull();
+    expect(document.querySelector('[data-message-row][data-mentioned]')).toBeNull();
   });
 
   it('usa el id corto si todavía no se cargaron los roles', () => {
@@ -199,7 +199,7 @@ describe('MessageItem', () => {
       />,
     );
 
-    expect(screen.getByText('@dddddddd')).toHaveClass('mention-role');
+    expect(screen.getByText('@dddddddd')).toHaveAttribute('data-mention', 'role');
   });
 
   it('muestra como texto plano un rol que el backend no validó', () => {
@@ -220,7 +220,7 @@ describe('MessageItem', () => {
     );
 
     expect(screen.getByText(`hola <@&${roleId}>`)).toBeInTheDocument();
-    expect(document.querySelector('.message-content .mention-role')).toBeNull();
+    expect(document.querySelector('[data-mention="role"]')).toBeNull();
   });
 
   it('muestra como texto plano un token que el backend no validó (no-miembro)', () => {
@@ -235,8 +235,8 @@ describe('MessageItem', () => {
     );
 
     expect(screen.getByText(`hola <@${outsiderId}>`)).toBeInTheDocument();
-    expect(document.querySelector('.message-content .mention')).toBeNull();
-    expect(document.querySelector('.message-row.mentioned')).toBeNull();
+    expect(document.querySelector('[data-mention]')).toBeNull();
+    expect(document.querySelector('[data-message-row][data-mentioned]')).toBeNull();
   });
 
   it('ofrece "Reportar mensaje" solo en mensajes ajenos de un canal de servidor', async () => {

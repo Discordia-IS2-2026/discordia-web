@@ -46,7 +46,7 @@ export function AccountSecurityPage() {
   }
 
   return (
-    <div className="servers-overview account-security">
+    <div className="legacy servers-overview account-security">
       <div className="overview-heading">
         <div>
           <p className="section-kicker">Tu cuenta</p>

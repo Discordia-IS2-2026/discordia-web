@@ -1,6 +1,6 @@
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 
-import { ChannelView } from '../components/messaging/ChannelView';
+import { ChannelView } from '../features/chat/ChannelView';
 import { useAppShell } from '../hooks/useAppShell';
 import { MessageSearchPanel } from '../components/messaging/MessageSearch';
 
@@ -26,7 +26,7 @@ export function ServerPage() {
   }
   if (channelId && hasChannelsSnapshot === false) {
     return (
-      <div className="message-empty" role={channelsError ? 'alert' : 'status'}>
+      <div className="legacy message-empty" role={channelsError ? 'alert' : 'status'}>
         <p>{channelsError ?? 'Cargando los canales disponibles…'}</p>
         {channelsError && (
           <button
@@ -47,7 +47,7 @@ export function ServerPage() {
   if (serverId && searchParams.get('search') === 'messages') {
     const text = searchParams.get('q') ?? '';
     return (
-      <section className="server-message-search" aria-label="Búsqueda de mensajes">
+      <section className="legacy server-message-search" aria-label="Búsqueda de mensajes">
         <div className="message-search-heading">
           <div>
             <h1>Buscar mensajes</h1>
@@ -93,7 +93,7 @@ export function ServerPage() {
   }
 
   return (
-    <div className="server-workspace">
+    <div className="legacy server-workspace">
       <div className="channel-view">
         <div className="channel-welcome">
           <div className="channel-welcome-icon" aria-hidden="true">

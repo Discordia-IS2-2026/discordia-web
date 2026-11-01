@@ -565,7 +565,6 @@ describe('first Web version of direct messages', () => {
     expect(posts[0]!.body).toEqual(posts[1]!.body);
   });
   it('edits and soft-deletes own messages through private endpoints', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     open();
     await screen.findByText('Primer mensaje privado');
@@ -578,6 +577,8 @@ describe('first Web version of direct messages', () => {
     expect(await screen.findByText('Texto corregido')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Acciones del mensaje' }));
     await user.click(screen.getByRole('menuitem', { name: 'Eliminar' }));
+    const confirmation = screen.getByRole('dialog', { name: '¿Eliminar este mensaje?' });
+    await user.click(within(confirmation).getByRole('button', { name: 'Eliminar' }));
     expect(await screen.findByText('Este mensaje fue eliminado.')).toBeVisible();
     expect(
       requests

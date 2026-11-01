@@ -22,8 +22,9 @@ export interface ToastContextValue {
 
 export const ToastContext = createContext<ToastContextValue | null>(null);
 
+/** Sin provider (componentes sueltos en tests) los avisos no se muestran. */
+const silentToast: ToastContextValue = { show: () => 0, dismiss: () => {}, dismissKey: () => {} };
+
 export function useToast(): ToastContextValue {
-  const value = useContext(ToastContext);
-  if (!value) throw new Error('useToast debe usarse dentro de <ToastProvider>.');
-  return value;
+  return useContext(ToastContext) ?? silentToast;
 }

@@ -10,8 +10,8 @@ import {
   useUserProfiles,
 } from '@discordia/core';
 import type { DirectConversation, DirectEvent, DirectMessagesRealtime } from '@discordia/core';
-import { DirectMessageComposer } from '../components/messaging/DirectMessageComposer';
-import { MessageList } from '../components/messaging/MessageList';
+import { DirectMessageInput } from '../features/chat/composer/DirectMessageInput';
+import { MessageList } from '../features/chat/MessageList';
 import { UserProfileMenu } from '../components/UserProfileMenu';
 import { DirectBlockActions } from '../components/DirectBlockControl';
 import { DirectAvatar } from '../components/DirectAvatar';
@@ -81,7 +81,7 @@ export function DirectMessagesPage() {
   }, [realtime.syncVersion, load]);
 
   return (
-    <div className="direct-messages-page">
+    <div className="legacy direct-messages-page">
       <aside className="direct-inbox" aria-label="Conversaciones privadas">
         <header className="direct-inbox-heading">
           <h1>Mensajes directos</h1>
@@ -381,6 +381,7 @@ function DirectConversationView({
         currentUserId={user?.id ?? null}
         disableRetries={block.canSend !== true || block.busy}
         emptyDescription="Enviá el primer mensaje para comenzar esta conversación privada."
+        variant="bubble"
       />
       {sendingUnavailable && (
         <div className="direct-block-notice" role="status">
@@ -413,8 +414,7 @@ function DirectConversationView({
           {block.blocked && actions}
         </div>
       )}
-      <DirectMessageComposer
-        channelName={undefined}
+      <DirectMessageInput
         recipientName={name}
         onSend={conversation.send}
         restoredDraft={restoredDraft}

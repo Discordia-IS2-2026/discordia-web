@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { MessageComposer } from './MessageComposer';
+import { MessageInput as MessageComposer } from './MessageInput';
 import type { MentionCandidate, RoleMentionCandidate } from '@discordia/core';
 
 const candidates: MentionCandidate[] = [
@@ -53,14 +53,15 @@ describe('MessageComposer', () => {
     expect(editor()).toHaveAccessibleDescription(
       'No tenés permiso para enviar mensajes en este canal',
     );
-    expect(editor().closest('.chat-composer')).toHaveClass('channel-composer-disabled');
-    expect(editor().closest('form')?.querySelector('.channel-composer-ban')).toHaveAttribute(
+    expect(editor().closest('form')).toHaveAttribute('data-disabled');
+    expect(editor().closest('form')?.querySelector('[data-composer-locked]')).toHaveAttribute(
       'aria-hidden',
       'true',
     );
-    expect(
-      editor().closest('.chat-composer')?.querySelector('.chat-composer-footer'),
-    ).not.toHaveTextContent('No tenés permiso');
+    // El motivo ya está en el placeholder: el pie no lo repite.
+    expect(document.querySelector('[data-composer-footer]')?.textContent ?? '').not.toContain(
+      'No tenés permiso',
+    );
     fireEvent.keyDown(editor(), { key: 'Enter' });
     fireEvent.keyDown(editor(), { key: 'Enter', shiftKey: true });
     fireEvent.paste(editor(), { clipboardData: { getData: () => 'Texto pegado' } });
@@ -87,9 +88,9 @@ describe('MessageComposer', () => {
     expect(input).toHaveAttribute('aria-placeholder', 'No podés enviar mensajes en #anuncios');
     expect(input).toHaveAttribute('contenteditable', 'false');
     rerender(<MessageComposer channelName="anuncios" onSend={onSend} />);
-    expect(input).toHaveAttribute('data-placeholder', 'Escribe en #anuncios');
+    expect(input).toHaveAttribute('data-placeholder', 'Mensaje #anuncios');
     expect(input).not.toHaveAttribute('aria-describedby');
-    expect(input.closest('form')?.querySelector('.channel-composer-ban')).toBeNull();
+    expect(input.closest('form')?.querySelector('[data-composer-locked]')).toBeNull();
     expect(input).toHaveAttribute('contenteditable', 'true');
   });
 
@@ -113,7 +114,7 @@ describe('MessageComposer', () => {
     );
     expect(editor()).toHaveTextContent('Hola @Ana');
     expect(editor()).toHaveTextContent('Texto nuevo');
-    expect(editor().querySelector('.mention-chip')).toBeInTheDocument();
+    expect(editor().querySelector('[data-mention-chip]')).toBeInTheDocument();
     expect(editor()).not.toHaveTextContent(candidates[0].userId);
     const text = editor().textContent;
     rerender(
@@ -156,7 +157,7 @@ describe('MessageComposer', () => {
     typeText('hola @an');
     fireEvent.mouseDown(screen.getByRole('option', { name: '@Ana' }));
 
-    const chip = editor().querySelector('.mention-chip');
+    const chip = editor().querySelector('[data-mention-chip]');
     expect(chip).not.toBeNull();
     expect(chip).toHaveAttribute('data-user-id', candidates[0].userId);
     expect(chip).toHaveTextContent('@Ana');
@@ -221,7 +222,7 @@ describe('MessageComposer', () => {
     fireEvent.mouseDown(option);
 
     expect(editor()).toHaveTextContent('hola @everyone');
-    expect(editor().querySelector('.mention-chip')).toBeNull();
+    expect(editor().querySelector('[data-mention-chip]')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
@@ -243,7 +244,7 @@ describe('MessageComposer', () => {
     typeText('hola @mod');
     fireEvent.mouseDown(screen.getByRole('option', { name: '@Moderadores' }));
 
-    const chip = editor().querySelector('.mention-chip-role');
+    const chip = editor().querySelector('[data-mention-chip][data-role-id]');
     expect(chip).not.toBeNull();
     expect(chip).toHaveAttribute('data-role-id', roleCandidates[0].roleId);
     expect(chip).toHaveTextContent('@Moderadores');

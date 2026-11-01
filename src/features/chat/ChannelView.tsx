@@ -1,17 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { MessageComposer } from './MessageComposer';
-import { MessageList } from './MessageList';
-import { useAuth } from '@discordia/core';
-import { useChannelRealtime, useUnread } from '@discordia/core';
-import { useServerMembers, useServerPermissions, useServerRoles } from '@discordia/core';
-import { useUserProfiles } from '@discordia/core';
+import {
+  useAuth,
+  useChannelRealtime,
+  useServerMembers,
+  useServerPermissions,
+  useServerRoles,
+  useUnread,
+  useUserProfiles,
+} from '@discordia/core';
 import type { Channel, MentionCandidate, Message, RoleMentionCandidate } from '@discordia/core';
 
-import { ReportModal } from '../ReportModal';
-
-import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
+import { ReportModal } from '../../components/ReportModal';
 import { useChannelReadRefresh } from '../../hooks/useChannelReadRefresh';
+import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
+import { Button } from '../../ui/Button';
+import { Spinner } from '../../ui/Spinner';
+import { ChannelWelcome } from './ChannelWelcome';
+import { MessageInput } from './composer/MessageInput';
+import { MessageList } from './MessageList';
 
 export { ACK_DEBOUNCE_MS };
 
@@ -95,7 +102,6 @@ export function ChannelView({
     return () => clearTimeout(timer);
   }, [channelId, lastMessageId, isVisible, markChannelRead, readDenied]);
 
-  const title = channel ? `#${channel.name}` : 'Canal';
   const sendingUnavailable =
     isReadOnly ||
     !hasSendPermission ||
@@ -140,27 +146,22 @@ export function ChannelView({
     [roles],
   );
 
-  if (readDenied) return <p role="status">No tenés permiso para ver este canal.</p>;
+  if (readDenied)
+    return (
+      <p className="p-8 text-center text-sm text-fg-subtle" role="status">
+        No tenés permiso para ver este canal.
+      </p>
+    );
 
   return (
-    <div className="message-view">
-      <header className="message-view-header">
-        <div className="channel-heading">
-          <strong>{title}</strong>
-          {channel?.topic && <span className="channel-topic">{channel.topic}</span>}
-        </div>
-        <span
-          className={`message-view-status${conversation.isConnected ? ' online' : ''}`}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {!conversation.isConnected && (
+        <div
+          className="flex shrink-0 animate-enter items-center gap-2 border-b border-warning-400/15 bg-warning-500/5 px-4 py-2 text-xs text-warning-300"
+          role="status"
           title={conversation.connectionError ?? undefined}
         >
-          <span className="status-dot" aria-hidden="true" />
-          {conversation.isConnected ? 'En vivo' : 'Sin conexión'}
-        </span>
-      </header>
-
-      {!conversation.isConnected && (
-        <div className="connection-banner" role="status">
-          <span className="spinner" aria-hidden="true" />
+          <Spinner className="h-3 w-3" />
           {conversation.connectionError
             ? `Sin conexión en vivo: ${conversation.connectionError}`
             : 'Reconectando el canal en vivo…'}
@@ -170,9 +171,11 @@ export function ChannelView({
       <MessageList
         conversation={conversation}
         currentUserId={currentUserId}
-        roleNames={roleNames}
         disableRetries={sendingUnavailable}
+        key={channelId}
         onReport={serverId ? setReportingMessage : undefined}
+        roleNames={roleNames}
+        welcome={channel && <ChannelWelcome channel={channel} />}
       />
 
       {reportingMessage && serverId && (
@@ -190,19 +193,18 @@ export function ChannelView({
       )}
 
       {readRefresh.error && (
-        <div className="connection-banner" role="alert">
+        <div
+          className="flex shrink-0 items-center justify-between gap-3 border-t border-danger-400/15 bg-danger-500/5 px-4 py-2 text-xs text-danger-300"
+          role="alert"
+        >
           <span>{readRefresh.error}</span>
-          <button
-            className="secondary-button"
-            onClick={() => void readRefresh.refresh()}
-            type="button"
-          >
+          <Button onClick={() => void readRefresh.refresh()} size="sm" variant="secondary">
             Reintentar comprobación
-          </button>
+          </Button>
         </div>
       )}
 
-      <MessageComposer
+      <MessageInput
         channelName={channel?.name}
         disabled={sendingUnavailable}
         disabledPlaceholder={

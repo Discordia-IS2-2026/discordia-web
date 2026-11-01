@@ -1,0 +1,167 @@
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+import { cx } from '../../ui/cx';
+import { Icon } from '../../ui/Icon';
+import { quickSuggestions, useRecentReactions } from '../../components/messaging/recentEmojis';
+import { useAnchoredPosition } from './useAnchoredPosition';
+
+// El selector de emojis (y su catálogo completo) se carga sólo al abrirlo.
+const EmojiPicker = lazy(() =>
+  import('../../components/messaging/EmojiPicker').then((module) => ({
+    default: module.EmojiPicker,
+  })),
+);
+
+const MENU_SIZE = { width: 168, height: 112 };
+const PICKER_SIZE = { width: 340, height: 420 };
+
+const toolButton =
+  'grid h-8 min-w-8 place-items-center px-1.5 text-fg-muted transition-colors hover:bg-white/5 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-300';
+
+interface MessageToolbarProps {
+  canEdit: boolean;
+  canReport: boolean;
+  onReact: (emoji: string) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+  onReport: () => void;
+}
+
+/**
+ * Acciones que aparecen al pasar el mouse (o con foco) sobre un mensaje:
+ * reacciones rápidas, selector de emojis y el menú con editar, eliminar y reportar.
+ */
+export function MessageToolbar({
+  canEdit,
+  canReport,
+  onReact,
+  onEdit,
+  onDelete,
+  onReport,
+}: MessageToolbarProps) {
+  const recent = useRecentReactions();
+  const [open, setOpen] = useState<'menu' | 'picker' | null>(null);
+  const toolbarRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const pickerButtonRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const menuPosition = useAnchoredPosition(menuButtonRef, open === 'menu', MENU_SIZE);
+  const pickerPosition = useAnchoredPosition(pickerButtonRef, open === 'picker', PICKER_SIZE);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!toolbarRef.current?.contains(target) && !popoverRef.current?.contains(target))
+        setOpen(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(null);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  const react = (emoji: string) => {
+    setOpen(null);
+    onReact(emoji);
+  };
+  const menuItem = (label: string, action: () => void, danger = false) => (
+    <button
+      className={cx(
+        'w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-white/5 focus-visible:bg-white/5 focus-visible:outline-none',
+        danger ? 'text-danger-400' : 'text-fg-secondary',
+      )}
+      onClick={() => {
+        setOpen(null);
+        action();
+      }}
+      role="menuitem"
+      type="button"
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div
+      className={cx(
+        'absolute -top-4 right-3 z-10 overflow-hidden rounded-lg border border-white/10 bg-surface-raised shadow-xl',
+        open ? 'flex' : 'hidden group-focus-within:flex group-hover:flex',
+      )}
+      data-message-toolbar=""
+      ref={toolbarRef}
+    >
+      <span aria-label="Reacciones rápidas" className="flex" role="group">
+        {quickSuggestions(recent).map((emoji) => (
+          <button
+            aria-label={`Reaccionar con ${emoji}`}
+            className={toolButton}
+            key={emoji}
+            onClick={() => react(emoji)}
+            title={`Reaccionar con ${emoji}`}
+            type="button"
+          >
+            <span aria-hidden="true">{emoji}</span>
+          </button>
+        ))}
+      </span>
+      <button
+        aria-expanded={open === 'picker'}
+        aria-haspopup="dialog"
+        aria-label="Agregar reacción"
+        className={toolButton}
+        onClick={() => setOpen((current) => (current === 'picker' ? null : 'picker'))}
+        ref={pickerButtonRef}
+        title="Agregar reacción"
+        type="button"
+      >
+        <Icon name="smile" size={18} />
+      </button>
+      {(canEdit || canReport) && (
+        <button
+          aria-expanded={open === 'menu'}
+          aria-haspopup="menu"
+          aria-label="Acciones del mensaje"
+          className={toolButton}
+          onClick={() => setOpen((current) => (current === 'menu' ? null : 'menu'))}
+          ref={menuButtonRef}
+          type="button"
+        >
+          <Icon name="more" size={18} />
+        </button>
+      )}
+
+      {open === 'menu' &&
+        menuPosition &&
+        createPortal(
+          <div
+            className="ui fixed z-50 w-[168px] animate-card-in rounded-xl border border-white/10 bg-surface-raised p-1 text-fg shadow-2xl"
+            ref={popoverRef}
+            role="menu"
+            style={menuPosition}
+          >
+            {canEdit && menuItem('Editar', onEdit)}
+            {canEdit && menuItem('Eliminar', onDelete, true)}
+            {canReport && menuItem('Reportar mensaje', onReport, true)}
+          </div>,
+          document.body,
+        )}
+      {open === 'picker' &&
+        pickerPosition &&
+        createPortal(
+          <div className="fixed z-50" ref={popoverRef} style={pickerPosition}>
+            <Suspense fallback={null}>
+              <EmojiPicker onClose={() => setOpen(null)} onSelect={react} recentEmojis={recent} />
+            </Suspense>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

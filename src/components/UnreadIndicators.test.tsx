@@ -21,7 +21,7 @@ import type {
 import { ServerRail } from '../features/layout/ServerRail';
 import { ChannelSidebar as ServerSidebar } from '../features/layout/sidebar/ChannelSidebar';
 import { HeaderActions } from '../features/layout/AppHeader';
-import { ACK_DEBOUNCE_MS, ChannelView } from './messaging/ChannelView';
+import { ACK_DEBOUNCE_MS, ChannelView } from '../features/chat/ChannelView';
 
 const conversation = vi.hoisted(() => ({ lastMessageId: null as string | null }));
 const auth = vi.hoisted(() => ({ user: null as { id: string; name: string } | null }));

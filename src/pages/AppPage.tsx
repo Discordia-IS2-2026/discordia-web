@@ -38,7 +38,7 @@ export function AppPage() {
   } = useAppShell();
 
   return (
-    <div className="servers-overview">
+    <div className="legacy servers-overview">
       <div className="overview-heading">
         <div>
           <p className="section-kicker">Centro de la comunidad</p>

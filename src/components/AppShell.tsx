@@ -430,12 +430,12 @@ function AppShellContent() {
           />
         )}
         <main className="relative flex min-h-0 flex-1 flex-col">
-          {/* TODO(estilos): pantallas que todavía usan global.css. */}
+          {/* TODO(estilos): cámaras y aviso de códigos todavía usan global.css. */}
           <div className="legacy contents">
             <CameraGrid />
             <RecoveryCodeNotice />
-            <Outlet context={shellContext} />
           </div>
+          <Outlet context={shellContext} />
         </main>
       </section>
 

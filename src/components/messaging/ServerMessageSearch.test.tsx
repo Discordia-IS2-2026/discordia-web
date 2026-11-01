@@ -14,7 +14,7 @@ vi.mock('../../hooks/useAppShell', () => ({
     channels: [{ id: 'channel-a', name: 'general', serverId: 'server-a', type: 'TEXT' }],
   }),
 }));
-vi.mock('../messaging/ChannelView', () => ({
+vi.mock('../../features/chat/ChannelView', () => ({
   ChannelView: ({ serverId, channelId }: { serverId?: string; channelId: string }) => (
     <p data-server-id={serverId} data-channel-id={channelId}>
       Historial del canal

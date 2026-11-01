@@ -1,0 +1,27 @@
+import { ownershipTransfersApi, serversApi } from '@discordia/core';
+
+import { delay } from '../mock/delay';
+import type { ModerationService } from '../types';
+
+/** Moderación contra discordia-servers a través del gateway. */
+export const apiModerationService: ModerationService = {
+  listMembers: (serverId, cursor, signal) => serversApi.listMembers(serverId, cursor, signal),
+  listBans: (serverId, cursor, signal) => serversApi.listBans(serverId, cursor, signal),
+  ban: (serverId, userId, reason) => serversApi.banMember(serverId, userId, reason),
+  unban: (serverId, userId) => serversApi.revokeBan(serverId, userId),
+  // TODO(backend): DELETE /servers/:serverId/members/:userId en discordia-servers.
+  // Mientras no exista, se simula y se informa que no se guardó.
+  kick: async () => {
+    await delay();
+    return { persisted: false };
+  },
+  requestOwnershipTransfer: (serverId, recipientId) =>
+    ownershipTransfersApi.create(serverId, recipientId),
+  cancelOwnershipTransfer: (serverId, transferId) =>
+    ownershipTransfersApi.cancel(serverId, transferId),
+  listMyOwnershipTransfers: async (signal) => (await ownershipTransfersApi.listMine(signal)).data,
+  listReports: (serverId, status, cursor, signal) =>
+    serversApi.listReports(serverId, status, cursor, signal),
+  resolveReport: (serverId, reportId, status) =>
+    serversApi.resolveReport(serverId, reportId, status),
+};

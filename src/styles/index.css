@@ -1,0 +1,29 @@
+/*
+ * Punto de entrada de estilos. El orden de capas importa: los estilos heredados
+ * (global.css, en migración) quedan por debajo de las utilidades de Tailwind, así
+ * un componente migrado nunca pierde contra un selector viejo.
+ *
+ * El preflight de Tailwind todavía no se carga: resetearía las pantallas que
+ * siguen usando global.css. Se activa cuando termine la migración.
+ */
+@layer theme, base, legacy, components, utilities;
+
+@import '@fontsource-variable/dm-sans/index.css' layer(base);
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import './tokens.css';
+@import './motion.css';
+@import './global.css' layer(legacy);
+
+/* El prototipo es solo referencia: que Tailwind no genere clases a partir de él. */
+@source not '../../prototype';
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--color-primary-500) 45%, transparent);
+  }
+}

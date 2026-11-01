@@ -19,6 +19,18 @@ Set `VITE_API_URL` in `.env` to the Gateway base URL (for example
 `http://localhost:3000`). The Gateway routes requests to Users, Servers,
 Messaging and the other backend services.
 
+## Interface
+
+The UI follows the Figma Make prototype (Tailwind v4 with semantic design tokens,
+DM Sans, motion taken from the username welcome screen). See
+[docs/frontend.md](docs/frontend.md) for the folder structure, routes, tokens and
+animation rules, and [docs/pendientes-backend.md](docs/pendientes-backend.md) for
+what is still mocked and which backend endpoints are missing.
+
+Server administration lives at `/servers/:serverId/settings/:tab` (`general`,
+`members`, `roles`, `bans`, `ownership`, `reports`); every moderation action goes
+through `ModerationService` with confirmation, loading and error states.
+
 ## Role hierarchy
 
 In **Server settings → Roles**, drag from anywhere on a movable role card, or use its labelled

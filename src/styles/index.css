@@ -13,9 +13,6 @@
 @import './motion.css';
 @import './global.css' layer(components);
 
-/* El prototipo es solo referencia: que Tailwind no genere clases a partir de él. */
-@source not '../../prototype';
-
 @layer base {
   :root {
     color-scheme: dark;

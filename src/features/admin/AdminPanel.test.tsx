@@ -1,0 +1,280 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiError, clearUserProfilesCache, serversApi, usersApi } from '@discordia/core';
+import type { ServerMember, ServerReport, ServerSummary } from '@discordia/core';
+
+import { createMockModerationService } from '../../services/mock/moderation';
+import { AdminPanelHarness } from '../../test/AdminPanelHarness';
+import type { AdminPanelOptions } from '../../test/AdminPanelHarness';
+
+const OWNER = 'owner-id';
+const server: ServerSummary = {
+  id: 'server-1',
+  name: 'Night Coders',
+  ownerId: OWNER,
+  iconUrl: null,
+};
+const names: Record<string, string> = { [OWNER]: 'Owner', luna: 'Luna', nico: 'Nico' };
+const member = (userId: string): ServerMember => ({
+  membershipId: `m-${userId}`,
+  userId,
+  joinedAt: '2026-10-01T00:00:00.000Z',
+});
+const report = (overrides: Partial<ServerReport> = {}): ServerReport => ({
+  id: 'report-1',
+  serverId: server.id,
+  reporterId: 'nico',
+  targetType: 'USER',
+  targetUserId: 'luna',
+  messageId: null,
+  channelId: null,
+  messageContent: null,
+  reason: 'Spam en general',
+  status: 'PENDING',
+  createdAt: '2026-10-31T10:00:00.000Z',
+  resolvedBy: null,
+  resolvedAt: null,
+  ...overrides,
+});
+
+function renderPanel(options: Partial<AdminPanelOptions> & Pick<AdminPanelOptions, 'services'>) {
+  const onMembersChanged = vi.fn();
+  render(
+    <AdminPanelHarness
+      canModerate
+      isOwner
+      onMembersChanged={onMembersChanged}
+      server={server}
+      tab="members"
+      {...options}
+    />,
+  );
+  return { onMembersChanged, user: userEvent.setup() };
+}
+
+beforeEach(() => {
+  clearUserProfilesCache();
+  vi.spyOn(usersApi, 'getByIds').mockImplementation(async (ids) =>
+    ids.map((id) => ({ id, name: names[id] ?? id, avatar_url: null, bio: null })),
+  );
+  vi.spyOn(serversApi, 'getDefaultPermissions').mockResolvedValue({
+    serverId: server.id,
+    permissions: [],
+    canManage: false,
+  });
+});
+
+describe('panel de administración: miembros', () => {
+  it('banea con motivo después de confirmar, saca al miembro y avisa', async () => {
+    const services = {
+      moderation: createMockModerationService({ members: [member(OWNER), member('luna')] }),
+    };
+    const { user, onMembersChanged } = renderPanel({ services });
+
+    await user.click(await screen.findByRole('button', { name: 'Banear a Luna' }));
+    const dialog = screen.getByRole('dialog', { name: 'Banear a Luna' });
+    await user.type(within(dialog).getByLabelText('Motivo (opcional)'), '  spam  ');
+    await user.click(within(dialog).getByRole('button', { name: 'Banear' }));
+
+    expect(await screen.findByText('Luna fue baneado.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Banear a Luna' })).not.toBeInTheDocument();
+    expect(services.moderation.state.bans).toEqual([
+      expect.objectContaining({ userId: 'luna', reason: 'spam' }),
+    ]);
+    expect(onMembersChanged).toHaveBeenCalled();
+  });
+
+  it('no ofrece moderar al owner ni a uno mismo', async () => {
+    const services = { moderation: createMockModerationService({ members: [member(OWNER)] }) };
+    renderPanel({ services });
+
+    await screen.findByText('Owner');
+    expect(screen.queryByRole('button', { name: /Banear a/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Expulsar a/ })).not.toBeInTheDocument();
+  });
+
+  it('muestra el error del backend en la confirmación y permite reintentar', async () => {
+    const services = {
+      moderation: createMockModerationService(
+        { members: [member(OWNER), member('luna')] },
+        {
+          failNext: {
+            ban: new ApiError('forbidden', 403, { detail: 'target has an equal or higher role' }),
+          },
+        },
+      ),
+    };
+    const { user } = renderPanel({ services });
+
+    await user.click(await screen.findByRole('button', { name: 'Banear a Luna' }));
+    await user.click(screen.getByRole('button', { name: 'Banear' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No podés moderar a alguien con un rol igual o superior al tuyo.',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Luna fue baneado.')).toBeVisible();
+  });
+
+  it('expulsar se simula: avisa antes y después que no se guardó', async () => {
+    const services = {
+      moderation: createMockModerationService({ members: [member(OWNER), member('luna')] }),
+    };
+    const { user } = renderPanel({ services });
+
+    await user.click(await screen.findByRole('button', { name: 'Expulsar a Luna' }));
+    const dialog = screen.getByRole('dialog', { name: 'Expulsar a Luna' });
+    expect(dialog).toHaveTextContent('se va a simular');
+    await user.click(within(dialog).getByRole('button', { name: 'Expulsar' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Luna sigue siendo miembro');
+    expect(screen.getByRole('button', { name: 'Expulsar a Luna' })).toBeVisible();
+  });
+
+  it('filtra por nombre', async () => {
+    const services = {
+      moderation: createMockModerationService({
+        members: [member(OWNER), member('luna'), member('nico')],
+      }),
+    };
+    const { user } = renderPanel({ services });
+
+    await screen.findByText('Nico');
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar miembros' }), 'lu');
+    expect(screen.getByText('Luna')).toBeVisible();
+    expect(screen.queryByText('Nico')).not.toBeInTheDocument();
+  });
+});
+
+describe('panel de administración: baneados', () => {
+  const ban = {
+    id: 'ban-1',
+    serverId: server.id,
+    userId: 'luna',
+    bannedBy: OWNER,
+    reason: 'spam',
+    createdAt: '2026-10-30T00:00:00.000Z',
+  };
+
+  it('desbanea con confirmación y muestra el estado vacío', async () => {
+    const services = { moderation: createMockModerationService({ bans: [ban] }) };
+    const { user } = renderPanel({ services, tab: 'bans' });
+
+    await user.click(await screen.findByRole('button', { name: 'Desbanear a Luna' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Desbanear a Luna' })).getByRole('button', {
+        name: 'Desbanear',
+      }),
+    );
+
+    expect(await screen.findByText('No hay usuarios baneados')).toBeVisible();
+    expect(services.moderation.state.bans).toEqual([]);
+  });
+
+  it('si otro moderador ya lo desbaneó (404), lo saca de la lista sin error', async () => {
+    const services = { moderation: createMockModerationService({ bans: [ban] }) };
+    const { user } = renderPanel({ services, tab: 'bans' });
+    await user.click(await screen.findByRole('button', { name: 'Desbanear a Luna' }));
+    services.moderation.state.bans = [];
+    await user.click(screen.getByRole('button', { name: 'Desbanear' }));
+
+    expect(await screen.findByText('Luna ya no estaba baneado.')).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});
+
+describe('panel de administración: ownership', () => {
+  it('el owner envía la solicitud y la puede cancelar mientras está pendiente', async () => {
+    const services = {
+      moderation: createMockModerationService(
+        { members: [member(OWNER), member('luna')] },
+        { actorId: OWNER },
+      ),
+    };
+    const { user } = renderPanel({ services, tab: 'ownership', currentUserId: OWNER });
+
+    await user.click(await screen.findByRole('button', { name: 'Luna' }));
+    const dialog = screen.getByRole('dialog', { name: 'Transferir ownership a Luna' });
+    expect(dialog).toHaveTextContent('La propiedad cambia recién cuando la acepte');
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar solicitud' }));
+
+    expect(await screen.findByText(/Solicitud pendiente para/)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Luna' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar solicitud' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'Cancelar transferencia' })).getByRole('button', {
+        name: 'Cancelar solicitud',
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/Solicitud pendiente para/)).not.toBeInTheDocument(),
+    );
+    expect(services.moderation.state.transfers[0].status).toBe('CANCELLED');
+  });
+
+  it('a quien no es owner no le ofrece transferir', async () => {
+    const services = { moderation: createMockModerationService() };
+    renderPanel({ services, tab: 'ownership', isOwner: false, currentUserId: 'luna' });
+
+    expect(
+      await screen.findByText('Solo el propietario puede transferir el servidor.'),
+    ).toBeVisible();
+  });
+});
+
+describe('panel de administración: reportes', () => {
+  it('resolver pide confirmación y saca el reporte de pendientes', async () => {
+    const services = { moderation: createMockModerationService({ reports: [report()] }) };
+    const { user } = renderPanel({ services, tab: 'reports' });
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Marcar como resuelto: Usuario Luna' }),
+    );
+    expect(services.moderation.state.reports[0].status).toBe('PENDING');
+    await user.click(screen.getByRole('button', { name: 'Marcar resuelto' }));
+
+    expect(await screen.findByText('Reporte marcado como resuelto.')).toBeVisible();
+    expect(screen.getByText('No hay reportes pendientes')).toBeVisible();
+    expect(services.moderation.state.reports[0].status).toBe('RESOLVED');
+  });
+
+  it('banear y resolver usa el motivo del reporte y hace las dos cosas', async () => {
+    const services = {
+      moderation: createMockModerationService({ members: [member('luna')], reports: [report()] }),
+    };
+    const { user } = renderPanel({ services, tab: 'reports' });
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Banear y resolver: Usuario Luna' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Banear a Luna' });
+    expect(within(dialog).getByLabelText('Motivo (opcional)')).toHaveValue('Spam en general');
+    await user.click(within(dialog).getByRole('button', { name: 'Banear y resolver' }));
+
+    expect(await screen.findByText('Baneaste a Luna y el reporte quedó resuelto.')).toBeVisible();
+    expect(services.moderation.state.bans[0]).toMatchObject({ reason: 'Spam en general' });
+    expect(services.moderation.state.reports[0].status).toBe('RESOLVED');
+  });
+});
+
+describe('panel de administración: navegación', () => {
+  it('las pestañas se recorren con las flechas y solo muestra las que corresponden', async () => {
+    const services = { moderation: createMockModerationService() };
+    const { user } = renderPanel({ services, tab: 'general', canModerate: false, isOwner: false });
+
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      'General',
+      'Roles',
+      'Ownership',
+    ]);
+    screen.getByRole('tab', { name: 'General' }).focus();
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getByRole('tab', { name: 'Roles' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Roles' })).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{End}');
+    expect(screen.getByRole('tab', { name: 'Ownership' })).toHaveAttribute('aria-selected', 'true');
+  });
+});

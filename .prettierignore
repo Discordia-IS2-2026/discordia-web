@@ -5,3 +5,4 @@ coverage
 # Datos generados de emojis (líneas largas a propósito).
 src/components/messaging/emojiData.ts
 
+

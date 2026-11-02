@@ -4,9 +4,9 @@ import { QRCodeSVG } from 'qrcode.react';
 
 import { twoFactorApi } from '@discordia/core';
 import type { TwoFactorSetupResponse } from '@discordia/core';
-import { useLightDismiss } from '../hooks/useLightDismiss';
 import { describeTwoFactorError } from './twoFactorMessages';
 import type { TwoFactorFailure } from './twoFactorMessages';
+import { Modal } from '../ui/Modal';
 
 export type TwoFactorFlow = 'enable' | 'regenerate' | 'disable';
 type Step = 'password' | 'scan' | 'codes';
@@ -93,7 +93,6 @@ export function TwoFactorModal({
     if (step === 'codes' && !window.confirm(CLOSE_CODES_CONFIRMATION)) return;
     onClose();
   }, [onClose, step]);
-  const lightDismiss = useLightDismiss<HTMLDivElement>(requestClose);
 
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -107,14 +106,6 @@ export function TwoFactorModal({
     if (step === 'password') passwordRef.current?.focus();
     else headingRef.current?.focus();
   }, [step]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') requestClose();
-    };
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [requestClose]);
 
   async function run(action: () => Promise<void>) {
     if (busyRef.current) return;
@@ -398,20 +389,17 @@ export function TwoFactorModal({
   }
 
   return (
-    <div className="modal-backdrop" {...lightDismiss}>
-      <section
-        aria-busy={isBusy}
-        aria-labelledby="two-factor-title"
-        aria-modal="true"
-        className="modal two-factor-modal"
-        role="dialog"
-      >
-        {stepLabel && <p className="eyebrow">{stepLabel}</p>}
-        <h2 id="two-factor-title" ref={headingRef} tabIndex={-1}>
-          {title}
-        </h2>
-        {content}
-      </section>
-    </div>
+    <Modal
+      busy={isBusy}
+      labelledBy="two-factor-title"
+      onClose={requestClose}
+      className="modal two-factor-modal"
+    >
+      {stepLabel && <p className="eyebrow">{stepLabel}</p>}
+      <h2 id="two-factor-title" ref={headingRef} tabIndex={-1}>
+        {title}
+      </h2>
+      {content}
+    </Modal>
   );
 }

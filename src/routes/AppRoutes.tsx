@@ -41,6 +41,8 @@ export function AppRoutes() {
           <Route path="invite/:code" element={<InvitePage />} />
           <Route path="servers/:serverId" element={<ServerPage />} />
           <Route path="servers/:serverId/channels/:channelId" element={<ServerPage />} />
+          {/* Administración del servidor: panel a pantalla completa sobre la página del servidor. */}
+          <Route path="servers/:serverId/settings/:tab" element={<ServerPage />} />
           <Route path={ACCOUNT_SECURITY_PATH.slice(1)} element={<AccountSecurityPage />} />
         </Route>
       </Route>

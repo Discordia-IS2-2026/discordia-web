@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { useAppShell } from '../hooks/useAppShell';
 
 import type { ServerSummary } from '@discordia/core';
+import { initialsOf } from '../ui/avatarTone';
 
 /** Portada (banner) y avatar (ícono) de la card; sin imágenes, el degradado y las iniciales. */
 function ServerCardArt({ server }: { server: ServerSummary }) {
@@ -18,14 +19,8 @@ function ServerCardArt({ server }: { server: ServerSummary }) {
   );
 }
 
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase();
-}
+/** Iniciales del servidor; un nombre con emoji ("🎨 Design Club") usa el emoji entero. */
+const getInitials = (name: string) => initialsOf(name, 2);
 
 export function AppPage() {
   const {

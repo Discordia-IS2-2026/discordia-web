@@ -2214,6 +2214,17 @@ a {
 .server-activity-values dt { color: #9297a2; }
 .server-activity-values dd { margin: 8px 0 0; font-size: 1.75rem; font-weight: 700; }
 
+.server-member-growth { margin-top: 1.5rem; }
+.server-member-growth h4 { margin: 0 0 .75rem; }
+.server-member-growth svg { display: block; width: 100%; max-width: 600px; height: auto; background: #171a22; border-radius: 8px; }
+.server-member-growth-axis { stroke: #566071; stroke-width: 1; }
+.server-member-growth-line { stroke: #8ea9ff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.server-member-growth-point { fill: #b8c7ff; }
+.server-member-growth-ends { display: flex; justify-content: space-between; max-width: 600px; color: #9297a2; font-size: .8rem; }
+.server-member-growth details { margin-top: .8rem; }
+.server-member-growth table { width: 100%; max-width: 600px; margin-top: .5rem; border-collapse: collapse; }
+.server-member-growth th, .server-member-growth td { padding: .35rem .5rem; border-bottom: 1px solid #343a46; text-align: left; }
+
 .server-settings-tabs [aria-pressed='true'],
 .server-role-list [aria-pressed='true'] {
   background: #383f58;

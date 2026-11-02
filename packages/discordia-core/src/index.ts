@@ -44,6 +44,7 @@ export * from './types/notificationSettings';
 export * from './types/push';
 export * from './types/server';
 export * from './types/serverActivity';
+export * from './types/memberGrowth';
 export * from './types/user';
 export * from './types/direct';
 export * from './types/voice';

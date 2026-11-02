@@ -2,6 +2,7 @@ import { apiClient } from './client';
 import { getAuthHeaders } from './authHeaders';
 import { withChannelAccessRefresh } from '../servers/channelAccessChanges';
 import type { ServerActivityMetrics, ServerActivityPeriod } from '../types/serverActivity';
+import type { MemberGrowth } from '../types/memberGrowth';
 import type {
   Category,
   CreateCategoryInput,
@@ -31,6 +32,11 @@ import type {
 } from '../types/server';
 
 export const serversApi = {
+  getMemberGrowth: (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
+    apiClient.get<MemberGrowth>(
+      `/servers/${encodeURIComponent(serverId)}/member-growth?period=${period}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
   getActivityMetrics: (
     serverId: string,
     period: ServerActivityPeriod,

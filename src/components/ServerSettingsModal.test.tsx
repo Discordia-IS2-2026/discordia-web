@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getDefaultPermissions: vi.fn(),
   updateDefaultPermissions: vi.fn(),
   getActivityMetrics: vi.fn(),
+  getMemberGrowth: vi.fn(),
 }));
 
 vi.mock('@discordia/core', async (importOriginal) => {
@@ -22,6 +23,7 @@ vi.mock('@discordia/core', async (importOriginal) => {
       getDefaultPermissions: mocks.getDefaultPermissions,
       updateDefaultPermissions: mocks.updateDefaultPermissions,
       getActivityMetrics: mocks.getActivityMetrics,
+      getMemberGrowth: mocks.getMemberGrowth,
     },
   };
 });
@@ -59,6 +61,7 @@ beforeEach(() => {
   mocks.getDefaultPermissions.mockReset();
   mocks.updateDefaultPermissions.mockReset();
   mocks.getActivityMetrics.mockReset();
+  mocks.getMemberGrowth.mockReset();
   HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
   });
@@ -81,6 +84,7 @@ describe('ServerSettingsModal: acceso a métricas (CA3)', () => {
     expect(screen.queryByRole('button', { name: 'Actividad' })).not.toBeInTheDocument();
     expect(screen.queryByText('Actividad del servidor')).not.toBeInTheDocument();
     expect(mocks.getActivityMetrics).not.toHaveBeenCalled();
+    expect(mocks.getMemberGrowth).not.toHaveBeenCalled();
   });
 
   it('ofrece Actividad a quien tiene canManage', async () => {
@@ -95,11 +99,19 @@ describe('ServerSettingsModal: acceso a métricas (CA3)', () => {
       newMembers: 0,
       hasActivity: false,
     });
+    mocks.getMemberGrowth.mockResolvedValue({
+      serverId: server.id,
+      period: '7d',
+      from: '2026-10-24',
+      to: '2026-10-30',
+      points: [],
+    });
     renderModal();
 
     await userEvent.setup().click(await screen.findByRole('button', { name: 'Actividad' }));
     expect(await screen.findByText('Actividad del servidor')).toBeInTheDocument();
     expect(mocks.getActivityMetrics).toHaveBeenCalledWith(server.id, '7d', expect.any(AbortSignal));
+    expect(mocks.getMemberGrowth).toHaveBeenCalledWith(server.id, '7d', expect.any(AbortSignal));
   });
 });
 

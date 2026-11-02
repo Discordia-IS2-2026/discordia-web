@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getUserErrorMessage, serversApi } from '@discordia/core';
 import type { ServerActivityMetrics, ServerActivityPeriod } from '@discordia/core';
+import { ServerMemberGrowthChart } from './ServerMemberGrowthChart';
 
 const PERIODS: { value: ServerActivityPeriod; label: string }[] = [
   { value: '7d', label: '7 días' },
@@ -61,6 +62,7 @@ export function ServerActivityMetricsPanel({ serverId }: { serverId: string }) {
           <div><dt>Nuevos miembros</dt><dd>{metrics.newMembers}</dd></div>
         </dl>
       )}
+      <ServerMemberGrowthChart serverId={serverId} period={period} />
     </section>
   );
 }

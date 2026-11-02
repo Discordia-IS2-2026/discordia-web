@@ -45,6 +45,7 @@ src/
 | `/servers/:serverId/channels/:channelId?search=messages&q=…&authorId=…` | búsqueda en el panel derecho                                                   |
 | `/servers/:serverId/settings/:tab`                                      | administración (`general`, `members`, `roles`, `bans`, `ownership`, `reports`) |
 | `/messages/:conversationId` · `/messages/new/:userId`                   | mensajes directos                                                              |
+| `/`                                                                     | landing de presentación (con sesión, redirige a `/app`)                        |
 | `/app`                                                                  | Explorar: crear o unirse a un servidor                                         |
 
 El botón atrás recorre todo esto. Al cerrar la administración se vuelve a donde se estaba.

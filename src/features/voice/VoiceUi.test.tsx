@@ -14,6 +14,9 @@ vi.mock('../../voice/useVoice', () => ({ useVoice: () => voice.value }));
 const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   status: 'idle',
   activeChannel: null,
+  isRoomOpen: false,
+  openRoom: vi.fn(),
+  closeRoom: vi.fn(),
   isMuted: false,
   liveMuted: {},
   speaking: {},
@@ -62,6 +65,17 @@ describe('VoiceBar', () => {
     expect(voice.value.toggleMute).toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: /salir del canal de voz/i }));
     expect(voice.value.leave).toHaveBeenCalled();
+  });
+
+  it('el canal debajo de "Voz conectada" abre la sala completa', async () => {
+    voice.value = base({
+      status: 'connected',
+      activeChannel: { id: 'c', name: 'General', serverId: 's' },
+    });
+    render(<VoiceBar />);
+
+    await userEvent.click(screen.getByRole('button', { name: /abrir la sala de voz/i }));
+    expect(voice.value.openRoom).toHaveBeenCalled();
   });
 
   it('silenciado: el botón lo indica con aria-pressed y ofrece reactivar', () => {

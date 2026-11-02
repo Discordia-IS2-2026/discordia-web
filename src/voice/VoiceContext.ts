@@ -44,6 +44,12 @@ export interface VoiceContextValue {
   status: VoiceStatus;
   /** Canal al que estoy conectado (o intentando conectarme). */
   activeChannel: VoiceChannelRef | null;
+  /** La sala de voz (pantalla completa con video y pantallas compartidas) esta abierta. */
+  isRoomOpen: boolean;
+  /** Abre la sala de voz sin cambiar la conexion (la llamada sigue). */
+  openRoom: () => void;
+  /** Cierra la sala de voz; la llamada sigue en segundo plano. */
+  closeRoom: () => void;
   /** Mi microfono esta silenciado. */
   isMuted: boolean;
   /** userId -> microfono silenciado, EN VIVO desde el SFU, solo para el canal activo. */

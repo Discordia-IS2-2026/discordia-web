@@ -63,10 +63,23 @@ export function VoiceStatusBar() {
               >
                 {connected ? 'Voz conectada' : 'Conectando…'}
               </strong>
-              <span className="block truncate text-[10px] text-fg-subtle">
-                {voice.activeChannel.name}
-                {serverName && ` / ${serverName}`}
-              </span>
+              <button
+                aria-label={`Abrir la sala de voz de ${voice.activeChannel.name}`}
+                className="group flex max-w-full items-center gap-1 text-left text-[10px] text-fg-subtle transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300"
+                onClick={voice.openRoom}
+                title="Abrir la sala de voz"
+                type="button"
+              >
+                <span className="truncate">
+                  {voice.activeChannel.name}
+                  {serverName && ` / ${serverName}`}
+                </span>
+                <Icon
+                  className="shrink-0 -rotate-90 text-fg-faint transition-transform group-hover:translate-x-0.5"
+                  name="chevron"
+                  size={12}
+                />
+              </button>
             </span>
           </div>
           {warnings.map((warning) => (
@@ -182,13 +195,19 @@ export function VoiceStatusCard() {
           className="absolute -top-1 -right-1 h-2.5 w-2.5 animate-pulse rounded-full bg-success-400"
         />
       </span>
-      <span className="min-w-0 flex-1">
+      <button
+        aria-label={`Abrir la sala de voz de ${voice.activeChannel.name}`}
+        className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-primary-300"
+        onClick={voice.openRoom}
+        title="Abrir la sala de voz"
+        type="button"
+      >
         <span className="block truncate text-sm font-bold text-success-300">Voz conectada</span>
         <span className="block truncate text-[11px] text-fg-subtle">
           {voice.activeChannel.name}
           {serverName && ` / ${serverName}`}
         </span>
-      </span>
+      </button>
       <button
         aria-label="Salir del canal de voz"
         className="grid h-9 w-9 place-items-center rounded-xl bg-danger-500/15 text-danger-400"

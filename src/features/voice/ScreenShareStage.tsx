@@ -21,7 +21,8 @@ const stageAction =
   'grid h-7 w-7 place-items-center rounded-lg text-fg-muted transition-colors hover:bg-white/5 hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300';
 
 export function ScreenShareStage() {
-  const { screenShares, closedScreenShares, screenFocus, closeScreenShare } = useVoice();
+  const { screenShares, closedScreenShares, screenFocus, closeScreenShare, isRoomOpen } =
+    useVoice();
   const [selected, setSelected] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
@@ -43,6 +44,7 @@ export function ScreenShareStage() {
   const layoutKey = `${current?.identity ?? ''}|${visible.length}|${collapsed}`;
   const drag = useDraggablePanel(panelRef, layoutKey);
 
+  if (isRoomOpen) return null;
   if (!current) return null;
   const title = current.isLocal ? 'Estás compartiendo tu pantalla' : `Pantalla de ${current.name}`;
 

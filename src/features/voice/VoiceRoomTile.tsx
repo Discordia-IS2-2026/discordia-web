@@ -1,0 +1,141 @@
+import { useEffect, useRef } from 'react';
+
+import type { CallParticipant, ScreenShare } from '../../voice/VoiceContext';
+import { CameraIcon, MicIcon } from '../../components/voice/VoiceIcons';
+import { Avatar } from '../../ui/Avatar';
+import { cx } from '../../ui/cx';
+
+interface RoomParticipantTileProps {
+  participant: CallParticipant;
+  /** Microfono silenciado EN VIVO (solo existe para el canal conectado). */
+  muted: boolean;
+  speaking: boolean;
+  /** Version chica para la columna lateral de la sala. */
+  compact?: boolean;
+  className?: string;
+}
+
+/**
+ * Tarjeta de una persona dentro de la sala de voz: su camara si la tiene encendida o su
+ * avatar si no. El nombre y el estado van abajo, y a quien habla se le marca "HABLANDO".
+ *
+ * No decide el tamano: la cuadricula (o la columna lateral) le da la celda y el video se
+ * adapta con object-cover, asi entran todos sin scroll.
+ */
+export function RoomParticipantTile({
+  participant,
+  muted,
+  speaking,
+  compact = false,
+  className,
+}: RoomParticipantTileProps) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const track = participant.camera?.track;
+  const label = participant.isLocal ? 'Tú' : participant.name;
+
+  useEffect(() => {
+    const element = videoRef.current;
+    if (!element || !track) return;
+    track.attach(element);
+    return () => {
+      track.detach(element);
+    };
+  }, [track]);
+
+  const state = muted ? 'Micrófono silenciado' : track ? 'Cámara activa' : 'Cámara desactivada';
+
+  return (
+    <figure
+      className={cx(
+        'relative min-h-0 overflow-hidden rounded-2xl border bg-surface-sunken transition-shadow',
+        speaking ? 'border-success-400 ring-2 ring-success-400' : 'border-white/10',
+        className,
+      )}
+      data-speaking={speaking ? 'true' : undefined}
+    >
+      {track ? (
+        <video
+          aria-label={
+            participant.isLocal ? 'Tu cámara en la sala' : `Cámara de ${participant.name}`
+          }
+          autoPlay
+          className={cx('h-full w-full object-cover', participant.isLocal && '-scale-x-100')}
+          data-mirrored={participant.isLocal || undefined}
+          muted
+          playsInline
+          ref={videoRef}
+        />
+      ) : (
+        <div className="relative grid h-full w-full place-items-center overflow-hidden bg-surface-panel">
+          <span
+            aria-hidden="true"
+            className="absolute -top-10 -left-8 h-40 w-40 rounded-full bg-primary-500/10 blur-2xl"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute -right-8 -bottom-10 h-40 w-40 rounded-full bg-secondary-500/10 blur-2xl"
+          />
+          <Avatar
+            className="relative shadow-lg"
+            id={participant.identity}
+            name={participant.name}
+            size={compact ? 'lg' : 'xl'}
+            src={participant.avatarUrl}
+          />
+        </div>
+      )}
+
+      <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/85 via-black/30 to-transparent px-3 pt-8 pb-2.5">
+        <span className="min-w-0">
+          <strong className="block truncate text-xs font-bold text-white sm:text-sm">
+            {label}
+          </strong>
+          {!compact && <span className="block truncate text-[11px] text-fg-muted">{state}</span>}
+        </span>
+        <span className="flex shrink-0 items-center gap-1.5">
+          {speaking && (
+            <span className="rounded-full bg-success-500 px-2 py-0.5 text-[9px] font-black text-surface-base">
+              HABLANDO
+            </span>
+          )}
+          {muted && (
+            <span className="text-danger-300" role="img" aria-label="Micrófono silenciado">
+              <MicIcon size={14} slashed />
+            </span>
+          )}
+          {participant.isLocal && !track && (
+            <span className="text-fg-muted" role="img" aria-label="Cámara desactivada">
+              <CameraIcon size={14} slashed />
+            </span>
+          )}
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
+
+/** <video> de una pantalla compartida. LiveKit le enchufa la pista y la suelta al desmontar. */
+export function RoomScreenVideo({ share, label }: { share: ScreenShare; label: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const element = videoRef.current;
+    if (!element) return;
+    share.track.attach(element);
+    return () => {
+      share.track.detach(element);
+    };
+  }, [share.track]);
+
+  // `muted`: el sonido de la pantalla (si lo hay) llega por su propia pista de audio.
+  return (
+    <video
+      aria-label={label}
+      autoPlay
+      className="h-full w-full object-contain"
+      muted
+      playsInline
+      ref={videoRef}
+    />
+  );
+}

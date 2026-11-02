@@ -12,8 +12,8 @@ import { cx } from '../../ui/cx';
  * cuando se apagan todas (CA2).
  */
 export function CameraGrid() {
-  const { cameraShares, callParticipants, liveMuted, speaking } = useVoice();
-  if (cameraShares.length === 0) return null;
+  const { cameraShares, callParticipants, liveMuted, speaking, isRoomOpen } = useVoice();
+  if (isRoomOpen || cameraShares.length === 0) return null;
 
   // El ancla no ocupa espacio: la cuadricula se superpone arriba del chat sin empujarlo ni
   // mover el campo de escribir.

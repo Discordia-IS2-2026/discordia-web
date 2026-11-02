@@ -46,7 +46,8 @@ const browserCanShareScreen = () =>
  */
 const isPickerCancel = (caught: unknown) =>
   caught instanceof Error &&
-  (caught.name === 'AbortError' || (caught.name === 'NotAllowedError' && !/system/i.test(caught.message)));
+  (caught.name === 'AbortError' ||
+    (caught.name === 'NotAllowedError' && !/system/i.test(caught.message)));
 
 /**
  * Conexion de voz del cliente web (SCRUM-21/22/23) y pantalla compartida.
@@ -62,6 +63,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
   const { user } = useAuth();
   const [status, setStatus] = useState<VoiceStatus>('idle');
   const [activeChannel, setActiveChannel] = useState<VoiceChannelRef | null>(null);
+  const [isRoomOpen, setIsRoomOpen] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [liveMuted, setLiveMuted] = useState<Record<string, boolean>>({});
   const [speaking, setSpeaking] = useState<Record<string, boolean>>({});
@@ -116,7 +118,12 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       // La pista remota existe recien cuando termina la suscripcion (TrackSubscribed).
       const track = publication.videoTrack;
       if (track) {
-        shares.push({ identity: participant.identity, name: participant.name || 'Usuario', track, isLocal });
+        shares.push({
+          identity: participant.identity,
+          name: participant.name || 'Usuario',
+          track,
+          isLocal,
+        });
       }
     };
     add(room.localParticipant, true);
@@ -170,6 +177,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     if (room) await room.disconnect();
     setStatus('idle');
     setActiveChannel(null);
+    setIsRoomOpen(false);
     setLiveMuted({});
     setSpeaking({});
     setIsMuted(false);
@@ -298,10 +306,13 @@ export function VoiceProvider({ children }: PropsWithChildren) {
           setIsMuted(false);
         } catch {
           setIsMuted(true);
-          setMicError('No pudimos usar tu micrófono. Entraste como oyente: revisa el permiso del navegador.');
+          setMicError(
+            'No pudimos usar tu micrófono. Entraste como oyente: revisa el permiso del navegador.',
+          );
         }
 
         syncMuted(room);
+        syncCameras(room);
         setStatus('connected');
       } catch (caught) {
         // Falla en cualquier paso: no dejamos una conexion a medias.
@@ -320,7 +331,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
         joiningRef.current = false;
       }
     },
-    [activeChannel?.id, syncMuted, teardown, wireRoom],
+    [activeChannel?.id, syncMuted, syncCameras, teardown, wireRoom],
   );
 
   const leave = useCallback(async () => {
@@ -358,6 +369,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       // de pantalla/ventana/pestaña; `audio` ofrece compartir tambien el sonido (ej. un video).
       await room.localParticipant.setScreenShareEnabled(enable, { audio: true });
       setScreenError(null);
+      // Al empezar a compartir se abre la sala: ahi se ve la pantalla grande y a la gente.
+      if (enable) setIsRoomOpen(true);
     } catch (caught) {
       if (!isPickerCancel(caught)) {
         console.error('[voz] fallo al compartir pantalla', caught);
@@ -399,7 +412,12 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       return rest;
     });
     setScreenFocus({ identity });
+    // Ver una pantalla tambien lleva a la sala completa.
+    setIsRoomOpen(true);
   }, []);
+
+  const openRoom = useCallback(() => setIsRoomOpen(true), []);
+  const closeRoom = useCallback(() => setIsRoomOpen(false), []);
 
   // Cerrar sesion (o desmontar la app) corta el audio: no puede quedar una llamada huerfana.
   useEffect(() => {
@@ -416,6 +434,9 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     () => ({
       status,
       activeChannel,
+      isRoomOpen,
+      openRoom,
+      closeRoom,
       isMuted,
       liveMuted,
       speaking,
@@ -444,6 +465,9 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     [
       status,
       activeChannel,
+      isRoomOpen,
+      openRoom,
+      closeRoom,
       isMuted,
       liveMuted,
       speaking,

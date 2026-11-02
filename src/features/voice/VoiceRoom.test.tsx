@@ -1,0 +1,240 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { VoiceContextValue } from '../../voice/VoiceContext';
+import { VoiceRoom } from './VoiceRoom';
+
+const voice = vi.hoisted(() => ({ value: {} as VoiceContextValue }));
+vi.mock('../../voice/useVoice', () => ({ useVoice: () => voice.value }));
+vi.mock('../../state/ServerDirectoryContext', () => ({ useServerName: () => 'Night Coders' }));
+
+const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
+  status: 'idle',
+  activeChannel: null,
+  isRoomOpen: false,
+  openRoom: vi.fn(),
+  closeRoom: vi.fn(),
+  isMuted: false,
+  liveMuted: {},
+  speaking: {},
+  error: null,
+  micError: null,
+  canShareScreen: true,
+  isSharingScreen: false,
+  screenShares: [],
+  liveStreaming: {},
+  screenError: null,
+  closedScreenShares: {},
+  screenFocus: null,
+  isCameraOn: false,
+  cameraShares: [],
+  cameraError: null,
+  callParticipants: [],
+  join: vi.fn(),
+  leave: vi.fn().mockResolvedValue(undefined),
+  toggleMute: vi.fn().mockResolvedValue(undefined),
+  toggleCamera: vi.fn().mockResolvedValue(undefined),
+  toggleScreenShare: vi.fn().mockResolvedValue(undefined),
+  closeScreenShare: vi.fn(),
+  watchScreenShare: vi.fn(),
+  dismissError: vi.fn(),
+  ...over,
+});
+
+const connected = (over: Partial<VoiceContextValue> = {}) =>
+  base({
+    status: 'connected',
+    isRoomOpen: true,
+    activeChannel: { id: 'c', name: 'Sala creativa', serverId: 's' },
+    ...over,
+  });
+
+const track = (id: string) => ({ id, attach: vi.fn(), detach: vi.fn(() => []) });
+const camera = (identity: string, isLocal = false) => ({
+  identity,
+  name: `Nombre ${identity}`,
+  isLocal,
+  track: track(
+    `camara-${identity}`,
+  ) as unknown as VoiceContextValue['cameraShares'][number]['track'],
+});
+const share = (identity: string, isLocal = false) => ({
+  identity,
+  name: `Nombre ${identity}`,
+  isLocal,
+  track: track(identity) as unknown as VoiceContextValue['screenShares'][number]['track'],
+});
+const person = (
+  identity: string,
+  over: Partial<VoiceContextValue['callParticipants'][number]> = {},
+) => ({
+  identity,
+  name: `Nombre ${identity}`,
+  avatarUrl: null,
+  isLocal: false,
+  camera: null,
+  ...over,
+});
+
+describe('VoiceRoom', () => {
+  it('cerrada no renderiza nada', () => {
+    voice.value = base({
+      status: 'connected',
+      activeChannel: { id: 'c', name: 'C', serverId: 's' },
+    });
+    const { container } = render(<VoiceRoom />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('muestra el canal, el server, la cantidad de gente y "EN VIVO"', () => {
+    voice.value = connected({
+      callParticipants: [person('me', { isLocal: true }), person('beto'), person('ana')],
+    });
+    render(<VoiceRoom />);
+
+    expect(screen.getByRole('heading', { name: 'Sala creativa' })).toBeInTheDocument();
+    expect(screen.getByText('Night Coders · 3 participantes')).toBeInTheDocument();
+    expect(screen.getByText('EN VIVO')).toBeInTheDocument();
+  });
+
+  it('sin pantalla compartida arma una cuadricula con toda la llamada', () => {
+    const betoCamera = camera('beto');
+    voice.value = connected({
+      callParticipants: [
+        person('me', { isLocal: true }),
+        person('beto', { camera: betoCamera }),
+        person('ana'),
+      ],
+      cameraShares: [betoCamera],
+    });
+    const { container } = render(<VoiceRoom />);
+
+    expect(container.querySelectorAll('figure')).toHaveLength(3);
+    const video = screen.getByLabelText('Cámara de Nombre beto');
+    expect(betoCamera.track.attach).toHaveBeenCalledWith(video);
+    // ana y yo no tenemos camara: se ve la inicial de cada nombre.
+    expect(container.querySelectorAll('figure')[1]).toHaveTextContent('N');
+  });
+
+  it('marca a quien habla y a quien esta silenciado', () => {
+    voice.value = connected({
+      callParticipants: [person('me', { isLocal: true }), person('beto'), person('ana')],
+      speaking: { beto: true },
+      liveMuted: { ana: true },
+    });
+    const { container } = render(<VoiceRoom />);
+    const figures = container.querySelectorAll('figure');
+
+    expect(figures[0]).toHaveAttribute('data-speaking', 'true'); // beto, primero (yo al final)
+    expect(figures[0]).toHaveTextContent('HABLANDO');
+    expect(figures[1]).not.toHaveAttribute('data-speaking');
+    expect(figures[1].querySelector('[aria-label="Micrófono silenciado"]')).not.toBeNull();
+  });
+
+  it('con mucha gente pagina la cuadricula con flechitas: no hay que scrollear', async () => {
+    const people = Array.from({ length: 10 }, (_, index) => person(`p${index}`));
+    voice.value = connected({ callParticipants: people });
+    const { container } = render(<VoiceRoom />);
+
+    expect(container.querySelectorAll('figure')).toHaveLength(9);
+    expect(screen.getByText('1 de 2')).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Página siguiente de participantes' }),
+    );
+    expect(container.querySelectorAll('figure')).toHaveLength(1);
+    expect(screen.getByText('2 de 2')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Página anterior de participantes' }));
+    expect(container.querySelectorAll('figure')).toHaveLength(9);
+  });
+
+  it('con pantalla compartida muestra el video grande y la gente al costado', () => {
+    const betoShare = share('beto');
+    voice.value = connected({
+      callParticipants: [person('me', { isLocal: true }), person('beto')],
+      screenShares: [betoShare],
+    });
+    render(<VoiceRoom />);
+
+    const video = screen.getByLabelText('Nombre beto está compartiendo su pantalla');
+    expect(betoShare.track.attach).toHaveBeenCalledWith(video);
+    const rail = screen.getByRole('complementary', { name: 'Participantes de la sala' });
+    expect(rail.querySelectorAll('figure')).toHaveLength(2);
+  });
+
+  it('con varias pantallas deja elegir cual mirar', async () => {
+    const mine = share('me', true);
+    const beto = share('beto');
+    voice.value = connected({
+      activeChannel: { id: 'c', name: 'Sala creativa', serverId: 's' },
+      callParticipants: [person('me', { isLocal: true }), person('beto')],
+      screenShares: [mine, beto],
+    });
+    render(<VoiceRoom />);
+
+    expect(screen.getByLabelText('Nombre beto está compartiendo su pantalla')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Tu pantalla' }));
+    expect(screen.getByLabelText('Estás compartiendo tu pantalla')).toBeInTheDocument();
+    expect(mine.track.attach).toHaveBeenCalled();
+  });
+
+  it('si cerre la pantalla avisa y permite volver a verla', async () => {
+    voice.value = connected({
+      callParticipants: [person('me', { isLocal: true })],
+      screenShares: [share('beto')],
+      closedScreenShares: { beto: true },
+    });
+    render(<VoiceRoom />);
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Volver a ver la pantalla compartida' }),
+    );
+    expect(voice.value.watchScreenShare).toHaveBeenCalledWith('beto');
+  });
+
+  it('los controles de la sala llaman a las acciones de voz', async () => {
+    voice.value = connected({ callParticipants: [person('me', { isLocal: true })] });
+    render(<VoiceRoom />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Silenciar micrófono' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Encender cámara' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Compartir pantalla' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Salir del canal de voz' }));
+
+    expect(voice.value.toggleMute).toHaveBeenCalled();
+    expect(voice.value.toggleCamera).toHaveBeenCalled();
+    expect(voice.value.toggleScreenShare).toHaveBeenCalled();
+    expect(voice.value.leave).toHaveBeenCalled();
+  });
+
+  it('la X cierra la sala sin cortar la llamada', async () => {
+    voice.value = connected({ callParticipants: [person('me', { isLocal: true })] });
+    render(<VoiceRoom />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar sala de voz' }));
+    expect(voice.value.closeRoom).toHaveBeenCalled();
+    expect(voice.value.leave).not.toHaveBeenCalled();
+  });
+
+  it('Escape cierra la sala', async () => {
+    voice.value = connected({ callParticipants: [person('me', { isLocal: true })] });
+    render(<VoiceRoom />);
+
+    await userEvent.keyboard('{Escape}');
+    expect(voice.value.closeRoom).toHaveBeenCalled();
+  });
+
+  it('muestra los errores de la llamada adentro de la sala', () => {
+    voice.value = connected({
+      callParticipants: [person('me', { isLocal: true })],
+      error: 'Se cortó tu conexión al canal de voz.',
+      micError: 'No pudimos usar tu micrófono.',
+    });
+    render(<VoiceRoom />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Se cortó tu conexión al canal de voz.');
+    expect(screen.getByRole('status')).toHaveTextContent('No pudimos usar tu micrófono.');
+  });
+});

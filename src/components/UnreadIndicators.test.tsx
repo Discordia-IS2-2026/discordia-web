@@ -18,10 +18,10 @@ import type {
   UnreadDirect,
   UnreadServer,
 } from '@discordia/core';
-import { ServerRail } from './ServerRail';
-import { ServerSidebar } from './ServerSidebar';
-import { TopNavigation } from './TopNavigation';
-import { ACK_DEBOUNCE_MS, ChannelView } from './messaging/ChannelView';
+import { ServerRail } from '../features/layout/ServerRail';
+import { ChannelSidebar as ServerSidebar } from '../features/layout/sidebar/ChannelSidebar';
+import { HeaderActions } from '../features/layout/AppHeader';
+import { ACK_DEBOUNCE_MS, ChannelView } from '../features/chat/ChannelView';
 
 const conversation = vi.hoisted(() => ({ lastMessageId: null as string | null }));
 const auth = vi.hoisted(() => ({ user: null as { id: string; name: string } | null }));
@@ -51,7 +51,6 @@ vi.mock('@discordia/core', async (importOriginal) => {
   };
 });
 
-vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
 // La voz (VoiceProvider / presencia por socket) se prueba en sus propios tests.
 vi.mock('../voice/useVoice', () => ({
   useVoice: () => ({
@@ -155,13 +154,12 @@ describe('ServerRail', () => {
 
     const alpha = screen.getByRole('link', { name: /Alpha/ });
     const beta = screen.getByRole('link', { name: /Beta/ });
-    expect(within(alpha).getByRole('img', { name: 'tiene mensajes sin leer' })).toHaveClass(
-      'unread-badge',
-    );
+    expect(alpha).toHaveAttribute('data-unread');
+    expect(within(alpha).getByRole('img', { name: 'tiene mensajes sin leer' })).toBeInTheDocument();
     expect(within(alpha).queryByRole('img', { name: /menci/ })).toBeNull();
     const badge = within(beta).getByRole('img', { name: '3 menciones' });
     expect(badge).toHaveTextContent('3');
-    expect(badge).toHaveClass('mention-count-badge', 'server-mention-badge');
+    expect(badge).toHaveAttribute('data-mention-badge');
   });
 
   it('caps the server badge at 99+ and keeps the real number in the label', () => {
@@ -199,7 +197,7 @@ describe('ServerRail direct messages badge', () => {
     const link = screen.getByRole('link', { name: 'Mensajes directos, 3 mensajes sin leer' });
     const badge = within(link).getByRole('img', { name: '3 mensajes sin leer' });
     expect(badge).toHaveTextContent('3');
-    expect(badge).toHaveClass('mention-count-badge', 'server-mention-badge');
+    expect(badge).toHaveAttribute('data-mention-badge');
   });
 
   it('hides the badge at 0 and caps it at 99+', () => {
@@ -215,22 +213,32 @@ describe('ServerRail direct messages badge', () => {
   it('lights the bell dot with only DMs, without adding them to its badge', () => {
     renderWith(
       unreadValue({ totalDirectUnreadCount: 5 }),
-      <TopNavigation onOpenOwnershipTransfers={vi.fn()} servers={servers} />,
+      <HeaderActions
+        channels={[]}
+        mentionCount={0}
+        onOpenOwnershipTransfers={vi.fn()}
+        servers={servers}
+      />,
     );
 
     const bell = screen.getByRole('button', { name: 'Notificaciones, tiene mensajes sin leer' });
-    expect(bell.querySelector('.notifications-toggle-dot')).not.toBeNull();
+    expect(bell.querySelector('[data-unread-dot]')).not.toBeNull();
     expect(bell).not.toHaveTextContent(/\d/);
   });
 
   it('keeps the bell dot off with nothing unread', () => {
     renderWith(
       unreadValue(),
-      <TopNavigation onOpenOwnershipTransfers={vi.fn()} servers={servers} />,
+      <HeaderActions
+        channels={[]}
+        mentionCount={0}
+        onOpenOwnershipTransfers={vi.fn()}
+        servers={servers}
+      />,
     );
 
     const bell = screen.getByRole('button', { name: 'Notificaciones' });
-    expect(bell.querySelector('.notifications-toggle-dot')).toBeNull();
+    expect(bell.querySelector('[data-unread-dot]')).toBeNull();
   });
 });
 
@@ -251,7 +259,7 @@ describe('ServerRail with a suspended server', () => {
 
     expect(screen.getByRole('link', { name: 'Alpha' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Beta/ })).toBeNull();
-    const suspended = screen.getByText('Beta (suspendido)').closest('.server-button')!;
+    const suspended = screen.getByText('Beta (suspendido)').closest('[data-suspended]')!;
     expect(suspended).toHaveAttribute('aria-disabled', 'true');
     expect(
       within(suspended as HTMLElement).queryByRole('img', { name: 'tiene mensajes sin leer' }),
@@ -271,7 +279,7 @@ describe('ServerRail with a suspended server', () => {
         )}
       />,
     );
-    const suspended = screen.getByText('Beta (suspendido)').closest('.server-button')!;
+    const suspended = screen.getByText('Beta (suspendido)').closest('[data-suspended]')!;
     expect(screen.queryByRole('tooltip')).toBeNull();
 
     fireEvent.mouseEnter(suspended);
@@ -312,21 +320,20 @@ describe('ServerSidebar', () => {
     renderSidebar(['c2'], '/servers/s1');
 
     const random = screen.getByRole('link', { name: /random/ });
-    expect(random).toHaveClass('unread');
+    expect(random).toHaveAttribute('data-unread');
     expect(
       within(random).getByRole('img', { name: 'tiene mensajes sin leer' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'general' })).not.toHaveClass('unread');
+    expect(screen.getByRole('link', { name: 'general' })).not.toHaveAttribute('data-unread');
   });
 
   it('never shows the active channel as unread', () => {
     renderSidebar(['c1', 'c2'], '/servers/s1/channels/c1');
 
     const general = screen.getByRole('link', { name: 'general' });
-    expect(general).toHaveClass('selected');
-    expect(general).not.toHaveClass('unread');
+    expect(general).toHaveAttribute('aria-current', 'page');
     expect(within(general).queryByRole('img')).toBeNull();
-    expect(screen.getByRole('link', { name: /random/ })).toHaveClass('unread');
+    expect(screen.getByRole('link', { name: /random/ })).toHaveAttribute('data-unread');
   });
 });
 
@@ -359,8 +366,8 @@ describe('ServerSidebar mention badges', () => {
     const general = screen.getByRole('link', { name: /general/ });
     const badge = within(general).getByRole('img', { name: '4 menciones' });
     expect(badge).toHaveTextContent('4');
-    expect(badge).toHaveClass('channel-mention-badge');
-    expect(general).toHaveClass('unread');
+    expect(badge).toHaveAttribute('data-mention-badge');
+    expect(general).toHaveAttribute('data-unread');
     expect(
       within(screen.getByRole('link', { name: /random/ })).queryByRole('img', { name: /menci/ }),
     ).toBeNull();
@@ -379,7 +386,8 @@ describe('notifications bell', () => {
   const renderBell = (mentionCount: number) =>
     renderWith(
       unreadValue({ unreadServerIds: new Set(['s1']) }),
-      <TopNavigation
+      <HeaderActions
+        channels={[]}
         mentionCount={mentionCount}
         onOpenOwnershipTransfers={vi.fn()}
         servers={servers}
@@ -486,8 +494,9 @@ describe('notifications panel', () => {
     renderWith(
       value,
       <>
-        <TopNavigation
+        <HeaderActions
           channels={[makeChannel('c1', 'general')]}
+          mentionCount={0}
           onOpenOwnershipTransfers={vi.fn()}
           servers={servers}
         />

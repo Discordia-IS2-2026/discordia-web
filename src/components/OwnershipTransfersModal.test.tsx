@@ -6,7 +6,9 @@ import { ApiError } from '@discordia/core';
 import type { ServerMember, ServerSummary, UserOwnershipTransfer } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
-import { RequestOwnershipTransferModal } from './RequestOwnershipTransferModal';
+import { TransferOwnershipDialog } from '../features/admin/MemberModerationDialogs';
+import { createMockModerationService } from '../services/mock/moderation';
+import { ServicesProvider } from '../services/ServicesProvider';
 
 const mocks = vi.hoisted(() => ({
   listMine: vi.fn(),
@@ -140,30 +142,41 @@ describe('ownership transfer modals', () => {
     expect(onOwnershipChanged).not.toHaveBeenCalled();
   });
 
-  it('keeps request errors in the modal and never reports success', async () => {
+  it('keeps request errors in the dialog and never reports success', async () => {
     const user = userEvent.setup();
-    const onRequested = vi.fn();
-    const onRequest = vi
-      .fn()
-      .mockRejectedValue(new ApiError('another ownership transfer is already pending', 409, null));
+    const onDone = vi.fn();
+    const services = {
+      moderation: createMockModerationService(
+        {},
+        {
+          failNext: {
+            requestOwnershipTransfer: new ApiError(
+              'another ownership transfer is already pending',
+              409,
+              null,
+            ),
+          },
+        },
+      ),
+    };
 
     render(
-      <RequestOwnershipTransferModal
-        onClose={vi.fn()}
-        onRefreshMembers={vi.fn()}
-        onRequest={onRequest}
-        onRequested={onRequested}
-        recipient={recipient}
-        server={server}
-      />,
+      <ServicesProvider services={services}>
+        <TransferOwnershipDialog
+          member={recipient}
+          onClose={vi.fn()}
+          onDone={onDone}
+          server={server}
+        />
+      </ServicesProvider>,
     );
-    const dialog = screen.getByRole('dialog', { name: 'Transferir propiedad' });
-    await user.click(within(dialog).getByRole('button', { name: 'Solicitar transferencia' }));
+    const dialog = screen.getByRole('dialog', { name: /Transferir ownership a/ });
+    await user.click(within(dialog).getByRole('button', { name: 'Enviar solicitud' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Ya hay otra transferencia de propiedad pendiente en este servidor.',
     );
-    expect(onRequested).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
     expect(dialog).toBeVisible();
   });
 });

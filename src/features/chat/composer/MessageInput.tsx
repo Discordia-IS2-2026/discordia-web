@@ -1,0 +1,258 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import type { ClipboardEvent, KeyboardEvent } from 'react';
+
+import {
+  filterMentionCandidates,
+  filterRoleCandidates,
+  isEveryoneMentionQuery,
+} from '@discordia/core';
+import type { MentionCandidate, RoleMentionCandidate } from '@discordia/core';
+
+import { MESSAGE_MAX_LENGTH } from '../messageFormat';
+import { ComposerShell } from './ComposerShell';
+import {
+  buildChip,
+  buildRoleChip,
+  insertTextAtCaret,
+  placeCaretAfter,
+  readActiveMention,
+  serializeEditor,
+} from './editorDom';
+import { MentionAutocomplete } from './MentionAutocomplete';
+import type { MentionSuggestion } from './MentionAutocomplete';
+
+interface MessageInputProps {
+  channelName: string | undefined;
+  disabled?: boolean;
+  disabledReason?: string;
+  disabledPlaceholder?: string;
+  /** Borrador de un envío rechazado: vuelve al principio del campo. */
+  restoredDraft?: { content: string } | null;
+  onSend: (content: string) => Promise<void>;
+  /** A quiénes se puede mencionar con `@` en este canal (miembros del servidor). */
+  mentionCandidates?: MentionCandidate[];
+  /** Roles del servidor que se pueden mencionar con `@` (CA2). */
+  roleCandidates?: RoleMentionCandidate[];
+  /** `true` si el usuario tiene MENTION_EVERYONE (CA3). */
+  canMentionEveryone?: boolean;
+}
+
+/** Composer de canal: menciones como chips, Enter envía y Shift+Enter agrega una línea. */
+export function MessageInput({
+  channelName,
+  disabled = false,
+  disabledReason,
+  disabledPlaceholder,
+  restoredDraft,
+  onSend,
+  mentionCandidates = [],
+  roleCandidates = [],
+  canMentionEveryone = false,
+}: MessageInputProps) {
+  const reasonId = useId();
+  const placeholder =
+    disabled && disabledPlaceholder
+      ? disabledPlaceholder
+      : channelName
+        ? `Mensaje #${channelName}`
+        : 'Escribí un mensaje';
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [mention, setMention] = useState<{ query: string } | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const lastSentRef = useRef<{ content: string; nodes: Node[] } | null>(null);
+  const lastRestoredRef = useRef<typeof restoredDraft>(null);
+
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !restoredDraft || restoredDraft === lastRestoredRef.current) return;
+    lastRestoredRef.current = restoredDraft;
+    const fragment = document.createDocumentFragment();
+    // Si es lo último que se envió, vuelve con sus chips; si no, como texto.
+    if (lastSentRef.current?.content === restoredDraft.content)
+      lastSentRef.current.nodes.forEach((node) => fragment.appendChild(node.cloneNode(true)));
+    else fragment.appendChild(document.createTextNode(restoredDraft.content));
+    if (serializeEditor(editor)) fragment.appendChild(document.createTextNode('\n'));
+    editor.prepend(fragment);
+    setText(serializeEditor(editor));
+    setMention(null);
+    setError(null);
+  }, [restoredDraft]);
+
+  const trimmed = text.trim();
+  const canSend = !disabled && trimmed.length > 0 && trimmed.length <= MESSAGE_MAX_LENGTH;
+  const suggestions: MentionSuggestion[] = mention
+    ? [
+        ...filterMentionCandidates(mentionCandidates, mention.query).map(
+          (candidate): MentionSuggestion => ({ kind: 'user', candidate }),
+        ),
+        ...filterRoleCandidates(roleCandidates, mention.query).map(
+          (candidate): MentionSuggestion => ({ kind: 'role', candidate }),
+        ),
+        ...(canMentionEveryone && isEveryoneMentionQuery(mention.query)
+          ? [{ kind: 'everyone' } as const]
+          : []),
+      ]
+    : [];
+  const isMentionOpen = !disabled && mention !== null && suggestions.length > 0;
+  const highlighted = Math.min(activeIndex, Math.max(0, suggestions.length - 1));
+
+  const sync = () => {
+    const editor = editorRef.current;
+    const active = readActiveMention(editor);
+    setText(serializeEditor(editor));
+    setMention(active ? { query: active.query } : null);
+    setActiveIndex(0);
+  };
+
+  const insertMention = (suggestion: MentionSuggestion) => {
+    const editor = editorRef.current;
+    const active = readActiveMention(editor);
+    if (disabled || !editor || !active) return;
+    const range = document.createRange();
+    range.setStart(active.node, active.start);
+    range.setEnd(active.node, active.end);
+    range.deleteContents();
+    if (suggestion.kind === 'everyone') {
+      // `@everyone` viaja como texto plano: no tiene token de alambre propio.
+      const node = document.createTextNode('@everyone ');
+      range.insertNode(node);
+      placeCaretAfter(node);
+    } else {
+      const chip =
+        suggestion.kind === 'user'
+          ? buildChip(suggestion.candidate)
+          : buildRoleChip(suggestion.candidate);
+      range.insertNode(chip);
+      const space = document.createTextNode(' ');
+      chip.after(space);
+      placeCaretAfter(space);
+    }
+    editor.focus();
+    setText(serializeEditor(editor));
+    setMention(null);
+    setActiveIndex(0);
+  };
+
+  const send = async () => {
+    if (!canSend) return;
+    const editor = editorRef.current;
+    const content = serializeEditor(editor).trim();
+    lastSentRef.current = {
+      content,
+      nodes: Array.from(editor?.childNodes ?? []).map((node) => node.cloneNode(true)),
+    };
+    if (editor) editor.textContent = '';
+    setText('');
+    setMention(null);
+    setError(null);
+    try {
+      await onSend(content);
+    } catch (sendError) {
+      setError(sendError instanceof Error ? sendError.message : 'No se pudo enviar el mensaje.');
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) {
+      event.preventDefault();
+      return;
+    }
+    if (isMentionOpen) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setActiveIndex((current) => (current + step + suggestions.length) % suggestions.length);
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'Tab') {
+        event.preventDefault();
+        insertMention(suggestions[highlighted]);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMention(null);
+        return;
+      }
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (event.shiftKey) {
+        insertTextAtCaret('\n');
+        sync();
+      } else void send();
+    }
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    if (disabled) return;
+    const pasted = event.clipboardData.getData('text/plain');
+    if (pasted) insertTextAtCaret(pasted);
+    sync();
+  };
+
+  const showReasonInFooter = disabled && disabledReason && !disabledPlaceholder;
+
+  return (
+    <ComposerShell
+      canSend={canSend}
+      disabled={disabled}
+      footer={
+        <>
+          {showReasonInFooter && (
+            <span className="mr-auto" id={reasonId} role="status">
+              {disabledReason}
+            </span>
+          )}
+          {error && <span className="mr-auto text-danger-300">{error}</span>}
+          {text.length > MESSAGE_MAX_LENGTH * 0.8 && (
+            <span className={text.length > MESSAGE_MAX_LENGTH ? 'text-danger-300' : undefined}>
+              {text.length}/{MESSAGE_MAX_LENGTH}
+            </span>
+          )}
+        </>
+      }
+      hasText={trimmed.length > 0}
+      locked={disabled && Boolean(disabledPlaceholder)}
+      onInsertEmoji={(emoji) => {
+        insertTextAtCaret(emoji, editorRef.current);
+        sync();
+      }}
+      onSubmit={() => void send()}
+      overlay={
+        isMentionOpen && (
+          <MentionAutocomplete
+            highlighted={highlighted}
+            onPick={insertMention}
+            suggestions={suggestions}
+          />
+        )
+      }
+    >
+      <div
+        aria-describedby={disabled && disabledReason ? reasonId : undefined}
+        aria-disabled={disabled}
+        aria-label={channelName ? `Mensaje para #${channelName}` : 'Mensaje'}
+        aria-multiline="true"
+        aria-placeholder={placeholder}
+        className="max-h-28 min-h-9 overflow-y-auto py-2 text-sm break-words whitespace-pre-wrap text-fg outline-none empty:before:pointer-events-none empty:before:text-fg-faint empty:before:content-[attr(data-placeholder)]"
+        contentEditable={!disabled}
+        data-placeholder={placeholder}
+        onInput={sync}
+        onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
+        ref={editorRef}
+        role="textbox"
+        suppressContentEditableWarning
+      />
+      {disabled && disabledReason && disabledPlaceholder && (
+        <span className="sr-only" id={reasonId}>
+          {disabledReason}
+        </span>
+      )}
+    </ComposerShell>
+  );
+}

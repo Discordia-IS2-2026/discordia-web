@@ -93,7 +93,8 @@ describe('cropImage', () => {
     ]);
   });
 
-  it('falls back to JPEG over a dark background when canvas cannot make WebP', async () => {
+  it('falls back to JPEG over the app surface color when canvas cannot make WebP', async () => {
+    document.documentElement.style.setProperty('--color-surface', '#17181f');
     webpSupported = false;
     const file = await cropImage(
       'blob:photo',
@@ -103,7 +104,7 @@ describe('cropImage', () => {
 
     expect(file.type).toBe('image/jpeg');
     expect(file.name).toBe('server-icon.jpg');
-    expect(canvases[1]!.filled).toBe('#16191f');
+    expect(canvases[1]!.filled).toBe('#17181f');
     expect(canvases[1]!.types).toEqual(['image/jpeg']);
   });
 

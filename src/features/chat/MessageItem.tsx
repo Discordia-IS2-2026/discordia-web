@@ -1,0 +1,251 @@
+import { useEffect, useRef, useState } from 'react';
+
+import { mentionsUser } from '@discordia/core';
+import type { Message, PublicUser } from '@discordia/core';
+
+import { rememberReaction } from '../../components/messaging/recentEmojis';
+import { Avatar } from '../../ui/Avatar';
+import { ConfirmDialog } from '../../ui/ConfirmDialog';
+import { cx } from '../../ui/cx';
+import { MessageContent } from './MessageContent';
+import { MessageEditor } from './MessageEditor';
+import { formatTime } from './messageFormat';
+import { MessageToolbar } from './MessageToolbar';
+import { ReactionChip } from './ReactionChip';
+
+const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
+export interface MessageItemProps {
+  message: Message;
+  currentUserId: string | null;
+  /** Perfil público del autor; si todavía no se resolvió se usa el id corto. */
+  author?: PublicUser;
+  /** Perfiles de los usuarios mencionados en el contenido (id → perfil). */
+  mentionedUsers?: Record<string, PublicUser>;
+  /** Nombres de los roles mencionados (`<@&roleId>`) por id (CA2). */
+  roleNames?: Record<string, string>;
+  reactionDetail: Record<string, string[]>;
+  onEdit: (messageId: string, content: string) => Promise<void>;
+  onRemove: (messageId: string) => Promise<void>;
+  onToggleReaction: (messageId: string, emoji: string) => Promise<void>;
+  onLoadReactions: (messageId: string) => Promise<void>;
+  /** Solo en canales de servidor: reportar el mensaje de otro miembro a los moderadores. */
+  onReport?: (message: Message) => void;
+  /** Canal (avatar y nombre) o burbujas de conversación privada. */
+  variant?: 'channel' | 'bubble';
+  /** Llegó en vivo después de abrir la conversación: entra con animación. */
+  isNew?: boolean;
+}
+
+export function MessageItem({
+  message,
+  currentUserId,
+  author,
+  mentionedUsers = {},
+  roleNames = {},
+  reactionDetail,
+  onEdit,
+  onRemove,
+  onToggleReaction,
+  onLoadReactions,
+  onReport,
+  variant = 'channel',
+  isNew = false,
+}: MessageItemProps) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [reactionsError, setReactionsError] = useState<string | null>(null);
+  const loadedReactions = useRef(false);
+
+  const isOwn = Boolean(currentUserId && message.authorId === currentUserId);
+  const name = isOwn ? 'Tú' : (author?.name ?? message.authorId.slice(0, 8));
+  const mentioned =
+    !message.deleted &&
+    mentionsUser(message.content, message.mentions, message.authorId, currentUserId);
+  const reactions = Object.entries(reactionDetail).filter(([, users]) => users.length > 0);
+  const hasUnloadedReactions = message.reactionsCount > 0 && reactions.length === 0;
+
+  const loadReactions = async () => {
+    setReactionsError(null);
+    try {
+      await onLoadReactions(message.messageId);
+    } catch (error) {
+      setReactionsError(errorMessage(error, 'No se pudieron cargar las reacciones.'));
+    }
+  };
+  // Carga las reacciones sola, sin pedir un "Ver reacciones".
+  useEffect(() => {
+    if (!hasUnloadedReactions || loadedReactions.current) return;
+    loadedReactions.current = true;
+    void loadReactions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasUnloadedReactions, message.messageId]);
+
+  const toggleReaction = (emoji: string) =>
+    void onToggleReaction(message.messageId, emoji).then(
+      () => rememberReaction(emoji),
+      (error: unknown) => setActionError(errorMessage(error, 'No se pudo reaccionar.')),
+    );
+
+  const confirmDelete = async () => {
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await onRemove(message.messageId);
+      setIsConfirmingDelete(false);
+    } catch (error) {
+      setDeleteError(errorMessage(error, 'No se pudo eliminar.'));
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const bubble = variant === 'bubble';
+  const body = (
+    <>
+      {message.deleted ? (
+        <p className="text-sm text-fg-faint italic">Este mensaje fue eliminado.</p>
+      ) : isEditing ? (
+        <MessageEditor
+          initial={message.content}
+          onCancel={() => setIsEditing(false)}
+          onSave={async (content) => {
+            try {
+              await onEdit(message.messageId, content);
+              setIsEditing(false);
+              setActionError(null);
+            } catch (error) {
+              setActionError(errorMessage(error, 'No se pudo editar.'));
+            }
+          }}
+        />
+      ) : (
+        <MessageContent
+          authorId={message.authorId}
+          className={cx('text-[14px] leading-5', !bubble && 'mt-1 text-fg-secondary')}
+          content={message.content}
+          currentUserId={currentUserId}
+          mentionedRoles={message.mentionedRoles}
+          mentions={message.mentions}
+          mentionsEveryone={message.mentionsEveryone}
+          roleNames={roleNames}
+          users={mentionedUsers}
+        />
+      )}
+      {reactions.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {reactions.map(([emoji, users]) => (
+            <ReactionChip
+              count={users.length}
+              emoji={emoji}
+              key={emoji}
+              mine={Boolean(currentUserId && users.includes(currentUserId))}
+              onToggle={() => toggleReaction(emoji)}
+            />
+          ))}
+        </div>
+      )}
+      {reactionsError && (
+        <p className="mt-1 text-xs text-danger-300">
+          {reactionsError}{' '}
+          <button className="underline" onClick={() => void loadReactions()} type="button">
+            Reintentar
+          </button>
+        </p>
+      )}
+      {actionError && <p className="mt-1 text-xs text-danger-300">{actionError}</p>}
+    </>
+  );
+
+  const toolbar = !message.deleted && (
+    <MessageToolbar
+      canEdit={isOwn}
+      canReport={Boolean(onReport && currentUserId && !isOwn)}
+      onDelete={() => {
+        setDeleteError(null);
+        setIsConfirmingDelete(true);
+      }}
+      onEdit={() => setIsEditing(true)}
+      onReact={toggleReaction}
+      onReport={() => onReport?.(message)}
+    />
+  );
+
+  return (
+    <article
+      className={cx(
+        'group relative',
+        isNew && 'animate-message-in',
+        bubble
+          ? cx('flex px-1 py-1', isOwn ? 'justify-end' : 'justify-start')
+          : cx(
+              '-mx-3 flex items-start gap-3 rounded-xl px-3 py-3 hover:bg-white/[0.02]',
+              mentioned && 'bg-warning-500/[0.06] shadow-[inset_2px_0_0_var(--color-warning-400)]',
+            ),
+      )}
+      data-mentioned={mentioned || undefined}
+      data-message-row=""
+    >
+      {bubble ? (
+        <div
+          className={cx(
+            'max-w-[78%] rounded-2xl px-4 py-3',
+            isOwn
+              ? 'rounded-br-md bg-primary-500 text-fg'
+              : 'rounded-bl-md bg-bubble-incoming text-fg-soft',
+            mentioned && 'ring-1 ring-warning-400/40',
+          )}
+        >
+          {body}
+          <p
+            className={cx(
+              'mt-1 text-right text-[9px]',
+              isOwn ? 'text-primary-200' : 'text-fg-faint',
+            )}
+          >
+            {formatTime(message.createdAt)}
+            {message.edited && !message.deleted && ' · editado'}
+          </p>
+        </div>
+      ) : (
+        <>
+          <Avatar
+            className="rounded-avatar-lg shadow-lg"
+            id={message.authorId}
+            name={author?.name ?? message.authorId}
+            src={author?.avatar_url}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm font-bold">{name}</span>
+              <span className="text-[10px] text-fg-faint">{formatTime(message.createdAt)}</span>
+              {message.edited && !message.deleted && (
+                <span className="text-[10px] text-fg-faint">(editado)</span>
+              )}
+            </div>
+            {body}
+          </div>
+        </>
+      )}
+      {toolbar}
+
+      {isConfirmingDelete && (
+        <ConfirmDialog
+          confirmLabel="Eliminar"
+          description="El mensaje va a quedar como eliminado para todos."
+          error={deleteError}
+          icon="x"
+          onClose={() => setIsConfirmingDelete(false)}
+          onConfirm={() => void confirmDelete()}
+          pending={isDeleting}
+          pendingLabel="Eliminando..."
+          title="¿Eliminar este mensaje?"
+        />
+      )}
+    </article>
+  );
+}

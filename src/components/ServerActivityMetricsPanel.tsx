@@ -35,13 +35,15 @@ export function ServerActivityMetricsPanel({ serverId }: { serverId: string }) {
   }, [serverId, period]);
 
   return (
-    <section aria-labelledby="server-activity-title" className="server-activity-panel">
-      <h3 id="server-activity-title">Actividad del servidor</h3>
-      <div aria-label="Período de actividad" className="server-activity-periods" role="group">
+    <section aria-labelledby="server-activity-title" className="space-y-6">
+      <h2 className="text-2xl font-extrabold" id="server-activity-title">Actividad del servidor</h2>
+      <div aria-label="Período de actividad" className="flex flex-wrap gap-2" role="group">
         {PERIODS.map(({ value, label }) => (
           <button
             aria-pressed={period === value}
-            className="secondary-button"
+            className={period === value
+              ? 'rounded-xl bg-primary-500 px-4 py-2 text-sm font-bold text-fg'
+              : 'rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-bold text-fg-subtle hover:text-fg'}
             key={value}
             onClick={() => setPeriod(value)}
             type="button"
@@ -51,15 +53,15 @@ export function ServerActivityMetricsPanel({ serverId }: { serverId: string }) {
         ))}
       </div>
       {loading && <p role="status">Cargando métricas…</p>}
-      {error && <p className="message-error" role="alert">{error}</p>}
+      {error && <p className="text-danger-300" role="alert">{error}</p>}
       {metrics && !loading && !metrics.hasActivity && (
-        <p className="server-activity-empty" role="status">No hubo actividad en este período.</p>
+        <p className="text-fg-subtle" role="status">No hubo actividad en este período.</p>
       )}
       {metrics && !loading && metrics.hasActivity && (
-        <dl className="server-activity-values">
-          <div><dt>Miembros activos</dt><dd>{metrics.activeMembers}</dd></div>
-          <div><dt>Mensajes enviados</dt><dd>{metrics.messagesSent}</dd></div>
-          <div><dt>Nuevos miembros</dt><dd>{metrics.newMembers}</dd></div>
+        <dl className="grid gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><dt className="text-sm text-fg-subtle">Miembros activos</dt><dd className="mt-2 text-2xl font-bold">{metrics.activeMembers}</dd></div>
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><dt className="text-sm text-fg-subtle">Mensajes enviados</dt><dd className="mt-2 text-2xl font-bold">{metrics.messagesSent}</dd></div>
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-4"><dt className="text-sm text-fg-subtle">Nuevos miembros</dt><dd className="mt-2 text-2xl font-bold">{metrics.newMembers}</dd></div>
         </dl>
       )}
       <ServerMemberGrowthChart serverId={serverId} period={period} />

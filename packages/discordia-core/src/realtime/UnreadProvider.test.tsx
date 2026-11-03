@@ -616,6 +616,35 @@ describe('UnreadProvider', () => {
       expect(list).toHaveBeenCalledTimes(1);
     });
 
+    it('report.created and report.resolved reach the listeners without touching unread', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse]);
+      const onReportCreated = vi.fn();
+      const onReportResolved = vi.fn();
+      renderWithMembership({ api, createSocket }, { onReportCreated, onReportResolved });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      const created = { serverId: 's1', reportId: 'r1', targetType: 'MESSAGE', createdAt: at(5) };
+      sockets[0]!.emit('report.created', created);
+      sockets[0]!.emit('report.created', { ...created, targetType: 'CHANNEL' });
+      sockets[0]!.emit('report.created', { ...created, reportId: 7 });
+      const resolved = {
+        serverId: 's1',
+        reportId: 'r1',
+        status: 'DISMISSED',
+        resolvedBy: 'mod',
+        resolvedAt: at(6),
+      };
+      sockets[0]!.emit('report.resolved', resolved);
+      sockets[0]!.emit('report.resolved', { ...resolved, status: 'PENDING' });
+
+      expect(onReportCreated).toHaveBeenCalledTimes(1);
+      expect(onReportCreated).toHaveBeenCalledWith(created);
+      expect(onReportResolved).toHaveBeenCalledTimes(1);
+      expect(onReportResolved).toHaveBeenCalledWith(resolved);
+      expect(text('servers')).toBe('s1');
+      expect(list).toHaveBeenCalledTimes(1);
+    });
+
     it('useServerUpdates keeps a server list current from server.updated', async () => {
       const { api, createSocket, sockets } = setup([{ servers: [] }]);
       const initial: ServerSummary[] = [

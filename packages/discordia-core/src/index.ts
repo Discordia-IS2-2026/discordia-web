@@ -40,6 +40,7 @@ export * from './types/ownershipTransfer';
 export * from './types/profile';
 export * from './types/membershipEvents';
 export * from './types/readState';
+export * from './types/report';
 export * from './types/notificationSettings';
 export * from './types/push';
 export * from './types/server';
@@ -224,6 +225,15 @@ export type { UnreadContextValue } from './realtime/UnreadContext';
 export { useUnread } from './realtime/useUnread';
 export { useMembershipEvents } from './realtime/useMembershipEvents';
 export { applyServerUpdate, serverUpdateFrom, useServerUpdates } from './servers/serverUpdates';
+export {
+  getReportErrorMessage,
+  getReviewErrorMessage,
+  isReportAlreadyPending,
+  useReportNotifications,
+  useServerReports,
+} from './servers/reports';
+export type { ReportNotification, ServerReportsState } from './servers/reports';
+export { MembershipEventsContext } from './realtime/MembershipEventsContext';
 export type {
   MembershipEventListeners,
   MembershipEventsContextValue,

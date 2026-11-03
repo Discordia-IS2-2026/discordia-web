@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { Category, Channel } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
-import { ServerSidebar } from './ServerSidebar';
+import { ChannelSidebar as ServerSidebar } from '../features/layout/sidebar/ChannelSidebar';
 
 const voiceActions = vi.hoisted(() => ({ join: vi.fn() }));
 vi.mock('@discordia/core', async (importOriginal) => ({
@@ -11,7 +11,6 @@ vi.mock('@discordia/core', async (importOriginal) => ({
   useAuth: () => ({ logout: vi.fn() }),
   useVoicePresence: () => ({ presence: {}, isConnected: false }),
 }));
-vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
 // La voz (VoiceProvider / presencia por socket) se prueba en sus propios tests.
 vi.mock('../voice/useVoice', () => ({
   useVoice: () => ({
@@ -74,12 +73,12 @@ describe('sidebar reordering', () => {
   it('places a later channel before the target within its category', async () => {
     const { onMoveChannel, dataTransfer } = setup();
     fireEvent.dragStart(screen.getByRole('link', { name: 'Channel 2' }), { dataTransfer });
-    const row = screen.getByRole('link', { name: 'Channel 0' }).closest('.channel-row')!;
+    const row = screen.getByRole('link', { name: 'Channel 0' }).closest('[data-channel-row]')!;
     vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 40 } as DOMRect);
     const hover = createEvent.dragOver(row, { dataTransfer });
     Object.defineProperty(hover, 'clientY', { value: 105 });
     fireEvent(row, hover);
-    expect(row).toHaveClass('reorder-drop-before');
+    expect(row).toHaveAttribute('data-drop', 'before');
     expect(screen.getByRole('status')).toHaveTextContent('Antes de #Channel 0');
     const drop = createEvent.drop(row, { dataTransfer });
     Object.defineProperty(drop, 'clientY', { value: 105 });
@@ -88,13 +87,13 @@ describe('sidebar reordering', () => {
       expect(onMoveChannel).toHaveBeenCalledWith(channels[2], categories[0]!.id, 0),
     );
     expect(onMoveChannel).toHaveBeenCalledTimes(1);
-    expect(row).not.toHaveClass('reorder-drop-before');
+    expect(row).not.toHaveAttribute('data-drop', 'before');
   });
 
   it('adjusts the insertion position when moving an earlier channel after a later one', async () => {
     const { onMoveChannel, dataTransfer } = setup();
     fireEvent.dragStart(screen.getByRole('link', { name: 'Channel 0' }), { dataTransfer });
-    const row = screen.getByRole('link', { name: 'Channel 2' }).closest('.channel-row')!;
+    const row = screen.getByRole('link', { name: 'Channel 2' }).closest('[data-channel-row]')!;
     vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 40 } as DOMRect);
     const drop = createEvent.drop(row, { dataTransfer });
     Object.defineProperty(drop, 'clientY', { value: 135 });

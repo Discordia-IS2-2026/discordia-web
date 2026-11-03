@@ -18,7 +18,7 @@ import {
   serversApi,
   useServerRoles,
 } from '@discordia/core';
-import { ServerSettingsModal } from '../ServerSettingsModal';
+import { AdminPanelHarness } from '../../test/AdminPanelHarness';
 import { deferred, managementContext, serverRole } from '../../test/roleFixtures';
 import { TestPointerEvent } from '../../test/pointerEvents';
 
@@ -29,10 +29,9 @@ const props = {
   server,
   isOwner: false,
   onClose,
-  onOpenOwnershipTransfers: vi.fn(),
-  initialSection: 'roles' as const,
+  tab: 'roles' as const,
 };
-const open = () => render(<ServerSettingsModal {...props} />);
+const open = () => render(<AdminPanelHarness {...props} />);
 const selectMembers = async () => {
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: /^Miembros/ }));
@@ -142,26 +141,22 @@ it('cancel restores the full current configuration without writing', async () =>
   expect(serversApi.updateRolePermissions).not.toHaveBeenCalled();
 });
 
-it('protects pending edits on role changes, General navigation, Close, Escape and backdrop', async () => {
+// El panel de administración es de pantalla completa: no tiene fondo que cerrar.
+it('protects pending edits on role changes, General navigation, Close and Escape', async () => {
   open();
   const user = await selectMembers();
   await user.click(send());
   vi.mocked(window.confirm).mockReturnValue(false);
   await user.click(screen.getByRole('button', { name: /^Gestores/ }));
   expect(screen.getByRole('heading', { name: 'Miembros' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'General' }));
+  await user.click(screen.getByRole('tab', { name: 'General' }));
   expect(screen.getByRole('heading', { name: 'Miembros' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+  await user.click(screen.getByRole('button', { name: 'Cerrar administración' }));
   fireEvent(screen.getByRole('dialog'), new Event('cancel', { bubbles: true, cancelable: true }));
-  const dialog = screen.getByRole('dialog');
-  const point = { pointerId: 1, button: 0, clientX: -10, clientY: -10 };
-  fireEvent.pointerDown(dialog, point);
-  fireEvent.pointerUp(dialog, point);
-  fireEvent.click(dialog, point);
   expect(onClose).not.toHaveBeenCalled();
-  expect(window.confirm).toHaveBeenCalledTimes(5);
+  expect(window.confirm).toHaveBeenCalledTimes(4);
   vi.mocked(window.confirm).mockReturnValue(true);
-  await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+  await user.click(screen.getByRole('button', { name: 'Cerrar administración' }));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
 
@@ -210,7 +205,7 @@ it('hides creation for a member without capability; empty roles do not break Gen
   open();
   await screen.findByText('No hay roles en este servidor.');
   expect(screen.queryByRole('button', { name: 'Crear rol' })).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole('button', { name: 'General' }));
+  await userEvent.click(screen.getByRole('tab', { name: 'General' }));
   expect(screen.getByRole('heading', { name: 'Menciones a roles' })).toBeVisible();
 });
 
@@ -265,7 +260,7 @@ it('load failures are scoped to Roles and can be retried or left for General', a
   await screen.findByText('No pudimos cargar la administración de roles.');
   await userEvent.click(screen.getByRole('button', { name: 'Reintentar carga de roles' }));
   await screen.findByRole('button', { name: /^Miembros/ });
-  await userEvent.click(screen.getByRole('button', { name: 'General' }));
+  await userEvent.click(screen.getByRole('tab', { name: 'General' }));
   expect(screen.getByRole('heading', { name: 'Menciones a roles' })).toBeVisible();
 });
 
@@ -277,7 +272,7 @@ it('keyboard selection and Escape preserve dialog focus restoration', async () =
         <button type="button" onClick={() => setOpen(true)}>
           Abrir ajustes
         </button>
-        {isOpen && <ServerSettingsModal {...props} onClose={() => setOpen(false)} />}
+        {isOpen && <AdminPanelHarness {...props} onClose={() => setOpen(false)} />}
       </>
     );
   }
@@ -301,7 +296,7 @@ it('in-flight saves block accidental closing and duplicate submissions', async (
   const user = await selectMembers();
   await user.click(send());
   await user.dblClick(screen.getByRole('button', { name: 'Guardar permisos' }));
-  await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+  await user.click(screen.getByRole('button', { name: 'Cerrar administración' }));
   expect(onClose).not.toHaveBeenCalled();
   expect(serversApi.updateRolePermissions).toHaveBeenCalledTimes(1);
   context.roles[2].permissions.push('SEND_MESSAGES');
@@ -366,7 +361,7 @@ it('server changes reset selection and discard delayed old responses', async () 
     .mockResolvedValueOnce(managementContext('server-b'));
   const view = open();
   view.rerender(
-    <ServerSettingsModal {...props} server={{ ...server, id: 'server-b', name: 'Comunidad B' }} />,
+    <AdminPanelHarness {...props} server={{ ...server, id: 'server-b', name: 'Comunidad B' }} />,
   );
   await screen.findByRole('button', { name: /^Miembros/ });
   await act(async () => old.resolve(managementContext()));

@@ -12,15 +12,14 @@ import type {
 } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 
-import { ServerRail } from './ServerRail';
-import { ServerSidebar } from './ServerSidebar';
+import { ServerRail } from '../features/layout/ServerRail';
+import { ChannelSidebar as ServerSidebar } from '../features/layout/sidebar/ChannelSidebar';
 
 vi.mock('@discordia/core', async (importOriginal) => ({
   ...(await importOriginal<typeof CoreNamespace>()),
   useAuth: () => ({ logout: vi.fn() }),
   useVoicePresence: () => ({ presence: {}, isConnected: false }),
 }));
-vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
 vi.mock('../voice/useVoice', () => ({
   useVoice: () => ({
     status: 'idle',
@@ -136,11 +135,11 @@ describe('notification settings menus', () => {
     expect(api.putChannel).toHaveBeenCalledWith('server', 'general', { level: null, muted: true });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     const link = screen.getByRole('link', { name: /general/ });
-    expect(link.className).toBe('channel-item');
+    // Silenciar no atenúa la fila: solo agrega el ícono.
+    expect(link.className).not.toMatch(/opacity|grayscale/);
     const icon = within(link).getByRole('img', { name: 'Silenciado' });
     // Ícono SVG del tema, no el emoji.
     expect(icon.tagName.toLowerCase()).toBe('svg');
-    expect(icon).toHaveClass('channel-muted-icon');
     expect(link).not.toHaveTextContent('🔕');
     expect(screen.getByRole('link', { name: 'random' })).toBeInTheDocument();
 
@@ -260,9 +259,9 @@ describe('notification settings menus', () => {
       expect(screen.getByRole('link', { name })).toBeInTheDocument();
     }
     const railLink = screen.getByRole('link', { name: /^Server/ });
-    expect(railLink.className).toBe('server-button');
+    expect(railLink.className).not.toMatch(/grayscale|opacity-40/);
     const railBadge = within(railLink).getByRole('img', { name: 'Silenciado' });
-    expect(railBadge).toHaveClass('server-muted-badge');
+    expect(railBadge).toHaveAttribute('data-muted-badge');
     expect(railBadge.querySelector('svg')).not.toBeNull();
     expect(railLink).not.toHaveTextContent('🔕');
     expect(

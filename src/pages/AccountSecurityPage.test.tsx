@@ -105,9 +105,10 @@ async function enableUntilCodes(user: ReturnType<typeof userEvent.setup>) {
   return screen.findByRole('heading', { name: 'Guardá tus códigos de recuperación' });
 }
 
+/** Clic en el fondo del <dialog>: fuera de su caja (en jsdom mide 0, así que negativo). */
 function backdropClick() {
-  const backdrop = document.querySelector('.modal-backdrop')!;
-  const point = { pointerId: 1, button: 0, clientX: 2, clientY: 2 };
+  const backdrop = screen.getByRole('dialog');
+  const point = { pointerId: 1, button: 0, clientX: -10, clientY: -10 };
   fireEvent.pointerDown(backdrop, point);
   fireEvent.pointerUp(backdrop, point);
   fireEvent.click(backdrop, point);

@@ -1,0 +1,280 @@
+/*
+ * Lenguaje de movimiento de Discordia, extraído de la pantalla de username
+ * (ChooseUsernamePage). Todo es CSS: duraciones y curvas como tokens, keyframes
+ * como `animate-*` de Tailwind y utilidades para los casos comunes.
+ *
+ * Regla de uso: en zonas de uso constante (chat, sidebar) solo `fast`/`base` y
+ * desplazamientos de pocos px. Lo vistoso (card-in largo, stagger, aurora,
+ * confetti) queda para onboarding, modales y estados vacíos.
+ */
+
+:root {
+  --duration-instant: 120ms;
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-drawer: 220ms;
+  --duration-modal: 300ms;
+  --duration-pop: 350ms;
+  --duration-shake: 360ms;
+  --duration-enter: 600ms;
+  --duration-celebrate: 900ms;
+
+  /* Separación entre elementos de un stagger (palabras del título, filas). */
+  --stagger-step: 90ms;
+  --stagger-step-fast: 40ms;
+}
+
+@theme {
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --ease-pop: cubic-bezier(0.2, 0.9, 0.3, 1.4);
+  --ease-pop-strong: cubic-bezier(0.2, 0.9, 0.3, 1.6);
+  --ease-burst: cubic-bezier(0.1, 0.8, 0.3, 1);
+
+  /* Contenido que entra al cambiar de servidor, canal o DM. */
+  --animate-enter: enter-up var(--duration-fast) var(--ease-standard) both;
+  /* Mensaje nuevo recibido en vivo. */
+  --animate-message-in: message-in 180ms var(--ease-standard) both;
+  /* Modales, confirmaciones, popovers. */
+  --animate-card-in: card-in var(--duration-modal) var(--ease-spring) both;
+  /* Tarjeta de onboarding: la versión larga. */
+  --animate-card-in-slow: card-in-slow var(--duration-enter) var(--ease-spring) both;
+  /* Paneles de pantalla completa (administración del servidor). */
+  --animate-panel-in: panel-in var(--duration-modal) var(--ease-standard) both;
+  --animate-scrim-in: fade var(--duration-base) var(--ease-standard) both;
+  --animate-fade-in: fade 500ms var(--ease-standard) both;
+  --animate-pop: pop var(--duration-pop) var(--ease-pop-strong) both;
+  --animate-pop-slow: pop-rotate 700ms var(--ease-pop) both;
+  --animate-shake: shake var(--duration-shake) ease;
+  --animate-word-in: word-in 520ms var(--ease-spring) both;
+  --animate-ring-pulse: ring-pulse 2.4s ease-out infinite;
+  --animate-drift: drift 18s ease-in-out infinite alternate;
+  --animate-burst: burst 850ms var(--ease-burst) both;
+  --animate-drawer-left: slide-from-left var(--duration-drawer) var(--ease-spring) both;
+  --animate-drawer-right: slide-from-right var(--duration-drawer) var(--ease-spring) both;
+  --animate-toast-in: toast-in var(--duration-modal) var(--ease-spring) both;
+  --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-spin: spinner 700ms linear infinite;
+
+  @keyframes enter-up {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  @keyframes message-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes card-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+    }
+  }
+  @keyframes card-in-slow {
+    from {
+      opacity: 0;
+      transform: translateY(24px) scale(0.96);
+    }
+  }
+  @keyframes panel-in {
+    from {
+      opacity: 0;
+      transform: scale(0.98);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+  }
+  @keyframes pop-rotate {
+    from {
+      opacity: 0;
+      transform: scale(0.4) rotate(-12deg);
+    }
+  }
+  @keyframes shake {
+    20%,
+    60% {
+      transform: translateX(-6px);
+    }
+    40%,
+    80% {
+      transform: translateX(6px);
+    }
+  }
+  @keyframes word-in {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+      filter: blur(4px);
+    }
+  }
+  @keyframes ring-pulse {
+    0% {
+      opacity: 0.9;
+      transform: scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: scale(1.45);
+    }
+  }
+  @keyframes drift {
+    from {
+      transform: translate(0, 0) scale(1);
+    }
+    to {
+      transform: translate(6rem, 4rem) scale(1.15);
+    }
+  }
+  @keyframes burst {
+    from {
+      opacity: 1;
+      transform: rotate(var(--angle)) translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: rotate(var(--angle)) translateY(-90px) scale(0.6) rotate(180deg);
+    }
+  }
+  @keyframes slide-from-left {
+    from {
+      opacity: 0.6;
+      transform: translateX(-24px);
+    }
+  }
+  @keyframes slide-from-right {
+    from {
+      opacity: 0.6;
+      transform: translateX(24px);
+    }
+  }
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+    }
+  }
+  @keyframes pulse {
+    50% {
+      opacity: 0.5;
+    }
+  }
+  @keyframes spinner {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}
+
+/* Retraso escalonado: el elemento define `--i` (su índice) en el style. */
+@utility stagger {
+  animation-delay: calc(var(--stagger-delay, 0ms) + var(--i, 0) * var(--stagger-step));
+}
+@utility stagger-fast {
+  animation-delay: calc(var(--stagger-delay, 0ms) + var(--i, 0) * var(--stagger-step-fast));
+}
+
+/* Animación de salida: los componentes ponen data-closing mientras se van. */
+@utility closing-fade {
+  &[data-closing] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    transition:
+      opacity var(--duration-base) var(--ease-standard),
+      transform var(--duration-base) var(--ease-standard);
+  }
+}
+
+/*
+ * Campo con los estados de la pantalla de username: foco indigo con anillo,
+ * válido en verde, error en rojo con sacudida. `field-compact` es la versión
+ * para zonas de uso constante (composer, búsqueda).
+ */
+@utility field {
+  border: 2px solid rgb(255 255 255 / 10%);
+  border-radius: var(--radius-xl);
+  transition:
+    border-color var(--duration-base) ease,
+    box-shadow var(--duration-base) ease;
+
+  &:focus-within {
+    border-color: var(--color-primary-500);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary-500) 22%, transparent);
+  }
+  &[data-state='valid'] {
+    border-color: var(--color-success-500);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-success-500) 18%, transparent);
+  }
+  &[data-state='invalid'] {
+    border-color: var(--color-danger-500);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-danger-500) 18%, transparent);
+    animation: var(--animate-shake);
+  }
+}
+@utility field-compact {
+  border: 1px solid rgb(255 255 255 / 5%);
+  transition:
+    border-color var(--duration-base) ease,
+    box-shadow var(--duration-base) ease;
+
+  &:focus-within {
+    border-color: color-mix(in oklab, var(--color-primary-400) 60%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary-500) 15%, transparent);
+  }
+  &[data-state='invalid'] {
+    border-color: var(--color-danger-500);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-danger-500) 15%, transparent);
+    animation: var(--animate-shake);
+  }
+}
+
+/* Botón con el gradiente, el brillo y la pulsación del onboarding. */
+@utility button-cta {
+  background-size: 160% 160%;
+  transition:
+    transform var(--duration-fast) ease,
+    box-shadow var(--duration-base) ease,
+    background-position 400ms ease;
+
+  &:not(:disabled):hover {
+    background-position: 100% 100%;
+    box-shadow: 0 0.6rem 1.6rem color-mix(in oklab, var(--color-primary-500) 35%, transparent);
+    transform: translateY(-1px);
+  }
+  &:not(:disabled):active {
+    transform: translateY(1px) scale(0.99);
+  }
+}
+
+/* Pulsación sutil para botones de uso constante. */
+@utility press {
+  transition: transform var(--duration-instant) var(--ease-standard);
+
+  &:not(:disabled):active {
+    transform: scale(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+  }
+}

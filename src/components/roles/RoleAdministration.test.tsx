@@ -10,7 +10,7 @@ import {
   useServerRoles,
 } from '@discordia/core';
 import { renderHook } from '@testing-library/react';
-import { ServerSettingsModal } from '../ServerSettingsModal';
+import { AdminPanelHarness } from '../../test/AdminPanelHarness';
 import { deferred, hierarchyContext, managementContext } from '../../test/roleFixtures';
 
 let context = managementContext();
@@ -23,12 +23,11 @@ const page = (id = 'u1') => ({
 });
 const open = () =>
   render(
-    <ServerSettingsModal
+    <AdminPanelHarness
       server={server}
       isOwner={context.actor.isOwner}
       onClose={onClose}
-      onOpenOwnershipTransfers={vi.fn()}
-      initialSection="roles"
+      tab="roles"
     />,
   );
 const select = async (name = 'Miembros') => {

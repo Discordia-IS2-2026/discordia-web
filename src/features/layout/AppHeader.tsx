@@ -188,7 +188,7 @@ export function HeaderActions({
         label="Transferencias pendientes"
         onClick={onOpenOwnershipTransfers}
       />
-      <div className="relative" ref={containerRef}>
+      <div className="relative flex" ref={containerRef}>
         <button
           aria-controls={NOTIFICATIONS_PANEL_ID}
           aria-expanded={isOpen}

@@ -1,5 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from 'react';
 
 import type { CallParticipant, ScreenShare } from '../../voice/VoiceContext';
 import { useVoice } from '../../voice/useVoice';
@@ -20,8 +24,9 @@ import { useFullscreen } from './useFullscreen';
 
 /**
  * Sala de voz en pantalla completa, como el "stage" de Discord: la pantalla compartida
- * grande a la izquierda y la gente en una columna al costado. Sin pantallas compartidas se
- * ve solo la cuadricula de camaras/avatares.
+ * grande arriba y la gente en una fila debajo, separadas por una barra que se puede
+ * arrastrar para darle mas espacio a una u otra. Sin pantallas compartidas se ve solo la
+ * cuadricula de camaras/avatares.
  *
  * La cuadricula NUNCA scrollea y todas las tarjetas miden lo mismo: el tamano se calcula a
  * partir de cuanta gente hay y del area disponible. Cuando no entran, se pagina con flechitas.
@@ -141,19 +146,15 @@ export function VoiceRoom() {
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:gap-4 sm:p-4 lg:p-5">
         {currentShare ? (
-          <>
-            <ScreenSharePanel
-              onSelect={setSelectedShare}
-              share={currentShare}
-              visibleShares={visibleShares}
-            />
-            <ParticipantRail
-              liveMuted={voice.liveMuted}
-              pageSize={isDesktop ? 5 : 3}
-              participants={participants}
-              speaking={voice.speaking}
-            />
-          </>
+          <ScreenShareLayout
+            liveMuted={voice.liveMuted}
+            onSelect={setSelectedShare}
+            pageSize={isDesktop ? 5 : 3}
+            participants={participants}
+            share={currentShare}
+            speaking={voice.speaking}
+            visibleShares={visibleShares}
+          />
         ) : (
           <ParticipantGrid
             liveMuted={voice.liveMuted}
@@ -321,55 +322,168 @@ function ParticipantGrid({ participants, speaking, liveMuted, pageSize }: Partic
   );
 }
 
-interface ParticipantRailProps {
+interface ScreenShareLayoutProps {
+  share: ScreenShare;
+  visibleShares: ScreenShare[];
+  onSelect: (identity: string) => void;
   participants: CallParticipant[];
   speaking: Record<string, boolean>;
   liveMuted: Record<string, boolean>;
   pageSize: number;
 }
 
-/** Columna lateral cuando hay una pantalla compartida: la gente, sin scroll. */
-function ParticipantRail({ participants, speaking, liveMuted, pageSize }: ParticipantRailProps) {
-  const paged = usePagedList(participants, pageSize);
-  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+/**
+ * Pantalla compartida arriba y participantes abajo, separados por una barra que se puede
+ * arrastrar (o mover con las flechas del teclado) para darle mas espacio al video o a la fila.
+ */
+function ScreenShareLayout({
+  share,
+  visibleShares,
+  onSelect,
+  participants,
+  speaking,
+  liveMuted,
+  pageSize,
+}: ScreenShareLayoutProps) {
   const { ref: areaRef, size } = useMeasuredArea();
-  // La altura se calcula con la cantidad de filas de la primera pagina: todas las paginas
+  const [requestedRailHeight, setRequestedRailHeight] = useState(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768
+      ? MOBILE_RAIL_HEIGHT
+      : DEFAULT_RAIL_HEIGHT,
+  );
+  const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
+
+  const fallbackHeight =
+    typeof window === 'undefined' ? 600 : Math.max(320, window.innerHeight * 0.6);
+  const availableHeight = size.height || fallbackHeight;
+  const maxRailHeight = Math.max(
+    MIN_RAIL_HEIGHT,
+    Math.floor(availableHeight - MIN_VIDEO_HEIGHT - RESIZER_HEIGHT),
+  );
+  const railHeight = Math.min(maxRailHeight, Math.max(MIN_RAIL_HEIGHT, requestedRailHeight));
+
+  const resize = (value: number) =>
+    setRequestedRailHeight(Math.min(maxRailHeight, Math.max(MIN_RAIL_HEIGHT, value)));
+
+  const startDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    dragRef.current = { startY: event.clientY, startHeight: railHeight };
+  };
+
+  const drag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    // Arrastrar hacia arriba agranda la fila de participantes (y achica el video).
+    const delta = dragRef.current.startY - event.clientY;
+    resize(dragRef.current.startHeight + delta);
+  };
+
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+  };
+
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      resize(railHeight + RESIZE_STEP);
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      resize(railHeight - RESIZE_STEP);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      resize(MIN_RAIL_HEIGHT);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      resize(maxRailHeight);
+    }
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" ref={areaRef}>
+      <ScreenSharePanel onSelect={onSelect} share={share} visibleShares={visibleShares} />
+      <div
+        aria-label="Ajustar el tamaño de la pantalla compartida"
+        aria-orientation="horizontal"
+        aria-valuemax={maxRailHeight}
+        aria-valuemin={MIN_RAIL_HEIGHT}
+        aria-valuenow={railHeight}
+        className="group flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center focus-visible:outline-none"
+        onKeyDown={onKeyDown}
+        onPointerCancel={endDrag}
+        onPointerDown={startDrag}
+        onPointerMove={drag}
+        onPointerUp={endDrag}
+        role="separator"
+        tabIndex={0}
+        title="Arrastrá para cambiar el tamaño del video"
+      >
+        <span className="h-1 w-16 rounded-full bg-white/15 transition-colors group-hover:bg-white/40 group-focus-visible:bg-primary-300" />
+      </div>
+      <ParticipantRail
+        height={railHeight}
+        liveMuted={liveMuted}
+        pageSize={pageSize}
+        participants={participants}
+        speaking={speaking}
+      />
+    </div>
+  );
+}
+
+interface ParticipantRailProps {
+  participants: CallParticipant[];
+  speaking: Record<string, boolean>;
+  liveMuted: Record<string, boolean>;
+  pageSize: number;
+  height: number;
+}
+
+/** Fila horizontal debajo de la pantalla compartida: la gente, sin scroll. */
+function ParticipantRail({
+  participants,
+  speaking,
+  liveMuted,
+  pageSize,
+  height,
+}: ParticipantRailProps) {
+  const paged = usePagedList(participants, pageSize);
+  const { ref: areaRef, size } = useMeasuredArea();
+  // El ancho se calcula con la cantidad de tarjetas de la primera pagina: todas las paginas
   // mantienen el mismo tamano, incluso si la ultima queda con una sola persona.
-  const rows = Math.max(1, Math.min(pageSize, participants.length));
-  const tileHeight = fitRailTile(size, rows);
+  const columns = Math.max(1, Math.min(pageSize, participants.length));
+  const tileWidth = fitRailTile(size, columns);
+  const tileHeight = Math.max(48, Math.floor(tileWidth / TILE_ASPECT));
 
   return (
     <aside
       aria-label="Participantes de la sala"
-      className="flex h-24 min-h-0 w-full shrink-0 flex-row items-stretch gap-2 lg:h-auto lg:w-[300px] lg:flex-col"
+      className="flex w-full shrink-0 flex-col gap-1.5"
+      style={{ height: `${height}px` }}
     >
-      <div className="flex shrink-0 flex-col items-center justify-center gap-1 lg:flex-row lg:justify-between">
-        <h3 className="hidden text-[11px] font-bold tracking-wide text-fg-muted uppercase lg:block">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[11px] font-bold tracking-wide text-fg-muted uppercase">
           Participantes
         </h3>
         <RoomPager
-          direction="vertical"
           label="Páginas de participantes"
           onChange={paged.goTo}
           page={paged.page}
           pageCount={paged.pageCount}
         />
       </div>
-      <div
-        className="flex min-h-0 min-w-0 flex-1 gap-2 lg:flex-col lg:justify-center"
-        ref={areaRef}
-      >
+      <div className="flex min-h-0 w-full flex-1 items-center justify-center gap-2" ref={areaRef}>
         {paged.visible.map((participant) => {
           const muted = liveMuted[participant.identity] === true;
           return (
             <RoomParticipantTile
-              className="min-h-0 flex-1"
               compact
               key={participant.identity}
               muted={muted}
               participant={participant}
               speaking={!muted && speaking[participant.identity] === true}
-              style={isDesktop ? { height: `${tileHeight}px`, flex: '0 0 auto' } : undefined}
+              style={{ width: `${tileWidth}px`, height: `${tileHeight}px`, flex: '0 0 auto' }}
             />
           );
         })}
@@ -520,6 +634,16 @@ interface AreaSize {
 const TILE_ASPECT = 16 / 9;
 const GRID_GAP = 12;
 const RAIL_GAP = 8;
+/** La fila de abajo no estira las tarjetas sin limite en pantallas anchas. */
+const RAIL_MAX_TILE_WIDTH = 320;
+
+/** Alto inicial de la fila de participantes y limites al redimensionar la pantalla compartida. */
+const DEFAULT_RAIL_HEIGHT = 176;
+const MOBILE_RAIL_HEIGHT = 96;
+const MIN_RAIL_HEIGHT = 96;
+const MIN_VIDEO_HEIGHT = 180;
+const RESIZER_HEIGHT = 12;
+const RESIZE_STEP = 24;
 
 /** Ancho maximo de cada tarjeta segun cuanta gente hay: no se estiran en pantallas grandes. */
 const MAX_TILE_WIDTH: Record<number, number> = {
@@ -588,16 +712,16 @@ function fitGridTile(
   return { width, height: Math.floor(width / TILE_ASPECT) };
 }
 
-/** Alto fijo de las tarjetas de la columna lateral, con el mismo criterio que la grilla. */
-function fitRailTile(size: AreaSize, rows: number): number {
-  const fallbackWidth = 300;
-  const fallbackHeight =
-    typeof window === 'undefined' ? 600 : Math.max(320, window.innerHeight * 0.6);
+/** Ancho fijo de cada tarjeta de la fila (pantalla compartida), con el mismo criterio que la grilla. */
+function fitRailTile(size: AreaSize, columns: number): number {
+  const fallbackWidth =
+    typeof window === 'undefined' ? 1024 : Math.max(320, window.innerWidth - 80);
+  const fallbackHeight = 180;
   const availableWidth = size.width || fallbackWidth;
   const availableHeight = size.height || fallbackHeight;
-  const byWidth = availableWidth / TILE_ASPECT;
-  const byRows = (availableHeight - (rows - 1) * RAIL_GAP) / rows;
-  return Math.max(72, Math.floor(Math.min(200, byWidth, byRows)));
+  const byWidth = (availableWidth - (columns - 1) * RAIL_GAP) / columns;
+  const byHeight = availableHeight * TILE_ASPECT;
+  return Math.max(88, Math.floor(Math.min(RAIL_MAX_TILE_WIDTH, byWidth, byHeight)));
 }
 
 interface RoomPagerProps {
@@ -605,12 +729,10 @@ interface RoomPagerProps {
   pageCount: number;
   onChange: (page: number) => void;
   label: string;
-  direction?: 'horizontal' | 'vertical';
 }
 
-function RoomPager({ page, pageCount, onChange, label, direction = 'horizontal' }: RoomPagerProps) {
+function RoomPager({ page, pageCount, onChange, label }: RoomPagerProps) {
   if (pageCount <= 1) return null;
-  const vertical = direction === 'vertical';
 
   return (
     <div
@@ -619,25 +741,25 @@ function RoomPager({ page, pageCount, onChange, label, direction = 'horizontal' 
       role="group"
     >
       <button
-        aria-label={vertical ? 'Participantes anteriores' : 'Página anterior'}
+        aria-label="Página anterior"
         className={pagerButton}
         disabled={page === 0}
         onClick={() => onChange(page - 1)}
         type="button"
       >
-        <ChevronIcon direction={vertical ? 'up' : 'left'} />
+        <ChevronIcon direction="left" />
       </button>
       <span className="min-w-8 text-center text-[10px] font-semibold text-fg-muted tabular-nums">
         {page + 1}/{pageCount}
       </span>
       <button
-        aria-label={vertical ? 'Participantes siguientes' : 'Página siguiente'}
+        aria-label="Página siguiente"
         className={pagerButton}
         disabled={page === pageCount - 1}
         onClick={() => onChange(page + 1)}
         type="button"
       >
-        <ChevronIcon direction={vertical ? 'down' : 'right'} />
+        <ChevronIcon direction="right" />
       </button>
     </div>
   );

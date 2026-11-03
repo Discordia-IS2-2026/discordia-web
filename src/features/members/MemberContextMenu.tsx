@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
 import type { ServerMember, ServerSummary } from '@discordia/core';
@@ -39,6 +39,13 @@ export function MemberContextMenu({
 }: MemberContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const actions = memberActions(member, server, currentUserId, handlers);
+  const [left, setLeft] = useState(x);
+
+  // No dejar que el menú se salga por la derecha cuando se abre cerca del borde.
+  useLayoutEffect(() => {
+    const width = menuRef.current?.getBoundingClientRect().width ?? 0;
+    setLeft(Math.max(8, Math.min(x, window.innerWidth - width - 8)));
+  }, [x]);
 
   useEffect(() => {
     const menu = menuRef.current;
@@ -92,10 +99,7 @@ export function MemberContextMenu({
 
   const item = (label: string, action: () => void, danger = false): ReactNode => (
     <button
-      className={cx(
-        'w-full rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-white/5 focus-visible:bg-white/5 focus-visible:outline-none',
-        danger ? 'text-danger-400' : 'text-fg-secondary',
-      )}
+      className={cx(danger && 'text-danger-400')}
       data-primary-action=""
       onClick={() => {
         onClose();
@@ -111,11 +115,11 @@ export function MemberContextMenu({
   return (
     <div
       aria-label={`Acciones para ${memberName ?? member.userId}`}
-      className="fixed z-50 w-[196px] animate-card-in overflow-y-auto rounded-xl border border-white/10 bg-surface-raised p-1 shadow-2xl"
+      className="member-context-menu fixed z-50 animate-card-in overflow-y-auto"
       onKeyDown={navigate}
       ref={menuRef}
       role="menu"
-      style={{ left: x, top: y, maxHeight: `calc(100dvh - ${y + 8}px)` }}
+      style={{ left, top: y, maxHeight: `calc(100dvh - ${y + 8}px)` }}
       tabIndex={-1}
     >
       {actions.canViewProfile && item('Ver perfil', () => handlers.onOpenProfile?.(member))}

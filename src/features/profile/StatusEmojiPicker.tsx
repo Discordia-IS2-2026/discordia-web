@@ -18,7 +18,11 @@ interface StatusEmojiPickerProps {
 /** Selector de emoji para el estado personalizado, en un modal centrado. */
 export function StatusEmojiPicker({ onSelect, onClose }: StatusEmojiPickerProps) {
   return (
-    <Modal className="w-auto max-w-none p-3" label="Elegir emoji para el estado" onClose={onClose}>
+    <Modal
+      className="w-fit max-w-[calc(100vw_-_2rem)] p-3"
+      label="Elegir emoji para el estado"
+      onClose={onClose}
+    >
       <div className="mb-2 flex items-center justify-between gap-4 px-1">
         <span className="text-sm font-bold">Elegí un emoji para tu estado</span>
         <IconButton icon="x" label="Cerrar selector de emoji" onClick={onClose} variant="soft" />

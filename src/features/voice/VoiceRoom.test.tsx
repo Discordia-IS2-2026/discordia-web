@@ -170,7 +170,7 @@ describe('VoiceRoom', () => {
     expect(container.querySelectorAll('figure')).toHaveLength(9);
   });
 
-  it('con pantalla compartida muestra el video grande y la gente al costado', () => {
+  it('con pantalla compartida muestra el video grande y la gente abajo en una fila', () => {
     const betoShare = share('beto');
     voice.value = connected({
       callParticipants: [person('me', { isLocal: true }), person('beto')],
@@ -182,6 +182,51 @@ describe('VoiceRoom', () => {
     expect(betoShare.track.attach).toHaveBeenCalledWith(video);
     const rail = screen.getByRole('complementary', { name: 'Participantes de la sala' });
     expect(rail.querySelectorAll('figure')).toHaveLength(2);
+  });
+
+  it('con pantalla compartida y mucha gente pagina la fila con flechitas', async () => {
+    const people = Array.from({ length: 6 }, (_, index) =>
+      person(`p${index}`, { isLocal: index === 0 }),
+    );
+    voice.value = connected({ callParticipants: people, screenShares: [share('beto')] });
+    render(<VoiceRoom />);
+
+    const rail = screen.getByRole('complementary', { name: 'Participantes de la sala' });
+    expect(rail.querySelectorAll('figure')).toHaveLength(5);
+    expect(rail).toHaveTextContent('1/2');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Página siguiente' }));
+    expect(rail.querySelectorAll('figure')).toHaveLength(1);
+    expect(rail).toHaveTextContent('2/2');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Página anterior' }));
+    expect(rail.querySelectorAll('figure')).toHaveLength(5);
+  });
+
+  it('separa la pantalla de la fila con una barra que redimensiona el video', () => {
+    voice.value = connected({
+      callParticipants: [person('me', { isLocal: true }), person('beto')],
+      screenShares: [share('beto')],
+    });
+    render(<VoiceRoom />);
+
+    const rail = screen.getByRole('complementary', { name: 'Participantes de la sala' });
+    const before = Number.parseFloat(rail.style.height);
+    const separator = screen.getByRole('separator', {
+      name: 'Ajustar el tamaño de la pantalla compartida',
+    });
+
+    // Arriba/abajo cambian el alto de la fila (y por lo tanto el del video).
+    fireEvent.keyDown(separator, { key: 'ArrowUp' });
+    expect(Number.parseFloat(rail.style.height)).toBe(before + 24);
+    fireEvent.keyDown(separator, { key: 'ArrowDown' });
+    expect(Number.parseFloat(rail.style.height)).toBe(before);
+
+    // Home/End van a los extremos permitidos.
+    fireEvent.keyDown(separator, { key: 'Home' });
+    expect(Number.parseFloat(rail.style.height)).toBe(96);
+    fireEvent.keyDown(separator, { key: 'End' });
+    expect(Number.parseFloat(rail.style.height)).toBeGreaterThan(before);
   });
 
   it('con varias pantallas deja elegir cual mirar', async () => {

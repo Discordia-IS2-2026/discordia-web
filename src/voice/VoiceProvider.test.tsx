@@ -89,7 +89,8 @@ const lk = vi.hoisted(() => {
       }),
       getTrackPublication: (source: string) => {
         if (source === 'screen_share' && fake.screen) return { videoTrack: fake.screen };
-        if (source === 'camera' && fake.camera) return { videoTrack: fake.camera, isMuted: fake.cameraMuted };
+        if (source === 'camera' && fake.camera)
+          return { videoTrack: fake.camera, isMuted: fake.cameraMuted };
         return undefined;
       },
     };
@@ -179,7 +180,9 @@ describe('VoiceProvider — unirse (SCRUM-21)', () => {
   });
 
   it('CA2: sin permiso (403) NO abre ninguna conexión y muestra el motivo', async () => {
-    voiceApi.join.mockRejectedValue(new ApiError('No tienes permiso para conectarte a este canal de voz', 403, null));
+    voiceApi.join.mockRejectedValue(
+      new ApiError('No tienes permiso para conectarte a este canal de voz', 403, null),
+    );
     const { result } = setup();
 
     await act(() => result.current.join(A));
@@ -220,7 +223,10 @@ describe('VoiceProvider — unirse (SCRUM-21)', () => {
     await act(() => result.current.join(A));
 
     expect(lk.instances).toHaveLength(0);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('paso: permiso'), expect.any(ApiError));
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining('paso: permiso'),
+      expect.any(ApiError),
+    );
     log.mockRestore();
   });
 
@@ -399,7 +405,9 @@ describe('VoiceProvider — compartir pantalla', () => {
 
     await act(() => result.current.toggleScreenShare());
 
-    expect(lk.instances[0].localParticipant.setScreenShareEnabled).toHaveBeenLastCalledWith(false, { audio: true });
+    expect(lk.instances[0].localParticipant.setScreenShareEnabled).toHaveBeenLastCalledWith(false, {
+      audio: true,
+    });
     expect(result.current.isSharingScreen).toBe(false);
     expect(result.current.screenShares).toEqual([]);
   });
@@ -464,7 +472,9 @@ describe('VoiceProvider — compartir pantalla', () => {
   it('cerrar el selector sin elegir nada no muestra error ni corta la llamada', async () => {
     const { result } = setup();
     await act(() => result.current.join(A));
-    lk.behavior.screenFails = Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' });
+    lk.behavior.screenFails = Object.assign(new Error('Permission denied'), {
+      name: 'NotAllowedError',
+    });
 
     await act(() => result.current.toggleScreenShare());
 
@@ -477,7 +487,9 @@ describe('VoiceProvider — compartir pantalla', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { result } = setup();
     await act(() => result.current.join(A));
-    lk.behavior.screenFails = Object.assign(new Error('Permission denied by system'), { name: 'NotAllowedError' });
+    lk.behavior.screenFails = Object.assign(new Error('Permission denied by system'), {
+      name: 'NotAllowedError',
+    });
 
     await act(() => result.current.toggleScreenShare());
 
@@ -621,7 +633,9 @@ describe('VoiceProvider — camara', () => {
     await act(() => result.current.toggleCamera());
 
     expect(result.current.cameraShares).toEqual([]);
-    expect(result.current.callParticipants).toEqual([expect.objectContaining({ identity: 'me', camera: null })]);
+    expect(result.current.callParticipants).toEqual([
+      expect.objectContaining({ identity: 'me', camera: null }),
+    ]);
   });
 
   it('la cuadricula incluye a toda la llamada: con camara encendida o con su avatar', async () => {
@@ -638,7 +652,11 @@ describe('VoiceProvider — camara', () => {
 
     expect(result.current.callParticipants).toEqual([
       expect.objectContaining({ identity: 'me', isLocal: true, camera: null }),
-      expect.objectContaining({ identity: 'beto', avatarUrl: 'http://x/beto.png', camera: expect.any(Object) }),
+      expect.objectContaining({
+        identity: 'beto',
+        avatarUrl: 'http://x/beto.png',
+        camera: expect.any(Object),
+      }),
       expect.objectContaining({ identity: 'ana', avatarUrl: null, camera: null }),
     ]);
   });
@@ -647,7 +665,9 @@ describe('VoiceProvider — camara', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { result } = setup();
     await act(() => result.current.join(A));
-    lk.behavior.cameraFails = Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' });
+    lk.behavior.cameraFails = Object.assign(new Error('Permission denied'), {
+      name: 'NotAllowedError',
+    });
 
     await act(() => result.current.toggleCamera());
 
@@ -672,6 +692,67 @@ describe('VoiceProvider — camara', () => {
     const { result } = setup();
     await act(() => result.current.toggleCamera());
     expect(result.current.isCameraOn).toBe(false);
+  });
+});
+
+describe('VoiceProvider — sala de voz', () => {
+  it('se abre sola al empezar a compartir pantalla y no se abre si el selector se cancela', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    expect(result.current.isRoomOpen).toBe(false);
+
+    await act(() => result.current.toggleScreenShare());
+    expect(result.current.isRoomOpen).toBe(true);
+
+    await act(() => result.current.leave());
+    expect(result.current.isRoomOpen).toBe(false);
+
+    lk.behavior.screenFails = Object.assign(new Error('Permission denied'), {
+      name: 'NotAllowedError',
+    });
+    await act(() => result.current.join(A));
+    await act(() => result.current.toggleScreenShare());
+    expect(result.current.isRoomOpen).toBe(false);
+  });
+
+  it('se abre sola al encender la camara', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    expect(result.current.isRoomOpen).toBe(false);
+
+    await act(() => result.current.toggleCamera());
+
+    expect(result.current.isCameraOn).toBe(true);
+    expect(result.current.isRoomOpen).toBe(true);
+  });
+
+  it('ver una pantalla desde la lista abre la sala', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    beto.screen = lk.videoTrack('pantalla-beto');
+    room.remoteParticipants.set('beto', beto);
+    await act(async () => room.emit('trackSubscribed', { kind: 'video' }, {}, beto));
+
+    act(() => result.current.watchScreenShare('beto'));
+    expect(result.current.isRoomOpen).toBe(true);
+  });
+
+  it('cerrar la sala no corta la llamada; se puede volver a abrir', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+
+    act(() => result.current.openRoom());
+    expect(result.current.isRoomOpen).toBe(true);
+
+    act(() => result.current.closeRoom());
+    expect(result.current.isRoomOpen).toBe(false);
+    expect(result.current.status).toBe('connected');
+    expect(result.current.activeChannel).toEqual(A);
+
+    act(() => result.current.openRoom());
+    expect(result.current.isRoomOpen).toBe(true);
   });
 });
 

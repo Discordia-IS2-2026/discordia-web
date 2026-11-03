@@ -64,8 +64,8 @@ import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { ReportModal } from './ReportModal';
 import { ReportToaster } from './ReportToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
-import { CameraGrid } from '../features/voice/CameraGrid';
 import { ScreenShareStage } from '../features/voice/ScreenShareStage';
+import { VoiceRoom } from '../features/voice/VoiceRoom';
 import { VoiceProvider } from '../voice/VoiceProvider';
 
 /** Desde este ancho los miembros van fijos a la derecha (xl del prototipo). */
@@ -447,7 +447,6 @@ function AppShellContent() {
             />
           )}
           <main className="relative flex min-h-0 flex-1 flex-col">
-            <CameraGrid />
             <RecoveryCodeNotice />
             <Outlet context={shellContext} />
             {/* Móvil: voz conectada flotando sobre el composer (el sidebar está oculto). */}
@@ -459,6 +458,8 @@ function AppShellContent() {
 
         {/* Flotante y fuera de <main>: se sigue viendo al navegar entre canales. */}
         <ScreenShareStage />
+        {/* Sala completa (pantalla compartida + cuadricula): tapa la app, no corta la llamada. */}
+        <VoiceRoom />
 
         {isSearching && (
           <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />

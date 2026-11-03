@@ -3387,9 +3387,6 @@ code {
 
 /* Perfil público de otro usuario (CA1): modal de solo lectura. */
 
-/* Cuadricula de video del canal de voz (CameraGrid), como en Discord. */
-/* Ancla de altura 0: queda arriba del chat sin ocupar espacio (no empuja mensajes ni el campo de escribir). */
-
 /* Seguridad de la cuenta (/settings/security): verificación en dos pasos. */
 .security-card {
   display: grid;

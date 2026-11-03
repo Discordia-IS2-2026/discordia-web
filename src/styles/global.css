@@ -3564,6 +3564,13 @@ code {
   justify-content: center;
 }
 
+/* El botón personalizado ("Continuar como…") es un iframe de Google con esquema
+   claro. Con `color-scheme: dark` en la página el navegador le pinta un fondo
+   blanco opaco; igualando el esquema queda transparente sobre la card. */
+.google-signin-button iframe {
+  color-scheme: light;
+}
+
 .google-signin-placeholder {
   position: absolute;
   inset: 2px 0;

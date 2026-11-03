@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs><clipPath id="a"><path d="M12,50 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0"/></clipPath></defs>
+  <rect width="120" height="120" rx="26" fill="#171A20"/>
+  <g transform="translate(8.4 7.54) scale(0.86)">
+    <path fill="#696CF2" d="M22 70 L10 98 L40 81 Z"/><path fill="#696CF2" d="M12,50 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0"/>
+    <path fill="#ACAEFA" d="M98 90 L110 112 L80 100 Z"/><path fill="#ACAEFA" d="M42,70 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0"/>
+    <path fill="#58CF99" d="M42,70 a34,34 0 1,0 68,0 a34,34 0 1,0 -68,0" clip-path="url(#a)"/>
+  </g>
+</svg>

@@ -2650,8 +2650,6 @@ code {
   padding: 0 10px 12px;
 }
 
-/* El fondo del encabezado pegajoso llega hasta el borde del área con scroll
-   para que los emojis no asomen por encima de la categoría. */
 .emoji-picker-heading {
   position: sticky;
   top: 0;

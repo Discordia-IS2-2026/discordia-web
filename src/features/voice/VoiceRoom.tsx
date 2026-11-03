@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { CallParticipant, ScreenShare } from '../../voice/VoiceContext';
@@ -21,9 +21,10 @@ import { RoomParticipantTile, RoomScreenVideo } from './VoiceRoomTile';
  * grande a la izquierda y la gente en una columna al costado. Sin pantallas compartidas se
  * ve solo la cuadricula de camaras/avatares.
  *
- * La cuadricula NUNCA scrollea: se reparte el alto disponible entre las filas y, cuando no
- * entran mas, se pagina con flechitas. Se abre al empezar a compartir pantalla o al tocar el
- * canal debajo de "Voz conectada"; cerrarla no corta la llamada.
+ * La cuadricula NUNCA scrollea y todas las tarjetas miden lo mismo: el tamano se calcula a
+ * partir de cuanta gente hay y del area disponible. Cuando no entran, se pagina con flechitas.
+ * Se abre al empezar a compartir pantalla, al prender la camara o al tocar el canal debajo de
+ * "Voz conectada"; cerrarla no corta la llamada.
  */
 export function VoiceRoom() {
   const voice = useVoice();
@@ -235,12 +236,13 @@ interface ParticipantGridProps {
 }
 
 /**
- * Cuadricula de la sala. Se calculan filas y columnas segun cuantos hay en la pagina para
- * ocupar todo el alto disponible: nada de scroll. Si son mas que una pagina, se navega con
- * las flechitas de los costados.
+ * Cuadricula de la sala. Todas las tarjetas miden lo mismo: el tamano se calcula una vez
+ * segun la cantidad de gente y el area disponible (nunca con celdas 1fr que estiren a unos
+ * mas que a otros). Si son mas que una pagina, se navega con las flechitas de los costados.
  */
 function ParticipantGrid({ participants, speaking, liveMuted, pageSize }: ParticipantGridProps) {
   const paged = usePagedList(participants, pageSize);
+  const { ref: areaRef, size } = useMeasuredArea();
 
   if (participants.length === 0) {
     return (
@@ -250,29 +252,40 @@ function ParticipantGrid({ participants, speaking, liveMuted, pageSize }: Partic
     );
   }
 
-  const shape = gridShape(paged.visible.length);
+  // El tamano de las tarjetas se calcula una sola vez para toda la grilla (no por pagina):
+  // asi la ultima pagina no agranda a quien quedo solo. Depende de cuanta gente hay.
+  const layoutCount = Math.max(1, Math.min(pageSize, participants.length));
+  const layoutShape = gridShape(layoutCount);
+  const placementShape = gridShape(paged.visible.length);
+  const tile = fitGridTile(size, layoutShape, layoutCount);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
-        className="grid min-h-0 flex-1 gap-2 sm:gap-3"
-        data-page={paged.page + 1}
-        style={{
-          gridTemplateColumns: `repeat(${shape.columns}, minmax(0, 1fr))`,
-          gridTemplateRows: `repeat(${shape.rows}, minmax(0, 1fr))`,
-        }}
+        className="flex min-h-0 flex-1 items-center justify-center overflow-hidden"
+        ref={areaRef}
       >
-        {paged.visible.map((participant) => {
-          const muted = liveMuted[participant.identity] === true;
-          return (
-            <RoomParticipantTile
-              key={participant.identity}
-              muted={muted}
-              participant={participant}
-              speaking={!muted && speaking[participant.identity] === true}
-            />
-          );
-        })}
+        <div
+          className="grid gap-3"
+          data-page={paged.page + 1}
+          data-voice-grid=""
+          style={{
+            gridTemplateColumns: `repeat(${placementShape.columns}, ${tile.width}px)`,
+            gridAutoRows: `${tile.height}px`,
+          }}
+        >
+          {paged.visible.map((participant) => {
+            const muted = liveMuted[participant.identity] === true;
+            return (
+              <RoomParticipantTile
+                key={participant.identity}
+                muted={muted}
+                participant={participant}
+                speaking={!muted && speaking[participant.identity] === true}
+              />
+            );
+          })}
+        </div>
       </div>
 
       {paged.pageCount > 1 && (
@@ -316,6 +329,12 @@ interface ParticipantRailProps {
 /** Columna lateral cuando hay una pantalla compartida: la gente, sin scroll. */
 function ParticipantRail({ participants, speaking, liveMuted, pageSize }: ParticipantRailProps) {
   const paged = usePagedList(participants, pageSize);
+  const isDesktop = useMediaQuery(DESKTOP_QUERY);
+  const { ref: areaRef, size } = useMeasuredArea();
+  // La altura se calcula con la cantidad de filas de la primera pagina: todas las paginas
+  // mantienen el mismo tamano, incluso si la ultima queda con una sola persona.
+  const rows = Math.max(1, Math.min(pageSize, participants.length));
+  const tileHeight = fitRailTile(size, rows);
 
   return (
     <aside
@@ -334,17 +353,21 @@ function ParticipantRail({ participants, speaking, liveMuted, pageSize }: Partic
           pageCount={paged.pageCount}
         />
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 gap-2 lg:flex-col lg:justify-center">
+      <div
+        className="flex min-h-0 min-w-0 flex-1 gap-2 lg:flex-col lg:justify-center"
+        ref={areaRef}
+      >
         {paged.visible.map((participant) => {
           const muted = liveMuted[participant.identity] === true;
           return (
             <RoomParticipantTile
-              className="max-h-[240px] min-h-0 flex-1"
+              className="min-h-0 flex-1"
               compact
               key={participant.identity}
               muted={muted}
               participant={participant}
               speaking={!muted && speaking[participant.identity] === true}
+              style={isDesktop ? { height: `${tileHeight}px`, flex: '0 0 auto' } : undefined}
             />
           );
         })}
@@ -481,6 +504,94 @@ function gridShape(count: number): { columns: number; rows: number } {
   if (count <= 4) return { columns: 2, rows: 2 };
   if (count <= 6) return { columns: 3, rows: 2 };
   return { columns: 3, rows: 3 };
+}
+
+interface AreaSize {
+  width: number;
+  height: number;
+}
+
+const TILE_ASPECT = 16 / 9;
+const GRID_GAP = 12;
+const RAIL_GAP = 8;
+
+/** Ancho maximo de cada tarjeta segun cuanta gente hay: no se estiran en pantallas grandes. */
+const MAX_TILE_WIDTH: Record<number, number> = {
+  1: 720,
+  2: 640,
+  3: 560,
+  4: 560,
+  5: 520,
+  6: 520,
+  7: 480,
+  8: 480,
+  9: 440,
+};
+
+/**
+ * Mide el area disponible para la grilla. Se recalcula al cambiar la ventana o el layout
+ * (abrir/cerrar la columna, rotar el telefono), no en cada render.
+ */
+function useMeasuredArea() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<AreaSize>({ width: 0, height: 0 });
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => {
+      const rect = element.getBoundingClientRect();
+      setSize((previous) =>
+        previous.width === rect.width && previous.height === rect.height
+          ? previous
+          : { width: rect.width, height: rect.height },
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  return { ref, size };
+}
+
+/**
+ * Tamano fijo de cada tarjeta de la grilla: entra en el area disponible y no supera el
+ * maximo de su cantidad de gente. Todas las tarjetas de la misma grilla miden igual.
+ */
+function fitGridTile(
+  size: AreaSize,
+  shape: { columns: number; rows: number },
+  count: number,
+): { width: number; height: number } {
+  const fallbackWidth =
+    typeof window === 'undefined' ? 1024 : Math.max(320, window.innerWidth - 80);
+  const fallbackHeight =
+    typeof window === 'undefined' ? 540 : Math.max(240, window.innerHeight * 0.55);
+  const availableWidth = size.width || fallbackWidth;
+  const availableHeight = size.height || fallbackHeight;
+  const byWidth = (availableWidth - (shape.columns - 1) * GRID_GAP) / shape.columns;
+  const byHeight = ((availableHeight - (shape.rows - 1) * GRID_GAP) / shape.rows) * TILE_ASPECT;
+  const maxWidth = MAX_TILE_WIDTH[Math.min(count, 9)] ?? 440;
+  const width = Math.max(96, Math.floor(Math.min(byWidth, byHeight, maxWidth)));
+  return { width, height: Math.floor(width / TILE_ASPECT) };
+}
+
+/** Alto fijo de las tarjetas de la columna lateral, con el mismo criterio que la grilla. */
+function fitRailTile(size: AreaSize, rows: number): number {
+  const fallbackWidth = 300;
+  const fallbackHeight =
+    typeof window === 'undefined' ? 600 : Math.max(320, window.innerHeight * 0.6);
+  const availableWidth = size.width || fallbackWidth;
+  const availableHeight = size.height || fallbackHeight;
+  const byWidth = availableWidth / TILE_ASPECT;
+  const byRows = (availableHeight - (rows - 1) * RAIL_GAP) / rows;
+  return Math.max(72, Math.floor(Math.min(200, byWidth, byRows)));
 }
 
 interface RoomPagerProps {

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import type { CSSProperties } from 'react';
 
 import type { CallParticipant, ScreenShare } from '../../voice/VoiceContext';
 import { CameraIcon, MicIcon } from '../../components/voice/VoiceIcons';
@@ -13,6 +14,7 @@ interface RoomParticipantTileProps {
   /** Version chica para la columna lateral de la sala. */
   compact?: boolean;
   className?: string;
+  style?: CSSProperties;
 }
 
 /**
@@ -28,6 +30,7 @@ export function RoomParticipantTile({
   speaking,
   compact = false,
   className,
+  style,
 }: RoomParticipantTileProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const track = participant.camera?.track;
@@ -52,6 +55,7 @@ export function RoomParticipantTile({
         className,
       )}
       data-speaking={speaking ? 'true' : undefined}
+      style={style}
     >
       {track ? (
         <video
@@ -67,21 +71,31 @@ export function RoomParticipantTile({
         />
       ) : (
         <div className="relative grid h-full w-full place-items-center overflow-hidden bg-surface-panel">
+          {/* Su foto (o su degradado) de fondo, agrandada y difuminada: la tarjeta no queda vacia. */}
+          <div aria-hidden="true" className="absolute inset-0" data-avatar-backdrop="">
+            {participant.avatarUrl ? (
+              <img
+                alt=""
+                className="h-full w-full scale-125 object-cover opacity-55 blur-2xl"
+                referrerPolicy="no-referrer"
+                src={participant.avatarUrl}
+              />
+            ) : (
+              <span className="block h-full w-full scale-125 bg-gradient-to-br from-primary-500/35 via-surface-panel to-secondary-500/35 blur-2xl" />
+            )}
+            <span className="absolute inset-0 bg-surface-base/35" />
+          </div>
           <span
-            aria-hidden="true"
-            className="absolute -top-10 -left-8 h-40 w-40 rounded-full bg-primary-500/10 blur-2xl"
-          />
-          <span
-            aria-hidden="true"
-            className="absolute -right-8 -bottom-10 h-40 w-40 rounded-full bg-secondary-500/10 blur-2xl"
-          />
-          <Avatar
-            className="relative shadow-lg"
-            id={participant.identity}
-            name={participant.name}
-            size={compact ? 'lg' : 'xl'}
-            src={participant.avatarUrl}
-          />
+            className="relative rounded-[22px] border border-white/15 bg-black/30 p-1.5 shadow-2xl backdrop-blur-sm"
+            data-avatar-chip=""
+          >
+            <Avatar
+              id={participant.identity}
+              name={participant.name}
+              size={compact ? 'md' : 'lg'}
+              src={participant.avatarUrl}
+            />
+          </span>
         </div>
       )}
 

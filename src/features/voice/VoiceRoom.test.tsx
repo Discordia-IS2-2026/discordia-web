@@ -115,6 +115,26 @@ describe('VoiceRoom', () => {
     expect(betoCamera.track.attach).toHaveBeenCalledWith(video);
     // ana y yo no tenemos camara: se ve la inicial de cada nombre.
     expect(container.querySelectorAll('figure')[1]).toHaveTextContent('N');
+    // camera off: chip con el avatar y el fondo difuminado.
+    expect(container.querySelectorAll('[data-avatar-backdrop]')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-avatar-chip]')).toHaveLength(2);
+  });
+
+  it('las tarjetas de la cuadricula tienen tamano fijo segun cuanta gente hay', () => {
+    voice.value = connected({
+      callParticipants: [
+        person('me', { isLocal: true }),
+        person('beto'),
+        person('ana'),
+        person('caro'),
+      ],
+    });
+    const { container } = render(<VoiceRoom />);
+    const grid = container.querySelector('[data-voice-grid]') as HTMLElement;
+
+    // 4 personas: 2 columnas de ancho fijo y filas de alto fijo (no 1fr que estira todo).
+    expect(grid.style.gridTemplateColumns).toMatch(/^repeat\(2, \d+px\)$/);
+    expect(grid.style.gridAutoRows).toMatch(/^\d+px$/);
   });
 
   it('marca a quien habla y a quien esta silenciado', () => {

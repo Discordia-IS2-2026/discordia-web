@@ -715,6 +715,17 @@ describe('VoiceProvider — sala de voz', () => {
     expect(result.current.isRoomOpen).toBe(false);
   });
 
+  it('se abre sola al encender la camara', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    expect(result.current.isRoomOpen).toBe(false);
+
+    await act(() => result.current.toggleCamera());
+
+    expect(result.current.isCameraOn).toBe(true);
+    expect(result.current.isRoomOpen).toBe(true);
+  });
+
   it('ver una pantalla desde la lista abre la sala', async () => {
     const { result } = setup();
     await act(() => result.current.join(A));

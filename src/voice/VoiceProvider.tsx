@@ -395,6 +395,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       // CA1/CA2: publica (o despublica) la pista de camara. Solo toca el video: el microfono sigue igual.
       await room.localParticipant.setCameraEnabled(enable);
       setCameraError(null);
+      // Al prender la camara se abre la sala, igual que al compartir pantalla.
+      if (enable) setIsRoomOpen(true);
     } catch (caught) {
       console.error('[voz] fallo al encender la camara', caught);
       setCameraError('No pudimos usar tu cámara. Revisa el permiso del navegador.');

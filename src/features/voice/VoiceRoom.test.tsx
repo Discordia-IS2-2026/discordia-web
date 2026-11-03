@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VoiceContextValue } from '../../voice/VoiceContext';
 import { VoiceRoom } from './VoiceRoom';
@@ -256,5 +256,79 @@ describe('VoiceRoom', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Se cortó tu conexión al canal de voz.');
     expect(screen.getByRole('status')).toHaveTextContent('No pudimos usar tu micrófono.');
+  });
+});
+
+describe('VoiceRoom: pantalla completa', () => {
+  const requestFullscreen = vi.fn(() => Promise.resolve());
+  const exitFullscreen = vi.fn(() => Promise.resolve());
+  let fullscreenElement: Element | null = null;
+
+  beforeEach(() => {
+    fullscreenElement = null;
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => fullscreenElement,
+    });
+    Object.defineProperty(document, 'exitFullscreen', {
+      configurable: true,
+      value: exitFullscreen,
+    });
+    Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+      configurable: true,
+      value: requestFullscreen,
+    });
+  });
+
+  afterEach(() => {
+    requestFullscreen.mockClear();
+    exitFullscreen.mockClear();
+    Reflect.deleteProperty(document, 'fullscreenElement');
+    Reflect.deleteProperty(document, 'exitFullscreen');
+    Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen');
+  });
+
+  const sharing = () => {
+    voice.value = connected({
+      callParticipants: [person('me', { isLocal: true }), person('beto')],
+      screenShares: [share('beto')],
+    });
+  };
+
+  it('el mismo botón entra y sale de pantalla completa', async () => {
+    sharing();
+    render(<VoiceRoom />);
+    const video = screen.getByLabelText('Nombre beto está compartiendo su pantalla');
+    const box = video.parentElement as HTMLElement;
+
+    await userEvent.click(screen.getByRole('button', { name: 'Pantalla completa' }));
+    expect(requestFullscreen).toHaveBeenCalledTimes(1);
+
+    // El navegador entra y avisa; el botón pasa a ofrecer la salida.
+    fullscreenElement = box;
+    fireEvent(document, new Event('fullscreenchange'));
+    const exit = screen.getByRole('button', { name: 'Salir de pantalla completa' });
+
+    await userEvent.click(exit);
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+
+    // Al salir, vuelve a quedar disponible para entrar de nuevo.
+    fullscreenElement = null;
+    fireEvent(document, new Event('fullscreenchange'));
+    expect(screen.getByRole('button', { name: 'Pantalla completa' })).toBeInTheDocument();
+  });
+
+  it('si el navegador sale con Escape, el botón se actualiza solo', () => {
+    sharing();
+    render(<VoiceRoom />);
+    const video = screen.getByLabelText('Nombre beto está compartiendo su pantalla');
+
+    fullscreenElement = video.parentElement;
+    fireEvent(document, new Event('fullscreenchange'));
+    expect(screen.getByRole('button', { name: 'Salir de pantalla completa' })).toBeInTheDocument();
+
+    fullscreenElement = null;
+    fireEvent(document, new Event('fullscreenchange'));
+    expect(screen.getByRole('button', { name: 'Pantalla completa' })).toBeInTheDocument();
   });
 });

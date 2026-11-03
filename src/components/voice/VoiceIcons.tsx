@@ -5,6 +5,7 @@
  * - ScreenShareIcon: monitor con una flecha; con `slashed` aparece tachado (dejar de compartir).
  * - CameraIcon: camara de video; con `slashed` aparece tachada (camara apagada).
  * - ExpandIcon: pantalla completa.
+ * - CompressIcon: salir de pantalla completa.
  * Son decorativos (aria-hidden): el nombre accesible lo da el aria-label del botón.
  */
 interface IconProps {
@@ -123,6 +124,29 @@ export function ExpandIcon({ size = 18 }: IconProps) {
       <path d="M20 9V4h-5" />
       <path d="M4 15v5h5" />
       <path d="M20 15v5h-5" />
+    </svg>
+  );
+}
+
+export function CompressIcon({ size = 18 }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      className="voice-icon"
+      fill="none"
+      focusable="false"
+      height={size}
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="2"
+      viewBox="0 0 24 24"
+      width={size}
+    >
+      <path d="M9 4v5H4" />
+      <path d="M15 4v5h5" />
+      <path d="M9 20v-5H4" />
+      <path d="M15 20v-5h5" />
     </svg>
   );
 }

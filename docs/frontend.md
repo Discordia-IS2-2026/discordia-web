@@ -28,7 +28,7 @@ src/
     members/  MemberList agrupada por rol, MemberRow, MemberContextMenu
     dms/      DMList, DMChat, DMConversation, useDirectInbox
     profile/  ProfileModal (propio), MemberProfileModal (de otros), useMyProfile
-    voice/    VoiceStatusBar, VoiceStatusCard (móvil), CameraGrid, ScreenShareStage
+    voice/    VoiceStatusBar, VoiceStatusCard (móvil), ScreenShareStage, VoiceRoom
     admin/    AdminPanel y pestañas (General, Miembros, Roles, Baneados, Ownership,
               Reportes), useModerationAction, moderationErrors
     auth/     Aurora y AnimatedTitle (login, registro y username)

@@ -5,6 +5,7 @@ import type { CallParticipant, ScreenShare } from '../../voice/VoiceContext';
 import { useVoice } from '../../voice/useVoice';
 import {
   CameraIcon,
+  CompressIcon,
   ExpandIcon,
   HangUpIcon,
   MicIcon,
@@ -15,6 +16,7 @@ import { Icon } from '../../ui/Icon';
 import { cx } from '../../ui/cx';
 import { DESKTOP_QUERY, useMediaQuery } from '../../ui/useMediaQuery';
 import { RoomParticipantTile, RoomScreenVideo } from './VoiceRoomTile';
+import { useFullscreen } from './useFullscreen';
 
 /**
  * Sala de voz en pantalla completa, como el "stage" de Discord: la pantalla compartida
@@ -385,6 +387,10 @@ interface ScreenSharePanelProps {
 /** La pantalla compartida grande, con selector si hay varias y boton de pantalla completa. */
 function ScreenSharePanel({ share, visibleShares, onSelect }: ScreenSharePanelProps) {
   const videoBoxRef = useRef<HTMLDivElement>(null);
+  const fullscreen = useFullscreen(videoBoxRef);
+  const fullscreenLabel = fullscreen.isFullscreen
+    ? 'Salir de pantalla completa'
+    : 'Pantalla completa';
   const title = share.isLocal
     ? 'Estás compartiendo tu pantalla'
     : `${share.name} está compartiendo su pantalla`;
@@ -419,13 +425,13 @@ function ScreenSharePanel({ share, visibleShares, onSelect }: ScreenSharePanelPr
             <span className="truncate">{title}</span>
           </span>
           <button
-            aria-label="Pantalla completa"
+            aria-label={fullscreenLabel}
             className="pointer-events-auto grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-surface-sunken/85 text-fg-muted shadow-lg backdrop-blur transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300"
-            onClick={() => void videoBoxRef.current?.requestFullscreen?.().catch(() => undefined)}
-            title="Pantalla completa"
+            onClick={fullscreen.toggle}
+            title={fullscreenLabel}
             type="button"
           >
-            <ExpandIcon />
+            {fullscreen.isFullscreen ? <CompressIcon /> : <ExpandIcon />}
           </button>
         </div>
       </div>

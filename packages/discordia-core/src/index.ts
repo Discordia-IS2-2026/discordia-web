@@ -45,6 +45,7 @@ export * from './types/notificationSettings';
 export * from './types/push';
 export * from './types/server';
 export * from './types/serverActivity';
+export { serverActivityCsv, serverActivityCsvFilename } from './metrics/serverActivityCsv';
 export * from './types/memberGrowth';
 export * from './types/user';
 export * from './types/direct';

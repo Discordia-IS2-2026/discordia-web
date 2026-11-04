@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
-import { getUserErrorMessage, serversApi } from '@discordia/core';
+import {
+  getUserErrorMessage,
+  serverActivityCsv,
+  serverActivityCsvFilename,
+  serversApi,
+} from '@discordia/core';
 import type { ServerActivityMetrics, ServerActivityPeriod } from '@discordia/core';
 import { ServerMemberGrowthChart } from './ServerMemberGrowthChart';
 
@@ -14,12 +19,17 @@ export function ServerActivityMetricsPanel({ serverId }: { serverId: string }) {
   const [metrics, setMetrics] = useState<ServerActivityMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [confirmExport, setConfirmExport] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setMetrics(null);
     setError(null);
+    setConfirmExport(false);
+    setExportError(null);
     serversApi.getActivityMetrics(serverId, period, controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) setMetrics(result);
@@ -33,6 +43,32 @@ export function ServerActivityMetricsPanel({ serverId }: { serverId: string }) {
       });
     return () => controller.abort();
   }, [serverId, period]);
+
+  const exportCsv = async () => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      // Fetch again on confirmation: the endpoint enforces admin permission and
+      // returns the exact UTC window represented by this CSV.
+      const result = await serversApi.getActivityMetrics(serverId, period);
+      if (result.serverId !== serverId || result.period !== period)
+        throw new Error('Las métricas recibidas no coinciden con el período seleccionado.');
+      const blob = new Blob(['\uFEFF', serverActivityCsv(result)], { type: 'text/csv;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = serverActivityCsvFilename(result);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setConfirmExport(false);
+    } catch (caught: unknown) {
+      setExportError(getUserErrorMessage(caught, 'No pudimos exportar las métricas.'));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   return (
     <section aria-labelledby="server-activity-title" className="space-y-6">
@@ -51,6 +87,26 @@ export function ServerActivityMetricsPanel({ serverId }: { serverId: string }) {
             {label}
           </button>
         ))}
+      </div>
+      <div className="space-y-2">
+        <button
+          className="rounded-xl border border-primary-400/50 px-4 py-2 text-sm font-bold text-fg hover:bg-primary-500/10 disabled:opacity-50"
+          disabled={loading || !metrics || exporting}
+          onClick={() => setConfirmExport(true)}
+          type="button"
+        >
+          Exportar CSV
+        </button>
+        {confirmExport && (
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Confirmar exportación CSV">
+            <span className="text-sm text-fg-subtle">¿Exportar las métricas de {PERIODS.find((item) => item.value === period)?.label}?</span>
+            <button className="rounded-xl bg-primary-500 px-3 py-2 text-sm font-bold text-fg disabled:opacity-50" disabled={exporting} onClick={() => void exportCsv()} type="button">
+              {exporting ? 'Generando…' : 'Confirmar exportación'}
+            </button>
+            <button className="rounded-xl px-3 py-2 text-sm text-fg-subtle" disabled={exporting} onClick={() => setConfirmExport(false)} type="button">Cancelar</button>
+          </div>
+        )}
+        {exportError && <p className="text-danger-300" role="alert">{exportError}</p>}
       </div>
       {loading && <p role="status">Cargando métricas…</p>}
       {error && <p className="text-danger-300" role="alert">{error}</p>}

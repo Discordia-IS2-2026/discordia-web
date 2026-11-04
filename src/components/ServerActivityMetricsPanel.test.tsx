@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type * as CoreNamespace from '@discordia/core';
@@ -92,4 +92,64 @@ it('shows daily growth including declines and updates with the selected period',
   expect(mocks.getMemberGrowth).toHaveBeenLastCalledWith(
     '11111111-1111-4111-8111-111111111111', '30d', expect.any(AbortSignal),
   );
+});
+
+it('downloads a CSV only after confirmation, for the selected period', async () => {
+  const serverId = '11111111-1111-4111-8111-111111111111';
+  mocks.getActivityMetrics.mockImplementation(async (_serverId: string, period: string) => ({
+    serverId, period,
+    from: '2026-09-30T12:00:00.000Z', to: '2026-10-30T12:00:00.000Z',
+    activeMembers: 4, messagesSent: 9, newMembers: 2, hasActivity: true,
+  }));
+  const previousCreate = URL.createObjectURL;
+  const previousRevoke = URL.revokeObjectURL;
+  const createObjectURL = vi.fn(() => 'blob:metrics');
+  URL.createObjectURL = createObjectURL;
+  URL.revokeObjectURL = vi.fn();
+  const downloadedNames: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    downloadedNames.push(this.download);
+  });
+  try {
+    const user = userEvent.setup();
+    render(<ServerActivityMetricsPanel serverId={serverId} />);
+    await screen.findByText('Miembros activos');
+    await user.click(screen.getByRole('button', { name: '30 días' }));
+    await waitFor(() => expect(screen.getByText('Miembros activos').parentElement).toHaveTextContent('4'));
+    await user.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+    expect(downloadedNames).toHaveLength(0);
+    expect(screen.getByText('¿Exportar las métricas de 30 días?')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirmar exportación' }));
+    await waitFor(() => expect(downloadedNames).toEqual([
+      `discordia-actividad-${serverId}-30d-2026-10-30.csv`,
+    ]));
+    expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+    expect(mocks.getActivityMetrics).toHaveBeenLastCalledWith(serverId, '30d');
+  } finally {
+    click.mockRestore();
+    URL.createObjectURL = previousCreate;
+    URL.revokeObjectURL = previousRevoke;
+  }
+});
+
+it('does not download if access is denied when confirming export', async () => {
+  const serverId = '11111111-1111-4111-8111-111111111111';
+  mocks.getActivityMetrics
+    .mockResolvedValueOnce({
+      serverId, period: '7d', from: '2026-10-23T00:00:00.000Z', to: '2026-10-30T00:00:00.000Z',
+      activeMembers: 2, messagesSent: 8, newMembers: 1, hasActivity: true,
+    })
+    .mockRejectedValueOnce(new Error('Acceso denegado'));
+  const createObjectURL = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:metrics');
+  try {
+    const user = userEvent.setup();
+    render(<ServerActivityMetricsPanel serverId={serverId} />);
+    await screen.findByText('Miembros activos');
+    await user.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar exportación' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(createObjectURL).not.toHaveBeenCalled();
+  } finally {
+    createObjectURL.mockRestore();
+  }
 });

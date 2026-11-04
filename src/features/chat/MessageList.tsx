@@ -14,6 +14,7 @@ import { MessageItem } from './MessageItem';
 interface MessageListProps {
   conversation: ConversationView;
   currentUserId: string | null;
+  focusMessageId?: string;
   roleNames?: Record<string, string>;
   emptyDescription?: string;
   disableRetries?: boolean;
@@ -31,6 +32,7 @@ interface MessageListProps {
 export function MessageList({
   conversation,
   currentUserId,
+  focusMessageId,
   roleNames = {},
   emptyDescription = 'Sé el primero en escribir en este canal.',
   disableRetries = false,
@@ -60,6 +62,7 @@ export function MessageList({
   const lastRenderedIdRef = useRef<string | null>(null);
   const isAtBottomRef = useRef(true);
   const anchorRef = useRef<{ height: number; top: number } | null>(null);
+  const focusedRef = useRef<string | null>(null);
   // Los mensajes del historial inicial no se animan; los que llegan después sí.
   const initialIds = useRef<Set<string> | null>(null);
   if (!isLoading && initialIds.current === null)
@@ -97,6 +100,16 @@ export function MessageList({
   useLayoutEffect(() => {
     if (!isLoadingOlder) anchorRef.current = null;
   }, [isLoadingOlder]);
+
+  useLayoutEffect(() => {
+    if (!focusMessageId || isLoading || focusedRef.current === focusMessageId) return;
+    const row = Array.from(containerRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])
+      .find((element) => element.dataset.messageId === focusMessageId);
+    if (!row) return;
+    row.scrollIntoView?.({ block: 'center' });
+    focusedRef.current = focusMessageId;
+    isAtBottomRef.current = false;
+  }, [focusMessageId, isLoading, messages]);
 
   const userIds = useMemo(() => {
     const ids = messages.map((message) => message.authorId).filter(Boolean);
@@ -172,6 +185,7 @@ export function MessageList({
               <MessageItem
                 author={profiles[message.authorId]}
                 currentUserId={currentUserId}
+                focused={message.messageId === focusMessageId}
                 isNew={!initialIds.current?.has(message.messageId)}
                 key={message.messageId}
                 mentionedUsers={profiles}

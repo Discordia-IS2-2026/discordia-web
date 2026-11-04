@@ -36,6 +36,7 @@ export interface MessageItemProps {
   variant?: 'channel' | 'bubble';
   /** Llegó en vivo después de abrir la conversación: entra con animación. */
   isNew?: boolean;
+  focused?: boolean;
 }
 
 export function MessageItem({
@@ -52,6 +53,7 @@ export function MessageItem({
   onReport,
   variant = 'channel',
   isNew = false,
+  focused = false,
 }: MessageItemProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -180,6 +182,7 @@ export function MessageItem({
       className={cx(
         'group relative',
         isNew && 'animate-message-in',
+        focused && 'bg-primary-500/10 ring-1 ring-primary-400/50',
         bubble
           ? cx('flex px-1 py-1', isOwn ? 'justify-end' : 'justify-start')
           : cx(
@@ -189,6 +192,7 @@ export function MessageItem({
       )}
       data-mentioned={mentioned || undefined}
       data-message-row=""
+      data-message-id={message.messageId}
     >
       {bubble ? (
         <div

@@ -20,6 +20,17 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 afterEach(() => vi.restoreAllMocks());
 
 describe('last-moment channel send checks', () => {
+  it('loads the history window around a search result', async () => {
+    const getHistory = vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
+      items: [], nextCursor: null, prevCursor: null,
+    });
+    const { result } = renderHook(
+      () => useChannelConversation('channel', { initialMessageId: 'target-message' }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(getHistory).toHaveBeenCalledWith('channel', { around: 'target-message' }, expect.any(AbortSignal));
+  });
   it('blocks direct sends and retry callbacks when the latest snapshot forbids sending', async () => {
     vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
       items: [],

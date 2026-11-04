@@ -47,6 +47,7 @@ export interface GetHistoryParams {
   limit?: number;
   cursor?: string | null;
   direction?: HistoryDirection;
+  around?: string;
 }
 
 export interface SendMessageInput {

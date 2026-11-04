@@ -125,9 +125,9 @@ describe('Web server message search', () => {
       expect.any(AbortSignal),
     );
     expect(await within(screen.getByRole('list')).findByText('Ana')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Abrir canal' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Ver mensaje' })).toHaveAttribute(
       'href',
-      '/servers/server-a/channels/channel-a',
+      '/servers/server-a/channels/channel-a?messageId=message-a',
     );
   });
   it('supports author-only and combined filters with real member names', async () => {

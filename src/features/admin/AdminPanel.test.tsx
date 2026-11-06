@@ -278,3 +278,44 @@ describe('panel de administración: navegación', () => {
     expect(screen.getByRole('tab', { name: 'Ownership' })).toHaveAttribute('aria-selected', 'true');
   });
 });
+
+describe('panel de administración: actividad', () => {
+  it('muestra las métricas y el gráfico al propietario o administrador', async () => {
+    const activity = vi.spyOn(serversApi, 'getActivityMetrics').mockResolvedValue({
+      serverId: server.id,
+      period: '7d',
+      from: '2026-10-26T00:00:00.000Z',
+      to: '2026-11-02T12:00:00.000Z',
+      activeMembers: 2,
+      messagesSent: 4,
+      newMembers: 1,
+      hasActivity: true,
+    });
+    const growth = vi.spyOn(serversApi, 'getMemberGrowth').mockResolvedValue({
+      serverId: server.id,
+      period: '7d',
+      from: '2026-10-27T00:00:00.000Z',
+      to: '2026-11-02T12:00:00.000Z',
+      points: [{ date: '2026-11-02', members: 2 }],
+    });
+    const services = { moderation: createMockModerationService() };
+    renderPanel({ services, tab: 'activity' });
+
+    expect(await screen.findByText('Evolución de miembros')).toBeVisible();
+    expect(screen.getByText('Miembros activos')).toBeVisible();
+    expect(activity).toHaveBeenCalledWith(server.id, '7d', expect.any(AbortSignal));
+    expect(growth).toHaveBeenCalledWith(server.id, '7d', expect.any(AbortSignal));
+  });
+
+  it('no ofrece Actividad ni consulta métricas a quien no puede administrar', async () => {
+    const activity = vi.spyOn(serversApi, 'getActivityMetrics');
+    const growth = vi.spyOn(serversApi, 'getMemberGrowth');
+    const services = { moderation: createMockModerationService() };
+    renderPanel({ services, tab: 'activity', canModerate: false, isOwner: false });
+
+    expect(await screen.findByRole('tabpanel', { name: 'General' })).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Actividad' })).not.toBeInTheDocument();
+    expect(activity).not.toHaveBeenCalled();
+    expect(growth).not.toHaveBeenCalled();
+  });
+});

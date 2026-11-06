@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { Server, ServerSummary } from '@discordia/core';
 
 import { ServerRolesSettings } from '../../components/roles/ServerRolesSettings';
+import { ServerActivityMetricsPanel } from '../../components/ServerActivityMetricsPanel';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
 import { Modal } from '../../ui/Modal';
@@ -163,6 +164,9 @@ export function AdminPanel({
                   onMembersChanged={onMembersChanged}
                   server={server}
                 />
+              )}
+              {activeTab === 'activity' && capabilities.canModerate && (
+                <ServerActivityMetricsPanel serverId={server.id} />
               )}
             </div>
           </div>

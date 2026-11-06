@@ -36,6 +36,7 @@ export function ImageCropDialog({
 }: ImageCropDialogProps) {
   const ids = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const zoomRef = useRef<HTMLInputElement>(null);
   // Capturar el foco anterior antes de que autoFocus lo mueva al diálogo.
   const previousFocusRef = useRef(document.activeElement);
   const [crop, setCrop] = useState<Point>({ x: 0, y: 0 });
@@ -47,6 +48,7 @@ export function ImageCropDialog({
     const dialog = dialogRef.current;
     const previousFocus = previousFocusRef.current;
     dialog?.showModal();
+    zoomRef.current?.focus();
     return () => {
       dialog?.close();
       if (previousFocus instanceof HTMLElement) previousFocus.focus();
@@ -111,6 +113,7 @@ export function ImageCropDialog({
           max={MAX_ZOOM}
           min={MIN_ZOOM}
           onChange={(event) => setZoom(Number(event.target.value))}
+          ref={zoomRef}
           step={0.01}
           type="range"
           value={zoom}

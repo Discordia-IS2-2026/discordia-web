@@ -1,6 +1,8 @@
 import { apiClient } from './client';
 import { getAuthHeaders } from './authHeaders';
 import { withChannelAccessRefresh } from '../servers/channelAccessChanges';
+import type { ServerActivityMetrics, ServerActivityPeriod } from '../types/serverActivity';
+import type { MemberGrowth } from '../types/memberGrowth';
 import type {
   Category,
   CreateCategoryInput,
@@ -37,6 +39,16 @@ import type {
 } from '../types/report';
 
 export const serversApi = {
+  getActivityMetrics: async (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
+    apiClient.get<ServerActivityMetrics>(
+      `/servers/${encodeURIComponent(serverId)}/activity-metrics?period=${period}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
+  getMemberGrowth: async (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
+    apiClient.get<MemberGrowth>(
+      `/servers/${encodeURIComponent(serverId)}/member-growth?period=${period}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
   setDefaultRole: (serverId: string, roleId: string | null, signal?: AbortSignal) =>
     apiClient.put<DefaultRoleResponse>(
       `/servers/${encodeURIComponent(serverId)}/default-role`,

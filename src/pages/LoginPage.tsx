@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import type { FormEvent } from 'react';
 
 import { GoogleSignInButton } from '../auth/GoogleSignInButton';
+import { readMfaLoginToken } from '../auth/mfaLoginState';
 import { useGoogleLogin } from '../auth/useGoogleLogin';
 import { PageShell } from '../components/PageShell';
 import {
@@ -31,15 +32,35 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Segundo paso: existe mientras haya un mfa_token sin usar.
-  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const location = useLocation();
+  // Llega en la navegación cuando el login con Google empezó en otra pantalla.
+  const [mfaToken, setMfaToken] = useState(() => readMfaLoginToken(location.state));
   const [codeMode, setCodeMode] = useState<CodeMode>('totp');
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<CodeError | null>(null);
   const { isAuthenticated } = useAuth();
   const { signIn, completeMfaLogin } = useTwoFactorLogin();
   const navigate = useNavigate();
+
+  function startCodeStep(token: string) {
+    setError(null);
+    setPassword('');
+    setShowPassword(false);
+    setCode('');
+    setCodeMode('totp');
+    setCodeError(null);
+    setMfaToken(token);
+  }
+
   // CA3: si Google falla, el formulario de email y contraseña sigue disponible.
-  const google = useGoogleLogin();
+  const google = useGoogleLogin({ onMfaRequired: startCodeStep });
+
+  // El token no queda en el historial: al recargar se vuelve a las credenciales.
+  useEffect(() => {
+    if (readMfaLoginToken(location.state)) {
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate]);
 
   if (isAuthenticated) {
     return <Navigate to="/app" replace />;
@@ -53,12 +74,7 @@ export function LoginPage() {
     try {
       const result = await signIn({ email: email.trim(), password });
       if (result.status === 'mfa_required') {
-        setPassword('');
-        setShowPassword(false);
-        setCode('');
-        setCodeMode('totp');
-        setCodeError(null);
-        setMfaToken(result.mfaToken);
+        startCodeStep(result.mfaToken);
         return;
       }
       navigate('/app', { replace: true });

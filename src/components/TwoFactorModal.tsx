@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { Link } from 'react-router-dom';
 
 import { twoFactorApi } from '@discordia/core';
 import type { TwoFactorSetupResponse } from '@discordia/core';
@@ -190,6 +191,11 @@ export function TwoFactorModal({
       <p className="form-error" id="two-factor-error" role="alert">
         {error.message}
       </p>
+      {error.problemType === 'password-required' && (
+        <Link className="field-help" to="/forgot-password">
+          Olvidé mi contraseña
+        </Link>
+      )}
       {error.canRetry && (
         <button
           className="secondary-button"

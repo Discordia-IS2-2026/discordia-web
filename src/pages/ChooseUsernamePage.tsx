@@ -6,10 +6,12 @@ import {
   ApiError,
   authApi,
   googleAuthErrorMessage,
+  isMfaChallenge,
   useAuth,
   useUsernameAvailability,
 } from '@discordia/core';
 
+import { mfaLoginState } from '../auth/mfaLoginState';
 import { clearPendingGoogleSignup, getPendingGoogleSignup } from '../auth/pendingGoogleSignup';
 import { AnimatedTitle } from '../features/auth/AnimatedTitle';
 import { Aurora } from '../features/auth/Aurora';
@@ -53,16 +55,21 @@ export function ChooseUsernamePage() {
     setError(null);
     setIsSubmitting(true);
     try {
-      const session = await authApi.googleComplete({
+      const response = await authApi.googleComplete({
         signup_token: signup.signup_token,
         name: trimmed,
       });
       clearPendingGoogleSignup();
+      if (isMfaChallenge(response)) {
+        // La cuenta ya existía y tiene 2FA: no hay sesión ni cuenta nueva que celebrar.
+        navigate('/login', { replace: true, state: mfaLoginState(response.mfa_token) });
+        return;
+      }
       setCelebrating(true);
       // Con movimiento reducido no hay celebración que esperar.
       window.setTimeout(
         () => {
-          login(session);
+          login(response);
           navigate('/app', { replace: true });
         },
         reducedMotion ? 0 : CELEBRATION_MS,

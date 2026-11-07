@@ -44,7 +44,7 @@ export interface AuthSession {
   expires_in: number;
 }
 
-/** Respuesta de POST /auth/login cuando la cuenta tiene 2FA: todavía no hay sesión. */
+/** Respuesta del login (contraseña o Google) cuando la cuenta tiene 2FA: todavía no hay sesión. */
 export interface MfaChallenge {
   mfa_required: true;
   mfa_token: string;
@@ -126,9 +126,15 @@ export interface GoogleUsernameRequired {
   avatar_url: string | null;
 }
 
+/** Login con Google de una cuenta con 2FA: se completa con `completeMfaLogin`. */
+export interface GoogleMfaRequired extends MfaChallenge {
+  status: 'mfa_required';
+}
+
 export type GoogleLoginResult =
   | { status: 'authenticated'; session: AuthSession }
-  | GoogleUsernameRequired;
+  | GoogleUsernameRequired
+  | GoogleMfaRequired;
 
 export interface GoogleUsernameInput {
   signup_token: string;

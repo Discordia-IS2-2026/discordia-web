@@ -72,6 +72,7 @@ export {
 } from './auth/twoFactorErrors';
 export type { TwoFactorLoginError } from './auth/twoFactorErrors';
 export {
+  GOOGLE_LOGIN_FAILED_MESSAGE,
   GOOGLE_UNAVAILABLE_MESSAGE,
   googleAuthErrorMessage,
   isIdentityProviderUnavailable,

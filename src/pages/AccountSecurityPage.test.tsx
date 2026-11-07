@@ -385,6 +385,45 @@ describe('contraseña incorrecta', () => {
   });
 });
 
+describe('cuenta sin contraseña', () => {
+  const detail = "Para activar la verificación en dos pasos, primero definí una contraseña con 'Olvidé mi contraseña'.";
+
+  it.each([
+    ['activar', false, 'Activar', 'Continuar', '/auth/2fa/setup'],
+    ['regenerar', true, 'Generar códigos nuevos', 'Generar códigos nuevos', '/auth/2fa/recovery-codes'],
+    ['desactivar', true, 'Desactivar', 'Desactivar', '/auth/2fa/disable'],
+  ])('al %s: muestra el detail del backend y ofrece definirla', async (_, enabled, open, submit, path) => {
+    const user = userEvent.setup();
+    fakeBackend(enabled, { [path]: [problem('password-required', 409, detail)] });
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: open }));
+    await typePassword(user);
+    await user.click(within(dialog()).getByRole('button', { name: submit }));
+
+    expect(await within(dialog()).findByRole('alert')).toHaveTextContent(detail);
+    expect(within(dialog()).getByRole('link', { name: 'Olvidé mi contraseña' })).toHaveAttribute(
+      'href',
+      '/forgot-password',
+    );
+    expect(within(dialog()).queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+    expect(getStoredSession()).toEqual(session);
+  });
+
+  it('otro 409 no ofrece el link', async () => {
+    const user = userEvent.setup();
+    fakeBackend(false, { '/auth/2fa/setup': [problem('mfa-already-enabled', 409)] });
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Activar' }));
+    await typePassword(user);
+    await user.click(within(dialog()).getByRole('button', { name: 'Continuar' }));
+
+    await within(dialog()).findByRole('alert');
+    expect(within(dialog()).queryByRole('link')).not.toBeInTheDocument();
+  });
+});
+
 describe('regenerar códigos', () => {
   it('muestra los nuevos, avisa que los anteriores no sirven y oculta el aviso de CA4', async () => {
     const user = userEvent.setup();

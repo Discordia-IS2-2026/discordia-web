@@ -4,7 +4,7 @@ export const INVALID_MFA_CODE_MESSAGE =
   'Código incorrecto o vencido. Probá con el código actual de tu app.';
 
 export const MFA_TOKEN_INVALID_MESSAGE =
-  'La verificación ya no es válida. Ingresá tu email y contraseña de nuevo.';
+  'La verificación ya no es válida. Iniciá sesión de nuevo.';
 
 export function retryAfterMessage(retryAfterSeconds: number | null): string {
   if (!retryAfterSeconds || retryAfterSeconds <= 0) {

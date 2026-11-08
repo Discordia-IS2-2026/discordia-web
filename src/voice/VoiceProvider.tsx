@@ -5,11 +5,27 @@ import type { PropsWithChildren } from 'react';
 import type * as LiveKit from 'livekit-client';
 import type { Participant, RemoteTrack, Room } from 'livekit-client';
 
-import { ApiError, getUserErrorMessage, useAuth, voiceApi } from '@discordia/core';
+import {
+  ApiError,
+  callsApi,
+  getUserErrorMessage,
+  useAuth,
+  useCallSignals,
+  voiceApi,
+} from '@discordia/core';
+import type {
+  CallAcceptedEvent,
+  CallEndedEvent,
+  CallIncomingEvent,
+  VoiceCall,
+} from '@discordia/core';
 
 import { VoiceContext } from './VoiceContext';
 import type {
+  ActiveCall,
   CallParticipant,
+  CallPeer,
+  IncomingCall,
   CameraShare,
   ScreenShare,
   VoiceChannelRef,
@@ -36,6 +52,41 @@ const avatarFromMetadata = (metadata: string | undefined): string | null => {
 };
 
 /** Los moviles (y navegadores viejos) no tienen getDisplayMedia: no pueden compartir. */
+/** Mensaje para quien estaba en la llamada cuando el servidor la termino. null = no hace falta avisar. */
+function endNotice(
+  event: CallEndedEvent,
+  myId: string | undefined,
+  peerName: string,
+): string | null {
+  const byMe = event.endedBy === myId;
+  switch (event.reason) {
+    case 'rejected':
+      return byMe ? null : `${peerName} rechazó la llamada.`;
+    case 'missed':
+      return `${peerName} no respondió.`;
+    case 'cancelled':
+    case 'hangup':
+      return byMe ? null : `${peerName} terminó la llamada.`;
+    case 'disconnected':
+      return 'Se cortó la conexión de la llamada.';
+    default:
+      return 'No se pudo completar la llamada.';
+  }
+}
+
+/** Mensaje de un fallo al iniciar o atender una llamada. */
+function callErrorMessage(caught: unknown, fallback: string): string {
+  if (caught instanceof ApiError) {
+    const code = caught.body?.code;
+    if (code === 'caller_busy') return 'Ya estás en otra llamada.';
+    if (code === 'callee_busy') return 'Esa persona está en otra llamada.';
+    if (code === 'call_blocked') return 'No podés llamar a este usuario.';
+    if (code === 'call_ended') return 'La llamada ya terminó.';
+    if (caught.status === 503) return 'El servicio de llamadas no está disponible.';
+  }
+  return getUserErrorMessage(caught, fallback);
+}
+
 const browserCanShareScreen = () =>
   typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 
@@ -80,6 +131,25 @@ export function VoiceProvider({ children }: PropsWithChildren) {
   const [cameraShares, setCameraShares] = useState<CameraShare[]>([]);
   const [callParticipants, setCallParticipants] = useState<CallParticipant[]>([]);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [activeCall, setActiveCall] = useState<ActiveCall | null>(null);
+  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
+  const [callNotice, setCallNotice] = useState<string | null>(null);
+  const [locallyMuted, setLocallyMuted] = useState<Record<string, boolean>>({});
+
+  // Espejos en ref de lo que leen los handlers de socket/LiveKit (que no se re-crean por render).
+  const activeCallRef = useRef<ActiveCall | null>(null);
+  const incomingCallRef = useRef<IncomingCall | null>(null);
+  const locallyMutedRef = useRef<Record<string, boolean>>({});
+  // Llamadas que el servidor ya dio por terminadas (para no conectar el audio de una llamada muerta).
+  const endedCallsRef = useRef<Set<string>>(new Set());
+  const setActiveCallBoth = useCallback((next: ActiveCall | null) => {
+    activeCallRef.current = next;
+    setActiveCall(next);
+  }, []);
+  const setIncomingBoth = useCallback((next: IncomingCall | null) => {
+    incomingCallRef.current = next;
+    setIncomingCall(next);
+  }, []);
 
   // La Room no vive en el estado de React: es un objeto mutable con sus propios eventos.
   const roomRef = useRef<Room | null>(null);
@@ -193,6 +263,11 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     setCameraShares([]);
     setCallParticipants([]);
     setCameraError(null);
+    // Silenciar a alguien es una preferencia de ESTA sesion de voz: al salir se olvida.
+    locallyMutedRef.current = {};
+    setLocallyMuted({});
+    activeCallRef.current = null;
+    setActiveCall(null);
   }, []);
 
   const wireRoom = useCallback(
@@ -202,6 +277,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       room.on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _publication, participant) => {
         if (track.kind !== Track.Kind.Audio) return;
         const element = track.attach();
+        // Si ya lo silencie localmente, su audio nuevo (reconexion, pantalla con sonido) nace mudo.
+        if (locallyMutedRef.current[participant.identity]) element.muted = true;
         document.body.appendChild(element);
         const list = audioElementsRef.current.get(participant.identity) ?? [];
         audioElementsRef.current.set(participant.identity, [...list, element]);
@@ -257,14 +334,48 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       // banearon/expulsaron, se borro el canal o se cayo la red.
       room.on(RoomEvent.Disconnected, (reason) => {
         if (roomRef.current !== room) return; // ya lo cerre yo (leave/cambio de canal)
+        // En una llamada, que se corte el audio casi siempre es porque el otro colgo (el servidor
+        // cierra la sala): se avisa como fin de llamada y no como error de conexion.
+        const wasCall = activeCallRef.current !== null;
         void teardown().then(() => {
-          if (reason !== DisconnectReason.CLIENT_INITIATED) {
+          if (wasCall) setCallNotice('La llamada terminó.');
+          else if (reason !== DisconnectReason.CLIENT_INITIATED) {
             setError('Se cortó tu conexión al canal de voz.');
           }
         });
       });
     },
     [syncMuted, syncScreenShares, syncCameras, teardown],
+  );
+
+  /**
+   * Conexion WebRTC al SFU y microfono, comun a canales y llamadas. Si el usuario niega el
+   * microfono igual entra como OYENTE (silenciado).
+   */
+  const connectAudio = useCallback(
+    async (url: string, token: string) => {
+      const lk = await import('livekit-client'); // carga diferida (ver comentario arriba)
+      // adaptiveStream/dynacast: el SFU manda la pantalla en la calidad del <video> donde se
+      // ve (y nada si nadie la mira), en vez de 1080p a todos.
+      const room = new lk.Room({ adaptiveStream: true, dynacast: true });
+      roomRef.current = room;
+      wireRoom(room, lk);
+      await room.connect(url, token);
+      // Los navegadores bloquean el audio hasta un gesto del usuario: nace de un click.
+      await room.startAudio().catch(() => undefined);
+      try {
+        await room.localParticipant.setMicrophoneEnabled(true);
+        setIsMuted(false);
+      } catch {
+        setIsMuted(true);
+        setMicError(
+          'No pudimos usar tu micrófono. Entraste como oyente: revisa el permiso del navegador.',
+        );
+      }
+      syncMuted(room);
+      syncCameras(room);
+    },
+    [syncMuted, syncCameras, wireRoom],
   );
 
   const join = useCallback(
@@ -289,30 +400,9 @@ export function VoiceProvider({ children }: PropsWithChildren) {
         const access = await voiceApi.join(channel.id);
         step = 'sfu'; // desde aca el fallo es de la conexion WebRTC con LiveKit
 
-        // 2) Conexion WebRTC al SFU con ese token.
-        const lk = await import('livekit-client'); // carga diferida (ver comentario arriba)
-        // adaptiveStream/dynacast: el SFU manda la pantalla en la calidad del <video> donde se
-        // ve (y nada si nadie la mira), en vez de 1080p a todos.
-        const room = new lk.Room({ adaptiveStream: true, dynacast: true });
-        roomRef.current = room;
-        wireRoom(room, lk);
-        await room.connect(access.url, access.token);
-        // Los navegadores bloquean el audio hasta un gesto del usuario: join() nace de un click.
-        await room.startAudio().catch(() => undefined);
+        // 2) Conexion WebRTC al SFU con ese token + 3) microfono.
+        await connectAudio(access.url, access.token);
 
-        // 3) Microfono. Si el usuario lo niega, igual entra como OYENTE (silenciado).
-        try {
-          await room.localParticipant.setMicrophoneEnabled(true);
-          setIsMuted(false);
-        } catch {
-          setIsMuted(true);
-          setMicError(
-            'No pudimos usar tu micrófono. Entraste como oyente: revisa el permiso del navegador.',
-          );
-        }
-
-        syncMuted(room);
-        syncCameras(room);
         setStatus('connected');
       } catch (caught) {
         // Falla en cualquier paso: no dejamos una conexion a medias.
@@ -331,18 +421,23 @@ export function VoiceProvider({ children }: PropsWithChildren) {
         joiningRef.current = false;
       }
     },
-    [activeChannel?.id, syncMuted, syncCameras, teardown, wireRoom],
+    [activeChannel?.id, connectAudio, teardown],
   );
 
   const leave = useCallback(async () => {
     const channelId = activeChannel?.id;
+    const callId = activeChannel?.callId;
     await teardown(); // SCRUM-22 CA1: deja de transmitir y recibir audio de inmediato
-    if (channelId) {
+    if (callId) {
+      // Llamada privada: colgar la termina para los dos (o la cancela si todavia suena).
+      // Best effort: si falla, al cerrarse mi conexion el webhook de LiveKit la termina igual.
+      await callsApi.end(callId).catch(() => undefined);
+    } else if (channelId) {
       // Aviso al servidor para garantizar la desconexion aunque el SFU no se haya enterado.
       // Es idempotente y "best effort": si falla, el webhook de LiveKit igual limpia la presencia.
       await voiceApi.leave(channelId).catch(() => undefined);
     }
-  }, [activeChannel?.id, teardown]);
+  }, [activeChannel?.id, activeChannel?.callId, teardown]);
 
   const toggleMute = useCallback(async () => {
     const room = roomRef.current;
@@ -418,6 +513,217 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     setIsRoomOpen(true);
   }, []);
 
+  // ---- Llamadas privadas ----
+
+  /** Pone la sesion de audio de una llamada: activeChannel (para la barra y la sala) + activeCall. */
+  const enterCall = useCallback(
+    (call: VoiceCall, peer: CallPeer, role: ActiveCall['role']) => {
+      setActiveChannel({ id: call.id, name: peer.name, serverId: null, callId: call.id });
+      setActiveCallBoth({
+        id: call.id,
+        conversationId: call.conversationId,
+        peer,
+        role,
+        phase: call.status === 'active' ? 'active' : 'ringing',
+      });
+    },
+    [setActiveCallBoth],
+  );
+
+  const startCall = useCallback(
+    async (conversationId: string, peer: CallPeer) => {
+      if (joiningRef.current || activeCallRef.current) return;
+      joiningRef.current = true;
+      setError(null);
+      setCallNotice(null);
+      setStatus('connecting');
+      let callId: string | null = null;
+      try {
+        // Ya estoy en un canal de voz: salgo de ahi (igual que al cambiar de canal).
+        if (roomRef.current) await teardown();
+        setStatus('connecting');
+        const started = await callsApi.start(conversationId);
+        callId = started.call.id;
+        enterCall(started.call, peer, 'caller');
+        // Me conecto de entrada: asi quien llamo ya esta en la sala cuando atienden, y si cierra
+        // la pestaña mientras suena, el webhook de LiveKit lo detecta y cancela la llamada.
+        await connectAudio(started.access.url, started.access.token);
+        if (endedCallsRef.current.has(started.call.id)) {
+          // El otro rechazo (o venció) mientras conectaba: no dejo el audio colgado.
+          await teardown();
+          return;
+        }
+        setStatus('connected');
+      } catch (caught) {
+        console.error('[voz] fallo al iniciar la llamada', caught);
+        if (callId) await callsApi.end(callId).catch(() => undefined);
+        await teardown();
+        // Si el servidor ya la dio por terminada, el aviso del fin ya explica lo que paso.
+        if (!callId || !endedCallsRef.current.has(callId)) {
+          setError(callErrorMessage(caught, 'No pudimos iniciar la llamada.'));
+        }
+      } finally {
+        joiningRef.current = false;
+      }
+    },
+    [connectAudio, enterCall, teardown],
+  );
+
+  const acceptCall = useCallback(async () => {
+    const incoming = incomingCallRef.current;
+    if (!incoming || joiningRef.current) return;
+    joiningRef.current = true;
+    setError(null);
+    setCallNotice(null);
+    try {
+      // Si estoy en un canal de voz, atender una llamada privada me saca de ahi.
+      if (roomRef.current) await teardown();
+      setStatus('connecting');
+      const accepted = await callsApi.accept(incoming.id);
+      setIncomingBoth(null);
+      enterCall(accepted.call, incoming.caller, 'callee');
+      await connectAudio(accepted.access.url, accepted.access.token);
+      if (endedCallsRef.current.has(incoming.id)) {
+        await teardown();
+        return;
+      }
+      setStatus('connected');
+    } catch (caught) {
+      console.error('[voz] fallo al atender la llamada', caught);
+      setIncomingBoth(null);
+      await teardown();
+      setError(callErrorMessage(caught, 'No pudimos atender la llamada.'));
+    } finally {
+      joiningRef.current = false;
+    }
+  }, [connectAudio, enterCall, setIncomingBoth, teardown]);
+
+  const rejectCall = useCallback(async () => {
+    const incoming = incomingCallRef.current;
+    if (!incoming) return;
+    setIncomingBoth(null); // el aviso se cierra al instante; el servidor se entera despues
+    await callsApi.reject(incoming.id).catch(() => undefined);
+  }, [setIncomingBoth]);
+
+  // Señales en tiempo real: el otro atendio, rechazo, corto, o me estan llamando.
+  const onIncoming = useCallback(
+    (event: CallIncomingEvent) => {
+      if (event.calleeId !== user?.id) return;
+      setCallNotice(null);
+      setIncomingBoth({
+        id: event.callId,
+        conversationId: event.conversationId,
+        caller: { id: event.callerId, ...event.caller },
+        expiresAt: event.expiresAt,
+      });
+    },
+    [setIncomingBoth, user?.id],
+  );
+  const onAccepted = useCallback(
+    (event: CallAcceptedEvent) => {
+      // Atendio en otro dispositivo mio (o aca): el aviso de llamada entrante se cierra.
+      if (incomingCallRef.current?.id === event.callId) setIncomingBoth(null);
+      const current = activeCallRef.current;
+      if (current?.id === event.callId) setActiveCallBoth({ ...current, phase: 'active' });
+    },
+    [setActiveCallBoth, setIncomingBoth],
+  );
+  const onEnded = useCallback(
+    (event: CallEndedEvent) => {
+      endedCallsRef.current.add(event.callId);
+      const incoming = incomingCallRef.current;
+      if (incoming?.id === event.callId) {
+        setIncomingBoth(null);
+        if (event.reason === 'missed' || event.reason === 'cancelled') {
+          setCallNotice(`Llamada perdida de ${incoming.caller.name}.`);
+        }
+      }
+      const current = activeCallRef.current;
+      if (current?.id === event.callId) {
+        // El servidor ya cerro la sala: corto mi lado y aviso por que (CA3/CA4).
+        const notice = endNotice(event, user?.id, current.peer.name);
+        void teardown().then(() => setCallNotice(notice));
+      }
+    },
+    [setIncomingBoth, teardown, user?.id],
+  );
+  // Al (re)conectar el socket, o al abrir/recargar la app, se repara lo que se pudo perder.
+  const onSignalsConnected = useCallback(() => {
+    if (joiningRef.current) return;
+    void callsApi
+      .current()
+      .then(async ({ call }) => {
+        if (joiningRef.current) return;
+        const mine = activeCallRef.current;
+        const incoming = incomingCallRef.current;
+        if (!call) {
+          if (incoming) setIncomingBoth(null);
+          if (mine) {
+            await teardown();
+            setCallNotice('La llamada terminó.');
+          }
+          return;
+        }
+        const isCallee = call.calleeId === user?.id;
+        if (call.status === 'ringing' && isCallee && !incoming && !mine) {
+          setIncomingBoth({
+            id: call.id,
+            conversationId: call.conversationId,
+            caller: { id: call.callerId, ...call.caller },
+            expiresAt: call.expiresAt,
+          });
+        } else if (call.status === 'active' && !mine && !roomRef.current) {
+          // Recarga de pagina en plena llamada: vuelvo al audio con un token nuevo.
+          joiningRef.current = true;
+          try {
+            const resumed = await callsApi.access(call.id);
+            const peer: CallPeer = isCallee
+              ? { id: call.callerId, ...call.caller }
+              : { id: call.calleeId, name: 'Llamada privada', avatarUrl: null };
+            setStatus('connecting');
+            enterCall(resumed.call, peer, isCallee ? 'callee' : 'caller');
+            await connectAudio(resumed.access.url, resumed.access.token);
+            setStatus('connected');
+          } catch {
+            await teardown();
+          } finally {
+            joiningRef.current = false;
+          }
+        }
+      })
+      .catch(() => undefined); // sin red: la proxima reconexion lo reintenta
+  }, [connectAudio, enterCall, setIncomingBoth, teardown, user?.id]);
+  useCallSignals({ onIncoming, onAccepted, onEnded, onConnected: onSignalsConnected });
+
+  // Si nadie contesta y se pierde el aviso del servidor, la llamada entrante se apaga sola.
+  useEffect(() => {
+    if (!incomingCall) return;
+    const remaining = Date.parse(incomingCall.expiresAt) - Date.now();
+    const timer = setTimeout(
+      () => {
+        if (incomingCallRef.current?.id === incomingCall.id) setIncomingBoth(null);
+      },
+      Math.max(remaining, 0) + 1000,
+    );
+    return () => clearTimeout(timer);
+  }, [incomingCall, setIncomingBoth]);
+
+  // ---- Silenciar a otro participante solo para mi ----
+  const toggleLocalMute = useCallback((identity: string) => {
+    const room = roomRef.current;
+    if (!room || identity === room.localParticipant.identity) return;
+    const muted = !locallyMutedRef.current[identity];
+    const next = { ...locallyMutedRef.current };
+    if (muted) next[identity] = true;
+    else delete next[identity];
+    locallyMutedRef.current = next;
+    setLocallyMuted(next);
+    // Solo se apagan MIS <audio>: lo que transmite el otro y lo que oyen los demas no cambia.
+    audioElementsRef.current.get(identity)?.forEach((element) => {
+      element.muted = muted;
+    });
+  }, []);
+
   const openRoom = useCallback(() => setIsRoomOpen(true), []);
   const closeRoom = useCallback(() => setIsRoomOpen(false), []);
 
@@ -463,6 +769,15 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       cameraError,
       toggleCamera,
       dismissError: () => setError(null),
+      activeCall,
+      incomingCall,
+      callNotice,
+      startCall,
+      acceptCall,
+      rejectCall,
+      dismissCallNotice: () => setCallNotice(null),
+      locallyMuted,
+      toggleLocalMute,
     }),
     [
       status,
@@ -493,6 +808,14 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       callParticipants,
       cameraError,
       toggleCamera,
+      activeCall,
+      incomingCall,
+      callNotice,
+      startCall,
+      acceptCall,
+      rejectCall,
+      locallyMuted,
+      toggleLocalMute,
     ],
   );
 

@@ -1,6 +1,6 @@
 import type { VoiceParticipant } from '@discordia/core';
 
-import { MicIcon } from '../../components/voice/VoiceIcons';
+import { MicIcon, SpeakerIcon } from '../../components/voice/VoiceIcons';
 import { Avatar } from '../../ui/Avatar';
 import { cx } from '../../ui/cx';
 
@@ -14,6 +14,12 @@ interface VoiceParticipantListProps {
   liveStreaming?: Record<string, boolean>;
   /** Abre la pantalla de quien comparte (solo en el canal al que estoy conectado). */
   onWatchScreen?: (userId: string) => void;
+  /** Quien silencie localmente (solo existe para el canal al que estoy conectado). */
+  locallyMuted?: Record<string, boolean>;
+  /** Silencia o reactiva localmente a alguien. Si no viene, no se ofrece (canales donde no estoy). */
+  onToggleLocalMute?: (userId: string) => void;
+  /** Mi userId: a uno mismo no se lo puede silenciar. */
+  selfId?: string;
 }
 
 /**
@@ -34,6 +40,9 @@ export function VoiceParticipantList({
   speaking,
   liveStreaming,
   onWatchScreen,
+  locallyMuted,
+  onToggleLocalMute,
+  selfId,
 }: VoiceParticipantListProps) {
   if (participants.length === 0) return null;
 
@@ -45,9 +54,10 @@ export function VoiceParticipantList({
         const isStreaming = liveStreaming
           ? liveStreaming[participant.userId] === true
           : participant.streaming === true;
+        const isLocallyMuted = locallyMuted?.[participant.userId] === true;
         return (
           <li
-            className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-fg-muted"
+            className="group flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-fg-muted"
             data-speaking={isSpeaking ? 'true' : undefined}
             key={participant.userId}
           >
@@ -85,6 +95,27 @@ export function VoiceParticipantList({
                   EN VIVO
                 </span>
               ))}
+            {onToggleLocalMute && participant.userId !== selfId && (
+              <button
+                aria-label={
+                  isLocallyMuted
+                    ? `Dejar de silenciar a ${participant.name}`
+                    : `Silenciar a ${participant.name} (solo para ti)`
+                }
+                aria-pressed={isLocallyMuted}
+                className={cx(
+                  'grid h-5 w-5 place-items-center rounded transition-opacity focus-visible:outline-2 focus-visible:outline-primary-300',
+                  isLocallyMuted
+                    ? 'text-danger-400'
+                    : 'text-fg-subtle opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
+                )}
+                onClick={() => onToggleLocalMute(participant.userId)}
+                title={isLocallyMuted ? 'Volver a oírlo' : 'Silenciar solo para ti'}
+                type="button"
+              >
+                <SpeakerIcon size={13} slashed={isLocallyMuted} />
+              </button>
+            )}
             {muted && (
               <span aria-label="Micrófono silenciado" className="text-danger-400" role="img">
                 <MicIcon size={14} slashed />

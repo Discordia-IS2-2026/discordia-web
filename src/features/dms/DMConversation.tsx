@@ -14,6 +14,7 @@ import { DirectBlockActions } from '../../components/DirectBlockControl';
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
 import { useDirectBlock } from '../../hooks/useDirectBlock';
 import { directPeerName } from '../../hooks/useDirectPeers';
+import { useVoice } from '../../voice/useVoice';
 import { useToast } from '../../state/ToastContext';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -94,7 +95,22 @@ export function DMConversation({
       userName={name}
     />
   );
-  // TODO(backend): no hay llamadas ni videollamadas entre usuarios.
+  // Llamada de voz privada (1 a 1). La videollamada todavia no existe.
+  const voice = useVoice();
+  const inThisCall = voice.activeCall?.conversationId === conversationId;
+  const callDisabled =
+    !conversationId ||
+    sendingUnavailable ||
+    voice.activeCall !== null ||
+    voice.status === 'connecting';
+  const startCall = () => {
+    if (!conversationId) return;
+    void voice.startCall(conversationId, {
+      id: recipientId,
+      name,
+      avatarUrl: profile?.avatar_url ?? null,
+    });
+  };
   const notAvailable = (what: string) =>
     toast.show(`${what} todavía no están disponibles.`, { key: 'dm-call' });
 
@@ -128,9 +144,10 @@ export function DMConversation({
           </span>
         </span>
         <IconButton
+          disabled={callDisabled}
           icon="phone"
-          label="Llamar"
-          onClick={() => notAvailable('Las llamadas')}
+          label={inThisCall ? 'Llamada en curso' : 'Llamar'}
+          onClick={startCall}
           variant="soft"
         />
         <IconButton

@@ -65,6 +65,7 @@ import { ReportModal } from './ReportModal';
 import { ReportToaster } from './ReportToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { ScreenShareStage } from '../features/voice/ScreenShareStage';
+import { IncomingCallDialog } from '../features/voice/IncomingCallDialog';
 import { VoiceRoom } from '../features/voice/VoiceRoom';
 import { VoiceProvider } from '../voice/VoiceProvider';
 
@@ -460,6 +461,8 @@ function AppShellContent() {
         <ScreenShareStage />
         {/* Sala completa (pantalla compartida + cuadricula): tapa la app, no corta la llamada. */}
         <VoiceRoom />
+        {/* Llamada privada entrante: aviso sobre toda la app, tambien con la sala cerrada. */}
+        <IncomingCallDialog />
 
         {isSearching && (
           <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />

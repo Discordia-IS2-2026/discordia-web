@@ -39,6 +39,15 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   closeScreenShare: vi.fn(),
   watchScreenShare: vi.fn(),
   dismissError: vi.fn(),
+  activeCall: null,
+  incomingCall: null,
+  callNotice: null,
+  startCall: vi.fn().mockResolvedValue(undefined),
+  acceptCall: vi.fn().mockResolvedValue(undefined),
+  rejectCall: vi.fn().mockResolvedValue(undefined),
+  dismissCallNotice: vi.fn(),
+  locallyMuted: {},
+  toggleLocalMute: vi.fn(),
   ...over,
 });
 

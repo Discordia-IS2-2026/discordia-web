@@ -21,7 +21,10 @@ import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
 import { DirectMessageInput } from '../chat/composer/DirectMessageInput';
+import { DMCallPanel } from '../voice/DMCallPanel';
 import { MessageList } from '../chat/MessageList';
+
+const NO_CONVERSATION_HINT = 'Enviá un mensaje para poder llamar.';
 
 interface DMConversationProps {
   conversationId?: string;
@@ -97,14 +100,18 @@ export function DMConversation({
   );
   // Llamada de voz privada (1 a 1). La videollamada todavia no existe.
   const voice = useVoice();
-  const inThisCall = voice.activeCall?.conversationId === conversationId;
+  // Sin conversación todavía (chat nuevo) no hay llamada "de este chat": undefined === undefined engañaba.
+  const inThisCall = Boolean(conversationId && voice.activeCall?.conversationId === conversationId);
+  // Chat nuevo: la conversación se crea al mandar el primer mensaje. Hasta entonces el botón
+  // se ve apagado pero responde, avisando que hay que escribir primero (no queda mudo).
+  const noConversation = !conversationId;
   const callDisabled =
-    !conversationId ||
-    sendingUnavailable ||
-    voice.activeCall !== null ||
-    voice.status === 'connecting';
+    sendingUnavailable || voice.activeCall !== null || voice.status === 'connecting';
   const startCall = () => {
-    if (!conversationId) return;
+    if (!conversationId) {
+      toast.show(NO_CONVERSATION_HINT, { key: 'dm-call' });
+      return;
+    }
     void voice.startCall(conversationId, {
       id: recipientId,
       name,
@@ -144,10 +151,13 @@ export function DMConversation({
           </span>
         </span>
         <IconButton
+          aria-disabled={noConversation || undefined}
+          className={noConversation ? 'opacity-50' : undefined}
           disabled={callDisabled}
           icon="phone"
           label={inThisCall ? 'Llamada en curso' : 'Llamar'}
           onClick={startCall}
+          title={noConversation ? NO_CONVERSATION_HINT : undefined}
           variant="soft"
         />
         <IconButton
@@ -158,6 +168,8 @@ export function DMConversation({
         />
         {!block.blocked && blockActions}
       </header>
+
+      <DMCallPanel conversationId={conversationId} />
 
       {conversation.syncError && (
         <div

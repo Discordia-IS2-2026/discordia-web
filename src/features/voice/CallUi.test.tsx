@@ -1,5 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactElement } from 'react';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VoiceContextValue } from '../../voice/VoiceContext';
@@ -16,6 +18,16 @@ vi.mock('../../voice/ringtone', () => ({
     return ringtone.stop;
   },
 }));
+
+function Where() {
+  return <output aria-label="ruta">{useLocation().pathname}</output>;
+}
+const inRouter = (ui: ReactElement) => (
+  <MemoryRouter initialEntries={['/servers/s1']}>
+    {ui}
+    <Where />
+  </MemoryRouter>
+);
 
 const incoming = {
   id: 'call-9',
@@ -35,7 +47,7 @@ afterEach(() => vi.clearAllMocks());
 
 describe('IncomingCallDialog (CA1)', () => {
   it('muestra quién llama y suena', () => {
-    render(<IncomingCallDialog />);
+    render(inRouter(<IncomingCallDialog />));
     expect(
       screen.getByRole('alertdialog', { name: /Llamada entrante de Beto/ }),
     ).toBeInTheDocument();
@@ -44,22 +56,27 @@ describe('IncomingCallDialog (CA1)', () => {
 
   it('Atender y Rechazar llaman a las acciones del contexto', async () => {
     const user = userEvent.setup();
-    render(<IncomingCallDialog />);
+    render(inRouter(<IncomingCallDialog />));
     await user.click(screen.getByRole('button', { name: /Atender la llamada de Beto/ }));
     expect(voice.value.acceptCall).toHaveBeenCalled();
+    expect(screen.getByLabelText('ruta')).toHaveTextContent('/messages/conv-9');
     await user.click(screen.getByRole('button', { name: /Rechazar la llamada de Beto/ }));
     expect(voice.value.rejectCall).toHaveBeenCalled();
   });
 
   it('sin llamada entrante no muestra nada ni suena; al cerrarse deja de sonar', () => {
     voice.value = { incomingCall: null };
-    const { container } = render(<IncomingCallDialog />);
+    const { container } = render(
+      <MemoryRouter>
+        <IncomingCallDialog />
+      </MemoryRouter>,
+    );
     expect(container).toBeEmptyDOMElement();
     expect(ringtone.start).not.toHaveBeenCalled();
   });
 
   it('deja de sonar al desmontarse', () => {
-    const { unmount } = render(<IncomingCallDialog />);
+    const { unmount } = render(inRouter(<IncomingCallDialog />));
     unmount();
     expect(ringtone.stop).toHaveBeenCalled();
   });

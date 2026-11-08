@@ -36,9 +36,42 @@ const voiceMock = vi.hoisted(() => ({
     activeCall: null as unknown,
     status: 'idle',
     startCall: vi.fn().mockResolvedValue(undefined),
+    // Lo que lee el panel de la llamada (DMCallPanel) cuando hay una llamada en este chat.
+    callParticipants: [] as unknown[],
+    liveMuted: {},
+    speaking: {},
+    locallyMuted: {},
+    error: null,
+    callNotice: null,
+    micError: null,
+    cameraError: null,
+    screenError: null,
+    canShareScreen: false,
+    isMuted: false,
+    isCameraOn: false,
+    isSharingScreen: false,
+    isRoomOpen: false,
+    leave: vi.fn().mockResolvedValue(undefined),
+    toggleMute: vi.fn(),
+    toggleCamera: vi.fn(),
+    toggleScreenShare: vi.fn(),
+    toggleLocalMute: vi.fn(),
+    openRoom: vi.fn(),
+    dismissError: vi.fn(),
+    dismissCallNotice: vi.fn(),
   },
 }));
 vi.mock('../voice/useVoice', () => ({ useVoice: () => voiceMock.value }));
+// Avisos del chat: se espían para comprobar que el botón "Llamar" explica por qué no llama.
+const toastMock = vi.hoisted(() => ({
+  show: vi.fn(() => 0),
+  dismiss: vi.fn(),
+  dismissKey: vi.fn(),
+}));
+vi.mock('../state/ToastContext', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useToast: () => toastMock,
+}));
 const socketEvent = (name: string, payload?: unknown) => {
   act(() => socketMocks.clients.at(-1)?.handlers.get(name)?.(payload));
 };
@@ -334,6 +367,8 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  voiceMock.value.activeCall = null;
+  voiceMock.value.status = 'idle';
   removeStoredSession();
   clearUserProfilesCache();
   vi.restoreAllMocks();
@@ -352,12 +387,37 @@ describe('first Web version of direct messages', () => {
     );
   });
 
+  it('en un chat nuevo (sin conversación) Llamar avisa que hay que escribir primero y no llama', async () => {
+    inbox = [];
+    messages = [];
+    const user = userEvent.setup();
+    open(`/messages/new/${B}`);
+    await enabledComposer();
+    const button = screen.getByRole('button', { name: 'Llamar' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('title', 'Enviá un mensaje para poder llamar.');
+    await user.click(button);
+    expect(toastMock.show).toHaveBeenCalledWith('Enviá un mensaje para poder llamar.', {
+      key: 'dm-call',
+    });
+    expect(voiceMock.value.startCall).not.toHaveBeenCalled();
+  });
+
   it('con una llamada en curso, Llamar queda deshabilitado', async () => {
-    voiceMock.value.activeCall = { conversationId: CHAT };
+    voiceMock.value.activeCall = {
+      id: 'call-1',
+      conversationId: CHAT,
+      peer: { id: B, name: 'Juan', avatarUrl: null },
+      role: 'caller',
+      phase: 'active',
+    };
+    voiceMock.value.status = 'connected';
     open();
     await screen.findByText('Primer mensaje privado');
     expect(await screen.findByRole('button', { name: 'Llamada en curso' })).toBeDisabled();
-    voiceMock.value.activeCall = null;
+    // La llamada se ve dentro del chat con la otra persona, no solo en la barra de servidores.
+    expect(screen.getByRole('region', { name: 'Llamada con la otra persona' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Colgar' })).toBeInTheDocument();
   });
 
   it('logs out from the same icon button used in servers', async () => {

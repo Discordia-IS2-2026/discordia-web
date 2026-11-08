@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { HangUpIcon } from '../../components/voice/VoiceIcons';
 import { Avatar } from '../../ui/Avatar';
@@ -10,9 +11,11 @@ import { useVoice } from '../../voice/useVoice';
  * Aviso de llamada privada entrante, sobre toda la app (CA1): quien llama, y Atender / Rechazar.
  * Suena mientras esta abierto. Se cierra al atender, rechazar, o cuando el servidor avisa que la
  * llamada termino (la cortaron, no atendi a tiempo, o la atendi desde otro dispositivo).
+ * Al atender lleva al chat con quien llama, que es donde se ve la llamada.
  */
 export function IncomingCallDialog() {
   const { incomingCall, acceptCall, rejectCall } = useVoice();
+  const navigate = useNavigate();
   const callId = incomingCall?.id;
 
   useEffect(() => {
@@ -48,7 +51,11 @@ export function IncomingCallDialog() {
         aria-label={`Atender la llamada de ${caller.name}`}
         autoFocus
         className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-success-500 text-surface-base transition-colors hover:bg-success-400 focus-visible:outline-2 focus-visible:outline-primary-300"
-        onClick={() => void acceptCall()}
+        onClick={() => {
+          // Como en Discord: al atender, se abre el chat con quien llama, donde está la llamada.
+          navigate(`/messages/${incomingCall.conversationId}`);
+          void acceptCall();
+        }}
         title="Atender"
         type="button"
       >

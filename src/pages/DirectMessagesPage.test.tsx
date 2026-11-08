@@ -30,6 +30,15 @@ const socketMocks = vi.hoisted(() => {
   return { clients: [] as TestSocket[], io: vi.fn() };
 });
 vi.mock('socket.io-client', () => ({ io: socketMocks.io }));
+// El chat directo usa la voz para el boton "Llamar"; aca no se monta el VoiceProvider.
+const voiceMock = vi.hoisted(() => ({
+  value: {
+    activeCall: null as unknown,
+    status: 'idle',
+    startCall: vi.fn().mockResolvedValue(undefined),
+  },
+}));
+vi.mock('../voice/useVoice', () => ({ useVoice: () => voiceMock.value }));
 const socketEvent = (name: string, payload?: unknown) => {
   act(() => socketMocks.clients.at(-1)?.handlers.get(name)?.(payload));
 };
@@ -332,6 +341,25 @@ afterEach(() => {
 });
 
 describe('first Web version of direct messages', () => {
+  it('Llamar inicia una llamada de voz con el otro usuario de la conversación (CA1)', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Primer mensaje privado');
+    await user.click(await screen.findByRole('button', { name: 'Llamar' }));
+    expect(voiceMock.value.startCall).toHaveBeenCalledWith(
+      CHAT,
+      expect.objectContaining({ id: B, name: 'Juan' }),
+    );
+  });
+
+  it('con una llamada en curso, Llamar queda deshabilitado', async () => {
+    voiceMock.value.activeCall = { conversationId: CHAT };
+    open();
+    await screen.findByText('Primer mensaje privado');
+    expect(await screen.findByRole('button', { name: 'Llamada en curso' })).toBeDisabled();
+    voiceMock.value.activeCall = null;
+  });
+
   it('logs out from the same icon button used in servers', async () => {
     const user = userEvent.setup();
     vi.mocked(auth.logout).mockClear();

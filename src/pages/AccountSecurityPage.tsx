@@ -6,11 +6,16 @@ import type { TwoFactorFlow } from '../components/TwoFactorModal';
 
 type LoadState = 'loading' | 'ready' | 'error';
 
+export const GOOGLE_ACCOUNT_TWO_FACTOR_MESSAGE =
+  'Tu cuenta usa Google para iniciar sesión. Para protegerla con verificación en dos pasos, activala en tu cuenta de Google.';
+
 export function AccountSecurityPage() {
   const { user, dismissRecoveryCodeNotice } = useAuth();
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isEnabled, setIsEnabled] = useState(false);
+  // Cuentas solo de Google: el segundo factor lo da Google, no el 2FA de Discordia.
+  const [hasPassword, setHasPassword] = useState(true);
   const [flow, setFlow] = useState<TwoFactorFlow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const requestId = useRef(0);
@@ -23,6 +28,7 @@ export function AccountSecurityPage() {
       const profile = await profileApi.getMe();
       if (current !== requestId.current) return;
       setIsEnabled(profile.two_factor_enabled === true);
+      setHasPassword(profile.has_password !== false);
       setLoadState('ready');
     } catch (caughtError) {
       if (current !== requestId.current) return;
@@ -82,7 +88,11 @@ export function AccountSecurityPage() {
           </div>
         )}
 
-        {loadState === 'ready' && (
+        {loadState === 'ready' && !hasPassword && !isEnabled && (
+          <p>{GOOGLE_ACCOUNT_TWO_FACTOR_MESSAGE}</p>
+        )}
+
+        {loadState === 'ready' && (hasPassword || isEnabled) && (
           <div className="security-card-actions">
             {isEnabled ? (
               <>

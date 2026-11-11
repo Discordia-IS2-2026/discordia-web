@@ -14,13 +14,17 @@ import { DirectBlockActions } from '../../components/DirectBlockControl';
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
 import { useDirectBlock } from '../../hooks/useDirectBlock';
 import { directPeerName } from '../../hooks/useDirectPeers';
+import { useVoice } from '../../voice/useVoice';
 import { useToast } from '../../state/ToastContext';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
 import { DirectMessageInput } from '../chat/composer/DirectMessageInput';
+import { DMCallPanel } from '../voice/DMCallPanel';
 import { MessageList } from '../chat/MessageList';
+
+const NO_CONVERSATION_HINT = 'Enviá un mensaje para poder llamar.';
 
 interface DMConversationProps {
   conversationId?: string;
@@ -94,7 +98,26 @@ export function DMConversation({
       userName={name}
     />
   );
-  // TODO(backend): no hay llamadas ni videollamadas entre usuarios.
+  // Llamada de voz privada (1 a 1). La videollamada todavia no existe.
+  const voice = useVoice();
+  // Sin conversación todavía (chat nuevo) no hay llamada "de este chat": undefined === undefined engañaba.
+  const inThisCall = Boolean(conversationId && voice.activeCall?.conversationId === conversationId);
+  // Chat nuevo: la conversación se crea al mandar el primer mensaje. Hasta entonces el botón
+  // se ve apagado pero responde, avisando que hay que escribir primero (no queda mudo).
+  const noConversation = !conversationId;
+  const callDisabled =
+    sendingUnavailable || voice.activeCall !== null || voice.status === 'connecting';
+  const startCall = () => {
+    if (!conversationId) {
+      toast.show(NO_CONVERSATION_HINT, { key: 'dm-call' });
+      return;
+    }
+    void voice.startCall(conversationId, {
+      id: recipientId,
+      name,
+      avatarUrl: profile?.avatar_url ?? null,
+    });
+  };
   const notAvailable = (what: string) =>
     toast.show(`${what} todavía no están disponibles.`, { key: 'dm-call' });
 
@@ -128,9 +151,13 @@ export function DMConversation({
           </span>
         </span>
         <IconButton
+          aria-disabled={noConversation || undefined}
+          className={noConversation ? 'opacity-50' : undefined}
+          disabled={callDisabled}
           icon="phone"
-          label="Llamar"
-          onClick={() => notAvailable('Las llamadas')}
+          label={inThisCall ? 'Llamada en curso' : 'Llamar'}
+          onClick={startCall}
+          title={noConversation ? NO_CONVERSATION_HINT : undefined}
           variant="soft"
         />
         <IconButton
@@ -141,6 +168,8 @@ export function DMConversation({
         />
         {!block.blocked && blockActions}
       </header>
+
+      <DMCallPanel conversationId={conversationId} />
 
       {conversation.syncError && (
         <div

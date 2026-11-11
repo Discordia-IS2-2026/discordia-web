@@ -2,6 +2,7 @@
 // Vite lo sirve tal cual desde la raíz (/sw.js), así su scope es toda la app.
 // Payload: discordia-notifications docs/contracts/push-notifications.md
 //   { type, title, body, tag, url, ...ids }
+// `call` (llamada privada entrante) además trae callId, conversationId y expiresAt.
 
 const ICON = '/notification-icon.png';
 
@@ -26,6 +27,10 @@ self.addEventListener('push', (event) => {
   }
   if (!payload || typeof payload.title !== 'string') return;
 
+  const isCall = payload.type === 'call';
+  // Una llamada que ya dejó de sonar (el push llegó tarde) no se muestra.
+  if (isCall && Date.parse(payload.expiresAt) <= Date.now()) return;
+
   event.waitUntil(
     appWindows().then((windows) => {
       // El usuario ya está mirando la app: los indicadores en vivo alcanzan.
@@ -36,6 +41,8 @@ self.addEventListener('push', (event) => {
         tag: payload.tag,
         // Con el mismo tag, una notificación nueva reemplaza a la anterior y vuelve a avisar.
         renotify: Boolean(payload.tag),
+        // Una llamada no se descarta sola a los pocos segundos: queda hasta que la toquen.
+        requireInteraction: isCall,
         icon: ICON,
         data: { url: payload.url },
       });

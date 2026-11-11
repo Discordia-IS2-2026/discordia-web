@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 
 import type { CallParticipant, ScreenShare } from '../../voice/VoiceContext';
-import { CameraIcon, MicIcon } from '../../components/voice/VoiceIcons';
+import { CameraIcon, MicIcon, SpeakerIcon } from '../../components/voice/VoiceIcons';
 import { Avatar } from '../../ui/Avatar';
 import { cx } from '../../ui/cx';
 
@@ -11,6 +11,10 @@ interface RoomParticipantTileProps {
   /** Microfono silenciado EN VIVO (solo existe para el canal conectado). */
   muted: boolean;
   speaking: boolean;
+  /** Lo silencie localmente: yo no lo oigo (los demas si). */
+  locallyMuted?: boolean;
+  /** Silencia o reactiva localmente a esta persona. No se ofrece para uno mismo. */
+  onToggleLocalMute?: () => void;
   /** Version chica para la columna lateral de la sala. */
   compact?: boolean;
   className?: string;
@@ -28,6 +32,8 @@ export function RoomParticipantTile({
   participant,
   muted,
   speaking,
+  locallyMuted = false,
+  onToggleLocalMute,
   compact = false,
   className,
   style,
@@ -99,6 +105,28 @@ export function RoomParticipantTile({
         </div>
       )}
 
+      {onToggleLocalMute && !participant.isLocal && (
+        <button
+          aria-label={
+            locallyMuted
+              ? `Dejar de silenciar a ${participant.name}`
+              : `Silenciar a ${participant.name} (solo para ti)`
+          }
+          aria-pressed={locallyMuted}
+          className={cx(
+            'absolute top-2 right-2 z-10 grid h-8 w-8 place-items-center rounded-lg backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary-300',
+            locallyMuted
+              ? 'bg-danger-500/80 text-white'
+              : 'bg-black/40 text-white/80 hover:bg-black/60 hover:text-white',
+          )}
+          onClick={onToggleLocalMute}
+          title={locallyMuted ? 'Volver a oírlo' : 'Silenciar solo para ti'}
+          type="button"
+        >
+          <SpeakerIcon size={16} slashed={locallyMuted} />
+        </button>
+      )}
+
       <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/85 via-black/30 to-transparent px-3 pt-8 pb-2.5">
         <span className="min-w-0">
           <strong className="block truncate text-xs font-bold text-white sm:text-sm">
@@ -110,6 +138,11 @@ export function RoomParticipantTile({
           {speaking && (
             <span className="rounded-full bg-success-500 px-2 py-0.5 text-[9px] font-black text-surface-base">
               HABLANDO
+            </span>
+          )}
+          {locallyMuted && (
+            <span className="text-danger-300" role="img" aria-label="Silenciado solo para ti">
+              <SpeakerIcon size={14} slashed />
             </span>
           )}
           {muted && (

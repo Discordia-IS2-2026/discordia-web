@@ -202,6 +202,9 @@ export function ChannelRow({
         <VoiceParticipantList
           liveMuted={isActiveVoice ? voice.liveMuted : undefined}
           liveStreaming={isActiveVoice ? voice.liveStreaming : undefined}
+          locallyMuted={isActiveVoice ? voice.locallyMuted : undefined}
+          onToggleLocalMute={isActiveVoice ? voice.toggleLocalMute : undefined}
+          selfId={voice.callParticipants?.find((person) => person.isLocal)?.identity}
           onWatchScreen={isActiveVoice ? voice.watchScreenShare : undefined}
           participants={participants}
           speaking={isActiveVoice ? voice.speaking : undefined}

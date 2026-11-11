@@ -82,6 +82,11 @@ export function VoiceRoom() {
   const participants = orderParticipants(voice.callParticipants);
   const participantCount = Math.max(participants.length, connected ? 1 : 0);
   const subtitle = [
+    voice.activeCall
+      ? voice.activeCall.phase === 'ringing'
+        ? 'Llamando…'
+        : 'Llamada privada'
+      : null,
     serverName,
     participantCount > 0
       ? `${participantCount} ${participantCount === 1 ? 'participante' : 'participantes'}`
@@ -107,7 +112,7 @@ export function VoiceRoom() {
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-2">
             <h2 className="truncate text-sm font-bold sm:text-base">{channelName}</h2>
-            {connected && (
+            {connected && !voice.activeCall && (
               <span className="shrink-0 rounded bg-danger-500 px-1.5 py-0.5 text-[9px] font-black">
                 EN VIVO
               </span>
@@ -244,6 +249,7 @@ interface ParticipantGridProps {
  * mas que a otros). Si son mas que una pagina, se navega con las flechitas de los costados.
  */
 function ParticipantGrid({ participants, speaking, liveMuted, pageSize }: ParticipantGridProps) {
+  const { locallyMuted, toggleLocalMute } = useVoice();
   const paged = usePagedList(participants, pageSize);
   const { ref: areaRef, size } = useMeasuredArea();
 
@@ -285,6 +291,8 @@ function ParticipantGrid({ participants, speaking, liveMuted, pageSize }: Partic
                 muted={muted}
                 participant={participant}
                 speaking={!muted && speaking[participant.identity] === true}
+                locallyMuted={locallyMuted[participant.identity] === true}
+                onToggleLocalMute={() => toggleLocalMute(participant.identity)}
               />
             );
           })}
@@ -448,6 +456,7 @@ function ParticipantRail({
   pageSize,
   height,
 }: ParticipantRailProps) {
+  const { locallyMuted, toggleLocalMute } = useVoice();
   const paged = usePagedList(participants, pageSize);
   const { ref: areaRef, size } = useMeasuredArea();
   // El ancho se calcula con la cantidad de tarjetas de la primera pagina: todas las paginas
@@ -483,6 +492,8 @@ function ParticipantRail({
               muted={muted}
               participant={participant}
               speaking={!muted && speaking[participant.identity] === true}
+              locallyMuted={locallyMuted[participant.identity] === true}
+              onToggleLocalMute={() => toggleLocalMute(participant.identity)}
               style={{ width: `${tileWidth}px`, height: `${tileHeight}px`, flex: '0 0 auto' }}
             />
           );

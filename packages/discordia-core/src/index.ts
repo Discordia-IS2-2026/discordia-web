@@ -51,6 +51,7 @@ export * from './types/user';
 export * from './types/direct';
 export * from './types/voice';
 export * from './types/presence';
+export * from './types/platformStatus';
 
 // Sesión persistida de auth.
 export {
@@ -144,6 +145,7 @@ export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';
 export { voiceApi } from './api/voice';
 export { getUserErrorMessage, isServerSuspendedError } from './api/userError';
+export { getPlatformStatus } from './api/platformStatus';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';

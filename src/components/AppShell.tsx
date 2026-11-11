@@ -61,6 +61,7 @@ import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MentionToaster } from './MentionToaster';
 import { RecoveryCodeNotice } from './RecoveryCodeNotice';
+import { PlatformStatusBanner } from './PlatformStatusBanner';
 import { ReportModal } from './ReportModal';
 import { ReportToaster } from './ReportToaster';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
@@ -447,6 +448,7 @@ function AppShellContent() {
             />
           )}
           <main className="relative flex min-h-0 flex-1 flex-col">
+            <PlatformStatusBanner />
             <RecoveryCodeNotice />
             <Outlet context={shellContext} />
             {/* Móvil: voz conectada flotando sobre el composer (el sidebar está oculto). */}

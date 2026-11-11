@@ -62,8 +62,9 @@ export const authApi = {
   google: (input: GoogleLoginInput) => apiClient.post<GoogleLoginResult>('/auth/google', input),
   googleUsernameCheck: (input: GoogleUsernameInput) =>
     apiClient.post<UsernameAvailability>('/auth/google/username-check', input),
+  /** Si entra a una cuenta existente con 2FA devuelve el desafío (ver isMfaChallenge). */
   googleComplete: (input: GoogleUsernameInput) =>
-    apiClient.post<AuthSession>('/auth/google/complete', input),
+    apiClient.post<LoginResponse>('/auth/google/complete', input),
   forgotPassword: (input: ForgotPasswordInput) =>
     apiClient.post<MessageResponse>('/auth/password/forgot', input),
   resetPassword: (input: ResetPasswordInput) =>

@@ -29,7 +29,7 @@ interface ChannelRowProps {
 }
 
 const rowBase =
-  'flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary-300';
+  'flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-1.5 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary-300';
 
 export function ChannelRow({
   channel,

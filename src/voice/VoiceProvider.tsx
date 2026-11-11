@@ -464,8 +464,9 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       // de pantalla/ventana/pestaña; `audio` ofrece compartir tambien el sonido (ej. un video).
       await room.localParticipant.setScreenShareEnabled(enable, { audio: true });
       setScreenError(null);
-      // Al empezar a compartir se abre la sala: ahi se ve la pantalla grande y a la gente.
-      if (enable) setIsRoomOpen(true);
+      // En canales se abre la sala grande. En llamadas privadas se mantiene el popup flotante
+      // sobre el panel de camaras; el usuario puede ampliar la sala manualmente.
+      if (enable && !activeCallRef.current) setIsRoomOpen(true);
     } catch (caught) {
       if (!isPickerCancel(caught)) {
         console.error('[voz] fallo al compartir pantalla', caught);
@@ -490,8 +491,9 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       // CA1/CA2: publica (o despublica) la pista de camara. Solo toca el video: el microfono sigue igual.
       await room.localParticipant.setCameraEnabled(enable);
       setCameraError(null);
-      // Al prender la camara se abre la sala, igual que al compartir pantalla.
-      if (enable) setIsRoomOpen(true);
+      // En canales se abre la sala grande. En llamadas privadas la camara queda en el panel
+      // del chat, junto al popup de pantalla compartida.
+      if (enable && !activeCallRef.current) setIsRoomOpen(true);
     } catch (caught) {
       console.error('[voz] fallo al encender la camara', caught);
       setCameraError('No pudimos usar tu cámara. Revisa el permiso del navegador.');

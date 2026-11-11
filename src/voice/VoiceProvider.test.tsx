@@ -861,6 +861,22 @@ describe('VoiceProvider — llamada privada: iniciar (CA1)', () => {
     });
   });
 
+  it('mantiene cámara y pantalla en el panel de la llamada; ampliar sigue abriendo la sala', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+
+    await act(() => result.current.toggleCamera());
+    await act(() => result.current.toggleScreenShare());
+
+    expect(result.current.isCameraOn).toBe(true);
+    expect(result.current.isSharingScreen).toBe(true);
+    expect(result.current.screenShares).toHaveLength(1);
+    expect(result.current.isRoomOpen).toBe(false);
+
+    act(() => result.current.openRoom());
+    expect(result.current.isRoomOpen).toBe(true);
+  });
+
   it('cuando el otro atiende pasa a "en curso" (CA2)', async () => {
     const { result } = setup();
     await act(() => result.current.startCall('conv-1', BETO));

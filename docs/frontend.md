@@ -87,3 +87,11 @@ transferencia, resolver reportes) pasa por `ModerationService` y por
 `useModerationAction`: pide confirmación, muestra la carga, traduce el error del
 backend y permite reintentar sin mandar dos veces. En los tests se inyecta
 `createMockModerationService` con `ServicesProvider`.
+
+
+## Llamadas de voz privadas y silenciar localmente
+- `@discordia/core`: `callsApi` (REST `/voice/calls`), `useCallSignals` (socket `/voice-socket`: `call:incoming|accepted|ended`) y los tipos de `types/call.ts`.
+- `VoiceProvider` guarda `activeCall`, `incomingCall` y `callNotice`, y expone `startCall`, `acceptCall`, `rejectCall`. Colgar es `leave()`: en una llamada llama a `POST /voice/calls/:id/end`.
+- La llamada reutiliza la `Room` de LiveKit y el estado de voz (`activeChannel.callId`), así que la barra, la sala y el silenciado funcionan igual.
+- UI: botón «Llamar» en `DMConversation`, `IncomingCallDialog` (aviso y tono) montado en `AppShell`, estado en `VoiceStatusBar`.
+- Silenciar localmente: `toggleLocalMute(userId)` apaga solo los `<audio>` de esa persona en este navegador (`element.muted`); no toca lo que transmite ni lo que oyen los demás. Botón en `VoiceParticipantList` y en `RoomParticipantTile`; se reaplica a pistas nuevas y se olvida al salir.

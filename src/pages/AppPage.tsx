@@ -41,6 +41,7 @@ export function AppPage() {
           <p>Crea un espacio para cada grupo, proyecto o comunidad a la que perteneces.</p>
         </div>
         <div className="overview-actions">
+          <NavLink className="secondary-button" to="/status">Estado de la plataforma</NavLink>
           <button className="secondary-button" onClick={openJoinServer} type="button">
             Unirse a un servidor
           </button>

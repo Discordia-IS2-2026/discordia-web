@@ -6,6 +6,7 @@ export function headerFor(
   serverName: string | undefined,
   channelName: string | undefined,
 ): { title: string; icon: IconName } {
+  if (pathname === '/status') return { title: 'Estado de la plataforma', icon: 'shield' };
   if (channelName) return { title: channelName, icon: 'hash' };
   if (pathname.startsWith('/servers/')) return { title: serverName ?? 'Servidor', icon: 'hash' };
   if (pathname.startsWith('/invite/')) return { title: 'Invitación', icon: 'users' };

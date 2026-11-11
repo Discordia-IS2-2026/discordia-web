@@ -183,7 +183,7 @@ export function MessageItem({
         bubble
           ? cx('flex px-1 py-1', isOwn ? 'justify-end' : 'justify-start')
           : cx(
-              '-mx-3 flex items-start gap-3 rounded-xl px-3 py-3 hover:bg-white/[0.02]',
+              '-mx-3 flex items-start gap-3 rounded-xl px-3 py-1.5 hover:bg-white/[0.02]',
               mentioned && 'bg-warning-500/[0.06] shadow-[inset_2px_0_0_var(--color-warning-400)]',
             ),
       )}

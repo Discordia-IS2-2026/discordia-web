@@ -139,14 +139,17 @@ export function MessageList({
     <div
       aria-live="polite"
       aria-relevant="additions"
-      className="min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8"
+      className={cx(
+        'min-h-0 flex-1 overflow-y-auto px-4 md:px-8',
+        bubble ? 'py-6' : 'py-3',
+      )}
       onScroll={handleScroll}
       ref={containerRef}
       role="log"
     >
       <div className={cx('mx-auto', bubble ? 'max-w-[760px]' : 'max-w-[880px]')}>
         {hasMore ? (
-          <div className="mb-4 flex flex-col items-center gap-1">
+          <div className={cx('flex flex-col items-center gap-1', bubble ? 'mb-4' : 'mb-2')}>
             <Button
               loading={isLoadingOlder}
               onClick={loadOlderAnchored}
@@ -167,7 +170,7 @@ export function MessageList({
             <span className="mt-1 block text-xs text-fg-subtle">{emptyDescription}</span>
           </div>
         ) : (
-          <div className={bubble ? 'space-y-1' : 'space-y-2'}>
+          <div className="space-y-1">
             {messages.map((message) => (
               <MessageItem
                 author={profiles[message.authorId]}
@@ -228,7 +231,7 @@ export function MessageList({
                     failed ? 'opacity-100' : 'opacity-70',
                     bubble
                       ? 'flex justify-end px-1 py-1'
-                      : '-mx-3 flex items-start gap-3 px-3 py-3',
+                      : '-mx-3 flex items-start gap-3 px-3 py-1.5',
                   )}
                   data-mentioned={mentioned || undefined}
                   data-message-row=""

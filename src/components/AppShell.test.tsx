@@ -24,9 +24,6 @@ import { useAppShell } from '../hooks/useAppShell';
 import { ServerPage } from '../pages/ServerPage';
 import { AppPage } from '../pages/AppPage';
 
-// El aviso tiene polling propio y pruebas propias; no forma parte del orden de canales.
-vi.mock('./PlatformStatusBanner', () => ({ PlatformStatusBanner: () => null }));
-
 const auth = vi.hoisted(() => ({
   admin: false,
   verifyOrder: vi.fn(),

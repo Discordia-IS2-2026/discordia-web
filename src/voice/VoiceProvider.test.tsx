@@ -861,19 +861,19 @@ describe('VoiceProvider — llamada privada: iniciar (CA1)', () => {
     });
   });
 
-  it('mantiene cámara y pantalla en el panel de la llamada; ampliar sigue abriendo la sala', async () => {
+  it('abre la sala completa al activar cámara o compartir pantalla en llamada privada', async () => {
     const { result } = setup();
     await act(() => result.current.startCall('conv-1', BETO));
 
     await act(() => result.current.toggleCamera());
+    expect(result.current.isCameraOn).toBe(true);
+    expect(result.current.isRoomOpen).toBe(true);
+
+    act(() => result.current.closeRoom());
     await act(() => result.current.toggleScreenShare());
 
-    expect(result.current.isCameraOn).toBe(true);
     expect(result.current.isSharingScreen).toBe(true);
     expect(result.current.screenShares).toHaveLength(1);
-    expect(result.current.isRoomOpen).toBe(false);
-
-    act(() => result.current.openRoom());
     expect(result.current.isRoomOpen).toBe(true);
   });
 

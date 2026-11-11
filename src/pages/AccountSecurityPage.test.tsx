@@ -43,12 +43,23 @@ function problem(slug: string, status: number, detail = `detalle ${slug}`, heade
   return json({ type: `${PROBLEMS}${slug}`, status, detail }, status, headers);
 }
 
-function me(twoFactorEnabled: boolean) {
-  return json({ ...session.user, bio: null, avatar_url: null, two_factor_enabled: twoFactorEnabled });
+/** Sin `hasPassword`, como un backend anterior a has_password: sin el campo. */
+function me(twoFactorEnabled: boolean, hasPassword?: boolean) {
+  return json({
+    ...session.user,
+    bio: null,
+    avatar_url: null,
+    two_factor_enabled: twoFactorEnabled,
+    ...(hasPassword === undefined ? {} : { has_password: hasPassword }),
+  });
 }
 
 /** Backend falso: una cola de respuestas por path; /users/me responde según `enabled`. */
-function fakeBackend(enabled: boolean, replies: Record<string, Reply[]> = {}) {
+function fakeBackend(
+  enabled: boolean,
+  replies: Record<string, Reply[]> = {},
+  { hasPassword }: { hasPassword?: boolean } = {},
+) {
   const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) => {
     const path = new URL(url).pathname;
     const queue = replies[path];
@@ -57,7 +68,7 @@ function fakeBackend(enabled: boolean, replies: Record<string, Reply[]> = {}) {
       if (next instanceof Error) throw next;
       return next;
     }
-    if (path === '/users/me') return me(enabled);
+    if (path === '/users/me') return me(enabled, hasPassword);
     throw new Error(`fetch inesperado: ${path}`);
   });
   vi.stubGlobal('fetch', fetch);
@@ -385,16 +396,36 @@ describe('contraseña incorrecta', () => {
   });
 });
 
-describe('cuenta sin contraseña', () => {
-  const detail = "Para activar la verificación en dos pasos, primero definí una contraseña con 'Olvidé mi contraseña'.";
+describe('cuenta solo de Google', () => {
+  const googleMessage =
+    'Tu cuenta usa Google para iniciar sesión. Para protegerla con verificación en dos pasos, activala en tu cuenta de Google.';
+
+  it('sin contraseña: en lugar de "Activar" explica que lo activa en Google', async () => {
+    fakeBackend(false, {}, { hasPassword: false });
+    renderPage();
+
+    expect(await screen.findByText(googleMessage)).toBeInTheDocument();
+    expect(screen.getByText('Desactivada')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Activar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('con contraseña (has_password true) se ofrece "Activar" como siempre', async () => {
+    fakeBackend(false, {}, { hasPassword: true });
+    renderPage();
+
+    expect(await screen.findByRole('button', { name: 'Activar' })).toBeInTheDocument();
+    expect(screen.queryByText(googleMessage)).not.toBeInTheDocument();
+  });
 
   it.each([
     ['activar', false, 'Activar', 'Continuar', '/auth/2fa/setup'],
     ['regenerar', true, 'Generar códigos nuevos', 'Generar códigos nuevos', '/auth/2fa/recovery-codes'],
     ['desactivar', true, 'Desactivar', 'Desactivar', '/auth/2fa/disable'],
-  ])('al %s: muestra el detail del backend y ofrece definirla', async (_, enabled, open, submit, path) => {
+  ])('si igual llega un 409 federated-account al %s, muestra su detail sin links', async (_, enabled, open, submit, path) => {
     const user = userEvent.setup();
-    fakeBackend(enabled, { [path]: [problem('password-required', 409, detail)] });
+    const detail = 'Tu cuenta usa Google para iniciar sesión. Detalle del backend.';
+    fakeBackend(enabled, { [path]: [problem('federated-account', 409, detail)] });
     renderPage();
 
     await user.click(await screen.findByRole('button', { name: open }));
@@ -402,25 +433,9 @@ describe('cuenta sin contraseña', () => {
     await user.click(within(dialog()).getByRole('button', { name: submit }));
 
     expect(await within(dialog()).findByRole('alert')).toHaveTextContent(detail);
-    expect(within(dialog()).getByRole('link', { name: 'Olvidé mi contraseña' })).toHaveAttribute(
-      'href',
-      '/forgot-password',
-    );
+    expect(within(dialog()).queryByRole('link')).not.toBeInTheDocument();
     expect(within(dialog()).queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
     expect(getStoredSession()).toEqual(session);
-  });
-
-  it('otro 409 no ofrece el link', async () => {
-    const user = userEvent.setup();
-    fakeBackend(false, { '/auth/2fa/setup': [problem('mfa-already-enabled', 409)] });
-    renderPage();
-
-    await user.click(await screen.findByRole('button', { name: 'Activar' }));
-    await typePassword(user);
-    await user.click(within(dialog()).getByRole('button', { name: 'Continuar' }));
-
-    await within(dialog()).findByRole('alert');
-    expect(within(dialog()).queryByRole('link')).not.toBeInTheDocument();
   });
 });
 

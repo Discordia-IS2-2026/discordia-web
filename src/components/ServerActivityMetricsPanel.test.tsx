@@ -43,7 +43,7 @@ it('shows the three counts for the selected period', async () => {
   expect(await screen.findByText('Miembros activos')).toBeInTheDocument();
   expect(screen.getByText('Miembros activos').parentElement).toHaveTextContent('2');
   expect(screen.getByText('8')).toBeInTheDocument();
-  expect(screen.getByText('1')).toBeInTheDocument();
+  expect(screen.getByText('Nuevos miembros').parentElement).toHaveTextContent('1');
 
   await user.click(screen.getByRole('button', { name: '30 días' }));
   expect(await screen.findByText('5')).toBeInTheDocument();

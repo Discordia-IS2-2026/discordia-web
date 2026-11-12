@@ -18,7 +18,8 @@ export type ModalState =
   | { type: 'reportMember'; member: ServerMember }
   | { type: 'ownershipTransfers'; serverId?: string }
   | { type: 'profile'; member: ServerMember }
-  | { type: 'myProfile' };
+  | { type: 'myProfile' }
+  | { type: 'premium' };
 
 export type ModalType = ModalState['type'];
 export type ModalOf<T extends ModalType> = Extract<ModalState, { type: T }>;

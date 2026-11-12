@@ -1,10 +1,38 @@
 import { createContext, useContext } from 'react';
 
 import { apiModerationService } from './api/moderation';
-import type { Services } from './types';
+import { apiPremiumService } from './api/premium';
+import { MOCK_LATENCY_MS } from './mock/delay';
+import { createMockPremiumService } from './mock/premium';
+import type { MockPremiumOutcome } from './mock/premium';
+import type { PremiumService, Services } from './types';
+
+const browserStorage = () => {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Billing todavía no está ruteado en el gateway: por defecto, Premium usa el
+ * mock. VITE_PREMIUM_SOURCE=api lo manda a discordia-billing por el gateway.
+ */
+function premiumService(): PremiumService {
+  if (import.meta.env.VITE_PREMIUM_SOURCE === 'api') return apiPremiumService;
+  return createMockPremiumService({
+    latencyMs: MOCK_LATENCY_MS,
+    outcome: (import.meta.env.VITE_PREMIUM_MOCK_OUTCOME as MockPremiumOutcome) || 'approve',
+    // Como el webhook real: el retorno de MP llega antes que la confirmación.
+    webhookDelayMs: 4000,
+    storage: import.meta.env.MODE === 'test' ? null : browserStorage(),
+  });
+}
 
 export const apiServices: Services = {
   moderation: apiModerationService,
+  premium: premiumService(),
 };
 
 /** Por defecto, la API real. Los tests y el desarrollo sin backend inyectan mocks. */

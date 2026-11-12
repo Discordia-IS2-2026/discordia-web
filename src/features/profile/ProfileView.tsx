@@ -12,6 +12,10 @@ import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
+import { PremiumBadge } from '../premium/PremiumBadge';
+import { usePremium } from '../premium/PremiumContext';
+import { formatPremiumDate, planSummary } from '../premium/premiumFormat';
+import { PremiumProfileButton } from '../premium/PremiumProfileButton';
 
 // CA3: la elección manual. `auto` = en línea / ausente según la actividad.
 const STATUS_OPTIONS: { value: PresenceChoice; label: string; dot: Presence }[] = [
@@ -50,6 +54,7 @@ export function ProfileView({
   const customStatus = formatCustomStatus(profile);
   const name = profile?.name ?? user.name;
   const joined = joinDate(profile?.created_at ?? user.created_at);
+  const premium = usePremium();
 
   return (
     <>
@@ -84,15 +89,17 @@ export function ProfileView({
               tone="tone-self"
             />
           )}
-          <Button className="mb-2" onClick={onEdit}>
-            Editar perfil
-          </Button>
+          <div className="mb-2 flex flex-wrap justify-end gap-2">
+            <PremiumProfileButton />
+            <Button onClick={onEdit}>Editar perfil</Button>
+          </div>
         </div>
 
         <h2 className="mt-4 text-2xl font-extrabold" id={titleId}>
           {name}
         </h2>
         <p className="text-sm text-fg-subtle">{user.email}</p>
+        {premium.isPremium && <PremiumBadge className="mt-3" />}
         {customStatus && <p className="mt-2 text-sm text-fg-secondary">{customStatus}</p>}
         {profile?.bio && <p className="mt-4 text-sm leading-6 text-fg-secondary">{profile.bio}</p>}
 
@@ -162,6 +169,24 @@ export function ProfileView({
             <div className="flex items-center gap-3 text-sm text-fg-secondary">
               <Icon className="text-primary-400" name="calendar" />
               <span>Registrado en {joined}</span>
+            </div>
+          )}
+          {premium.isPremium && (
+            <div
+              className="mt-3 flex items-start gap-3 text-sm text-fg-secondary"
+              data-premium-plan=""
+            >
+              <Icon className="mt-0.5 text-premium-400" name="diamond" />
+              <span>
+                <span className="block">
+                  {premium.plan ? planSummary(premium.plan) : 'Discordia Premium'}
+                </span>
+                {premium.validUntil && (
+                  <span className="block text-xs text-fg-subtle">
+                    Vigente hasta el {formatPremiumDate(premium.validUntil)}
+                  </span>
+                )}
+              </span>
             </div>
           )}
           <div className="mt-4 border-t border-white/5 pt-4">

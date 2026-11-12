@@ -7,6 +7,9 @@ import { cx } from '../../../ui/cx';
 import { Icon } from '../../../ui/Icon';
 import { IconButton } from '../../../ui/IconButton';
 import { useRecentReactions } from '../../../components/messaging/recentEmojis';
+import { checkAttachments, formatMegabytes } from '../../premium/attachmentLimits';
+import { useCustomEmojiPicker } from '../../premium/customEmojis';
+import { usePremium } from '../../premium/PremiumContext';
 import { useAnchoredPosition } from '../useAnchoredPosition';
 
 const EmojiPicker = lazy(() =>
@@ -45,6 +48,9 @@ export function ComposerShell({
   footer,
 }: ComposerShellProps) {
   const toast = useToast();
+  const { isPremium, openPremium } = usePremium();
+  const customEmojis = useCustomEmojiPicker();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const recent = useRecentReactions();
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const emojiRef = useRef<HTMLButtonElement>(null);
@@ -62,9 +68,33 @@ export function ComposerShell({
     return () => document.removeEventListener('mousedown', close);
   }, [isPickerOpen]);
 
-  // TODO(backend): adjuntos y regalos no existen todavía; los botones quedan visibles.
-  const notAvailable = (what: string) =>
-    toast.show(`${what} todavía no está disponible.`, { key: 'composer-mock' });
+  // Validación de UX antes de subir: discordia-media tiene que rechazar igual
+  // los archivos que superen el límite del plan (10 MB estándar, 50 MB Premium).
+  const onFilesPicked = (files: FileList | null) => {
+    if (!files?.length) return;
+    const check = checkAttachments(files, isPremium);
+    if (!check.ok && check.reason === 'needs-premium') {
+      toast.show(
+        `"${check.file.name}" supera los ${formatMegabytes(check.limitBytes)}. Con Premium podés subir archivos de hasta 50 MB.`,
+        {
+          tone: 'error',
+          key: 'attachment-limit',
+          duration: 6000,
+          action: { label: 'Hacete Premium', onClick: openPremium },
+        },
+      );
+      return;
+    }
+    if (!check.ok) {
+      toast.show(`"${check.file.name}" supera el máximo de ${formatMegabytes(check.limitBytes)}.`, {
+        tone: 'error',
+        key: 'attachment-limit',
+      });
+      return;
+    }
+    // TODO(backend): messaging todavía no acepta adjuntos en los mensajes.
+    toast.show('Adjuntar archivos todavía no está disponible.', { key: 'composer-mock' });
+  };
 
   return (
     <div className="relative shrink-0 bg-surface-header px-3 pt-3 pb-[max(14px,env(safe-area-inset-bottom))] md:px-6">
@@ -94,10 +124,24 @@ export function ComposerShell({
             disabled={disabled}
             icon="plus"
             label="Adjuntar archivo"
-            onClick={() => notAvailable('Adjuntar archivos')}
+            onClick={() => fileInputRef.current?.click()}
             variant="tile"
           />
         )}
+        <input
+          // Los tipos que acepta discordia-media para "attachment".
+          accept="image/jpeg,image/png,image/webp,application/pdf"
+          className="hidden"
+          data-testid="composer-file-input"
+          multiple
+          onChange={(event) => {
+            onFilesPicked(event.target.files);
+            event.target.value = '';
+          }}
+          ref={fileInputRef}
+          tabIndex={-1}
+          type="file"
+        />
         <div className="min-w-0 flex-1">{children}</div>
         {!hasText && (
           <IconButton
@@ -105,7 +149,7 @@ export function ComposerShell({
             disabled={disabled}
             icon="gift"
             label="Regalo"
-            onClick={() => notAvailable('Enviar regalos')}
+            onClick={openPremium}
           />
         )}
         <button
@@ -148,6 +192,7 @@ export function ComposerShell({
           <div className="fixed z-50" ref={pickerRef} style={pickerPosition}>
             <Suspense fallback={null}>
               <EmojiPicker
+                custom={customEmojis}
                 onClose={() => setIsPickerOpen(false)}
                 onSelect={(emoji) => {
                   setIsPickerOpen(false);

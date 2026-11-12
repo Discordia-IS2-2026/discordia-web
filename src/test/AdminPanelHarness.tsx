@@ -16,7 +16,7 @@ export interface AdminPanelOptions extends Partial<Omit<AdminPanelProps, 'capabi
   server: ServerSummary;
   isOwner?: boolean;
   canModerate?: boolean;
-  services?: Services;
+  services?: Partial<Services>;
 }
 
 /** Props por defecto del panel de administración para los tests. */

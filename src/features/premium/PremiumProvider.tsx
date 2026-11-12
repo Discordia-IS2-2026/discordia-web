@@ -1,0 +1,110 @@
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+
+import { useAuth } from '@discordia/core';
+
+import { useServices } from '../../services/ServicesContext';
+import type { PremiumPlan } from '../../services/types';
+import { UiContext } from '../../state/UiContext';
+import { PremiumContext } from './PremiumContext';
+import type { PremiumContextValue } from './PremiumContext';
+import { derivePremium, INACTIVE_SNAPSHOT, pollPremium } from './premiumState';
+import type { PremiumSnapshot } from './premiumState';
+
+interface PremiumProviderProps {
+  children: ReactNode;
+  /** Para los tests del polling. */
+  pollDelaysMs?: number[];
+}
+
+/**
+ * Estado global de Premium. Se lee de billing al entrar y cada vez que se
+ * vuelve a la pestaña (por si el pago se confirmó mientras tanto).
+ */
+export function PremiumProvider({ children, pollDelaysMs }: PremiumProviderProps) {
+  const { premium } = useServices();
+  const { user } = useAuth();
+  const ui = useContext(UiContext);
+  const dispatch = ui?.dispatch;
+  const [snapshot, setSnapshot] = useState<PremiumSnapshot>(INACTIVE_SNAPSHOT);
+  const [plans, setPlans] = useState<PremiumPlan[]>([]);
+  const [status, setStatus] = useState<PremiumContextValue['status']>('loading');
+  const plansRef = useRef<PremiumPlan[]>([]);
+
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      try {
+        // Los planes casi no cambian: se piden una vez y se reusan.
+        const plansPromise = plansRef.current.length
+          ? Promise.resolve(plansRef.current)
+          : premium.listPlans(signal);
+        const [benefits, subscription, loadedPlans] = await Promise.all([
+          premium.getBenefits(signal),
+          premium.getSubscription(signal),
+          plansPromise,
+        ]);
+        plansRef.current = loadedPlans;
+        const next = derivePremium(benefits, subscription, loadedPlans);
+        if (!signal?.aborted) {
+          setPlans(loadedPlans);
+          setSnapshot(next);
+          setStatus('ready');
+        }
+        return next;
+      } catch (error) {
+        if (!signal?.aborted) setStatus((current) => (current === 'ready' ? current : 'error'));
+        throw error;
+      }
+    },
+    [premium],
+  );
+
+  const pollUntilSettled = useCallback(
+    (signal?: AbortSignal) => pollPremium(refresh, { signal, delaysMs: pollDelaysMs }),
+    [refresh, pollDelaysMs],
+  );
+
+  useEffect(() => {
+    if (!user) return;
+    const controller = new AbortController();
+    refresh(controller.signal).catch(() => {});
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refresh().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [user, refresh]);
+
+  const startCheckout = useCallback(
+    (planId: string, idempotencyKey: string) => {
+      if (!user) return Promise.reject(new Error('Sin sesión'));
+      return premium.startCheckout({ planId, payerEmail: user.email }, idempotencyKey);
+    },
+    [premium, user],
+  );
+
+  const openPremium = useCallback(() => {
+    // Encima de lo que haya (p. ej. el perfil), para volver a él al cerrar.
+    dispatch?.({ type: 'closeType', modal: 'premium' });
+    dispatch?.({ type: 'push', modal: { type: 'premium' } });
+  }, [dispatch]);
+
+  const value = useMemo<PremiumContextValue>(
+    () => ({
+      ...snapshot,
+      status,
+      isPremium: snapshot.phase === 'active',
+      plans,
+      refresh,
+      pollUntilSettled,
+      startCheckout,
+      openPremium,
+    }),
+    [snapshot, status, plans, refresh, pollUntilSettled, startCheckout, openPremium],
+  );
+
+  return <PremiumContext.Provider value={value}>{children}</PremiumContext.Provider>;
+}

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import { quickSuggestions, useRecentReactions } from '../../components/messaging/recentEmojis';
+import { useCustomEmojiPicker } from '../premium/customEmojis';
 import { useAnchoredPosition } from './useAnchoredPosition';
 
 // El selector de emojis (y su catálogo completo) se carga sólo al abrirlo.
@@ -41,6 +42,7 @@ export function MessageToolbar({
   onReport,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
+  const customEmojis = useCustomEmojiPicker();
   const [open, setOpen] = useState<'menu' | 'picker' | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -157,7 +159,12 @@ export function MessageToolbar({
         createPortal(
           <div className="fixed z-50" ref={popoverRef} style={pickerPosition}>
             <Suspense fallback={null}>
-              <EmojiPicker onClose={() => setOpen(null)} onSelect={react} recentEmojis={recent} />
+              <EmojiPicker
+                custom={customEmojis}
+                onClose={() => setOpen(null)}
+                onSelect={react}
+                recentEmojis={recent}
+              />
             </Suspense>
           </div>,
           document.body,

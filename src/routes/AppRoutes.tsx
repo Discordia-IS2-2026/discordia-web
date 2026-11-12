@@ -14,7 +14,9 @@ import { RegisterPage } from '../pages/RegisterPage';
 import { ResetPasswordPage } from '../pages/ResetPasswordPage';
 import { ServerPage } from '../pages/ServerPage';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
-import { ACCOUNT_SECURITY_PATH } from './paths';
+import { PremiumReturnPage } from '../pages/PremiumReturnPage';
+import { ACCOUNT_SECURITY_PATH, PREMIUM_RETURN_PATHS } from './paths';
+import type { PremiumReturnKind } from './paths';
 
 export function AppRoutes() {
   return (
@@ -38,6 +40,13 @@ export function AppRoutes() {
           {/* Administración del servidor: panel a pantalla completa sobre la página del servidor. */}
           <Route path="servers/:serverId/settings/:tab" element={<ServerPage />} />
           <Route path={ACCOUNT_SECURITY_PATH.slice(1)} element={<AccountSecurityPage />} />
+          {(Object.keys(PREMIUM_RETURN_PATHS) as PremiumReturnKind[]).map((kind) => (
+            <Route
+              element={<PremiumReturnPage key={kind} kind={kind} />}
+              key={kind}
+              path={PREMIUM_RETURN_PATHS[kind].slice(1)}
+            />
+          ))}
         </Route>
       </Route>
       <Route path="*" element={<NotFoundPage />} />

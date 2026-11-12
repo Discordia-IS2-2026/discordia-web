@@ -2690,6 +2690,52 @@ code {
   background: var(--color-field);
 }
 
+/* Emojis personalizados (Premium). */
+.emoji-custom-group + .emoji-custom-group,
+.emoji-custom-group + .emoji-grid {
+  margin-top: 8px;
+}
+
+.emoji-custom-server {
+  margin: 4px 2px 4px;
+  color: var(--color-fg-faint);
+  font-size: 0.66rem;
+  font-weight: 600;
+}
+
+.emoji-custom {
+  position: relative;
+}
+
+.emoji-custom-image {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.emoji-animated {
+  display: inline-block;
+  animation: var(--animate-float);
+}
+
+.emoji-custom.is-locked > :first-child {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+
+.emoji-lock {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  display: grid;
+  width: 14px;
+  height: 14px;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--color-fg);
+  background: var(--color-premium-500);
+}
+
 /* Mismo placeholder que .chat-input:empty::before (compositor de canales). */
 
 .channel-composer-disabled,

@@ -11,6 +11,8 @@ export interface ToastOptions {
    * pisa al anterior (p. ej. un solo aviso de membresía a la vez).
    */
   key?: string;
+  /** Botón dentro del aviso (p. ej. "Hacete Premium"); al tocarlo, el aviso se cierra. */
+  action?: { label: string; onClick: () => void };
 }
 
 export interface ToastContextValue {

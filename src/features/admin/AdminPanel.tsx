@@ -166,7 +166,7 @@ export function AdminPanel({
                 />
               )}
               {activeTab === 'activity' && capabilities.canModerate && (
-                <ServerActivityMetricsPanel serverId={server.id} />
+                <ServerActivityMetricsPanel serverId={server.id} serverName={server.name} />
               )}
             </div>
           </div>

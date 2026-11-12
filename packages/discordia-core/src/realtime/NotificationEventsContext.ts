@@ -9,6 +9,7 @@ import type {
 export interface NotificationEventListeners {
   /** Cada (re)conexión del socket: lo perdido mientras tanto se recupera con un GET. */
   onConnect?: () => void;
+  onPlatformStatusUpdated?: () => void;
   onSettingsUpdated?: (event: NotificationSettingsUpdatedEvent) => void;
   onChannelNotification?: (event: ChannelNotificationEvent) => void;
 }

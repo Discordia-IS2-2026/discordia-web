@@ -3,9 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPlatformStatus } from '@discordia/core';
 import { PlatformStatusBanner } from './PlatformStatusBanner';
 
+const realtime = vi.hoisted(() => ({ refresh: () => {} }));
+
 vi.mock('@discordia/core', async (importOriginal) => ({
   ...await importOriginal<typeof import('@discordia/core')>(),
   getPlatformStatus: vi.fn(),
+  usePlatformStatusUpdates: (refresh: () => void) => { realtime.refresh = refresh; },
 }));
 
 const incident = (id: string) => ({
@@ -39,7 +42,20 @@ describe('PlatformStatusBanner', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
     expect(screen.queryByLabelText('Estado de la plataforma')).not.toBeInTheDocument();
     vi.mocked(getPlatformStatus).mockResolvedValue({ status: 'degraded', incidents: [incident('2'), incident('1')] });
-    await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+    await act(async () => { realtime.refresh(); });
     expect(screen.getByText('Incidente 2')).toBeInTheDocument();
+  });
+
+  it('no consulta periódicamente y retira el aviso al resolver por evento', async () => {
+    vi.useFakeTimers();
+    vi.mocked(getPlatformStatus).mockResolvedValue({ status: 'degraded', incidents: [incident('1')] });
+    const calls = vi.mocked(getPlatformStatus).mock.calls.length;
+    render(<PlatformStatusBanner />);
+    await act(async () => {});
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(getPlatformStatus).toHaveBeenCalledTimes(calls + 1);
+    vi.mocked(getPlatformStatus).mockResolvedValue({ status: 'operational', incidents: [] });
+    await act(async () => { realtime.refresh(); });
+    expect(screen.queryByLabelText('Estado de la plataforma')).not.toBeInTheDocument();
   });
 });

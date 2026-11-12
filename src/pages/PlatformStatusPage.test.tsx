@@ -3,9 +3,12 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { getPlatformStatus } from '@discordia/core';
 import { PlatformStatusPage } from './PlatformStatusPage';
 
+const realtime = vi.hoisted(() => ({ refresh: () => {} }));
+
 vi.mock('@discordia/core', async (importOriginal) => ({
   ...await importOriginal<typeof import('@discordia/core')>(),
   getPlatformStatus: vi.fn(),
+  usePlatformStatusUpdates: (refresh: () => void) => { realtime.refresh = refresh; },
 }));
 afterEach(() => { vi.useRealTimers(); vi.resetAllMocks(); });
 
@@ -30,7 +33,7 @@ it('muestra los incidentes activos y actualiza al resolverlos', async () => {
   expect(screen.getByText('Conexiones intermitentes')).toBeInTheDocument();
   expect(screen.getByText('Servicios afectados: Voz')).toBeInTheDocument();
   vi.mocked(getPlatformStatus).mockResolvedValue({ status: 'operational', incidents: [] });
-  await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+  await act(async () => { realtime.refresh(); });
   expect(screen.getByText('Operativo')).toBeInTheDocument();
   expect(screen.queryByText('Problemas de voz')).not.toBeInTheDocument();
   expect(screen.getByText(/No hay incidentes activos/)).toBeInTheDocument();

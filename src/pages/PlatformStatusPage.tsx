@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getPlatformStatus, type PlatformStatusResponse } from '@discordia/core';
+import { getPlatformStatus, usePlatformStatusUpdates, type PlatformStatusResponse } from '@discordia/core';
 
 const labels = { operational: 'Operativo', degraded: 'Degradado', maintenance: 'En mantenimiento' };
 
@@ -8,6 +8,7 @@ export function PlatformStatusPage() {
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  usePlatformStatusUpdates(() => setRefresh((value) => value + 1));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -23,8 +24,7 @@ export function PlatformStatusPage() {
       }
     }
     void load();
-    const timer = window.setInterval(() => { void load(); }, 15_000);
-    return () => { controller.abort(); window.clearInterval(timer); };
+    return () => { controller.abort(); };
   }, [refresh]);
 
   return (
@@ -33,7 +33,7 @@ export function PlatformStatusPage() {
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Estado de la plataforma</h1>
-            <p className="mt-1 text-sm text-fg-subtle">Consultá el estado actual y los incidentes activos. Se actualiza cada 15 segundos.</p>
+            <p className="mt-1 text-sm text-fg-subtle">Consultá el estado actual y los incidentes activos. Los cambios se actualizan en tiempo real.</p>
           </div>
           <button className="secondary-button" disabled={loading} onClick={() => setRefresh((value) => value + 1)} type="button">{loading ? 'Actualizando...' : 'Actualizar'}</button>
         </header>

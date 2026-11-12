@@ -295,3 +295,4 @@ export type {
   ChannelPermissionChange,
   BatchChannelPermissionsInput,
 } from './types/server';
+export { usePlatformStatusUpdates } from './realtime/usePlatformStatusUpdates';

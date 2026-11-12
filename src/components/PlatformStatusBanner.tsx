@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { getPlatformStatus, type PlatformIncident } from '@discordia/core';
-
-const REFRESH_MS = 15_000;
+import { getPlatformStatus, usePlatformStatusUpdates, type PlatformIncident } from '@discordia/core';
 
 export function PlatformStatusBanner() {
   const [incidents, setIncidents] = useState<PlatformIncident[]>([]);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  usePlatformStatusUpdates(() => setRevision((value) => value + 1));
 
   useEffect(() => {
     let active = true;
@@ -16,12 +16,10 @@ export function PlatformStatusBanner() {
       }).catch(() => undefined);
     };
     load();
-    const timer = window.setInterval(load, REFRESH_MS);
     return () => {
       active = false;
-      window.clearInterval(timer);
     };
-  }, []);
+  }, [revision]);
 
   const visibleIncidents = incidents.filter((incident) => !dismissedIds.includes(incident.id));
   const selectedIndex = Math.max(0, visibleIncidents.findIndex((incident) => incident.id === selectedId));

@@ -7,6 +7,7 @@ import {
 } from '@discordia/core';
 import type { ServerActivityMetrics, ServerActivityPeriod } from '@discordia/core';
 import { ServerMemberGrowthChart } from './ServerMemberGrowthChart';
+import { DailyMetricsChart } from './DailyMetricsChart';
 
 const PERIODS: { value: ServerActivityPeriod; label: string }[] = [
   { value: '7d', label: '7 días' },
@@ -121,6 +122,35 @@ export function ServerActivityMetricsPanel({ serverId }: { serverId: string }) {
         </dl>
       )}
       <ServerMemberGrowthChart serverId={serverId} period={period} />
+      {metrics &&
+        !loading &&
+        (metrics.daily ? (
+          <>
+            <p className="text-sm text-fg-subtle">
+              Valores diarios en UTC dentro del período seleccionado; el primer y último día pueden
+              ser parciales.
+            </p>
+            <DailyMetricsChart
+              key={`messages-${serverId}-${period}`}
+              title="Mensajes por día"
+              unit="Mensajes"
+              points={metrics.daily.map(({ date, messagesSent }) => ({
+                date,
+                members: messagesSent,
+              }))}
+            />
+            <DailyMetricsChart
+              key={`joins-${serverId}-${period}`}
+              title="Nuevos miembros por día"
+              unit="Nuevos miembros"
+              points={metrics.daily.map(({ date, newMembers }) => ({ date, members: newMembers }))}
+            />
+          </>
+        ) : (
+          <p className="text-fg-subtle">
+            El desglose diario de mensajes y nuevos miembros no está disponible.
+          </p>
+        ))}
     </section>
   );
 }

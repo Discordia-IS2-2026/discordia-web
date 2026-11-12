@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type * as CoreNamespace from '@discordia/core';
@@ -15,6 +15,32 @@ vi.mock('@discordia/core', async (importOriginal) => {
 });
 
 afterEach(() => vi.clearAllMocks());
+it('shows daily messages and joins with their own values and refreshes the period', async () => {
+  mocks.getActivityMetrics.mockImplementation(async (_id: string, period: string) => ({
+    serverId: 'server',
+    period,
+    from: '2026-11-10',
+    to: '2026-11-11',
+    activeMembers: 1,
+    messagesSent: 8,
+    newMembers: 2,
+    hasActivity: true,
+    daily: [
+      { date: '2026-11-10', messagesSent: 0, newMembers: 0 },
+      { date: '2026-11-11', messagesSent: period === '7d' ? 8 : 15, newMembers: 2 },
+    ],
+  }));
+  render(<ServerActivityMetricsPanel serverId="server" />);
+  const messages = await screen.findByRole('region', { name: 'Mensajes por día' });
+  const joins = screen.getByRole('region', { name: 'Nuevos miembros por día' });
+  fireEvent.mouseEnter(within(messages).getByLabelText('2026-11-11: 8 mensajes'));
+  expect(within(messages).getByRole('tooltip')).toHaveTextContent('Mensajes: 8');
+  fireEvent.focus(within(joins).getByLabelText('2026-11-11: 2 nuevos miembros'));
+  expect(within(joins).getByRole('tooltip')).toHaveTextContent('Nuevos miembros: 2');
+  fireEvent.click(screen.getByRole('button', { name: '30 días' }));
+  expect(await screen.findByLabelText('2026-11-11: 15 mensajes')).toBeInTheDocument();
+  expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+});
 beforeEach(() => {
   mocks.getMemberGrowth.mockImplementation(async (_serverId: string, period: string) => ({
     serverId: '11111111-1111-4111-8111-111111111111', period,

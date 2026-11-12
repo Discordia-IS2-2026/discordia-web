@@ -219,6 +219,8 @@ export function UnreadProvider({
     };
     const onSettingsUpdated = (event: NotificationSettingsUpdatedEvent) =>
       notifyNotification((listeners) => listeners.onSettingsUpdated?.(event));
+    const onPlatformStatusUpdated = () =>
+      notifyNotification((listeners) => listeners.onPlatformStatusUpdated?.());
     const onChannelNotification = (event: ChannelNotificationEvent) =>
       notifyNotification((listeners) => listeners.onChannelNotification?.(event));
     const activityContext = () => ({
@@ -344,6 +346,7 @@ export function UnreadProvider({
       socket.off('report.created', onReportCreated);
       socket.off('report.resolved', onReportResolved);
       socket.off('notification_settings.updated', onSettingsUpdated);
+      socket.off('platform.status.updated', onPlatformStatusUpdated);
       socket.off('channel.notification', onChannelNotification);
       socket.disconnect();
       socket = null;
@@ -374,6 +377,7 @@ export function UnreadProvider({
       socket.on('report.created', onReportCreated);
       socket.on('report.resolved', onReportResolved);
       socket.on('notification_settings.updated', onSettingsUpdated);
+      socket.on('platform.status.updated', onPlatformStatusUpdated);
       socket.on('channel.notification', onChannelNotification);
     }
 

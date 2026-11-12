@@ -10,4 +10,5 @@ export interface ServerActivityMetrics {
   messagesSent: number;
   newMembers: number;
   hasActivity: boolean;
+  daily?: { date: string; messagesSent: number; newMembers: number; activeMembers?: number }[];
 }

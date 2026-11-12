@@ -182,6 +182,15 @@ export function ServerRail({
         <Icon name="compass" />
       </NavLink>
 
+      <NavLink
+        aria-label="Estado de la plataforma"
+        className={cx(railButton, 'rounded-server bg-surface-raised text-fg-subtle hover:rounded-server-active hover:text-fg')}
+        to="/status"
+        {...tooltipHandlers('Estado de la plataforma')}
+      >
+        <Icon name="shield" />
+      </NavLink>
+
       <button
         aria-label="Ver perfil"
         className="mt-auto h-10 w-10 shrink-0 rounded-avatar-md tone-self p-[2px] focus-visible:outline-2 focus-visible:outline-primary-300"

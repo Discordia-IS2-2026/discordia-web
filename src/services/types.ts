@@ -126,6 +126,12 @@ export interface PremiumBenefits {
   validUntil: string | null;
 }
 
+/** Public badge only; no subscription or payment data. */
+export interface PublicPremiumBadge {
+  userId: string;
+  premium: boolean;
+}
+
 export interface StartCheckoutInput {
   planId: string;
   /** Email de la cuenta de MP. No da ownership: el dueño es el usuario del gateway. */
@@ -140,6 +146,8 @@ export interface PremiumService {
   listPlans(signal?: AbortSignal): Promise<PremiumPlan[]>;
   getSubscription(signal?: AbortSignal): Promise<PremiumSubscription | null>;
   getBenefits(signal?: AbortSignal): Promise<PremiumBenefits>;
+  getPublicBadge(userId: string, signal?: AbortSignal): Promise<PublicPremiumBadge>;
+  getPublicBadges(userIds: string[], signal?: AbortSignal): Promise<PublicPremiumBadge[]>;
   /**
    * La misma `idempotencyKey` devuelve el mismo intento: un doble clic o un
    * reintento no crean dos checkouts.

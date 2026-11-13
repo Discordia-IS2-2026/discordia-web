@@ -4,6 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as CoreNamespace from '@discordia/core';
 import { MemberProfileModal } from './MemberProfileModal';
 
+// Badge HTTP/session behavior is covered by MemberPremiumBadge.test.tsx.
+vi.mock('../premium/usePublicPremiumBadge', () => ({
+  usePublicPremiumBadge: () => ({ premium: false, status: 'ready', reload: vi.fn() }),
+}));
+
 const mocks = vi.hoisted(() => ({
   usePublicProfile: vi.fn(),
   useCommonServers: vi.fn(),

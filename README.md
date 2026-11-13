@@ -2,6 +2,27 @@
 
 React + TypeScript frontend for Discordia, built with Vite.
 
+## Public Premium badge
+
+Public profiles reuse the small crown and accessible “Discordia Premium” tooltip.
+`usePublicPremiumBadge` uses the existing Web Premium service/API adapter through
+Gateway, separately from the signed-in user's benefits. Its bounded in-memory
+cache is keyed by viewer and profile user ID, deduplicates concurrent reads and
+expires after 30 seconds. Open profiles refresh at expiry and on foreground;
+closing the profile clears its timer/listener. Loading/errors never display a
+previous profile's badge. Billing errors offer a badge-only retry, without hiding
+the public profile. Account existence still comes from Users. No financial data
+is requested, and Core requires no changes because Premium services currently
+live in Web. Messages do not display badges.
+
+The members panel also uses the crown, via the read-only batch
+`POST /billing/users/premium-badges` (`{userIds}`, at most 100 IDs per request).
+`usePublicPremiumBadges` shares the individual profile cache, loads only new or
+expired IDs when pages grow, and pauses when the panel is closed/hidden. It
+refreshes every 30 seconds while visible and on foreground. Errors leave the
+member list usable and offer a badge retry. The tooltip uses a fixed portal to
+avoid clipping inside the scrolling list; its placement follows scroll/resize.
+
 ## Requirements
 
 - Node.js 24

@@ -90,7 +90,6 @@ vi.mock('@discordia/core', async (importOriginal) => {
   };
 });
 
-
 const server = {
   id: 'server-1',
   name: 'Member server',
@@ -629,9 +628,16 @@ describe('server leave flow', () => {
       expect(screen.getByTestId('location')).toHaveTextContent(`/messages/new/${recipientId}`),
     );
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(vi.mocked(global.fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
-      false,
-    );
+    // The badge batch is a read-only POST; opening a DM must still perform no
+    // ownership transfer, conversation creation or other mutating POST.
+    expect(
+      vi
+        .mocked(global.fetch)
+        .mock.calls.some(
+          ([input, init]) =>
+            init?.method === 'POST' && !input.toString().endsWith('/billing/users/premium-badges'),
+        ),
+    ).toBe(false);
   });
 
   beforeEach(() => {
@@ -665,6 +671,10 @@ describe('server leave flow', () => {
 
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
+      if (url.endsWith('/billing/users/premium-badges') && init?.method === 'POST') {
+        const { userIds } = JSON.parse(init.body as string) as { userIds: string[] };
+        return jsonResponse({ data: userIds.map((userId) => ({ userId, premium: false })) });
+      }
       if (url.endsWith('/servers/me')) return jsonResponse({ data: [server, ...extraServers] });
       if (url.endsWith(`/servers/${server.id}/roles/management-context`))
         return jsonResponse(managementContext(server.id));

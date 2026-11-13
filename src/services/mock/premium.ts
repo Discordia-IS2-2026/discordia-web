@@ -159,6 +159,10 @@ export function createMockPremiumService({
       save();
     },
     listPlans: () => run('listPlans', () => [...plans]),
+    // Public profiles must never inherit the mock authenticated user's coverage.
+    getPublicBadge: (userId) => run('getPublicBadge', () => ({ userId, premium: false })),
+    getPublicBadges: (userIds) =>
+      run('getPublicBadges', () => userIds.map((userId) => ({ userId, premium: false }))),
     getSubscription: () =>
       run('getSubscription', () => {
         settle();

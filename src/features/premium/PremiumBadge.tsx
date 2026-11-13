@@ -1,14 +1,20 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 
 /**
- * Insignia del perfil propio. Solo se muestra con la cobertura que confirma
- * billing; que otros la vean necesita que users/servers expongan el estado
- * premium de cada usuario (hoy billing solo responde por el actor).
+ * Shared visual badge for own/public profiles. Callers use the corresponding
+ * Billing coverage query; this component never fetches or assumes entitlement.
  */
-export function PremiumBadge({ className }: { className?: string }) {
+export function PremiumBadge({
+  className,
+  floating = false,
+}: {
+  className?: string;
+  floating?: boolean;
+}) {
   const tooltipId = useId();
   const [showTooltip, setShowTooltip] = useState(false);
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -22,19 +28,41 @@ export function PremiumBadge({ className }: { className?: string }) {
       if (!anchor || !tooltip) return;
       const rect = anchor.getBoundingClientRect();
       const dialog = anchor.closest('dialog')?.getBoundingClientRect();
-      const width = tooltip.getBoundingClientRect().width;
+      const { width, height } = tooltip.getBoundingClientRect();
       const leftEdge = Math.max(0, dialog?.left ?? 0) + 8;
       const rightEdge = Math.min(window.innerWidth, dialog?.right ?? window.innerWidth) - 8;
       const left = Math.max(
         leftEdge,
         Math.min(rect.left + (rect.width - width) / 2, rightEdge - width),
       );
-      tooltip.style.left = `${left - rect.left}px`;
+      tooltip.style.left = `${floating ? left : left - rect.left}px`;
+      if (floating) {
+        const top = rect.top - height - 8;
+        tooltip.style.top = `${top >= Math.max(0, dialog?.top ?? 0) + 8 ? top : rect.bottom + 8}px`;
+      }
     };
     position();
     window.addEventListener('resize', position);
-    return () => window.removeEventListener('resize', position);
-  }, [showTooltip]);
+    if (floating) window.addEventListener('scroll', position, true);
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+    };
+  }, [showTooltip, floating]);
+
+  const tooltip = showTooltip && (
+    <span
+      className={cx(
+        'pointer-events-none z-50 w-max max-w-[calc(100vw-4rem)] rounded-lg bg-surface-tooltip px-3 py-2 text-center text-xs font-medium text-fg shadow-xl',
+        floating ? 'fixed' : 'absolute bottom-full left-0 mb-2',
+      )}
+      id={tooltipId}
+      ref={tooltipRef}
+      role="tooltip"
+    >
+      Discordia Premium
+    </span>
+  );
 
   return (
     <span
@@ -61,16 +89,10 @@ export function PremiumBadge({ className }: { className?: string }) {
       >
         <Icon name="crown" size={16} />
       </span>
-      {showTooltip && (
-        <span
-          className="pointer-events-none absolute bottom-full left-0 z-20 mb-2 w-max max-w-[calc(100vw-4rem)] rounded-lg bg-surface-tooltip px-3 py-2 text-center text-xs font-medium text-fg shadow-xl"
-          id={tooltipId}
-          ref={tooltipRef}
-          role="tooltip"
-        >
-          Discordia Premium
-        </span>
-      )}
+      {tooltip &&
+        (floating
+          ? createPortal(tooltip, anchorRef.current?.closest('dialog') ?? document.body)
+          : tooltip)}
     </span>
   );
 }

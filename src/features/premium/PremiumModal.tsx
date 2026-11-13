@@ -277,7 +277,10 @@ function PlanPicker({ plans, selectedId, onSelect, status, disabled, onRetry }: 
   const labelId = useId();
   return (
     <div className="mt-6">
-      <p className="mb-3 text-xs font-bold tracking-wider text-fg-subtle uppercase" id={labelId}>
+      <p
+        className="mb-3 text-center text-xs font-bold tracking-wider text-fg-subtle uppercase"
+        id={labelId}
+      >
         Elegí tu plan
       </p>
       {plans.length === 0 ? (
@@ -289,14 +292,21 @@ function PlanPicker({ plans, selectedId, onSelect, status, disabled, onRetry }: 
             </Button>
           </div>
         ) : (
-          <div aria-busy="true" className="grid grid-cols-2 gap-3">
+          <div aria-busy="true" className="flex flex-wrap justify-center gap-3">
             {[0, 1].map((item) => (
-              <span className="h-[104px] animate-pulse rounded-2xl bg-white/[0.04]" key={item} />
+              <span
+                className="h-[104px] w-full max-w-72 animate-pulse rounded-2xl bg-white/[0.04] sm:flex-1 sm:basis-60"
+                key={item}
+              />
             ))}
           </div>
         )
       ) : (
-        <div aria-labelledby={labelId} className="grid grid-cols-2 gap-3" role="radiogroup">
+        <div
+          aria-labelledby={labelId}
+          className="flex flex-wrap justify-center gap-3"
+          role="radiogroup"
+        >
           {plans.map((plan) => {
             const checked = plan.id === selectedId;
             const free = freeMonths(plan, plans);
@@ -304,7 +314,7 @@ function PlanPicker({ plans, selectedId, onSelect, status, disabled, onRetry }: 
               <button
                 aria-checked={checked}
                 className={cx(
-                  'relative rounded-2xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-primary-300 disabled:cursor-not-allowed',
+                  'relative w-full max-w-72 rounded-2xl border p-4 text-left transition focus-visible:outline-2 focus-visible:outline-primary-300 disabled:cursor-not-allowed sm:flex-1 sm:basis-60',
                   checked
                     ? 'border-primary-400 bg-primary-500/10'
                     : 'border-white/5 bg-white/[0.025] hover:border-white/10',

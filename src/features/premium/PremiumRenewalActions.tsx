@@ -51,33 +51,37 @@ export function PremiumRenewalActions({ onBusyChange }: { onBusyChange: (busy: b
   return (
     <section
       aria-label="Renovación de Premium"
-      className="mt-5 border-t border-white/10 pt-4 text-sm"
+      className="mt-6 border-t border-white/10 pt-5 text-center text-sm"
     >
       <p className="font-semibold">Renovación de Premium</p>
       {canceled ? (
-        <p role="status" className="mt-2 text-fg-subtle">
+        <p role="status" className="mx-auto mt-3 max-w-md text-fg-subtle">
           La renovación está cancelada.
           {premium.validUntil
             ? ` Conservás Premium hasta el ${formatPremiumDate(premium.validUntil)}.`
             : ''}
         </p>
       ) : pending ? (
-        <p role="status" className="mt-2 text-fg-subtle">
+        <p role="status" className="mx-auto mt-3 max-w-md text-fg-subtle">
           Estamos verificando la cancelación con Mercado Pago. Todavía no está confirmada.
         </p>
       ) : (
         <>
-          <p className="mt-2 text-fg-subtle">
+          <p className="mx-auto mt-3 max-w-md text-fg-subtle">
             Podés cancelar futuros cobros sin perder el tiempo que ya pagaste.
           </p>
-          <Button className="mt-3" onClick={() => setConfirming(true)} variant="secondary">
+          <Button
+            className="mt-4 max-w-full"
+            onClick={() => setConfirming(true)}
+            variant="secondary"
+          >
             Cancelar renovación
           </Button>
         </>
       )}
       {(pending || error) && (
         <Button
-          className="mt-3"
+          className="mt-4 max-w-full"
           disabled={busy}
           onClick={() => {
             if (inFlight.current) return;
@@ -105,13 +109,14 @@ export function PremiumRenewalActions({ onBusyChange }: { onBusyChange: (busy: b
         </Button>
       )}
       {error && !confirming && (
-        <p role="alert" className="mt-3 text-danger-300">
+        <p role="alert" className="mx-auto mt-3 max-w-md text-danger-300">
           {error}
         </p>
       )}
       {confirming && (
         <Modal
           busy={busy}
+          className="text-left"
           dismissible={false}
           labelledBy={titleId}
           onClose={() => setConfirming(false)}

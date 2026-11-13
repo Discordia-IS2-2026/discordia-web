@@ -65,8 +65,13 @@ describe('PremiumModal', () => {
     const service = await paidService();
     const cancel = vi.spyOn(service, 'cancelRenewal');
     const { onClose } = setup(service);
-    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar renovación' }));
+    const cancelButton = await screen.findByRole('button', { name: 'Cancelar renovación' });
+    expect(cancelButton.closest('section')).toHaveClass('text-center', 'pt-5');
+    expect(cancelButton).toHaveClass('mt-4', 'max-w-full', 'bg-white/5');
+    expect(cancelButton).not.toHaveClass('w-full');
+    await userEvent.click(cancelButton);
     const dialog = screen.getByRole('dialog', { name: '¿Cancelar la renovación de Premium?' });
+    expect(dialog).toHaveClass('text-left');
     fireEvent.pointerDown(dialog, { button: 0, clientX: -10, clientY: -10 });
     fireEvent.click(dialog, { clientX: -10, clientY: -10 });
     expect(dialog).toBeInTheDocument();
@@ -142,6 +147,37 @@ describe('PremiumModal', () => {
     );
     expect(screen.getByRole('radio', { name: /Mensual.*ARS 2\.500.*por mes/ })).toBeInTheDocument();
     expect(screen.getByText('2 meses gratis')).toBeInTheDocument();
+  });
+
+  it('centers a single monthly plan with a bounded width and a centered heading', async () => {
+    setup(createMockPremiumService({ plans: MOCK_PREMIUM_PLANS.slice(0, 1) }));
+    const monthly = await screen.findByRole('radio', { name: /Mensual/ });
+    const group = screen.getByRole('radiogroup', { name: 'Elegí tu plan' });
+    expect(group).toHaveClass('flex', 'flex-wrap', 'justify-center');
+    expect(screen.getByText('Elegí tu plan')).toHaveClass('text-center');
+    expect(monthly).toHaveClass('w-full', 'max-w-72');
+    expect(monthly).toHaveAttribute('aria-checked', 'true');
+    expect(await payButton()).toBeEnabled();
+  });
+
+  it('keeps multiple plans centered and wrapping without changing selection', async () => {
+    setup(
+      createMockPremiumService({
+        plans: [
+          ...MOCK_PREMIUM_PLANS,
+          { ...MOCK_PREMIUM_PLANS[0], id: 'third-plan', name: 'Trimestral', frequency: 3 },
+        ],
+      }),
+    );
+    const annual = await screen.findByRole('radio', { name: /Anual/ });
+    const cards = screen.getAllByRole('radio');
+    expect(cards).toHaveLength(3);
+    for (const card of cards) expect(card).toHaveClass('max-w-72', 'sm:flex-1', 'sm:basis-60');
+    expect(annual).toHaveAttribute('aria-checked', 'true');
+    const monthly = screen.getByRole('radio', { name: /Mensual/ });
+    await userEvent.click(monthly);
+    expect(monthly).toHaveAttribute('aria-checked', 'true');
+    expect(annual).toHaveAttribute('aria-checked', 'false');
   });
 
   it('doble clic en pagar crea un solo checkout y redirige una vez', async () => {

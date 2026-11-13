@@ -180,9 +180,9 @@ export function SearchPanel({
                 {/* El link cubre la tarjeta entera: el contenido sigue legible para lectores. */}
                 <Link
                   className="mt-1 inline-block text-xs font-semibold text-primary-300 after:absolute after:inset-0 after:rounded-2xl focus-visible:outline-none"
-                  to={`/servers/${serverId}/channels/${item.channelId}`}
+                  to={`/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(item.channelId)}?messageId=${encodeURIComponent(item.messageId)}`}
                 >
-                  Abrir canal
+                  Ver mensaje
                 </Link>
               </div>
             </li>

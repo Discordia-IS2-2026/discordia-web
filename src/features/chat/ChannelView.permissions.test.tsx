@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, AuthContext, messagesApi } from '@discordia/core';
 import type * as Core from '@discordia/core';
@@ -84,6 +85,30 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('channel delivery restrictions', () => {
+  it('opens and highlights the message selected in search', async () => {
+    const scrollIntoView = vi.fn();
+    const previous = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    try {
+      render(
+        <MemoryRouter>
+          <AuthContext.Provider value={auth}>
+            <ChannelView channelId={channel.id} channel={channel} serverId={channel.serverId} initialMessageId={message.messageId} />
+          </AuthContext.Provider>
+        </MemoryRouter>,
+      );
+      await screen.findByText(message.content);
+      expect(messagesApi.getHistory).toHaveBeenCalledWith('channel-1', { around: 'message-1' }, expect.any(AbortSignal));
+      expect(document.querySelector('[data-message-id="message-1"]')).toHaveClass('ring-primary-400/50');
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+    } finally {
+      if (previous) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', previous);
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+  });
   it('shows history and preserves the normal send flow when Messaging accepts', async () => {
     mount();
     await screen.findByText(message.content);

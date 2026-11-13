@@ -110,9 +110,9 @@ describe('message search from the top navigation', () => {
       expect.any(AbortSignal),
     );
     expect(screen.getByText('en #general')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Abrir canal' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Ver mensaje' })).toHaveAttribute(
       'href',
-      '/servers/server-a/channels/channel-a',
+      '/servers/server-a/channels/channel-a?messageId=message-a',
     );
     // El panel no tapa el canal: al cerrarlo, el historial sigue ahí.
     expect(screen.getByText('Historial del canal')).toBeInTheDocument();

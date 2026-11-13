@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import {
   useAuth,
@@ -24,6 +25,7 @@ export { ACK_DEBOUNCE_MS };
 
 interface ChannelViewProps {
   channelId: string;
+  initialMessageId?: string;
   channel?: Channel;
   serverId?: string;
   /** Para el modal de reporte: "los moderadores de {serverName}". */
@@ -36,6 +38,7 @@ interface ChannelViewProps {
 
 export function ChannelView({
   channelId,
+  initialMessageId,
   channel,
   serverId,
   serverName,
@@ -65,6 +68,7 @@ export function ChannelView({
     (!serverId || channel.serverId === serverId) &&
     channel.effectivePermissions?.includes('SEND_MESSAGES') === true;
   const conversation = useChannelRealtime(readDenied ? undefined : channelId, {
+    initialMessageId,
     canSend:
       hasSendPermission &&
       !sendDenied &&
@@ -86,6 +90,11 @@ export function ChannelView({
   const { markChannelRead, setActiveChannel } = useUnread();
   const isVisible = useDocumentVisible();
   const { lastMessageId } = conversation;
+  const readMessageId = initialMessageId
+    ? (conversation.messages.some((message) => message.messageId === initialMessageId)
+        ? initialMessageId
+        : null)
+    : lastMessageId;
 
   // Mientras está abierto, el canal no se muestra como sin leer y su actividad
   // en vivo no lo marca: lo marca leído el ack de abajo.
@@ -94,13 +103,13 @@ export function ChannelView({
     return () => setActiveChannel(null);
   }, [channelId, readDenied, setActiveChannel]);
 
-  // Ack con el messageId del último mensaje cargado (nunca el reloj del
-  // cliente), al abrir y cada vez que cambia, solo con la pestaña visible.
+  // Desde búsqueda se confirma solo el resultado, no los mensajes posteriores.
+  // En la vista normal se confirma el último mensaje cargado.
   useEffect(() => {
-    if (!lastMessageId || !isVisible || readDenied) return;
-    const timer = setTimeout(() => markChannelRead(channelId, lastMessageId), ACK_DEBOUNCE_MS);
+    if (!readMessageId || !isVisible || readDenied) return;
+    const timer = setTimeout(() => markChannelRead(channelId, readMessageId), ACK_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [channelId, lastMessageId, isVisible, markChannelRead, readDenied]);
+  }, [channelId, readMessageId, isVisible, markChannelRead, readDenied]);
 
   const sendingUnavailable =
     isReadOnly ||
@@ -155,6 +164,14 @@ export function ChannelView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      {initialMessageId && serverId && (
+        <div className="flex items-center justify-between border-b border-white/5 px-4 py-2 text-xs text-fg-muted">
+          <span>Viendo un mensaje encontrado</span>
+          <Link className="font-semibold text-primary-300" to={`/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`}>
+            Volver al presente
+          </Link>
+        </div>
+      )}
       {!conversation.isConnected && (
         <div
           className="flex shrink-0 animate-enter items-center gap-2 border-b border-warning-400/15 bg-warning-500/5 px-4 py-2 text-xs text-warning-300"
@@ -172,6 +189,7 @@ export function ChannelView({
         conversation={conversation}
         currentUserId={currentUserId}
         disableRetries={sendingUnavailable}
+        focusMessageId={initialMessageId}
         key={channelId}
         onReport={serverId ? setReportingMessage : undefined}
         roleNames={roleNames}

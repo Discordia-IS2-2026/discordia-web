@@ -16,7 +16,7 @@ const channelMessagesPath = (channelId: string): string =>
 const messagePath = (channelId: string, messageId: string): string =>
   `${channelMessagesPath(channelId)}/${encodeURIComponent(messageId)}`;
 
-const buildHistoryQuery = ({ limit, cursor, direction }: GetHistoryParams): string => {
+const buildHistoryQuery = ({ limit, cursor, direction, around }: GetHistoryParams): string => {
   const params: string[] = [];
 
   if (limit !== undefined) {
@@ -27,6 +27,9 @@ const buildHistoryQuery = ({ limit, cursor, direction }: GetHistoryParams): stri
   }
   if (direction) {
     params.push(`direction=${encodeURIComponent(direction)}`);
+  }
+  if (around) {
+    params.push(`around=${encodeURIComponent(around)}`);
   }
 
   return params.length > 0 ? `?${params.join('&')}` : '';

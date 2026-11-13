@@ -4,6 +4,7 @@ import { AppShell } from '../components/AppShell';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { AccountSecurityPage } from '../pages/AccountSecurityPage';
 import { AppPage } from '../pages/AppPage';
+import { PlatformStatusPage } from '../pages/PlatformStatusPage';
 import { ChooseUsernamePage } from '../pages/ChooseUsernamePage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
 import { InvitePage } from '../pages/InvitePage';
@@ -31,6 +32,7 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="app" element={<AppPage />} />
+          <Route path="status" element={<PlatformStatusPage />} />
           <Route path="messages" element={<DirectMessagesPage />} />
           <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />
           <Route path="messages/:conversationId" element={<DirectMessagesPage />} />

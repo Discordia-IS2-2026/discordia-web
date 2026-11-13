@@ -8,6 +8,7 @@ import { removeStoredSession, storeSession } from '../auth/authStorage';
 import { UnreadProvider } from './UnreadProvider';
 import { useUnread } from './useUnread';
 import { useMembershipEvents } from './useMembershipEvents';
+import { usePlatformStatusUpdates } from './usePlatformStatusUpdates';
 import { useServerUpdates } from '../servers/serverUpdates';
 import type { MembershipEventListeners } from './MembershipEventsContext';
 import type { NotificationsSocket } from './notificationsSocket';
@@ -176,6 +177,25 @@ describe('UnreadProvider', () => {
     expect(text('servers')).toBe('s1');
     expect(createSocket).toHaveBeenCalledWith('token-1');
     expect(sockets).toHaveLength(1);
+  });
+
+  it('entrega cambios de plataforma y reconexiones mediante el socket compartido', async () => {
+    const { api, createSocket, sockets } = setup();
+    const refresh = vi.fn();
+    function PlatformProbe() { usePlatformStatusUpdates(refresh); return null; }
+    const { unmount } = render(
+      <AuthContext.Provider value={{ ...auth, isAuthenticated: true } as AuthContextValue}>
+        <UnreadProvider api={api} createSocket={createSocket}><PlatformProbe /></UnreadProvider>
+      </AuthContext.Provider>,
+    );
+    await waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0].emit('platform.status.updated', {});
+    expect(refresh).toHaveBeenCalledTimes(1);
+    sockets[0].emit('connect');
+    expect(refresh).toHaveBeenCalledTimes(2);
+    unmount();
+    sockets[0].emit('platform.status.updated', {});
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it('loads mentionCount and follows mention.received and read_state.updated', async () => {

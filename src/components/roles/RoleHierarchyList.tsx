@@ -253,13 +253,19 @@ export function RoleHierarchyList({
                 disabled={disabled}
                 onClick={() => onSelect(id)}
               >
-                <strong>{role.name}</strong>
-                {context?.defaultRoleId === role.id && (
-                  <span className="role-default-badge">Predeterminado</span>
+                <span className="role-row-title">
+                  <strong>{role.name}</strong>
+                  {context?.defaultRoleId === role.id && (
+                    <span className="role-default-badge">Predeterminado</span>
+                  )}
+                </span>
+                <span className="role-row-summary">{permissionSummary(role)}</span>
+                {capabilities && (!capabilities.canEditPermissions || !capabilities.canReorder) && (
+                  <span className="role-row-tags">
+                    {!capabilities.canEditPermissions && <small>Solo lectura</small>}
+                    {!capabilities.canReorder && <small>Posición protegida</small>}
+                  </span>
                 )}
-                <span>{permissionSummary(role)}</span>
-                {capabilities && !capabilities.canEditPermissions && <small>Solo lectura</small>}
-                {capabilities && !capabilities.canReorder && <small>Posición protegida</small>}
               </button>
               {capabilities?.canReorder && (
                 <div className="role-order-controls">

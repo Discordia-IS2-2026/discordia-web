@@ -1,4 +1,4 @@
-import { Navigate, useParams } from 'react-router-dom';
+import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { ChannelView } from '../features/chat/ChannelView';
 import { useAppShell } from '../hooks/useAppShell';
@@ -8,6 +8,8 @@ import { Spinner } from '../ui/Spinner';
 
 export function ServerPage() {
   const { serverId, channelId } = useParams();
+  const [searchParams] = useSearchParams();
+  const messageId = searchParams.get('messageId') ?? undefined;
   const {
     channels,
     servers,
@@ -51,7 +53,8 @@ export function ServerPage() {
       <ChannelView
         channel={channel}
         channelId={channelId}
-        key={`${serverId}:${channelId}`}
+        initialMessageId={messageId}
+        key={`${serverId}:${channelId}:${messageId ?? ''}`}
         serverId={serverId}
         serverName={servers.find((server) => server.id === serverId)?.name}
         permissionsRevision={channelsRevision}

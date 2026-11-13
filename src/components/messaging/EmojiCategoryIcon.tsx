@@ -2,8 +2,8 @@ import type { ReactNode, SVGProps } from 'react';
 
 import type { EmojiGroupKey } from './emojiData';
 
-/** Pestaña virtual para los emojis usados recientemente. */
-export type EmojiTabKey = 'recent' | EmojiGroupKey;
+/** Pestañas virtuales: usados recientemente y emojis personalizados de servidores. */
+export type EmojiTabKey = 'recent' | 'custom' | EmojiGroupKey;
 
 const base = {
   width: 20,
@@ -25,6 +25,7 @@ const PATHS: Record<EmojiTabKey, ReactNode> = {
       <path d="M12 7v5l3 2" />
     </>
   ),
+  custom: <path d="m12 21-9-9 4-7h10l4 7-9 9ZM3 12h18M7 5l5 7 5-7M12 12v9" />,
   smileys: (
     <>
       <circle cx="12" cy="12" r="9" />

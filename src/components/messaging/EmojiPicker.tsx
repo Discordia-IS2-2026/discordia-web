@@ -4,6 +4,9 @@ import { EmojiCategoryIcon } from './EmojiCategoryIcon';
 import type { EmojiTabKey } from './EmojiCategoryIcon';
 import { EMOJIS, EMOJI_CATEGORIES } from './emojiData';
 import type { EmojiEntry } from './emojiData';
+import { isCustomEmojiLocked } from '../../features/premium/customEmojis';
+import type { CustomEmoji, CustomEmojiPickerOptions } from '../../features/premium/customEmojis';
+import { Icon } from '../../ui/Icon';
 
 interface EmojiPickerProps {
   /** Emojis usados recientemente, para la pestaña "Reciente". */
@@ -11,6 +14,8 @@ interface EmojiPickerProps {
   onSelect: (emoji: string) => void;
   /** Cierra el selector (p. ej. con la tecla Escape). */
   onClose: () => void;
+  /** Emojis personalizados de los servidores; sin esto no hay pestaña. */
+  custom?: CustomEmojiPickerOptions;
 }
 
 const MAX_RESULTS = 300;
@@ -25,6 +30,7 @@ const normalize = (value: string): string =>
 
 const CATEGORY_LABELS: Record<EmojiTabKey, string> = {
   recent: 'Usados recientemente',
+  custom: 'Emojis de tus servidores',
   smileys: 'Emoticonos y emoción',
   people: 'Personas y cuerpo',
   nature: 'Animales y naturaleza',
@@ -41,7 +47,7 @@ const CATEGORY_LABELS: Record<EmojiTabKey, string> = {
  * por categoría y una rejilla con todos los emojis (o los resultados de la
  * búsqueda).
  */
-export function EmojiPicker({ recentEmojis, onSelect, onClose }: EmojiPickerProps) {
+export function EmojiPicker({ recentEmojis, onSelect, onClose, custom }: EmojiPickerProps) {
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<EmojiTabKey>(
     recentEmojis.length > 0 ? 'recent' : 'smileys',
@@ -55,12 +61,14 @@ export function EmojiPicker({ recentEmojis, onSelect, onClose }: EmojiPickerProp
   const normalizedQuery = normalize(query);
   const isSearching = normalizedQuery.length > 0;
 
+  const hasCustom = (custom?.emojis.length ?? 0) > 0;
   const tabs = useMemo<EmojiTabKey[]>(
-    () =>
-      recentEmojis.length > 0
-        ? ['recent', ...EMOJI_CATEGORIES.map((c) => c.key)]
-        : EMOJI_CATEGORIES.map((c) => c.key),
-    [recentEmojis.length],
+    () => [
+      ...(recentEmojis.length > 0 ? (['recent'] as const) : []),
+      ...(hasCustom ? (['custom'] as const) : []),
+      ...EMOJI_CATEGORIES.map((c) => c.key),
+    ],
+    [recentEmojis.length, hasCustom],
   );
 
   const recentEntries = useMemo(() => {
@@ -89,11 +97,33 @@ export function EmojiPicker({ recentEmojis, onSelect, onClose }: EmojiPickerProp
     return matches;
   }, [isSearching, normalizedQuery]);
 
+  const showingCustomTab = !isSearching && activeTab === 'custom';
+  const customResults = useMemo<CustomEmoji[]>(() => {
+    if (!custom) return [];
+    if (isSearching)
+      return custom.emojis.filter((emoji) => normalize(emoji.name).includes(normalizedQuery));
+    return activeTab === 'custom' ? custom.emojis : [];
+  }, [custom, isSearching, normalizedQuery, activeTab]);
+
+  /** Bloqueado: cierra el selector y abre el modal premium. */
+  const pickCustom = (emoji: CustomEmoji) => {
+    if (!custom) return;
+    if (isCustomEmojiLocked(emoji, custom.currentServerId, custom.isPremium)) {
+      onClose();
+      custom.onLocked();
+      return;
+    }
+    onSelect(`:${emoji.name}:`);
+  };
+
   const visible: EmojiEntry[] = isSearching
     ? searchResults
     : activeTab === 'recent'
       ? recentEntries
-      : EMOJIS.filter((entry) => entry.group === activeTab);
+      : activeTab === 'custom'
+        ? []
+        : EMOJIS.filter((entry) => entry.group === activeTab);
+  const isEmpty = visible.length === 0 && customResults.length === 0;
 
   const heading = isSearching ? `Resultados para “${query.trim()}”` : CATEGORY_LABELS[activeTab];
 
@@ -142,7 +172,16 @@ export function EmojiPicker({ recentEmojis, onSelect, onClose }: EmojiPickerProp
 
       <div className="emoji-picker-body">
         <p className="emoji-picker-heading">{heading}</p>
-        {visible.length === 0 ? (
+        {custom && customResults.length > 0 && (
+          <CustomEmojiGroups
+            emojis={customResults}
+            isLocked={(emoji) =>
+              isCustomEmojiLocked(emoji, custom.currentServerId, custom.isPremium)
+            }
+            onPick={pickCustom}
+          />
+        )}
+        {showingCustomTab || (visible.length === 0 && !isEmpty) ? null : isEmpty ? (
           <p className="emoji-picker-empty">
             {isSearching ? 'No se encontraron emojis.' : 'Todavía no usaste reacciones.'}
           </p>
@@ -165,5 +204,67 @@ export function EmojiPicker({ recentEmojis, onSelect, onClose }: EmojiPickerProp
         )}
       </div>
     </div>
+  );
+}
+
+/** Emojis personalizados agrupados por servidor, con candado si piden Premium. */
+function CustomEmojiGroups({
+  emojis,
+  isLocked,
+  onPick,
+}: {
+  emojis: CustomEmoji[];
+  isLocked: (emoji: CustomEmoji) => boolean;
+  onPick: (emoji: CustomEmoji) => void;
+}) {
+  const groups = new Map<string, CustomEmoji[]>();
+  for (const emoji of emojis)
+    groups.set(emoji.serverId, [...(groups.get(emoji.serverId) ?? []), emoji]);
+  return (
+    <>
+      {[...groups.values()].map((items) => (
+        <div className="emoji-custom-group" key={items[0].serverId}>
+          <p className="emoji-custom-server">{items[0].serverName}</p>
+          <div
+            aria-label={`Emojis de ${items[0].serverName}`}
+            className="emoji-grid"
+            role="listbox"
+          >
+            {items.map((emoji) => {
+              const locked = isLocked(emoji);
+              const label = `:${emoji.name}:${emoji.animated ? ' (animado)' : ''}${locked ? ', requiere Premium' : ''}`;
+              return (
+                <button
+                  aria-label={label}
+                  className={`emoji-option emoji-custom${locked ? ' is-locked' : ''}`}
+                  data-locked={locked || undefined}
+                  key={emoji.id}
+                  onClick={() => onPick(emoji)}
+                  role="option"
+                  title={label}
+                  type="button"
+                >
+                  {emoji.url ? (
+                    <img alt="" className="emoji-custom-image" src={emoji.url} />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className={emoji.animated ? 'emoji-animated' : undefined}
+                    >
+                      {emoji.preview}
+                    </span>
+                  )}
+                  {locked && (
+                    <span aria-hidden="true" className="emoji-lock">
+                      <Icon name="lock" size={10} />
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </>
   );
 }

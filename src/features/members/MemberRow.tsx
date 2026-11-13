@@ -6,6 +6,7 @@ import type { PublicUser, ServerMember, UserPresenceStatus } from '@discordia/co
 import { Avatar } from '../../ui/Avatar';
 import type { Presence } from '../../ui/Avatar';
 import { cx } from '../../ui/cx';
+import { PremiumBadge } from '../premium/PremiumBadge';
 
 const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
   online: { dot: 'online', label: 'En línea' },
@@ -19,6 +20,7 @@ interface MemberRowProps {
   profile?: PublicUser;
   status: UserPresenceStatus;
   isOwner: boolean;
+  isPremium?: boolean;
   /** Abrir el perfil con clic o Enter. */
   onOpen?: () => void;
   /** Hay menú de acciones (clic derecho o Shift+F10). */
@@ -32,6 +34,7 @@ export function MemberRow({
   profile,
   status,
   isOwner,
+  isPremium = false,
   onOpen,
   hasMenu,
   isMenuOpen,
@@ -87,6 +90,7 @@ export function MemberRow({
           <span className="truncate text-sm font-semibold">
             {profile?.name ?? member.userId.slice(0, 8)}
           </span>
+          {isPremium && <PremiumBadge floating />}
           {isOwner && (
             <span className="shrink-0 rounded-md bg-warning-500/10 px-1.5 py-0.5 text-[9px] font-bold text-warning-300 uppercase">
               Propietario

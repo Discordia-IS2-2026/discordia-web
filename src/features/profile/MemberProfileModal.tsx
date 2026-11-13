@@ -14,6 +14,8 @@ import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { Modal } from '../../ui/Modal';
 import { Spinner } from '../../ui/Spinner';
+import { PremiumBadge } from '../premium/PremiumBadge';
+import { usePublicPremiumBadge } from '../premium/usePublicPremiumBadge';
 
 const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
   online: { dot: 'online', label: 'En línea' },
@@ -45,6 +47,9 @@ export function MemberProfileModal({
   const { presence } = useUserPresence([userId]);
   const status = PRESENCE[presence[userId] ?? 'offline'];
   const customStatus = formatCustomStatus(profile);
+  const badge = usePublicPremiumBadge(
+    !isLoading && !notFound && !error && profile?.id === userId ? userId : null,
+  );
 
   return (
     <Modal
@@ -101,9 +106,21 @@ export function MemberProfileModal({
             src={profile.avatar_url}
             tone="tone-brand"
           />
-          <h2 className="mt-3 text-lg font-extrabold" id={titleId}>
-            {profile.name}
-          </h2>
+          <div className="mt-3 flex min-w-0 items-center gap-2">
+            <h2 className="min-w-0 text-lg font-extrabold [overflow-wrap:anywhere]" id={titleId}>
+              {profile.name}
+            </h2>
+            {badge.premium && <PremiumBadge />}
+          </div>
+          {badge.status === 'error' && (
+            <button
+              className="mt-1 text-xs text-fg-subtle underline"
+              onClick={badge.reload}
+              type="button"
+            >
+              No pudimos verificar la insignia Premium. Reintentar
+            </button>
+          )}
           {customStatus && (
             <p className="text-sm text-fg-secondary" data-custom-status="">
               {customStatus}

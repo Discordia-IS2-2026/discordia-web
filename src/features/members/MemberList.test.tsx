@@ -15,6 +15,11 @@ import type * as DirectApiModule from '../../../packages/discordia-core/src/api/
 import type * as ServersApiModule from '../../../packages/discordia-core/src/api/servers';
 import { MemberList as MembersSidebar } from './MemberList';
 
+// Batch badge/auth integration is covered by MemberListPremium.test.tsx.
+vi.mock('../premium/usePublicPremiumBadge', () => ({
+  usePublicPremiumBadges: () => ({ premiumUserIds: new Set(), status: 'ready', reload: vi.fn() }),
+}));
+
 const mocks = vi.hoisted(() => {
   vi.resetModules();
   return {

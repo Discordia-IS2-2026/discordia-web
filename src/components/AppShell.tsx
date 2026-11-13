@@ -33,6 +33,8 @@ import { ChannelSidebar } from '../features/layout/sidebar/ChannelSidebar';
 import { MemberList } from '../features/members/MemberList';
 import { MemberProfileModal } from '../features/profile/MemberProfileModal';
 import { ProfileModal } from '../features/profile/ProfileModal';
+import { PremiumModal } from '../features/premium/PremiumModal';
+import { PremiumProvider } from '../features/premium/PremiumProvider';
 import { VoiceStatusCard } from '../features/voice/VoiceStatusBar';
 import { ServerDirectoryContext } from '../state/ServerDirectoryContext';
 import {
@@ -85,7 +87,9 @@ export function AppShell() {
         <VoiceProvider>
           <UiProvider>
             <ToastProvider>
-              <AppShellContent />
+              <PremiumProvider>
+                <AppShellContent />
+              </PremiumProvider>
             </ToastProvider>
           </UiProvider>
         </VoiceProvider>
@@ -302,6 +306,7 @@ function AppShellContent() {
 
   const profile = findModal(ui, 'profile');
   const myProfile = findModal(ui, 'myProfile');
+  const premiumModal = findModal(ui, 'premium');
   const reportMember = findModal(ui, 'reportMember');
   const transfer = findModal(ui, 'transferOwnership');
   const banMember = findModal(ui, 'banMember');
@@ -525,6 +530,11 @@ function AppShellContent() {
             onClose={() => dispatch({ type: 'closeType', modal: 'myProfile' })}
             serverCount={servers.length}
           />
+        )}
+
+        {/* Después del perfil: se abre encima de él ("Hacete Premium"). */}
+        {premiumModal && (
+          <PremiumModal onClose={() => dispatch({ type: 'closeType', modal: 'premium' })} />
         )}
 
         {profile && (

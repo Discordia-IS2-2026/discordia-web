@@ -15,6 +15,7 @@ interface ToastItem {
   tone: ToastTone;
   duration: number | null;
   key?: string;
+  action?: ToastOptions['action'];
 }
 
 const toneClasses: Record<ToastTone, string> = {
@@ -42,6 +43,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       tone: options.tone ?? 'info',
       duration: options.duration === undefined ? TOAST_DURATION_MS : options.duration,
       key: options.key,
+      action: options.action,
     };
     setToasts((current) => [
       ...current.filter((item) => !toast.key || item.key !== toast.key),
@@ -87,6 +89,18 @@ function Toast({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: number)
       role={toast.tone === 'error' ? 'alert' : 'status'}
     >
       <span className="min-w-0">{toast.message}</span>
+      {toast.action && (
+        <button
+          className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-xs font-bold text-fg transition-colors hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-primary-300"
+          onClick={() => {
+            toast.action?.onClick();
+            onDismiss(toast.id);
+          }}
+          type="button"
+        >
+          {toast.action.label}
+        </button>
+      )}
       <IconButton
         icon="x"
         iconSize={14}

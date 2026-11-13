@@ -7,6 +7,7 @@ import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { IconButton } from '../../ui/IconButton';
 import { Spinner } from '../../ui/Spinner';
+import { usePublicPremiumBadges } from '../premium/usePublicPremiumBadge';
 import { MemberContextMenu } from './MemberContextMenu';
 import { memberActions } from './memberActions';
 import type { MemberActionHandlers } from './memberActions';
@@ -53,6 +54,7 @@ export function MemberList({
   const { roles, byUser } = useTopRoles(server.id, refreshKey);
   const memberIds = useMemo(() => list.members.map((member) => member.userId), [list.members]);
   const profiles = useUserProfiles(memberIds);
+  const badges = usePublicPremiumBadges(isOpen ? memberIds : NO_IDS, server.id);
   const { presence } = useUserPresence(isOpen ? memberIds : NO_IDS);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
@@ -159,6 +161,7 @@ export function MemberList({
                     hasMenu={actions.hasMenu}
                     isMenuOpen={menu?.member.membershipId === member.membershipId}
                     isOwner={member.userId.toLowerCase() === server.ownerId.toLowerCase()}
+                    isPremium={badges.premiumUserIds.has(member.userId.toLowerCase())}
                     key={member.membershipId}
                     member={member}
                     onOpen={
@@ -177,6 +180,14 @@ export function MemberList({
         {list.error && list.members.length > 0 && (
           <p className="text-xs text-danger-300" role="alert">
             {list.error}
+          </p>
+        )}
+        {badges.status === 'error' && (
+          <p className="mt-2 text-xs text-fg-subtle" role="status">
+            No pudimos verificar las insignias Premium.{' '}
+            <button className="underline" onClick={badges.reload} type="button">
+              Reintentar insignias
+            </button>
           </p>
         )}
         {list.hasMore && (

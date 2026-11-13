@@ -55,6 +55,9 @@
   --animate-toast-in: toast-in var(--duration-modal) var(--ease-spring) both;
   --animate-pulse: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --animate-spin: spinner 700ms linear infinite;
+  /* Premium: tarjetas de beneficios (con stagger) y diamante de éxito flotando. */
+  --animate-rise-in: rise-in 360ms var(--ease-standard) both;
+  --animate-float: float 2.4s ease-in-out infinite;
 
   @keyframes enter-up {
     from {
@@ -169,6 +172,17 @@
   @keyframes pulse {
     50% {
       opacity: 0.5;
+    }
+  }
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+  @keyframes float {
+    50% {
+      transform: translateY(-5px);
     }
   }
   @keyframes spinner {

@@ -12,6 +12,10 @@ import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
+import { PremiumBadge } from '../premium/PremiumBadge';
+import { usePremium } from '../premium/PremiumContext';
+import { formatPremiumDate, planSummary } from '../premium/premiumFormat';
+import { PremiumProfileButton } from '../premium/PremiumProfileButton';
 
 // CA3: la elección manual. `auto` = en línea / ausente según la actividad.
 const STATUS_OPTIONS: { value: PresenceChoice; label: string; dot: Presence }[] = [
@@ -50,6 +54,7 @@ export function ProfileView({
   const customStatus = formatCustomStatus(profile);
   const name = profile?.name ?? user.name;
   const joined = joinDate(profile?.created_at ?? user.created_at);
+  const premium = usePremium();
 
   return (
     <>
@@ -66,16 +71,16 @@ export function ProfileView({
         />
       </div>
       <div className="relative px-6 pb-7">
-        <div className="-mt-12 flex items-end justify-between">
+        <div className="-mt-10 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
           {profile?.avatar_url ? (
             <img
               alt={`Avatar de ${name}`}
-              className="h-24 w-24 animate-pop-slow rounded-sheet border-[6px] border-surface-sunken object-cover"
+              className="h-24 w-24 shrink-0 animate-pop-slow rounded-sheet border-[6px] border-surface-sunken object-cover"
               src={profile.avatar_url}
             />
           ) : (
             <Avatar
-              className="animate-pop-slow border-[6px] border-surface-sunken text-2xl font-extrabold"
+              className="shrink-0 animate-pop-slow border-[6px] border-surface-sunken text-2xl font-extrabold"
               id={user.id}
               name={name}
               presence={status.dot}
@@ -84,20 +89,42 @@ export function ProfileView({
               tone="tone-self"
             />
           )}
-          <Button className="mb-2" onClick={onEdit}>
-            Editar perfil
-          </Button>
+          <div className="mb-3 ml-auto flex max-w-full flex-wrap justify-end gap-2.5">
+            <PremiumProfileButton className="min-h-10 flex-1 whitespace-nowrap" />
+            <Button className="min-h-10 flex-1 whitespace-nowrap" onClick={onEdit}>
+              Editar perfil
+            </Button>
+          </div>
         </div>
 
-        <h2 className="mt-4 text-2xl font-extrabold" id={titleId}>
-          {name}
-        </h2>
-        <p className="text-sm text-fg-subtle">{user.email}</p>
+        <div className="mt-5 flex min-w-0 items-center gap-2">
+          <h2 className="min-w-0 text-2xl font-extrabold [overflow-wrap:anywhere]" id={titleId}>
+            {name}
+          </h2>
+          {premium.isPremium && <PremiumBadge />}
+        </div>
+        <p className="mt-1 text-sm text-fg-subtle [overflow-wrap:anywhere]">{user.email}</p>
+        {premium.status !== 'ready' && (
+          <p className="mt-2 text-xs text-fg-subtle" role="status">
+            {premium.status === 'loading'
+              ? 'Consultando estado Premium…'
+              : 'No pudimos verificar tu estado Premium.'}
+            {premium.status === 'error' && (
+              <button
+                className="ml-2 underline focus-visible:outline-2 focus-visible:outline-primary-300"
+                onClick={() => void premium.refresh().catch(() => {})}
+                type="button"
+              >
+                Reintentar
+              </button>
+            )}
+          </p>
+        )}
         {customStatus && <p className="mt-2 text-sm text-fg-secondary">{customStatus}</p>}
         {profile?.bio && <p className="mt-4 text-sm leading-6 text-fg-secondary">{profile.bio}</p>}
 
-        <fieldset className="mt-5">
-          <legend className="mb-2 text-xs font-bold tracking-wider text-fg-subtle uppercase">
+        <fieldset className="mt-6">
+          <legend className="mb-3 text-xs font-bold tracking-wider text-fg-subtle uppercase">
             Estado
           </legend>
           <div className="flex flex-wrap gap-2">
@@ -137,7 +164,7 @@ export function ProfileView({
           </div>
         </fieldset>
 
-        <div className="mt-6 grid grid-cols-3 gap-2">
+        <div className="mt-6 grid grid-cols-3 gap-3">
           {/* TODO(backend): no hay amigos ni un contador de mensajes por usuario. */}
           {[
             ['—', 'Amigos'],
@@ -162,6 +189,24 @@ export function ProfileView({
             <div className="flex items-center gap-3 text-sm text-fg-secondary">
               <Icon className="text-primary-400" name="calendar" />
               <span>Registrado en {joined}</span>
+            </div>
+          )}
+          {premium.isPremium && (
+            <div
+              className="mt-3 flex items-start gap-3 text-sm text-fg-secondary"
+              data-premium-plan=""
+            >
+              <Icon className="mt-0.5 text-premium-400" name="diamond" />
+              <span>
+                <span className="block">
+                  {premium.plan ? planSummary(premium.plan) : 'Discordia Premium'}
+                </span>
+                {premium.validUntil && (
+                  <span className="block text-xs text-fg-subtle">
+                    Vigente hasta el {formatPremiumDate(premium.validUntil)}
+                  </span>
+                )}
+              </span>
             </div>
           )}
           <div className="mt-4 border-t border-white/5 pt-4">

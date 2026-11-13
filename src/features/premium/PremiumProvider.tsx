@@ -65,8 +65,7 @@ function PremiumSessionProvider({ children, pollDelaysMs }: PremiumProviderProps
         }
         return next;
       } catch (error) {
-        if (!signal?.aborted && sequence === request.current)
-          setStatus((current) => (current === 'ready' ? current : 'error'));
+        if (!signal?.aborted && sequence === request.current) setStatus('error');
         throw error;
       }
     },
@@ -95,6 +94,22 @@ function PremiumSessionProvider({ children, pollDelaysMs }: PremiumProviderProps
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [user, refresh]);
+
+  // Expire confirmed coverage even if the tab remains open or Billing is offline.
+  // Long periods need chained timers because browsers cap setTimeout at ~24 days.
+  const [coverageExpired, setCoverageExpired] = useState(false);
+  useEffect(() => {
+    if (snapshot.phase !== 'active' || !snapshot.validUntil) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const expiresAt = Date.parse(snapshot.validUntil);
+    const check = () => {
+      const remaining = expiresAt - Date.now();
+      setCoverageExpired(remaining <= 0);
+      if (remaining > 0) timer = setTimeout(check, Math.min(remaining, 2_147_483_647));
+    };
+    check();
+    return () => clearTimeout(timer);
+  }, [snapshot]);
 
   const startCheckout = useCallback(
     (planId: string, idempotencyKey: string) => {
@@ -128,7 +143,12 @@ function PremiumSessionProvider({ children, pollDelaysMs }: PremiumProviderProps
     () => ({
       ...snapshot,
       status,
-      isPremium: snapshot.phase === 'active',
+      isPremium:
+        status === 'ready' &&
+        snapshot.phase === 'active' &&
+        !coverageExpired &&
+        snapshot.validUntil !== null &&
+        Date.parse(snapshot.validUntil) > Date.now(),
       plans,
       refresh,
       pollUntilSettled,
@@ -136,7 +156,17 @@ function PremiumSessionProvider({ children, pollDelaysMs }: PremiumProviderProps
       cancelRenewal,
       openPremium,
     }),
-    [snapshot, status, plans, refresh, pollUntilSettled, startCheckout, cancelRenewal, openPremium],
+    [
+      snapshot,
+      status,
+      coverageExpired,
+      plans,
+      refresh,
+      pollUntilSettled,
+      startCheckout,
+      cancelRenewal,
+      openPremium,
+    ],
   );
 
   return <PremiumContext.Provider value={value}>{children}</PremiumContext.Provider>;

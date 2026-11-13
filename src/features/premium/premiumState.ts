@@ -49,6 +49,17 @@ export function derivePremium(
   subscription: PremiumSubscription | null,
   plans: PremiumPlan[],
 ): PremiumSnapshot {
+  // HTTP types alone cannot validate an unexpected provider/Gateway response.
+  if (
+    !benefits ||
+    typeof benefits.active !== 'boolean' ||
+    (benefits.validUntil !== null &&
+      (typeof benefits.validUntil !== 'string' ||
+        !Number.isFinite(Date.parse(benefits.validUntil)))) ||
+    (benefits.active && benefits.validUntil === null)
+  ) {
+    throw new Error('Respuesta de beneficios Premium inválida');
+  }
   const plan = plans.find((item) => item.id === subscription?.planId) ?? null;
   if (benefits.active)
     return { phase: 'active', plan, validUntil: benefits.validUntil, subscription };

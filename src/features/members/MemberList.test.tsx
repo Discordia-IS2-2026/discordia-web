@@ -102,6 +102,38 @@ afterEach(() => {
 });
 
 describe('MembersSidebar', () => {
+  it.each([
+    { actor: ownerId, target: memberId, authorized: true, visible: true },
+    { actor: memberId, target: secondMemberId, authorized: true, visible: true },
+    { actor: memberId, target: secondMemberId, authorized: false, visible: false },
+    { actor: memberId, target: ownerId, authorized: true, visible: false },
+    { actor: memberId, target: memberId, authorized: true, visible: false },
+  ])(
+    'offers Kick only for an authorized actor and a non-owner other member: $actor / $target / $authorized',
+    async ({ actor, target, authorized, visible }) => {
+      const selected = member('target-membership', target);
+      mocks.listMembers.mockResolvedValue({ data: [selected], nextCursor: null });
+      const onKickMember = vi.fn();
+      render(
+        <MembersSidebar
+          isOpen
+          currentUserId={actor}
+          server={server}
+          onClose={vi.fn()}
+          onKickMember={authorized ? onKickMember : undefined}
+        />,
+      );
+      fireEvent.contextMenu((await screen.findByText(target.slice(0, 8))).closest('li')!);
+      const action = screen.queryByRole('menuitem', { name: 'Expulsar del servidor' });
+      if (visible) {
+        expect(action).toBeVisible();
+        await userEvent.setup().click(action!);
+        expect(onKickMember).toHaveBeenCalledExactlyOnceWith(selected);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      } else expect(action).not.toBeInTheDocument();
+    },
+  );
+
   it('blocks and unblocks from the member menu without opening a chat or transferring ownership', async () => {
     mocks.listMembers.mockResolvedValue({ data: [member('other', memberId)], nextCursor: null });
     const user = userEvent.setup();

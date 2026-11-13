@@ -32,19 +32,12 @@ export function MembersTab({ server, currentUserId, onMembersChanged }: MembersT
   const { nameOf } = directory;
 
   const kick = useModerationAction({
-    run: (member: ServerMember) => moderation.kick(server.id, member.userId),
+    run: (member: ServerMember) => moderation.kick(server.id, member.membershipId),
     errorMessage: kickErrorMessage,
-    onSuccess: (member, result) => {
-      if (result.persisted) {
-        directory.remove(member.userId);
-        onMembersChanged();
-        toast.show(`${nameOf(member.userId)} fue expulsado.`, { tone: 'success' });
-      } else {
-        toast.show(
-          `Expulsar todavía no está disponible en el servidor: ${nameOf(member.userId)} sigue siendo miembro.`,
-          { duration: 6000 },
-        );
-      }
+    onSuccess: (member) => {
+      directory.remove(member.userId);
+      onMembersChanged();
+      toast.show(`${nameOf(member.userId)} fue expulsado.`, { tone: 'success' });
     },
   });
 
@@ -173,16 +166,8 @@ export function MembersTab({ server, currentUserId, onMembersChanged }: MembersT
       {kick.target && (
         <ConfirmDialog
           confirmLabel="Expulsar"
-          description={
-            <>
-              ¿Estás seguro? Esta acción afectará el acceso de este usuario al servidor. Va a poder
-              volver con una invitación.
-              {/* TODO(backend): quitar el aviso cuando exista el endpoint de expulsar. */}
-              <span className="mt-2 block text-warning-300">
-                Expulsar todavía no está disponible en el servidor: se va a simular.
-              </span>
-            </>
-          }
+          description="Perderá acceso al servidor y sus canales. Podrá volver con una invitación; esto no crea un ban."
+          dismissible={false}
           error={kick.error}
           icon="userMinus"
           onClose={kick.cancel}

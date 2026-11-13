@@ -296,3 +296,17 @@ export type {
   BatchChannelPermissionsInput,
 } from './types/server';
 export { usePlatformStatusUpdates } from './realtime/usePlatformStatusUpdates';
+
+// Premium contracts shared by native and browser clients; Billing owns coverage.
+export { billingApi, isPremiumCheckoutUrl } from './billing/api';
+export type {
+  PremiumPlan,
+  PremiumSubscriptionStatus,
+  PremiumSubscription,
+  PremiumRenewalStatus,
+  PremiumCancellation,
+  PremiumCancellationResult,
+  PremiumBenefits,
+  PublicPremiumBadge,
+  StartCheckoutInput,
+} from './billing/types';

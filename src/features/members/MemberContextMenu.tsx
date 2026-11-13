@@ -153,6 +153,8 @@ export function MemberContextMenu({
         />
       )}
       {actions.canReport && item('Reportar miembro', () => handlers.onReportMember?.(member), true)}
+      {actions.canKick &&
+        item('Expulsar del servidor', () => handlers.onKickMember?.(member), true)}
       {actions.canBan && item('Banear miembro', () => handlers.onBanMember?.(member), true)}
     </div>
   );

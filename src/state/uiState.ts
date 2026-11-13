@@ -15,6 +15,7 @@ export type ModalState =
   | { type: 'invite'; serverId: string; serverName: string }
   | { type: 'transferOwnership'; recipient: ServerMember }
   | { type: 'banMember'; member: ServerMember }
+  | { type: 'kickMember'; member: ServerMember }
   | { type: 'reportMember'; member: ServerMember }
   | { type: 'ownershipTransfers'; serverId?: string }
   | { type: 'profile'; member: ServerMember }

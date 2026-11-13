@@ -5,6 +5,7 @@ export interface MemberActionHandlers {
   onOpenDirectMessage?: (member: ServerMember) => void;
   onTransferOwnership?: (member: ServerMember) => void;
   onBanMember?: (member: ServerMember) => void;
+  onKickMember?: (member: ServerMember) => void;
   /** Cualquier miembro puede reportar a otro. */
   onReportMember?: (member: ServerMember) => void;
 }
@@ -28,7 +29,9 @@ export function memberActions(
   // onBanMember solo llega si el actor modera (owner o ADMINISTRATOR). Al owner
   // no lo banea nadie; la jerarquía entre roles la valida el backend.
   const canBan = isOther && memberId !== ownerId && Boolean(handlers.onBanMember);
+  const canKick = isOther && memberId !== ownerId && Boolean(handlers.onKickMember);
   const canReport = isOther && Boolean(handlers.onReportMember);
-  const hasMenu = canMessage || canTransfer || canBan || canReport || Boolean(currentUserId);
-  return { canViewProfile, canMessage, canTransfer, canBan, canReport, hasMenu };
+  const hasMenu =
+    canMessage || canTransfer || canBan || canKick || canReport || Boolean(currentUserId);
+  return { canViewProfile, canMessage, canTransfer, canBan, canKick, canReport, hasMenu };
 }

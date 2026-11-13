@@ -114,10 +114,11 @@ export function createMockModerationService(
         );
         if (state.bans.length === before) throw notFound('ban not found');
       }),
-    kick: (_serverId, userId) =>
+    kick: (_serverId, membershipId) =>
       run('kick', () => {
-        state.members = state.members.filter((member) => member.userId !== userId);
-        return { persisted: false };
+        if (!state.members.some((member) => member.membershipId === membershipId))
+          throw notFound('membership not found');
+        state.members = state.members.filter((member) => member.membershipId !== membershipId);
       }),
     requestOwnershipTransfer: (serverId, recipientId) =>
       run('requestOwnershipTransfer', () => {

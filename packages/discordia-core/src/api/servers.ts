@@ -39,7 +39,20 @@ import type {
 } from '../types/report';
 
 export const serversApi = {
-  getActivityMetrics: async (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
+  /** Kick targets a membership, not a user ID: stale retries cannot remove a rejoin. */
+  kickMember: (serverId: string, membershipId: string) =>
+    withChannelAccessRefresh(
+      serverId,
+      apiClient.delete<void>(
+        `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}`,
+        { headers: getAuthHeaders() },
+      ),
+    ),
+  getActivityMetrics: async (
+    serverId: string,
+    period: ServerActivityPeriod,
+    signal?: AbortSignal,
+  ) =>
     apiClient.get<ServerActivityMetrics>(
       `/servers/${encodeURIComponent(serverId)}/activity-metrics?period=${period}`,
       { headers: getAuthHeaders(), signal, cache: 'no-store' },
@@ -165,14 +178,11 @@ export const serversApi = {
     ),
   /** Servidores activos en comun con otro usuario (CA1). */
   listCommonServers: (userId: string, signal?: AbortSignal) =>
-    apiClient.get<CommonServersResponse>(
-      `/servers/common/${encodeURIComponent(userId)}`,
-      {
-        headers: getAuthHeaders(),
-        signal,
-        cache: 'no-store',
-      },
-    ),
+    apiClient.get<CommonServersResponse>(`/servers/common/${encodeURIComponent(userId)}`, {
+      headers: getAuthHeaders(),
+      signal,
+      cache: 'no-store',
+    }),
   listMembers: (serverId: string, cursor?: string, signal?: AbortSignal) => {
     const searchParams = new URLSearchParams({ limit: '50' });
     if (cursor) searchParams.set('cursor', cursor);

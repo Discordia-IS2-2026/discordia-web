@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, AuthContext } from '@discordia/core';
 
@@ -18,11 +18,11 @@ const user = {
   created_at: '',
 };
 
-function setup(premium: PremiumService) {
+function setup(premium: PremiumService, getUser: () => typeof user | null = () => user) {
   const wrapper = ({ children }: { children: ReactNode }) => (
     <AuthContext.Provider
       value={{
-        user,
+        user: getUser(),
         accessToken: 'access',
         isAuthenticated: true,
         login: vi.fn(),
@@ -39,6 +39,39 @@ function setup(premium: PremiumService) {
 }
 
 describe('usePremium', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('clears coverage on account change and ignores a late response from the previous account', async () => {
+    let actor: typeof user | null = user;
+    const service = createMockPremiumService();
+    let resolve!: (value: { active: boolean; validUntil: string | null }) => void;
+    vi.spyOn(service, 'getBenefits').mockImplementationOnce(
+      () =>
+        new Promise((done) => {
+          resolve = done;
+        }),
+    );
+    const { result, rerender } = setup(service, () => actor);
+    actor = { ...user, id: 'second-account' };
+    rerender();
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    await act(async () => resolve({ active: true, validUntil: '2099-01-01T00:00:00Z' }));
+    expect(result.current.isPremium).toBe(false);
+    actor = null;
+    rerender();
+    expect(result.current.subscription).toBeNull();
+    expect(result.current.isPremium).toBe(false);
+  });
+
+  it('refreshes via the existing visibility mechanism', async () => {
+    const service = createMockPremiumService();
+    const get = vi.spyOn(service, 'getBenefits');
+    const { result } = setup(service);
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const before = get.mock.calls.length;
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(() => expect(get.mock.calls.length).toBeGreaterThan(before));
+  });
+
   it('fuera del provider se comporta como no premium', () => {
     const { result } = renderHook(() => usePremium());
     expect(result.current).toMatchObject({ isPremium: false, phase: 'inactive' });
@@ -51,17 +84,24 @@ describe('usePremium', () => {
     expect(result.current.isPremium).toBe(false);
   });
 
-  it('usa el email de la cuenta como payerEmail', async () => {
-    const service = createMockPremiumService();
-    const spy = vi.spyOn(service, 'startCheckout');
-    const { result } = setup(service);
-    await waitFor(() => expect(result.current.status).toBe('ready'));
-    await act(() => result.current.startCheckout(MOCK_PREMIUM_PLANS[0].id, 'key-1'));
-    expect(spy).toHaveBeenCalledWith(
-      { planId: MOCK_PREMIUM_PLANS[0].id, payerEmail: 'luna@example.com' },
-      'key-1',
-    );
-  });
+  it.each([
+    [true, ' buyer@testuser.com ', 'buyer@testuser.com'],
+    [true, undefined, 'luna@example.com'],
+    [true, ' ', 'luna@example.com'],
+    [false, 'buyer@testuser.com', 'luna@example.com'],
+  ])(
+    'usa el comprador configurado solo en desarrollo (DEV=%s, override=%s)',
+    async (dev, override, payerEmail) => {
+      vi.stubEnv('DEV', dev);
+      vi.stubEnv('VITE_PREMIUM_TEST_PAYER_EMAIL', override);
+      const service = createMockPremiumService();
+      const spy = vi.spyOn(service, 'startCheckout');
+      const { result } = setup(service);
+      await waitFor(() => expect(result.current.status).toBe('ready'));
+      await act(() => result.current.startCheckout(MOCK_PREMIUM_PLANS[0].id, 'key-1'));
+      expect(spy).toHaveBeenCalledWith({ planId: MOCK_PREMIUM_PLANS[0].id, payerEmail }, 'key-1');
+    },
+  );
 
   it('el polling refleja el pago confirmado por billing', async () => {
     let now = Date.parse('2026-11-12T12:00:00.000Z');

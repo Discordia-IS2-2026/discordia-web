@@ -1,6 +1,12 @@
 import { apiClient, getAuthHeaders } from '@discordia/core';
 
-import type { PremiumBenefits, PremiumPlan, PremiumService, PremiumSubscription } from '../types';
+import type {
+  PremiumBenefits,
+  PremiumPlan,
+  PremiumService,
+  PremiumSubscription,
+  PremiumCancellationResult,
+} from '../types';
 
 interface Envelope<T> {
   data: T;
@@ -39,6 +45,17 @@ export const apiPremiumService: PremiumService = {
       await apiClient.post<Envelope<PremiumSubscription>>(
         '/billing/me/premium/subscriptions',
         input,
+        { headers },
+      )
+    ).data;
+  },
+  cancelRenewal: async (idempotencyKey) => {
+    const headers = new Headers(getAuthHeaders());
+    headers.set('Idempotency-Key', idempotencyKey);
+    return (
+      await apiClient.post<Envelope<PremiumCancellationResult>>(
+        '/billing/me/premium/subscription/cancel',
+        {},
         { headers },
       )
     ).data;

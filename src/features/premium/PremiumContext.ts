@@ -1,6 +1,10 @@
 import { createContext, useContext } from 'react';
 
-import type { PremiumPlan, PremiumSubscription } from '../../services/types';
+import type {
+  PremiumPlan,
+  PremiumSubscription,
+  PremiumCancellationResult,
+} from '../../services/types';
 import { INACTIVE_SNAPSHOT } from './premiumState';
 import type { PremiumSnapshot } from './premiumState';
 
@@ -15,6 +19,7 @@ export interface PremiumContextValue extends PremiumSnapshot {
   /** Refresca con reintentos hasta que el webhook se refleje (retorno de MP). */
   pollUntilSettled(signal?: AbortSignal): Promise<PremiumSnapshot>;
   startCheckout(planId: string, idempotencyKey: string): Promise<PremiumSubscription>;
+  cancelRenewal(idempotencyKey: string): Promise<PremiumCancellationResult>;
   /** Abre el modal premium (Regalo, diamante, perfil, adjunto grande, emoji bloqueado). */
   openPremium(): void;
 }
@@ -27,6 +32,7 @@ const outside: PremiumContextValue = {
   refresh: async () => INACTIVE_SNAPSHOT,
   pollUntilSettled: async () => INACTIVE_SNAPSHOT,
   startCheckout: () => Promise.reject(new Error('Premium no disponible fuera del shell')),
+  cancelRenewal: () => Promise.reject(new Error('Premium no disponible fuera del shell')),
   openPremium: () => {},
 };
 

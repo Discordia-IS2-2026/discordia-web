@@ -170,6 +170,38 @@ export function createMockPremiumService({
         const active = state.paidUntil !== null && Date.parse(state.paidUntil) > now();
         return { active, validUntil: active ? state.paidUntil : null };
       }),
+    cancelRenewal: (key) =>
+      run('cancelRenewal', () => {
+        if (!state.subscription) throw problem(404, 'SUBSCRIPTION_NOT_FOUND', 'No subscription');
+        const confirmedAt = new Date(now()).toISOString();
+        const cancellation =
+          state.subscription.cancellation?.status === 'CONFIRMED'
+            ? state.subscription.cancellation
+            : {
+                id: `mock-cancel-${key}`,
+                status: 'CONFIRMED' as const,
+                requestedAt: confirmedAt,
+                confirmedAt,
+                lastErrorCode: null,
+              };
+        state.subscription = {
+          ...state.subscription,
+          status: 'CANCELED',
+          providerStatus: 'cancelled',
+          renewalStatus: 'CANCELED',
+          cancellation,
+        };
+        state.settlesAt = null;
+        save();
+        const active = state.paidUntil !== null && Date.parse(state.paidUntil) > now();
+        return {
+          subscriptionId: state.subscription.id,
+          renewalStatus: 'CANCELED' as const,
+          cancellation,
+          premiumActive: active,
+          validUntil: active ? state.paidUntil : null,
+        };
+      }),
     startCheckout: (input, idempotencyKey) =>
       run('startCheckout', () => {
         const replayed = state.keys[idempotencyKey];

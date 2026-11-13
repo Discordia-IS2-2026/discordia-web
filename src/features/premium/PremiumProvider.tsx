@@ -22,6 +22,16 @@ interface PremiumProviderProps {
  * vuelve a la pestaña (por si el pago se confirmó mientras tanto).
  */
 export function PremiumProvider({ children, pollDelaysMs }: PremiumProviderProps) {
+  const { user } = useAuth();
+  // A new identity must never inherit another actor's coverage or late responses.
+  return (
+    <PremiumSessionProvider key={user?.id ?? 'anonymous'} pollDelaysMs={pollDelaysMs}>
+      {children}
+    </PremiumSessionProvider>
+  );
+}
+
+function PremiumSessionProvider({ children, pollDelaysMs }: PremiumProviderProps) {
   const { premium } = useServices();
   const { user } = useAuth();
   const ui = useContext(UiContext);
@@ -30,9 +40,12 @@ export function PremiumProvider({ children, pollDelaysMs }: PremiumProviderProps
   const [plans, setPlans] = useState<PremiumPlan[]>([]);
   const [status, setStatus] = useState<PremiumContextValue['status']>('loading');
   const plansRef = useRef<PremiumPlan[]>([]);
+  const request = useRef(0);
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
+      if (!user) throw new Error('Sin sesión');
+      const sequence = ++request.current;
       try {
         // Los planes casi no cambian: se piden una vez y se reusan.
         const plansPromise = plansRef.current.length
@@ -43,20 +56,21 @@ export function PremiumProvider({ children, pollDelaysMs }: PremiumProviderProps
           premium.getSubscription(signal),
           plansPromise,
         ]);
-        plansRef.current = loadedPlans;
         const next = derivePremium(benefits, subscription, loadedPlans);
-        if (!signal?.aborted) {
+        if (!signal?.aborted && sequence === request.current) {
+          plansRef.current = loadedPlans;
           setPlans(loadedPlans);
           setSnapshot(next);
           setStatus('ready');
         }
         return next;
       } catch (error) {
-        if (!signal?.aborted) setStatus((current) => (current === 'ready' ? current : 'error'));
+        if (!signal?.aborted && sequence === request.current)
+          setStatus((current) => (current === 'ready' ? current : 'error'));
         throw error;
       }
     },
-    [premium],
+    [premium, user],
   );
 
   const pollUntilSettled = useCallback(
@@ -66,10 +80,14 @@ export function PremiumProvider({ children, pollDelaysMs }: PremiumProviderProps
 
   useEffect(() => {
     if (!user) return;
-    const controller = new AbortController();
+    let controller = new AbortController();
     refresh(controller.signal).catch(() => {});
     const onVisible = () => {
-      if (document.visibilityState === 'visible') refresh().catch(() => {});
+      if (document.visibilityState === 'visible') {
+        controller.abort();
+        controller = new AbortController();
+        refresh(controller.signal).catch(() => {});
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => {
@@ -81,9 +99,23 @@ export function PremiumProvider({ children, pollDelaysMs }: PremiumProviderProps
   const startCheckout = useCallback(
     (planId: string, idempotencyKey: string) => {
       if (!user) return Promise.reject(new Error('Sin sesión'));
-      return premium.startCheckout({ planId, payerEmail: user.email }, idempotencyKey);
+      // Optional local test buyer, independently of Discordia login.
+      // Ownership still comes exclusively from the authenticated Gateway identity.
+      const testPayerEmail = import.meta.env.VITE_PREMIUM_TEST_PAYER_EMAIL?.trim();
+      const payerEmail = import.meta.env.DEV && testPayerEmail ? testPayerEmail : user.email;
+      return premium.startCheckout({ planId, payerEmail }, idempotencyKey);
     },
     [premium, user],
+  );
+
+  const cancelRenewal = useCallback(
+    async (key: string) => {
+      if (!user) throw new Error('Sin sesión');
+      const result = await premium.cancelRenewal(key);
+      await refresh().catch(() => {});
+      return result;
+    },
+    [premium, user, refresh],
   );
 
   const openPremium = useCallback(() => {
@@ -101,9 +133,10 @@ export function PremiumProvider({ children, pollDelaysMs }: PremiumProviderProps
       refresh,
       pollUntilSettled,
       startCheckout,
+      cancelRenewal,
       openPremium,
     }),
-    [snapshot, status, plans, refresh, pollUntilSettled, startCheckout, openPremium],
+    [snapshot, status, plans, refresh, pollUntilSettled, startCheckout, cancelRenewal, openPremium],
   );
 
   return <PremiumContext.Provider value={value}>{children}</PremiumContext.Provider>;

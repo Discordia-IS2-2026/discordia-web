@@ -33,7 +33,7 @@ export function checkoutErrorMessage(error: unknown): string {
   if (error instanceof ApiError && error.status === 429)
     return 'Demasiados intentos seguidos. Esperá un momento y volvé a probar.';
   if (error instanceof ApiError && error.status >= 500)
-    return 'El servicio de pagos no respondió. No se realizó ningún cargo.';
+    return 'No pudimos confirmar el resultado. Consultá el estado antes de iniciar otro pago; podés reintentar esta misma solicitud.';
   return 'No pudimos iniciar el pago. Revisá tu conexión y volvé a intentar.';
 }
 

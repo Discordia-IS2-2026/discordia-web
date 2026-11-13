@@ -16,11 +16,12 @@ const browserStorage = () => {
 };
 
 /**
- * Billing todavía no está ruteado en el gateway: por defecto, Premium usa el
- * mock. VITE_PREMIUM_SOURCE=api lo manda a discordia-billing por el gateway.
+ * Billing se consume siempre a través del Gateway. El mock requiere una opción
+ * explícita en desarrollo; nunca concede cobertura simulada en producción.
  */
 function premiumService(): PremiumService {
-  if (import.meta.env.VITE_PREMIUM_SOURCE === 'api') return apiPremiumService;
+  if (!import.meta.env.DEV || import.meta.env.VITE_PREMIUM_SOURCE !== 'mock')
+    return apiPremiumService;
   return createMockPremiumService({
     latencyMs: MOCK_LATENCY_MS,
     outcome: (import.meta.env.VITE_PREMIUM_MOCK_OUTCOME as MockPremiumOutcome) || 'approve',

@@ -228,3 +228,10 @@ window, then sign in with different registered accounts in each session.
 - `npm run lint` runs ESLint.
 - `npm run format` formats the project with Prettier.
 - `npm run format:check` checks formatting without modifying files.
+
+# Premium integrado
+
+La API real mediante Gateway es el origen predeterminado de Premium. Para levantar
+el entorno local, probar checkout/consulta/cancelación y configurar el retorno,
+ver [Premium local](docs/premium-local.md). El mock requiere una opción explícita
+en desarrollo; no sustituye beneficios reales en producción.

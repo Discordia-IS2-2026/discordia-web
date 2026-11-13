@@ -26,6 +26,7 @@ function setup(isPremium: boolean) {
     refresh: vi.fn(),
     pollUntilSettled: vi.fn(),
     startCheckout: vi.fn(),
+    cancelRenewal: vi.fn(),
     openPremium,
   };
   render(

@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, AuthContext } from '@discordia/core';
 
@@ -42,9 +42,97 @@ function setup(premium: PremiumService) {
   return { navigateTo, onClose };
 }
 
-const payButton = () => screen.findByRole('button', { name: 'Pagar con Mercado Pago' });
+const payButton = async () => {
+  const button = await screen.findByRole('button', { name: 'Pagar con Mercado Pago' });
+  await waitFor(() => expect(button).toBeEnabled());
+  return button;
+};
 
 describe('PremiumModal', () => {
+  beforeEach(() => vi.stubEnv('VITE_PREMIUM_TEST_PAYER_EMAIL', undefined));
+  afterEach(() => vi.unstubAllEnvs());
+  async function paidService() {
+    const service = createMockPremiumService({ webhookDelayMs: 0 });
+    await service.startCheckout(
+      { planId: MOCK_PREMIUM_PLANS[0].id, payerEmail: 'buyer@example.com' },
+      'paid',
+    );
+    await service.getBenefits();
+    return service;
+  }
+
+  it('requires explicit cancellation, ignores backdrop clicks and preserves paid coverage', async () => {
+    const service = await paidService();
+    const cancel = vi.spyOn(service, 'cancelRenewal');
+    const { onClose } = setup(service);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar renovación' }));
+    const dialog = screen.getByRole('dialog', { name: '¿Cancelar la renovación de Premium?' });
+    fireEvent.pointerDown(dialog, { button: 0, clientX: -10, clientY: -10 });
+    fireEvent.click(dialog, { clientX: -10, clientY: -10 });
+    expect(dialog).toBeInTheDocument();
+    expect(cancel).not.toHaveBeenCalled();
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Confirmar cancelación' }));
+    await waitFor(() =>
+      expect(screen.getByText(/La renovación está cancelada/)).toBeInTheDocument(),
+    );
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(await service.getBenefits()).toMatchObject({ active: true });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('cancelling the confirmation sends no mutation', async () => {
+    const service = await paidService();
+    const cancel = vi.spyOn(service, 'cancelRenewal');
+    setup(service);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar renovación' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(cancel).not.toHaveBeenCalled();
+  });
+
+  it('does not declare a 202 cancellation successful and can refresh its status', async () => {
+    const service = await paidService();
+    vi.spyOn(service, 'cancelRenewal').mockResolvedValue({
+      subscriptionId: 'local',
+      renewalStatus: 'UNKNOWN',
+      premiumActive: true,
+      validUntil: service.state.paidUntil,
+      cancellation: {
+        id: 'operation',
+        status: 'PENDING_VERIFICATION',
+        requestedAt: new Date().toISOString(),
+        confirmedAt: null,
+        lastErrorCode: null,
+      },
+    });
+    setup(service);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar renovación' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmar cancelación' }));
+    expect(await screen.findByText(/Todavía no está confirmada/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancelar renovación' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Actualizar estado' })).toBeEnabled();
+  });
+
+  it('keeps errors visible, blocks duplicate cancellation and does not close during the request', async () => {
+    const service = await paidService();
+    let reject!: (error: Error) => void;
+    const cancel = vi.spyOn(service, 'cancelRenewal').mockImplementation(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        }),
+    );
+    const { onClose } = setup(service);
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancelar renovación' }));
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Confirmar cancelación' }));
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    reject(new Error('offline'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos confirmar');
+    await userEvent.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('No pudimos confirmar');
+  });
+
   it('muestra beneficios y planes de billing, con el anual elegido', async () => {
     setup(createMockPremiumService());
     expect(screen.getByText('Adjuntos de hasta 50 MB')).toBeInTheDocument();

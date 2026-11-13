@@ -9,6 +9,7 @@ import { Modal } from '../../ui/Modal';
 import { Spinner } from '../../ui/Spinner';
 import { usePremium } from './PremiumContext';
 import { PREMIUM_BENEFITS } from './premiumBenefits';
+import { PremiumRenewalActions } from './PremiumRenewalActions';
 import {
   billingCode,
   checkoutErrorMessage,
@@ -54,6 +55,7 @@ export function PremiumModal({
   const [step, setStep] = useState<'checkout' | 'redirecting' | 'error'>('checkout');
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   // Una clave por intento y plan: un doble clic o un reintento tras un timeout
   // son el mismo intento para billing (replay), no un segundo checkout.
   const attempt = useRef<{ planId: string; key: string } | null>(null);
@@ -123,7 +125,7 @@ export function PremiumModal({
   const redirecting = step === 'redirecting';
 
   return (
-    <Modal busy={redirecting} labelledBy={titleId} onClose={onClose} variant="wide">
+    <Modal busy={redirecting || cancelling} labelledBy={titleId} onClose={onClose} variant="wide">
       <div className="flex h-full flex-col md:max-h-[92dvh]">
         <header className="relative shrink-0 overflow-hidden px-6 py-7 tone-premium md:px-8">
           <div aria-hidden="true" className="absolute inset-0 opacity-20 premium-glow" />
@@ -143,7 +145,7 @@ export function PremiumModal({
           <button
             aria-label="Cerrar Premium"
             className="absolute top-4 right-4 grid h-9 w-9 place-items-center rounded-xl bg-black/20 text-fg backdrop-blur transition hover:bg-black/35 focus-visible:outline-2 focus-visible:outline-primary-300 disabled:opacity-50"
-            disabled={redirecting}
+            disabled={redirecting || cancelling}
             onClick={onClose}
             type="button"
           >
@@ -224,6 +226,12 @@ export function PremiumModal({
                 </button>
               </div>
             </>
+          )}
+          {!redirecting && (
+            <PremiumRenewalActions
+              key={premium.subscription?.id ?? 'none'}
+              onBusyChange={setCancelling}
+            />
           )}
         </div>
       </div>

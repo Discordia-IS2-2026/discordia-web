@@ -100,6 +100,24 @@ export interface PremiumSubscription {
   interval: PremiumPlan['interval'];
   lastErrorCode: string | null;
   createdAt: string;
+  renewalStatus?: 'ENABLED' | 'PAUSED' | 'CANCELED' | 'UNKNOWN';
+  cancellation?: PremiumCancellation | null;
+}
+
+export interface PremiumCancellation {
+  id: string;
+  status: 'PENDING_VERIFICATION' | 'CONFIRMED' | 'FAILED' | 'REVIEW_REQUIRED';
+  requestedAt: string;
+  confirmedAt: string | null;
+  lastErrorCode: string | null;
+}
+
+export interface PremiumCancellationResult {
+  subscriptionId: string;
+  renewalStatus: 'ENABLED' | 'PAUSED' | 'CANCELED' | 'UNKNOWN';
+  cancellation: PremiumCancellation;
+  premiumActive: boolean;
+  validUntil: string | null;
 }
 
 /** Cobertura actual, calculada por billing con los cobros que confirmó el webhook. */
@@ -127,6 +145,7 @@ export interface PremiumService {
    * reintento no crean dos checkouts.
    */
   startCheckout(input: StartCheckoutInput, idempotencyKey: string): Promise<PremiumSubscription>;
+  cancelRenewal(idempotencyKey: string): Promise<PremiumCancellationResult>;
 }
 
 export interface Services {

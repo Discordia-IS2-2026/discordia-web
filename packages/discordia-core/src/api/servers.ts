@@ -39,12 +39,12 @@ import type {
 } from '../types/report';
 
 export const serversApi = {
-  getActivityMetrics: (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
+  getActivityMetrics: async (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
     apiClient.get<ServerActivityMetrics>(
       `/servers/${encodeURIComponent(serverId)}/activity-metrics?period=${period}`,
       { headers: getAuthHeaders(), signal, cache: 'no-store' },
     ),
-  getMemberGrowth: (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
+  getMemberGrowth: async (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
     apiClient.get<MemberGrowth>(
       `/servers/${encodeURIComponent(serverId)}/member-growth?period=${period}`,
       { headers: getAuthHeaders(), signal, cache: 'no-store' },

@@ -23,8 +23,24 @@ const control =
 export function VoiceStatusBar() {
   const voice = useVoice();
   const serverName = useServerName(voice.activeChannel?.serverId ?? null);
-  if (voice.status === 'idle' && !voice.error) return null;
+  if (voice.status === 'idle' && !voice.error && !voice.callNotice) return null;
   const connected = voice.status === 'connected';
+  const call = voice.activeCall;
+  // Llamada privada: "Llamando…" mientras suena, "Llamada en curso" cuando atendieron.
+  const heading = call
+    ? call.phase === 'ringing'
+      ? 'Llamando…'
+      : connected
+        ? 'Llamada en curso'
+        : 'Conectando…'
+    : connected
+      ? 'Voz conectada'
+      : 'Conectando…';
+  const leaveLabel = call
+    ? call.phase === 'ringing' && call.role === 'caller'
+      ? 'Cancelar llamada'
+      : 'Colgar'
+    : 'Salir del canal de voz';
   const cameraLabel = voice.isCameraOn ? 'Apagar cámara' : 'Encender cámara';
   const shareLabel = voice.isSharingScreen ? 'Dejar de compartir pantalla' : 'Compartir pantalla';
   const warnings = [voice.micError, voice.cameraError, voice.screenError].filter(Boolean);
@@ -44,6 +60,20 @@ export function VoiceStatusBar() {
           <IconButton icon="x" iconSize={14} label="Cerrar aviso" onClick={voice.dismissError} />
         </div>
       )}
+      {voice.callNotice && (
+        <div
+          className="mb-2 flex items-start gap-2 rounded-lg bg-white/5 p-2 text-xs text-fg-muted"
+          role="status"
+        >
+          <span className="flex-1">{voice.callNotice}</span>
+          <IconButton
+            icon="x"
+            iconSize={14}
+            label="Cerrar aviso de llamada"
+            onClick={voice.dismissCallNotice}
+          />
+        </div>
+      )}
       {voice.status !== 'idle' && voice.activeChannel && (
         <>
           <div className="mb-2 flex items-center gap-2">
@@ -61,12 +91,25 @@ export function VoiceStatusBar() {
               <strong
                 className={cx('block text-xs', connected ? 'text-success-300' : 'text-warning-300')}
               >
-                {connected ? 'Voz conectada' : 'Conectando…'}
+                {heading}
               </strong>
-              <span className="block truncate text-[10px] text-fg-subtle">
-                {voice.activeChannel.name}
-                {serverName && ` / ${serverName}`}
-              </span>
+              <button
+                aria-label={`Abrir la sala de voz de ${voice.activeChannel.name}`}
+                className="group flex max-w-full items-center gap-1 text-left text-[10px] text-fg-subtle transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300"
+                onClick={voice.openRoom}
+                title="Abrir la sala de voz"
+                type="button"
+              >
+                <span className="truncate">
+                  {voice.activeChannel.name}
+                  {serverName && ` / ${serverName}`}
+                </span>
+                <Icon
+                  className="shrink-0 -rotate-90 text-fg-faint transition-transform group-hover:translate-x-0.5"
+                  name="chevron"
+                  size={12}
+                />
+              </button>
             </span>
           </div>
           {warnings.map((warning) => (
@@ -106,13 +149,13 @@ export function VoiceStatusBar() {
               </VoiceControl>
             )}
             <button
-              aria-label="Salir del canal de voz"
+              aria-label={leaveLabel}
               className={cx(
                 control,
                 'bg-danger-500/15 text-danger-400 hover:bg-danger-500 hover:text-fg',
               )}
               onClick={() => void voice.leave()}
-              title="Salir del canal de voz"
+              title={leaveLabel}
               type="button"
             >
               <HangUpIcon size={18} />
@@ -182,15 +225,27 @@ export function VoiceStatusCard() {
           className="absolute -top-1 -right-1 h-2.5 w-2.5 animate-pulse rounded-full bg-success-400"
         />
       </span>
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-bold text-success-300">Voz conectada</span>
+      <button
+        aria-label={`Abrir la sala de voz de ${voice.activeChannel.name}`}
+        className="min-w-0 flex-1 text-left focus-visible:outline-2 focus-visible:outline-primary-300"
+        onClick={voice.openRoom}
+        title="Abrir la sala de voz"
+        type="button"
+      >
+        <span className="block truncate text-sm font-bold text-success-300">
+          {voice.activeCall
+            ? voice.activeCall.phase === 'ringing'
+              ? 'Llamando…'
+              : 'Llamada en curso'
+            : 'Voz conectada'}
+        </span>
         <span className="block truncate text-[11px] text-fg-subtle">
           {voice.activeChannel.name}
           {serverName && ` / ${serverName}`}
         </span>
-      </span>
+      </button>
       <button
-        aria-label="Salir del canal de voz"
+        aria-label={voice.activeCall ? 'Colgar' : 'Salir del canal de voz'}
         className="grid h-9 w-9 place-items-center rounded-xl bg-danger-500/15 text-danger-400"
         onClick={() => void voice.leave()}
         type="button"

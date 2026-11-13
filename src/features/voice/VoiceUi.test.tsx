@@ -1,9 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { VoiceContextValue } from '../../voice/VoiceContext';
-import { CameraGrid } from './CameraGrid';
 import { ScreenShareStage } from './ScreenShareStage';
 import { VoiceStatusBar as VoiceBar } from './VoiceStatusBar';
 import { VoiceParticipantList } from './VoiceParticipantList';
@@ -14,6 +13,9 @@ vi.mock('../../voice/useVoice', () => ({ useVoice: () => voice.value }));
 const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   status: 'idle',
   activeChannel: null,
+  isRoomOpen: false,
+  openRoom: vi.fn(),
+  closeRoom: vi.fn(),
   isMuted: false,
   liveMuted: {},
   speaking: {},
@@ -38,6 +40,15 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   closeScreenShare: vi.fn(),
   watchScreenShare: vi.fn(),
   dismissError: vi.fn(),
+  activeCall: null,
+  incomingCall: null,
+  callNotice: null,
+  startCall: vi.fn().mockResolvedValue(undefined),
+  acceptCall: vi.fn().mockResolvedValue(undefined),
+  rejectCall: vi.fn().mockResolvedValue(undefined),
+  dismissCallNotice: vi.fn(),
+  locallyMuted: {},
+  toggleLocalMute: vi.fn(),
   ...over,
 });
 
@@ -62,6 +73,17 @@ describe('VoiceBar', () => {
     expect(voice.value.toggleMute).toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: /salir del canal de voz/i }));
     expect(voice.value.leave).toHaveBeenCalled();
+  });
+
+  it('el canal debajo de "Voz conectada" abre la sala completa', async () => {
+    voice.value = base({
+      status: 'connected',
+      activeChannel: { id: 'c', name: 'General', serverId: 's' },
+    });
+    render(<VoiceBar />);
+
+    await userEvent.click(screen.getByRole('button', { name: /abrir la sala de voz/i }));
+    expect(voice.value.openRoom).toHaveBeenCalled();
   });
 
   it('silenciado: el botón lo indica con aria-pressed y ofrece reactivar', () => {
@@ -204,95 +226,6 @@ describe('VoiceBar — camara', () => {
     voice.value = connected({ cameraError: 'No pudimos usar tu cámara.' });
     render(<VoiceBar />);
     expect(screen.getByRole('status')).toHaveTextContent('No pudimos usar tu cámara.');
-  });
-});
-
-describe('CameraGrid', () => {
-  const track = (id: string) => ({ id, attach: vi.fn(), detach: vi.fn(() => []) });
-  const camera = (identity: string, isLocal = false) => ({
-    identity,
-    name: `Nombre ${identity}`,
-    isLocal,
-    track: track(
-      `camara-${identity}`,
-    ) as unknown as VoiceContextValue['cameraShares'][number]['track'],
-  });
-  const person = (
-    identity: string,
-    over: Partial<VoiceContextValue['callParticipants'][number]> = {},
-  ) => ({
-    identity,
-    name: `Nombre ${identity}`,
-    avatarUrl: null,
-    isLocal: false,
-    camera: null,
-    ...over,
-  });
-
-  it('CA2: sin camaras encendidas no renderiza nada', () => {
-    voice.value = base({ callParticipants: [person('beto')] });
-    const { container } = render(<CameraGrid />);
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it('CA1: muestra la camara de otro en un <video> y la suelta al desmontar', () => {
-    const beto = camera('beto');
-    voice.value = base({
-      cameraShares: [beto],
-      callParticipants: [person('beto', { camera: beto })],
-    });
-    const { unmount } = render(<CameraGrid />);
-
-    const video = screen.getByLabelText('Cámara de Nombre beto');
-    expect(beto.track.attach).toHaveBeenCalledWith(video);
-    expect(video).not.toHaveAttribute('data-mirrored');
-
-    unmount();
-    expect(beto.track.detach).toHaveBeenCalledWith(video);
-  });
-
-  it('mi camara se ve espejada', () => {
-    const me = camera('me', true);
-    voice.value = base({
-      cameraShares: [me],
-      callParticipants: [person('me', { isLocal: true, camera: me })],
-    });
-    render(<CameraGrid />);
-    expect(screen.getByLabelText('Tu cámara')).toHaveAttribute('data-mirrored');
-  });
-
-  it('muestra una cuadricula con una tarjeta por persona: video o avatar', () => {
-    const beto = camera('beto');
-    voice.value = base({
-      cameraShares: [beto],
-      callParticipants: [
-        person('beto', { camera: beto }),
-        person('caro', { avatarUrl: 'http://x/caro.png' }),
-        person('ana'),
-      ],
-    });
-    render(<CameraGrid />);
-
-    const region = screen.getByRole('region', { name: 'Cámaras' });
-    expect(region.querySelectorAll('figure')).toHaveLength(3);
-    expect(region.querySelector('video')).not.toBeNull(); // beto: video
-    expect(region.querySelector('img')).toHaveAttribute('src', 'http://x/caro.png'); // caro: avatar
-    expect(region.querySelector('[data-avatar-initial]')).toHaveTextContent('N'); // ana: inicial de "Nombre ana"
-  });
-
-  it('marca a quien habla (aro verde) y el micrófono silenciado', () => {
-    const beto = camera('beto');
-    voice.value = base({
-      cameraShares: [beto],
-      callParticipants: [person('beto', { camera: beto }), person('ana')],
-      speaking: { beto: true },
-      liveMuted: { ana: true },
-    });
-    const { container } = render(<CameraGrid />);
-    const [betoTile, anaTile] = container.querySelectorAll('figure');
-    expect(betoTile).toHaveAttribute('data-speaking', 'true');
-    expect(anaTile).not.toHaveAttribute('data-speaking');
-    expect(anaTile.querySelector('svg')).not.toBeNull();
   });
 });
 
@@ -447,6 +380,52 @@ describe('ScreenShareStage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Minimizar pantalla compartida' }));
     expect(screen.queryByLabelText('Pantalla de Nombre beto')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Mostrar pantalla compartida' })).toBeInTheDocument();
+  });
+
+  describe('pantalla completa', () => {
+    const requestFullscreen = vi.fn(() => Promise.resolve());
+    const exitFullscreen = vi.fn(() => Promise.resolve());
+    let fullscreenElement: Element | null = null;
+
+    beforeEach(() => {
+      fullscreenElement = null;
+      Object.defineProperty(document, 'fullscreenElement', {
+        configurable: true,
+        get: () => fullscreenElement,
+      });
+      Object.defineProperty(document, 'exitFullscreen', {
+        configurable: true,
+        value: exitFullscreen,
+      });
+      Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+        configurable: true,
+        value: requestFullscreen,
+      });
+    });
+
+    afterEach(() => {
+      requestFullscreen.mockClear();
+      exitFullscreen.mockClear();
+      Reflect.deleteProperty(document, 'fullscreenElement');
+      Reflect.deleteProperty(document, 'exitFullscreen');
+      Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen');
+    });
+
+    it('entra y sale con el mismo botón (la salida queda sobre el video)', async () => {
+      voice.value = base({ screenShares: [share('beto')] });
+      render(<ScreenShareStage />);
+      const video = screen.getByLabelText('Pantalla de Nombre beto');
+      const box = video.parentElement as HTMLElement;
+
+      await userEvent.click(screen.getByRole('button', { name: 'Pantalla completa' }));
+      expect(requestFullscreen).toHaveBeenCalledTimes(1);
+
+      // En pantalla completa el encabezado no se ve: la salida aparece sobre el video.
+      fullscreenElement = box;
+      fireEvent(document, new Event('fullscreenchange'));
+      await userEvent.click(screen.getByRole('button', { name: 'Salir de pantalla completa' }));
+      expect(exitFullscreen).toHaveBeenCalledTimes(1);
+    });
   });
 });
 

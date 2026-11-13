@@ -3,8 +3,9 @@ import type { KeyboardEvent, PointerEvent, RefObject } from 'react';
 
 import { useVoice } from '../../voice/useVoice';
 import type { ScreenShare } from '../../voice/VoiceContext';
-import { ExpandIcon } from '../../components/voice/VoiceIcons';
+import { CompressIcon, ExpandIcon } from '../../components/voice/VoiceIcons';
 import { cx } from '../../ui/cx';
+import { useFullscreen } from './useFullscreen';
 
 /**
  * Pantallas compartidas del canal de voz activo (CA1), en un panel flotante para no tapar el
@@ -21,11 +22,16 @@ const stageAction =
   'grid h-7 w-7 place-items-center rounded-lg text-fg-muted transition-colors hover:bg-white/5 hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300';
 
 export function ScreenShareStage() {
-  const { screenShares, closedScreenShares, screenFocus, closeScreenShare } = useVoice();
+  const { screenShares, closedScreenShares, screenFocus, closeScreenShare, isRoomOpen } =
+    useVoice();
   const [selected, setSelected] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
   const videoBoxRef = useRef<HTMLDivElement>(null);
+  const fullscreen = useFullscreen(videoBoxRef);
+  const fullscreenLabel = fullscreen.isFullscreen
+    ? 'Salir de pantalla completa'
+    : 'Pantalla completa';
 
   // Pedir mirar una pantalla (desde la lista) la pone al frente y despliega el panel.
   useEffect(() => {
@@ -43,6 +49,7 @@ export function ScreenShareStage() {
   const layoutKey = `${current?.identity ?? ''}|${visible.length}|${collapsed}`;
   const drag = useDraggablePanel(panelRef, layoutKey);
 
+  if (isRoomOpen) return null;
   if (!current) return null;
   const title = current.isLocal ? 'Estás compartiendo tu pantalla' : `Pantalla de ${current.name}`;
 
@@ -77,15 +84,15 @@ export function ScreenShareStage() {
         <span className="rounded bg-danger-500 px-1.5 text-[9px] font-black">EN VIVO</span>
         <strong className="min-w-0 flex-1 truncate text-sm">{title}</strong>
         <div className="flex gap-1" data-stage-actions="">
-          {!collapsed && (
+          {!collapsed && !fullscreen.isFullscreen && (
             <button
-              aria-label="Pantalla completa"
+              aria-label={fullscreenLabel}
               className={stageAction}
-              onClick={() => void videoBoxRef.current?.requestFullscreen?.().catch(() => undefined)}
-              title="Pantalla completa"
+              onClick={fullscreen.toggle}
+              title={fullscreenLabel}
               type="button"
             >
-              <ExpandIcon />
+              {fullscreen.isFullscreen ? <CompressIcon /> : <ExpandIcon />}
             </button>
           )}
           <button
@@ -133,8 +140,19 @@ export function ScreenShareStage() {
               ))}
             </div>
           )}
-          <div className="bg-black" ref={videoBoxRef}>
+          <div className="relative bg-black" ref={videoBoxRef}>
             <ScreenShareVideo label={title} share={current} />
+            {fullscreen.isFullscreen && (
+              <button
+                aria-label="Salir de pantalla completa"
+                className="absolute top-3 right-3 z-10 grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-surface-sunken/85 text-fg-muted shadow-lg backdrop-blur transition-colors hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300"
+                onClick={fullscreen.toggle}
+                title="Salir de pantalla completa"
+                type="button"
+              >
+                <CompressIcon />
+              </button>
+            )}
           </div>
         </>
       )}

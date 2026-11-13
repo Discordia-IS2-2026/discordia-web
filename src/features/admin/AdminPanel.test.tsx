@@ -313,7 +313,7 @@ describe('panel de administración: actividad', () => {
     const services = { moderation: createMockModerationService() };
     renderPanel({ services, tab: 'activity', canModerate: false, isOwner: false });
 
-    await screen.findByText('Información del servidor');
+    expect(await screen.findByRole('tabpanel', { name: 'General' })).toBeVisible();
     expect(screen.queryByRole('tab', { name: 'Actividad' })).not.toBeInTheDocument();
     expect(activity).not.toHaveBeenCalled();
     expect(growth).not.toHaveBeenCalled();

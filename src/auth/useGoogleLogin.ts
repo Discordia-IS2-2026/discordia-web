@@ -3,15 +3,22 @@ import { useNavigate } from 'react-router-dom';
 
 import {
   authApi,
+  GOOGLE_LOGIN_FAILED_MESSAGE,
   GOOGLE_UNAVAILABLE_MESSAGE,
   googleAuthErrorMessage,
   useAuth,
 } from '@discordia/core';
 
+import { mfaLoginState } from './mfaLoginState';
 import { storePendingGoogleSignup } from './pendingGoogleSignup';
 
+interface UseGoogleLoginOptions {
+  /** La pantalla ya tiene el paso del código; sin esto se va a /login con el desafío. */
+  onMfaRequired?: (mfaToken: string) => void;
+}
+
 /** Flujo compartido por login y registro después de que Google devuelve el ID token. */
-export function useGoogleLogin() {
+export function useGoogleLogin({ onMfaRequired }: UseGoogleLoginOptions = {}) {
   const { login } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
@@ -23,14 +30,26 @@ export function useGoogleLogin() {
       setIsSubmitting(true);
       try {
         const result = await authApi.google({ id_token: idToken });
-        if (result.status === 'authenticated') {
-          // CA2 (o un login posterior): sesión activa directo.
-          login(result.session);
-          navigate('/app', { replace: true });
-        } else {
-          // CA1: falta elegir el nombre de usuario antes de crear la cuenta.
-          storePendingGoogleSignup(result);
-          navigate('/welcome/username', { replace: true });
+        switch (result.status) {
+          case 'authenticated':
+            // CA2 (o un login posterior): sesión activa directo.
+            login(result.session);
+            navigate('/app', { replace: true });
+            break;
+          case 'username_required':
+            // CA1: falta elegir el nombre de usuario antes de crear la cuenta.
+            storePendingGoogleSignup(result);
+            navigate('/welcome/username', { replace: true });
+            break;
+          case 'mfa_required':
+            if (onMfaRequired) {
+              onMfaRequired(result.mfa_token);
+            } else {
+              navigate('/login', { replace: true, state: mfaLoginState(result.mfa_token) });
+            }
+            break;
+          default:
+            setError(GOOGLE_LOGIN_FAILED_MESSAGE);
         }
       } catch (caught) {
         setError(googleAuthErrorMessage(caught));
@@ -38,7 +57,7 @@ export function useGoogleLogin() {
         setIsSubmitting(false);
       }
     },
-    [login, navigate],
+    [login, navigate, onMfaRequired],
   );
 
   const handleUnavailable = useCallback(() => setError(GOOGLE_UNAVAILABLE_MESSAGE), []);

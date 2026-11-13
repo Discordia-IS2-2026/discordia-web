@@ -33,6 +33,7 @@ export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './m
 // Tipos compartidos.
 export * from './types/api';
 export * from './types/auth';
+export * from './types/call';
 export * from './types/invite';
 export * from './types/media';
 export * from './types/message';
@@ -45,11 +46,13 @@ export * from './types/notificationSettings';
 export * from './types/push';
 export * from './types/server';
 export * from './types/serverActivity';
+export { serverActivityCsv, serverActivityCsvFilename } from './metrics/serverActivityCsv';
 export * from './types/memberGrowth';
 export * from './types/user';
 export * from './types/direct';
 export * from './types/voice';
 export * from './types/presence';
+export * from './types/platformStatus';
 
 // Sesión persistida de auth.
 export {
@@ -71,6 +74,7 @@ export {
 } from './auth/twoFactorErrors';
 export type { TwoFactorLoginError } from './auth/twoFactorErrors';
 export {
+  GOOGLE_LOGIN_FAILED_MESSAGE,
   GOOGLE_UNAVAILABLE_MESSAGE,
   googleAuthErrorMessage,
   isIdentityProviderUnavailable,
@@ -142,7 +146,9 @@ export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';
 export { voiceApi } from './api/voice';
+export { callsApi } from './api/calls';
 export { getUserErrorMessage, isServerSuspendedError } from './api/userError';
+export { getPlatformStatus } from './api/platformStatus';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';
@@ -201,6 +207,7 @@ export type {
 // plataforma (livekit-client en web, @livekit/react-native en mobile) y vive en cada app.
 export { useVoicePresence, VOICE_SOCKET_PATH } from './realtime/useVoicePresence';
 export type { UseVoicePresenceResult } from './realtime/useVoicePresence';
+export { useCallSignals } from './realtime/useCallSignals';
 export { voicePresenceReducer, initialVoicePresence } from './realtime/voicePresenceReducer';
 export type { VoicePresenceAction, VoicePresenceState } from './realtime/voicePresenceReducer';
 
@@ -288,3 +295,4 @@ export type {
   ChannelPermissionChange,
   BatchChannelPermissionsInput,
 } from './types/server';
+export { usePlatformStatusUpdates } from './realtime/usePlatformStatusUpdates';

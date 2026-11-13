@@ -4,6 +4,10 @@ import { ApiError } from '../api/client';
 export const GOOGLE_UNAVAILABLE_MESSAGE =
   'No pudimos conectar con Google. Podés ingresar con tu email y contraseña.';
 
+/** El backend respondió algo que este cliente no sabe manejar. */
+export const GOOGLE_LOGIN_FAILED_MESSAGE =
+  'No pudimos iniciar sesión con Google. Intentá de nuevo en unos minutos.';
+
 /** El backend responde 503 cuando no puede validar el token contra Google. */
 export function isIdentityProviderUnavailable(error: unknown): boolean {
   return error instanceof ApiError && error.status === 503;

@@ -2647,14 +2647,14 @@ code {
 .emoji-picker-body {
   height: 296px;
   overflow-y: auto;
-  padding: 4px 10px 12px;
+  padding: 0 10px 12px;
 }
 
 .emoji-picker-heading {
   position: sticky;
   top: 0;
-  margin: 0 0 6px;
-  padding: 4px 0;
+  margin: 0 0 2px;
+  padding: 4px 0 8px;
   color: var(--color-fg-subtle);
   background: var(--color-surface-header);
   font-size: 0.66rem;
@@ -3387,9 +3387,6 @@ code {
 
 /* Perfil público de otro usuario (CA1): modal de solo lectura. */
 
-/* Cuadricula de video del canal de voz (CameraGrid), como en Discord. */
-/* Ancla de altura 0: queda arriba del chat sin ocupar espacio (no empuja mensajes ni el campo de escribir). */
-
 /* Seguridad de la cuenta (/settings/security): verificación en dos pasos. */
 .security-card {
   display: grid;
@@ -3565,6 +3562,13 @@ code {
   width: 100%;
   display: flex;
   justify-content: center;
+}
+
+/* El botón personalizado ("Continuar como…") es un iframe de Google con esquema
+   claro. Con `color-scheme: dark` en la página el navegador le pinta un fondo
+   blanco opaco; igualando el esquema queda transparente sobre la card. */
+.google-signin-button iframe {
+  color-scheme: light;
 }
 
 .google-signin-placeholder {

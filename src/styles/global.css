@@ -1772,6 +1772,122 @@ body {
   }
 }
 
+/* Pestaña Roles de "Administrar servidor": tarjetas a todo el ancho, una
+   debajo de la otra, como en la pestaña General. */
+.roles-settings-panel .roles-settings-layout {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.roles-card {
+  padding: 16px;
+  border: 1px solid rgb(255 255 255 / 5%);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 2.5%);
+}
+.roles-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.roles-card-header .primary-button {
+  flex-shrink: 0;
+}
+.roles-settings-panel .role-create-form {
+  margin-top: 16px;
+}
+.roles-settings-panel .server-role-list {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+.roles-settings-panel .role-hierarchy-row {
+  border: 1px solid rgb(255 255 255 / 5%);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 2%);
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+.roles-settings-panel .role-hierarchy-row:hover {
+  background: rgb(255 255 255 / 4%);
+}
+.roles-settings-panel .role-hierarchy-row:has(> .role-select-button[aria-pressed='true']) {
+  border-color: color-mix(in oklab, var(--color-primary-400) 55%, transparent);
+  background: color-mix(in oklab, var(--color-primary-500) 12%, transparent);
+}
+.roles-settings-panel .server-role-list .role-select-button {
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: transparent;
+}
+.roles-settings-panel .server-role-list .role-select-button[aria-pressed='true'] {
+  background: transparent;
+  outline: 0;
+}
+.roles-settings-panel .server-role-list .role-select-button:focus-visible {
+  outline: 2px solid var(--color-primary-300);
+  outline-offset: -2px;
+}
+.role-row-title,
+.role-row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.roles-settings-panel .role-row-title strong {
+  color: var(--color-fg);
+  font-size: 1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.roles-settings-panel .server-role-list .role-row-summary {
+  color: var(--color-fg-subtle);
+  font-size: 0.875rem;
+}
+.roles-settings-panel .server-role-list .role-row-tags small {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 5%);
+  color: var(--color-fg-muted);
+  font-size: 0.75rem;
+}
+.roles-settings-panel .role-order-controls {
+  grid-auto-flow: column;
+  gap: 4px;
+  padding: 8px 12px;
+}
+.roles-settings-panel .role-order-controls button {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 1rem;
+}
+.roles-settings-panel .role-editor-header h3 {
+  margin: 0 0 12px;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
+.roles-settings-panel .role-editor-empty {
+  margin: 0;
+  padding: 16px;
+  border: 1px dashed rgb(255 255 255 / 10%);
+  border-radius: 16px;
+  color: var(--color-fg-subtle);
+  font-size: 0.875rem;
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .roles-card-header {
+    flex-direction: column;
+  }
+  .roles-settings-panel .role-editor-empty {
+    display: none;
+  }
+}
+
 .ownership-settings-zone .settings-hint {
   margin: 10px 0 0;
   color: var(--color-fg-subtle);

@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useMemberRoles } from '@discordia/core';
 import type { MemberRoleUnavailableReason } from '@discordia/core';
 
@@ -138,71 +139,76 @@ export function MemberRoleMenu({
         );
       })}
       {!submenu && feedback}
-      {submenu && (
-        <div
-          id={`${id}-submenu`}
-          ref={submenuRef}
-          className="member-context-menu member-role-submenu"
-          style={position}
-          role="menu"
-          aria-label={submenu === 'assign' ? 'Dar rol' : 'Quitar rol'}
-          aria-busy={busy || loading}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' || event.key === 'ArrowLeft') {
-              event.preventDefault();
-              event.stopPropagation();
-              closeSubmenu();
-            }
-            if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
-              event.preventDefault();
-              event.stopPropagation();
-              const items = Array.from(
-                event.currentTarget.querySelectorAll<HTMLButtonElement>(
-                  '[role="menuitem"]:not(:disabled)',
-                ),
+      {/* Portal: el menú padre tiene transform (animación) y overflow, que
+          recortarían y desplazarían a este submenú con position: fixed. */}
+      {submenu &&
+        createPortal(
+          <div
+            data-member-submenu=""
+            id={`${id}-submenu`}
+            ref={submenuRef}
+            className="member-context-menu member-role-submenu"
+            style={position}
+            role="menu"
+            aria-label={submenu === 'assign' ? 'Dar rol' : 'Quitar rol'}
+            aria-busy={busy || loading}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' || event.key === 'ArrowLeft') {
+                event.preventDefault();
+                event.stopPropagation();
+                closeSubmenu();
+              }
+              if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                event.preventDefault();
+                event.stopPropagation();
+                const items = Array.from(
+                  event.currentTarget.querySelectorAll<HTMLButtonElement>(
+                    '[role="menuitem"]:not(:disabled)',
+                  ),
+                );
+                const current = items.indexOf(document.activeElement as HTMLButtonElement);
+                const next =
+                  event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? items.length - 1
+                      : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) %
+                        items.length;
+                items[next]?.focus();
+              }
+            }}
+          >
+            <button type="button" role="menuitem" onClick={closeSubmenu}>
+              ← Volver
+            </button>
+            <div className="member-role-submenu-heading">
+              {submenu === 'assign' ? 'Dar rol' : 'Quitar rol'}
+            </div>
+            {feedback}
+            {context?.roles.map((role) => {
+              const enabled = submenu === 'assign' ? role.canAssign : role.canRemove;
+              const reason =
+                submenu === 'assign' ? role.assignUnavailableReason : role.removeUnavailableReason;
+              const description = reason
+                ? (unavailableLabels[reason] ?? 'Esta acción no está disponible')
+                : null;
+              return (
+                <button
+                  key={role.roleId}
+                  type="button"
+                  role="menuitem"
+                  disabled={!enabled || busy || loading || !!error}
+                  aria-describedby={description ? `${id}-${role.roleId}-reason` : undefined}
+                  onClick={() => void mutate(submenu, role.roleId)}
+                >
+                  <span>{role.name}</span>
+                  {description && <small id={`${id}-${role.roleId}-reason`}>{description}</small>}
+                </button>
               );
-              const current = items.indexOf(document.activeElement as HTMLButtonElement);
-              const next =
-                event.key === 'Home'
-                  ? 0
-                  : event.key === 'End'
-                    ? items.length - 1
-                    : (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) %
-                      items.length;
-              items[next]?.focus();
-            }
-          }}
-        >
-          <button type="button" role="menuitem" onClick={closeSubmenu}>
-            ← Volver
-          </button>
-          <div className="member-role-submenu-heading">
-            {submenu === 'assign' ? 'Dar rol' : 'Quitar rol'}
-          </div>
-          {feedback}
-          {context?.roles.map((role) => {
-            const enabled = submenu === 'assign' ? role.canAssign : role.canRemove;
-            const reason =
-              submenu === 'assign' ? role.assignUnavailableReason : role.removeUnavailableReason;
-            const description = reason
-              ? (unavailableLabels[reason] ?? 'Esta acción no está disponible')
-              : null;
-            return (
-              <button
-                key={role.roleId}
-                type="button"
-                role="menuitem"
-                disabled={!enabled || busy || loading || !!error}
-                aria-describedby={description ? `${id}-${role.roleId}-reason` : undefined}
-                onClick={() => void mutate(submenu, role.roleId)}
-              >
-                <span>{role.name}</span>
-                {description && <small id={`${id}-${role.roleId}-reason`}>{description}</small>}
-              </button>
-            );
-          })}
-        </div>
-      )}
+            })}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

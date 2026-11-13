@@ -51,7 +51,10 @@ export function MemberContextMenu({
     const menu = menuRef.current;
     const focusFrame = window.requestAnimationFrame(() => {
       // Un submenú pudo haber tomado el foco antes de este primer frame.
-      if (!menu?.contains(document.activeElement))
+      if (
+        !menu?.contains(document.activeElement) &&
+        !document.activeElement?.closest('[data-member-submenu]')
+      )
         // Primero la acción principal (perfil, MD…), no los submenús de bloqueo o roles.
         (
           menu?.querySelector<HTMLElement>('[data-primary-action]') ??
@@ -60,7 +63,10 @@ export function MemberContextMenu({
         )?.focus();
     });
     const closeOnPointer = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) onClose();
+      const target = event.target as Element;
+      // El submenú de roles vive en un portal fuera de menuRef.
+      if (!menuRef.current?.contains(target) && !target.closest?.('[data-member-submenu]'))
+        onClose();
     };
     const closeOnKey = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -77,7 +83,11 @@ export function MemberContextMenu({
       document.removeEventListener('mousedown', closeOnPointer);
       document.removeEventListener('keydown', closeOnKey);
       window.removeEventListener('resize', onClose);
-      if (menu?.contains(document.activeElement)) origin?.focus();
+      if (
+        menu?.contains(document.activeElement) ||
+        document.activeElement?.closest('[data-member-submenu]')
+      )
+        origin?.focus();
     };
   }, [onClose, origin]);
 

@@ -80,4 +80,42 @@ describe('voicePresenceReducer', () => {
   it('reset: vuelve al estado inicial', () => {
     expect(voicePresenceReducer({ [CH]: [person('a')] }, { type: 'reset' })).toEqual({});
   });
+  it('streaming: marca y desmarca a quien comparte pantalla (deltas voice:stream_*)', () => {
+    const before = { [CH]: [person('a'), person('b')] };
+
+    const started = voicePresenceReducer(before, {
+      type: 'streaming',
+      event: event('a'),
+      streaming: true,
+    });
+    expect(started[CH].map((p) => [p.userId, p.streaming ?? false])).toEqual([
+      ['a', true],
+      ['b', false],
+    ]);
+
+    const stopped = voicePresenceReducer(started, {
+      type: 'streaming',
+      event: event('a'),
+      streaming: false,
+    });
+    expect(stopped[CH][0].streaming).toBe(false);
+  });
+
+  it('streaming es idempotente y no inventa participantes que no están en la lista', () => {
+    const before = { [CH]: [person('a', { streaming: true })] };
+
+    expect(
+      voicePresenceReducer(before, { type: 'streaming', event: event('a'), streaming: true }),
+    ).toBe(before);
+    expect(
+      voicePresenceReducer(before, { type: 'streaming', event: event('zz'), streaming: true }),
+    ).toBe(before);
+    expect(
+      voicePresenceReducer(before, {
+        type: 'streaming',
+        event: event('a', 'otro'),
+        streaming: true,
+      }),
+    ).toBe(before);
+  });
 });

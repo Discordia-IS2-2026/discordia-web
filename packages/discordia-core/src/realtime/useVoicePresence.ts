@@ -76,17 +76,25 @@ export function useVoicePresence(
     const onDisconnect = () => setIsConnected(false);
     const onJoined = (event: VoicePresenceEvent) => dispatch({ type: 'joined', event });
     const onLeft = (event: VoicePresenceEvent) => dispatch({ type: 'left', event });
+    const onStreamStarted = (event: VoicePresenceEvent) =>
+      dispatch({ type: 'streaming', event, streaming: true });
+    const onStreamStopped = (event: VoicePresenceEvent) =>
+      dispatch({ type: 'streaming', event, streaming: false });
 
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('voice:joined', onJoined);
     socket.on('voice:left', onLeft);
+    socket.on('voice:stream_started', onStreamStarted);
+    socket.on('voice:stream_stopped', onStreamStopped);
 
     return () => {
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
       socket.off('voice:joined', onJoined);
       socket.off('voice:left', onLeft);
+      socket.off('voice:stream_started', onStreamStarted);
+      socket.off('voice:stream_stopped', onStreamStopped);
       socket.disconnect();
       setIsConnected(false);
     };

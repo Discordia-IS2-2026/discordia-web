@@ -2,14 +2,25 @@ import { NavLink } from 'react-router-dom';
 
 import { useAppShell } from '../hooks/useAppShell';
 
-function getInitials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase();
+import type { ServerSummary } from '@discordia/core';
+import { initialsOf } from '../ui/avatarTone';
+
+/** Portada (banner) y avatar (ícono) de la card; sin imágenes, el degradado y las iniciales. */
+function ServerCardArt({ server }: { server: ServerSummary }) {
+  return (
+    <>
+      <div className="server-card-cover">
+        {server.bannerUrl && <img alt="" src={server.bannerUrl} />}
+      </div>
+      <div className="server-card-avatar">
+        {server.iconUrl ? <img alt="" src={server.iconUrl} /> : getInitials(server.name)}
+      </div>
+    </>
+  );
 }
+
+/** Iniciales del servidor; un nombre con emoji ("🎨 Design Club") usa el emoji entero. */
+const getInitials = (name: string) => initialsOf(name, 2);
 
 export function AppPage() {
   const {
@@ -30,6 +41,7 @@ export function AppPage() {
           <p>Crea un espacio para cada grupo, proyecto o comunidad a la que perteneces.</p>
         </div>
         <div className="overview-actions">
+          <NavLink className="secondary-button" to="/status">Estado de la plataforma</NavLink>
           <button className="secondary-button" onClick={openJoinServer} type="button">
             Unirse a un servidor
           </button>
@@ -69,8 +81,7 @@ export function AppPage() {
                 className="server-card server-card-suspended"
                 key={server.id}
               >
-                <div className="server-card-cover" />
-                <div className="server-card-avatar">{getInitials(server.name)}</div>
+                <ServerCardArt server={server} />
                 <div className="server-card-content">
                   <h2>{server.name}</h2>
                   <p>Suspendido por el staff de Discordia</p>
@@ -78,8 +89,7 @@ export function AppPage() {
               </div>
             ) : (
               <NavLink className="server-card" key={server.id} to={`/servers/${server.id}`}>
-                <div className="server-card-cover" />
-                <div className="server-card-avatar">{getInitials(server.name)}</div>
+                <ServerCardArt server={server} />
                 <div className="server-card-content">
                   <h2>{server.name}</h2>
                   <p>Servidor abierto · Listo para explorar</p>

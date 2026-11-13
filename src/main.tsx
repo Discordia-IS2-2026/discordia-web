@@ -2,12 +2,19 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 
-import { AuthProvider, configureDiscordia, createWebStorage } from '@discordia/core';
+import {
+  AuthProvider,
+  configureDiscordia,
+  createWebStorage,
+  PresenceProvider,
+} from '@discordia/core';
 
 import { AppRoutes } from './routes/AppRoutes';
 import { DirectMessagesRealtimeProvider } from './realtime/DirectMessagesRealtimeProvider';
+import { PresenceActivityTracker } from './presence/PresenceActivityTracker';
+import { resolvePresenceSocketUrl } from './presence/presenceSocketUrl';
 import { resolveVoiceSocketUrl } from './voice/voiceSocketUrl';
-import './styles/global.css';
+import './styles/index.css';
 
 configureDiscordia({
   apiUrl: import.meta.env.DEV ? '/api' : import.meta.env.VITE_API_URL,
@@ -26,6 +33,8 @@ configureDiscordia({
   rabbitmqWsUrl: import.meta.env.VITE_RABBITMQ_WS_URL,
   // Presencia de voz: en produccion va directo al gateway (ver voiceSocketUrl.ts).
   voiceSocketUrl: resolveVoiceSocketUrl(import.meta.env.DEV, import.meta.env.VITE_API_URL),
+  // Presencia de usuario (CA1): mismo criterio que voz, va al gateway en producción.
+  presenceSocketUrl: resolvePresenceSocketUrl(import.meta.env.DEV, import.meta.env.VITE_API_URL),
   storage: createWebStorage(),
 });
 
@@ -39,9 +48,12 @@ createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <DirectMessagesRealtimeProvider>
-          <AppRoutes />
-        </DirectMessagesRealtimeProvider>
+        <PresenceProvider>
+          <PresenceActivityTracker />
+          <DirectMessagesRealtimeProvider>
+            <AppRoutes />
+          </DirectMessagesRealtimeProvider>
+        </PresenceProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

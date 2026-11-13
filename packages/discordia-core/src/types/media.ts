@@ -1,4 +1,4 @@
-export type MediaPurpose = 'avatar' | 'server_icon' | 'emoji' | 'attachment';
+export type MediaPurpose = 'avatar' | 'server_icon' | 'server_banner' | 'emoji' | 'attachment';
 
 export interface PresignRequest {
   purpose: MediaPurpose;

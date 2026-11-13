@@ -2,6 +2,27 @@
 
 React + TypeScript frontend for Discordia, built with Vite.
 
+## Public Premium badge
+
+Public profiles reuse the small crown and accessible “Discordia Premium” tooltip.
+`usePublicPremiumBadge` uses the existing Web Premium service/API adapter through
+Gateway, separately from the signed-in user's benefits. Its bounded in-memory
+cache is keyed by viewer and profile user ID, deduplicates concurrent reads and
+expires after 30 seconds. Open profiles refresh at expiry and on foreground;
+closing the profile clears its timer/listener. Loading/errors never display a
+previous profile's badge. Billing errors offer a badge-only retry, without hiding
+the public profile. Account existence still comes from Users. No financial data
+is requested, and Core requires no changes because Premium services currently
+live in Web. Messages do not display badges.
+
+The members panel also uses the crown, via the read-only batch
+`POST /billing/users/premium-badges` (`{userIds}`, at most 100 IDs per request).
+`usePublicPremiumBadges` shares the individual profile cache, loads only new or
+expired IDs when pages grow, and pauses when the panel is closed/hidden. It
+refreshes every 30 seconds while visible and on foreground. Errors leave the
+member list usable and offer a badge retry. The tooltip uses a fixed portal to
+avoid clipping inside the scrolling list; its placement follows scroll/resize.
+
 ## Requirements
 
 - Node.js 24
@@ -18,6 +39,18 @@ npm run dev
 Set `VITE_API_URL` in `.env` to the Gateway base URL (for example
 `http://localhost:3000`). The Gateway routes requests to Users, Servers,
 Messaging and the other backend services.
+
+## Interface
+
+The UI follows the Figma Make prototype (Tailwind v4 with semantic design tokens,
+DM Sans, motion taken from the username welcome screen). See
+[docs/frontend.md](docs/frontend.md) for the folder structure, routes, tokens and
+animation rules, and [docs/pendientes-backend.md](docs/pendientes-backend.md) for
+what is still mocked and which backend endpoints are missing.
+
+Server administration lives at `/servers/:serverId/settings/:tab` (`general`,
+`members`, `roles`, `bans`, `ownership`, `reports`); every moderation action goes
+through `ModerationService` with confirmation, loading and error states.
 
 ## Role hierarchy
 
@@ -216,3 +249,10 @@ window, then sign in with different registered accounts in each session.
 - `npm run lint` runs ESLint.
 - `npm run format` formats the project with Prettier.
 - `npm run format:check` checks formatting without modifying files.
+
+# Premium integrado
+
+La API real mediante Gateway es el origen predeterminado de Premium. Para levantar
+el entorno local, probar checkout/consulta/cancelación y configurar el retorno,
+ver [Premium local](docs/premium-local.md). El mock requiere una opción explícita
+en desarrollo; no sustituye beneficios reales en producción.

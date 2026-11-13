@@ -15,19 +15,21 @@ import {
 } from '@discordia/core';
 import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import type * as CoreNamespace from '@discordia/core';
-import type { MembershipEventListeners } from '@discordia/core';
+import type { MembershipEventListeners, ServerSummary, ServerUpdatedEvent } from '@discordia/core';
 import { AppShell } from './AppShell';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 import { managementContext } from '../test/roleFixtures';
 import { useAppShell } from '../hooks/useAppShell';
 import { ServerPage } from '../pages/ServerPage';
+import { AppPage } from '../pages/AppPage';
 
 const auth = vi.hoisted(() => ({
   admin: false,
   verifyOrder: vi.fn(),
   refreshOrder: null as (() => void) | null,
   membershipListeners: null as MembershipEventListeners | null,
+  serverUpdated: null as ((event: ServerUpdatedEvent) => void) | null,
   user: {
     id: 'member-id',
     name: 'Member',
@@ -67,6 +69,14 @@ vi.mock('@discordia/core', async (importOriginal) => {
     useMembershipEvents: (listeners: MembershipEventListeners) => {
       auth.membershipListeners = listeners;
     },
+    // server.updated del socket: el hook real está probado en core; acá se dispara a mano
+    // con la misma regla (applyServerUpdate) sobre la lista de AppShell.
+    useServerUpdates: (
+      setServers: (update: (current: ServerSummary[]) => ServerSummary[]) => void,
+    ) => {
+      auth.serverUpdated = (event) =>
+        setServers((current) => actual.applyServerUpdate(current, event));
+    },
     // La presencia de voz abre un socket: este test no la ejercita (tiene los suyos propios).
     useVoicePresence: () => ({ presence: {}, isConnected: false }),
     useAuth: () => ({
@@ -79,8 +89,6 @@ vi.mock('@discordia/core', async (importOriginal) => {
     useMentionNotifications: () => ({ mentions: [], dismiss: vi.fn(), dismissAll: vi.fn() }),
   };
 });
-
-vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
 
 const server = {
   id: 'server-1',
@@ -167,7 +175,12 @@ function renderApp(
                   </>
                 }
               />
+              <Route
+                path="servers/:serverId/settings/:tab"
+                element={<LocationProbe accessProbe={accessProbe} />}
+              />
               <Route path="app" element={<LocationProbe />} />
+              <Route path="home" element={<AppPage />} />
               <Route path="messages/new/:recipientId" element={<LocationProbe />} />
               <Route
                 path="messages"
@@ -206,27 +219,24 @@ describe('server leave flow', () => {
     });
     expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
   });
-  it('opens the messages area from primary navigation', async () => {
+  it('opens the messages area from the server rail', async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByRole('link', { name: 'general' });
-    expect(document.querySelector('.server-sidebar')).toBeInTheDocument();
-    await user.click(
-      within(screen.getByRole('navigation', { name: 'Principal' })).getByRole('link', {
-        name: /Mensajes/,
-      }),
-    );
+    expect(document.querySelector('[data-server-sidebar]')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: /^Mensajes directos/ }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
-    expect(document.querySelector('.app-shell')).toHaveClass('direct-messages-mode');
-    expect(document.querySelector('.app-shell')).not.toHaveClass('members-panel-open');
-    expect(document.querySelector('.server-sidebar')).not.toBeInTheDocument();
+    const shell = document.querySelector('[data-mode]');
+    expect(shell).toHaveAttribute('data-mode', 'direct');
+    expect(shell).not.toHaveAttribute('data-members-open');
+    expect(document.querySelector('[data-server-sidebar]')).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: /miembros de/i })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tus conversaciones privadas' })).toBeVisible();
     expect(screen.queryByPlaceholderText('Search channels...')).not.toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: server.name }));
     await screen.findByRole('link', { name: 'general' });
-    expect(document.querySelector('.app-shell')).not.toHaveClass('direct-messages-mode');
-    expect(document.querySelector('.server-sidebar')).toBeInTheDocument();
+    expect(document.querySelector('[data-mode]')).toHaveAttribute('data-mode', 'server');
+    expect(document.querySelector('[data-server-sidebar]')).toBeInTheDocument();
   });
   let leaveStatus: number;
   let listedMembers: Array<{ membershipId: string; userId: string; joinedAt: string }>;
@@ -522,8 +532,10 @@ describe('server leave flow', () => {
     renderApp();
     const item = await screen.findByRole('link', { name: 'general' });
     fireEvent.contextMenu(item);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Opciones de general' })).not.toBeInTheDocument();
+    // Solo las opciones de notificación, que son de cada miembro.
+    expect(screen.getByRole('menu', { name: 'Opciones de general' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Editar canal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Editar permisos' })).not.toBeInTheDocument();
   });
 
   it('protects permission drafts before normal server navigation and clears the old channel after confirmed exit', async () => {
@@ -616,9 +628,16 @@ describe('server leave flow', () => {
       expect(screen.getByTestId('location')).toHaveTextContent(`/messages/new/${recipientId}`),
     );
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(vi.mocked(global.fetch).mock.calls.some(([, init]) => init?.method === 'POST')).toBe(
-      false,
-    );
+    // The badge batch is a read-only POST; opening a DM must still perform no
+    // ownership transfer, conversation creation or other mutating POST.
+    expect(
+      vi
+        .mocked(global.fetch)
+        .mock.calls.some(
+          ([input, init]) =>
+            init?.method === 'POST' && !input.toString().endsWith('/billing/users/premium-badges'),
+        ),
+    ).toBe(false);
   });
 
   beforeEach(() => {
@@ -634,6 +653,7 @@ describe('server leave flow', () => {
     listedBans = [];
     extraServers = [];
     auth.membershipListeners = null;
+    auth.serverUpdated = null;
     listedChannels = [channel];
     storeSession({
       user: auth.user,
@@ -651,6 +671,10 @@ describe('server leave flow', () => {
 
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
+      if (url.endsWith('/billing/users/premium-badges') && init?.method === 'POST') {
+        const { userIds } = JSON.parse(init.body as string) as { userIds: string[] };
+        return jsonResponse({ data: userIds.map((userId) => ({ userId, premium: false })) });
+      }
       if (url.endsWith('/servers/me')) return jsonResponse({ data: [server, ...extraServers] });
       if (url.endsWith(`/servers/${server.id}/roles/management-context`))
         return jsonResponse(managementContext(server.id));
@@ -754,7 +778,7 @@ describe('server leave flow', () => {
       renderApp();
       const source = await screen.findByRole('link', { name: 'second' });
       expect(source).toHaveAttribute('draggable', 'true');
-      const target = screen.getByRole('link', { name: 'general' }).closest('.channel-row')!;
+      const target = screen.getByRole('link', { name: 'general' }).closest('[data-channel-row]')!;
       const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
       fireEvent.dragStart(source, { dataTransfer });
       fireEvent.drop(target, { dataTransfer });
@@ -770,19 +794,28 @@ describe('server leave flow', () => {
     },
   );
 
-  it('opens Roles from the server placeholder inside the existing settings dialog', async () => {
+  it('opens Roles from the server placeholder in the administration panel, with its own URL', async () => {
     const user = userEvent.setup();
     renderApp();
     await user.click(await screen.findByRole('button', { name: /Canales y roles/ }));
-    const dialog = await screen.findByRole('dialog', { name: 'Ajustes del servidor' });
-    expect(within(dialog).getByRole('button', { name: 'Roles' })).toHaveAttribute(
-      'aria-pressed',
+    const dialog = await screen.findByRole('dialog', { name: 'Administrar servidor' });
+    expect(within(dialog).getByRole('tab', { name: 'Roles' })).toHaveAttribute(
+      'aria-selected',
       'true',
     );
     await within(dialog).findByRole('button', { name: /^Miembros/ });
-    expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
-    await user.click(within(dialog).getByRole('button', { name: 'General' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      `/servers/${server.id}/settings/roles`,
+    );
+    await user.click(within(dialog).getByRole('tab', { name: 'General' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      `/servers/${server.id}/settings/general`,
+    );
     expect(within(dialog).getByRole('heading', { name: 'Menciones a roles' })).toBeVisible();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cerrar administración' }));
+    expect(screen.queryByRole('dialog', { name: 'Administrar servidor' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
   });
 
   it('refreshes shared channel order on focus and realtime notifications without polling', async () => {
@@ -813,7 +846,7 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
+    const settings = await screen.findByRole('dialog', { name: 'Administrar servidor' });
     expect(within(settings).getByRole('button', { name: 'Abandonar servidor' })).toBeVisible();
     expect(
       within(settings).queryByRole('button', { name: /eliminar servidor/i }),
@@ -854,7 +887,7 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
+    const settings = await screen.findByRole('dialog', { name: 'Administrar servidor' });
     expect(within(settings).getByRole('button', { name: /eliminar servidor/i })).toBeVisible();
     expect(
       within(settings).queryByRole('button', { name: 'Abandonar servidor' }),
@@ -883,15 +916,18 @@ describe('server leave flow', () => {
     const recipientRow = (await screen.findByText(recipientId.slice(0, 8))).closest('li')!;
     fireEvent.contextMenu(recipientRow, { clientX: 100, clientY: 100 });
     await user.click(screen.getByRole('menuitem', { name: 'Transferir propiedad' }));
-    const requestDialog = screen.getByRole('dialog', { name: 'Transferir propiedad' });
-    expect(within(requestDialog).getByText(recipientId)).toBeVisible();
-    await user.click(
-      within(requestDialog).getByRole('button', { name: 'Solicitar transferencia' }),
-    );
-
-    const pendingDialog = await screen.findByRole('dialog', {
-      name: 'Transferencias del servidor',
+    const requestDialog = screen.getByRole('dialog', {
+      name: `Transferir ownership a ${recipientId.slice(0, 8)}`,
     });
+    expect(requestDialog).toHaveTextContent('La propiedad cambia recién cuando la acepte');
+    await user.click(within(requestDialog).getByRole('button', { name: 'Enviar solicitud' }));
+
+    // La solicitud se sigue desde la pestaña Ownership de la administración.
+    const admin = await screen.findByRole('dialog', { name: 'Administrar servidor' });
+    expect(within(admin).getByRole('tab', { name: 'Ownership' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
     const requestCall = vi
       .mocked(global.fetch)
       .mock.calls.find(
@@ -901,12 +937,13 @@ describe('server leave flow', () => {
       );
     expect(JSON.parse(requestCall?.[1]?.body as string)).toEqual({ recipientId });
 
-    await user.click(within(pendingDialog).getByRole('button', { name: 'Cerrar' }));
+    await user.click(within(admin).getByRole('button', { name: 'Cerrar administración' }));
     await user.click(screen.getByRole('button', { name: /ajustes del servidor/i }));
     expect(
-      within(screen.getByRole('dialog', { name: /ajustes del servidor/i })).getByRole('button', {
-        name: /eliminar servidor/i,
-      }),
+      within(await screen.findByRole('dialog', { name: 'Administrar servidor' })).getByRole(
+        'button',
+        { name: /eliminar servidor/i },
+      ),
     ).toBeVisible();
   });
 
@@ -931,13 +968,13 @@ describe('server leave flow', () => {
 
     const bannedRow = (await screen.findByText(bannedId.slice(0, 8))).closest('li')!;
     fireEvent.contextMenu(bannedRow, { clientX: 100, clientY: 100 });
-    await user.click(screen.getByRole('menuitem', { name: 'Vetar miembro' }));
-    const banDialog = screen.getByRole('dialog', { name: 'Vetar miembro' });
+    await user.click(screen.getByRole('menuitem', { name: 'Banear miembro' }));
+    const banDialog = screen.getByRole('dialog', { name: `Banear a ${bannedId.slice(0, 8)}` });
     await user.type(within(banDialog).getByLabelText('Motivo (opcional)'), '  spam  ');
-    await user.click(within(banDialog).getByRole('button', { name: 'Vetar' }));
+    await user.click(within(banDialog).getByRole('button', { name: 'Banear' }));
 
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Vetar miembro' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('dialog', { name: /^Banear a/ })).not.toBeInTheDocument(),
     );
     await waitFor(() => expect(screen.queryByText(bannedId.slice(0, 8))).not.toBeInTheDocument());
     const banCall = vi
@@ -984,11 +1021,11 @@ describe('server leave flow', () => {
       ).toBe(true),
     );
     fireEvent.contextMenu(otherRow, { clientX: 10, clientY: 10 });
-    expect(await screen.findByRole('menuitem', { name: 'Vetar miembro' })).toBeVisible();
+    expect(await screen.findByRole('menuitem', { name: 'Banear miembro' })).toBeVisible();
     fireEvent.keyDown(document, { key: 'Escape' });
 
     await user.click(screen.getByRole('button', { name: /ajustes del servidor/i }));
-    expect(screen.getByRole('button', { name: 'Ver vetados' })).toBeVisible();
+    expect(await screen.findByRole('tab', { name: 'Baneados' })).toBeVisible();
   });
 
   it('does not offer ban actions to regular members', async () => {
@@ -1007,7 +1044,7 @@ describe('server leave flow', () => {
     renderApp();
 
     fireEvent.contextMenu((await screen.findByText('other-me')).closest('li')!);
-    expect(screen.queryByRole('menuitem', { name: 'Vetar miembro' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
   });
 
   it('lets the owner revoke a ban from server settings', async () => {
@@ -1028,16 +1065,16 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    await user.click(screen.getByRole('button', { name: 'Ver vetados' }));
-    const bansDialog = await screen.findByRole('dialog', { name: `Vetos de ${server.name}` });
+    await user.click(await screen.findByRole('tab', { name: 'Baneados' }));
     await user.click(
-      await within(bansDialog).findByRole('button', {
-        name: `Levantar veto de ${bannedId.slice(0, 8)}`,
-      }),
+      await screen.findByRole('button', { name: `Desbanear a ${bannedId.slice(0, 8)}` }),
     );
-    await user.click(screen.getByRole('button', { name: 'Levantar veto' }));
+    const confirmation = screen.getByRole('dialog', {
+      name: `Desbanear a ${bannedId.slice(0, 8)}`,
+    });
+    await user.click(within(confirmation).getByRole('button', { name: 'Desbanear' }));
 
-    expect(await screen.findByText('No hay usuarios vetados.')).toBeVisible();
+    expect(await screen.findByText('No hay usuarios baneados')).toBeVisible();
     expect(
       vi
         .mocked(global.fetch)
@@ -1054,7 +1091,122 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    expect(screen.queryByRole('button', { name: 'Ver vetados' })).not.toBeInTheDocument();
+    await screen.findByRole('dialog', { name: 'Administrar servidor' });
+    expect(screen.queryByRole('tab', { name: 'Baneados' })).not.toBeInTheDocument();
+  });
+
+  describe('server settings (SCRUM-53): name, icon and banner everywhere', () => {
+    const renamed = (minute: number, name = 'Renamed server'): ServerUpdatedEvent => ({
+      serverId: server.id,
+      name,
+      iconUrl: 'https://media.test/discordia-media/server_icon/new.png',
+      bannerUrl: 'https://media.test/discordia-media/server_banner/new.webp',
+      updatedAt: new Date(Date.UTC(2026, 9, 29, 15, minute)).toISOString(),
+    });
+    const railLink = (name: string) => screen.getByRole('link', { name });
+    // La cabecera del sidebar: el botón del menú del servidor y, si hay, el banner.
+    const header = (name: string) =>
+      screen.getByRole('button', { name: `Opciones de ${name}` }).parentElement!;
+
+    it('server.updated from another member updates the rail and the channel bar header live', async () => {
+      renderApp();
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      expect(header(server.name)).not.toHaveAttribute('data-banner');
+      await waitFor(() => expect(auth.serverUpdated).not.toBeNull());
+
+      act(() => auth.serverUpdated!(renamed(10)));
+
+      expect(railLink('Renamed server').querySelector('img')).toHaveAttribute(
+        'src',
+        'https://media.test/discordia-media/server_icon/new.png',
+      );
+      const bannerHeader = header('Renamed server');
+      expect(bannerHeader).toHaveAttribute('data-banner');
+      expect(bannerHeader.querySelector('img')).toHaveAttribute(
+        'src',
+        'https://media.test/discordia-media/server_banner/new.webp',
+      );
+      expect(within(bannerHeader).getByText('Renamed server')).toBeVisible();
+
+      // Uno más viejo (desorden) no vuelve atrás.
+      act(() => auth.serverUpdated!(renamed(5, 'Old name')));
+      expect(screen.queryByRole('link', { name: 'Old name' })).not.toBeInTheDocument();
+      expect(railLink('Renamed server')).toBeVisible();
+
+      // Sin banner la cabecera vuelve a ser la de siempre.
+      act(() => auth.serverUpdated!({ ...renamed(11), bannerUrl: null }));
+      expect(header('Renamed server')).not.toHaveAttribute('data-banner');
+      expect(header('Renamed server').querySelector('img')).toBeNull();
+    });
+
+    it('server.updated updates the home cards: name, icon and banner cover', async () => {
+      const { container } = renderApp('/home');
+      expect(await screen.findByRole('heading', { name: server.name })).toBeVisible();
+      await waitFor(() => expect(auth.serverUpdated).not.toBeNull());
+
+      act(() => auth.serverUpdated!(renamed(10)));
+
+      expect(screen.getByRole('heading', { name: 'Renamed server' })).toBeVisible();
+      const card = container.querySelector('.server-card')!;
+      expect(card.querySelector('.server-card-cover img')).toHaveAttribute(
+        'src',
+        'https://media.test/discordia-media/server_banner/new.webp',
+      );
+      expect(card.querySelector('.server-card-avatar img')).toHaveAttribute(
+        'src',
+        'https://media.test/discordia-media/server_icon/new.png',
+      );
+    });
+
+    it('the editor sees the saved name and banner right away, without waiting for the socket', async () => {
+      const user = userEvent.setup();
+      canManagePermissions = true;
+      const baseFetch = global.fetch;
+      const patches: unknown[] = [];
+      global.fetch = vi.fn(async (input, init) => {
+        if (input.toString().endsWith(`/servers/${server.id}`) && init?.method === 'PATCH') {
+          patches.push(JSON.parse(init.body as string));
+          return jsonResponse({
+            ...server,
+            name: 'Saved name',
+            bannerUrl: null,
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-10-29T15:00:00.000Z',
+          });
+        }
+        return baseFetch(input, init);
+      }) as typeof fetch;
+      renderApp();
+      await user.click(await screen.findByRole('button', { name: /Ajustes del servidor/ }));
+      const nameInput = await screen.findByRole('textbox', { name: 'Nombre del servidor' });
+      await user.clear(nameInput);
+      await user.type(nameInput, 'Saved name');
+      await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+      expect(await screen.findByRole('link', { name: 'Saved name' })).toBeVisible();
+      expect(header('Saved name')).toBeVisible();
+      expect(patches).toEqual([{ name: 'Saved name' }]);
+      // El eco del socket con el mismo updatedAt no cambia nada.
+      act(() =>
+        auth.serverUpdated!({
+          serverId: server.id,
+          name: 'Saved name',
+          iconUrl: null,
+          bannerUrl: null,
+          updatedAt: '2026-10-29T15:00:00.000Z',
+        }),
+      );
+      expect(railLink('Saved name')).toBeVisible();
+    });
+
+    it('a member without canManage does not get the server information section', async () => {
+      const user = userEvent.setup();
+      renderApp();
+      await user.click(await screen.findByRole('button', { name: /Ajustes del servidor/ }));
+      await screen.findByRole('checkbox', { name: /mencionen roles/i });
+      expect(screen.queryByRole('heading', { name: 'Información del servidor' })).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Nombre del servidor' })).toBeNull();
+    });
   });
 
   describe('live membership events from the notifications socket', () => {
@@ -1125,7 +1277,7 @@ describe('server leave flow', () => {
       // Sigue siendo miembro: aparece, marcado, pero sin enlace.
       expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
       expect(
-        screen.getByText(`${server.name} (suspendido)`).closest('.server-button'),
+        screen.getByText(`${server.name} (suspendido)`).closest('[data-suspended]'),
       ).toHaveAttribute('aria-disabled', 'true');
 
       act(() => auth.membershipListeners!.onServerReactivated!({ serverId: server.id }));
@@ -1294,7 +1446,7 @@ describe('server leave flow', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
-    const settings = screen.getByRole('dialog', { name: /ajustes del servidor/i });
+    const settings = await screen.findByRole('dialog', { name: 'Administrar servidor' });
     await user.click(within(settings).getByRole('button', { name: 'Abandonar servidor' }));
     const confirmation = screen.getByRole('dialog', { name: 'Abandonar servidor' });
     await user.click(within(confirmation).getByRole('button', { name: 'Abandonar servidor' }));

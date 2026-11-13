@@ -1,13 +1,24 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { getDiscordiaConfig } from '../config';
 
-import { authApi } from '../api/auth';
+import { authApi, isMfaChallenge } from '../api/auth';
 import { setUnauthorizedHandler } from '../api/client';
 import { AuthContext } from './AuthContext';
 import { AUTH_SESSION_KEY, getStoredSession, removeStoredSession, storeSession } from './authStorage';
+import {
+  getStoredRecoveryCodeNotice,
+  removeStoredRecoveryCodeNotice,
+  storeRecoveryCodeNotice,
+} from './recoveryCodeNoticeStorage';
 import type { PropsWithChildren } from 'react';
-import type { AuthSession, RegisteredUser } from '../types/auth';
+import type {
+  AuthSession,
+  LoginInput,
+  RecoveryCodeNotice,
+  RegisteredUser,
+  SignInResult,
+} from '../types/auth';
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const storage = getDiscordiaConfig().storage;
@@ -16,6 +27,25 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
   const [accessToken, setAccessToken] = useState<string | null>(
     () => getStoredSession()?.access_token ?? null,
+  );
+  // Persistido: el aviso del código de recuperación sigue visible si se recarga la página.
+  const [recoveryCodeNotice, setRecoveryCodeNotice] = useState<RecoveryCodeNotice | null>(
+    () => getStoredRecoveryCodeNotice(),
+  );
+
+  const clearRecoveryCodeNotice = useCallback(() => {
+    removeStoredRecoveryCodeNotice();
+    setRecoveryCodeNotice(null);
+  }, []);
+
+  const login = useCallback(
+    (session: AuthSession) => {
+      clearRecoveryCodeNotice();
+      storeSession(session);
+      setUser(session.user);
+      setAccessToken(session.access_token);
+    },
+    [clearRecoveryCodeNotice],
   );
 
   // Sincroniza instancias del mismo dispositivo (web: otras pestañas del
@@ -40,26 +70,49 @@ export function AuthProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       removeStoredSession();
+      clearRecoveryCodeNotice();
       setUser(null);
       setAccessToken(null);
     });
 
     return () => setUnauthorizedHandler(null);
-  }, []);
+  }, [clearRecoveryCodeNotice]);
 
   const value = useMemo(
     () => ({
       user,
       accessToken,
       isAuthenticated: user !== null,
-      login: (session: AuthSession) => {
-        storeSession(session);
-        setUser(session.user);
-        setAccessToken(session.access_token);
+      login,
+      signIn: async (input: LoginInput): Promise<SignInResult> => {
+        const response = await authApi.loginWithPassword(input);
+        if (isMfaChallenge(response)) {
+          return {
+            status: 'mfa_required',
+            mfaToken: response.mfa_token,
+            expiresIn: response.expires_in,
+          };
+        }
+        login(response);
+        return { status: 'authenticated' };
       },
+      completeMfaLogin: async (mfaToken: string, code: string) => {
+        const session = await authApi.loginTwoFactor({ mfa_token: mfaToken, code });
+        const { recovery_code_used, recovery_codes_remaining, ...authSession } = session;
+        login(authSession);
+        if (recovery_code_used) {
+          const notice = { recoveryCodesRemaining: recovery_codes_remaining };
+          storeRecoveryCodeNotice(notice);
+          setRecoveryCodeNotice(notice);
+        }
+        return session;
+      },
+      recoveryCodeNotice,
+      dismissRecoveryCodeNotice: clearRecoveryCodeNotice,
       logout: () => {
         const session = getStoredSession();
         removeStoredSession();
+        clearRecoveryCodeNotice();
         setUser(null);
         setAccessToken(null);
 
@@ -81,7 +134,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         });
       },
     }),
-    [user, accessToken],
+    [user, accessToken, login, recoveryCodeNotice, clearRecoveryCodeNotice],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -22,6 +22,9 @@ export function useMembershipEvents(listeners: MembershipEventListeners): void {
         onServerSuspended: (event) => listenersRef.current.onServerSuspended?.(event),
         onServerReactivated: (event) => listenersRef.current.onServerReactivated?.(event),
         onServerDeleted: (event) => listenersRef.current.onServerDeleted?.(event),
+        onServerUpdated: (event) => listenersRef.current.onServerUpdated?.(event),
+        onReportCreated: (event) => listenersRef.current.onReportCreated?.(event),
+        onReportResolved: (event) => listenersRef.current.onReportResolved?.(event),
       }),
     [subscribe],
   );

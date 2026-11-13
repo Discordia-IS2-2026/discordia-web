@@ -8,12 +8,46 @@ import type * as CoreNamespace from '@discordia/core';
 import { VoiceProvider } from './VoiceProvider';
 import { useVoice } from './useVoice';
 
-// ---- livekit-client simulado: una Room con eventos y un microfono controlable ----------
+// ---- livekit-client simulado: una Room con eventos, microfono y pantalla controlables ----
 const lk = vi.hoisted(() => {
   type Handler = (...args: unknown[]) => void;
   const instances: FakeRoom[] = [];
   // Comportamientos que cada test activa para simular fallos del SFU o del navegador.
-  const behavior = { connectFails: false, micFails: false };
+  const behavior = {
+    connectFails: false,
+    micFails: false,
+    screenFails: null as Error | null,
+    cameraFails: null as Error | null,
+  };
+  /** Pista de video falsa: alcanza con attach/detach. */
+  const videoTrack = (id: string) => ({ id, attach: vi.fn(), detach: vi.fn(() => []) });
+  type FakeVideoTrack = ReturnType<typeof videoTrack>;
+  /**
+   * Participante remoto. `screen`/`camera`: undefined = no publica; null = publica pero
+   * todavia no me suscribi; una pista = la estoy recibiendo.
+   */
+  const remote = (identity: string, over: { isMicrophoneEnabled?: boolean } = {}) => {
+    const participant = {
+      identity,
+      name: `Nombre ${identity}`,
+      isMicrophoneEnabled: over.isMicrophoneEnabled ?? true,
+      metadata: undefined as string | undefined,
+      screen: undefined as FakeVideoTrack | null | undefined,
+      camera: undefined as FakeVideoTrack | null | undefined,
+      // Como LiveKit: una camara apagada queda publicada pero muteada.
+      cameraMuted: false,
+      getTrackPublication(source: string) {
+        if (source === 'screen_share' && participant.screen !== undefined) {
+          return { videoTrack: participant.screen ?? undefined };
+        }
+        if (source === 'camera' && participant.camera !== undefined) {
+          return { videoTrack: participant.camera ?? undefined, isMuted: participant.cameraMuted };
+        }
+        return undefined;
+      },
+    };
+    return participant;
+  };
 
   class FakeRoom {
     handlers = new Map<string, Handler[]>();
@@ -23,16 +57,42 @@ const lk = vi.hoisted(() => {
     });
     disconnect = vi.fn(async () => undefined);
     startAudio = vi.fn(async () => undefined);
-    remoteParticipants = new Map<string, { identity: string; isMicrophoneEnabled: boolean }>();
+    remoteParticipants = new Map<string, ReturnType<typeof remote>>();
+    screen: FakeVideoTrack | null = null;
+    camera: FakeVideoTrack | null = null;
+    cameraMuted = false;
     localParticipant = {
       identity: 'me',
+      name: 'Yo',
+      metadata: undefined as string | undefined,
       get isMicrophoneEnabled() {
         return fake.micEnabled;
       },
+      get isScreenShareEnabled() {
+        return fake.screen !== null;
+      },
+      get isCameraEnabled() {
+        return fake.camera !== null && !fake.cameraMuted;
+      },
+      setCameraEnabled: vi.fn(async (enabled: boolean) => {
+        if (behavior.cameraFails) throw behavior.cameraFails;
+        if (enabled) fake.camera = videoTrack('mi-camara');
+        fake.cameraMuted = !enabled;
+      }),
       setMicrophoneEnabled: vi.fn(async (enabled: boolean) => {
         if (behavior.micFails) throw new Error('NotAllowedError');
         fake.micEnabled = enabled;
       }),
+      setScreenShareEnabled: vi.fn(async (enabled: boolean) => {
+        if (behavior.screenFails) throw behavior.screenFails;
+        fake.screen = enabled ? videoTrack('mi-pantalla') : null;
+      }),
+      getTrackPublication: (source: string) => {
+        if (source === 'screen_share' && fake.screen) return { videoTrack: fake.screen };
+        if (source === 'camera' && fake.camera)
+          return { videoTrack: fake.camera, isMuted: fake.cameraMuted };
+        return undefined;
+      },
     };
     constructor() {
       // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -48,7 +108,7 @@ const lk = vi.hoisted(() => {
     }
   }
   let fake: FakeRoom;
-  return { FakeRoom, instances, behavior };
+  return { FakeRoom, instances, behavior, remote, videoTrack };
 });
 
 vi.mock('livekit-client', () => ({
@@ -68,15 +128,40 @@ vi.mock('livekit-client', () => ({
     Disconnected: 'disconnected',
   },
   DisconnectReason: { CLIENT_INITIATED: 1, PARTICIPANT_REMOVED: 4 },
-  Track: { Kind: { Audio: 'audio' } },
+  Track: { Kind: { Audio: 'audio', Video: 'video' } },
 }));
 
 const voiceApi = vi.hoisted(() => ({ join: vi.fn(), leave: vi.fn() }));
+const callsApi = vi.hoisted(() => ({
+  start: vi.fn(),
+  accept: vi.fn(),
+  reject: vi.fn(),
+  end: vi.fn(),
+  access: vi.fn(),
+  current: vi.fn(),
+}));
 const auth = vi.hoisted(() => ({ user: { id: 'me' } as { id: string } | null }));
+// Señales de llamada simuladas: el test las dispara a mano (el socket real no se abre).
+const signals = vi.hoisted(() => ({
+  handlers: {} as {
+    onIncoming?: (event: unknown) => void;
+    onAccepted?: (event: unknown) => void;
+    onEnded?: (event: unknown) => void;
+    onConnected?: () => void;
+  },
+}));
 
 vi.mock('@discordia/core', async (importOriginal) => {
   const actual = await importOriginal<typeof CoreNamespace>();
-  return { ...actual, voiceApi, useAuth: () => ({ user: auth.user }) };
+  return {
+    ...actual,
+    voiceApi,
+    callsApi,
+    useAuth: () => ({ user: auth.user }),
+    useCallSignals: (handlers: typeof signals.handlers) => {
+      signals.handlers = handlers;
+    },
+  };
 });
 
 const access = (room: string) => ({
@@ -86,6 +171,51 @@ const access = (room: string) => ({
   identity: 'me',
   expiresInSeconds: 300,
   channel: { id: room, serverId: 's1' },
+});
+const callAccess = {
+  url: 'ws://sfu',
+  token: 'token-call',
+  room: 'dm:call-1',
+  identity: 'me',
+  expiresInSeconds: 300,
+};
+const call = (status: 'ringing' | 'active' | 'ended') => ({
+  id: 'call-1',
+  conversationId: 'conv-1',
+  callerId: 'me',
+  calleeId: 'beto',
+  status,
+  createdAt: '2026-11-06T12:00:00Z',
+  expiresAt: '2026-11-06T12:00:30Z',
+  answeredAt: null,
+  endedAt: null,
+  endReason: null,
+  endedBy: null,
+  caller: { name: 'Yo', avatarUrl: null },
+});
+const BETO = { id: 'beto', name: 'Beto', avatarUrl: null };
+const incomingEvent = (over: Record<string, unknown> = {}) => ({
+  eventId: 'e1',
+  occurredAt: '2026-11-06T12:00:00Z',
+  callId: 'call-9',
+  conversationId: 'conv-9',
+  callerId: 'beto',
+  calleeId: 'me',
+  caller: { name: 'Beto', avatarUrl: null },
+  expiresAt: new Date(Date.now() + 30_000).toISOString(),
+  ...over,
+});
+const endedEvent = (over: Record<string, unknown> = {}) => ({
+  eventId: 'e2',
+  occurredAt: '2026-11-06T12:00:10Z',
+  callId: 'call-1',
+  conversationId: 'conv-1',
+  callerId: 'me',
+  calleeId: 'beto',
+  reason: 'hangup',
+  endedBy: 'beto',
+  endedAt: '2026-11-06T12:00:10Z',
+  ...over,
 });
 const A = { id: 'canal-a', name: 'General', serverId: 's1' };
 const B = { id: 'canal-b', name: 'Musica', serverId: 's1' };
@@ -97,9 +227,17 @@ beforeEach(() => {
   lk.instances.length = 0;
   lk.behavior.connectFails = false;
   lk.behavior.micFails = false;
+  lk.behavior.screenFails = null;
+  lk.behavior.cameraFails = null;
   auth.user = { id: 'me' };
   voiceApi.join.mockImplementation(async (id: string) => access(id));
   voiceApi.leave.mockResolvedValue(undefined);
+  callsApi.start.mockImplementation(async () => ({ call: call('ringing'), access: callAccess }));
+  callsApi.accept.mockImplementation(async () => ({ call: call('active'), access: callAccess }));
+  callsApi.reject.mockResolvedValue({ call: call('ended') });
+  callsApi.end.mockResolvedValue({ call: call('ended') });
+  callsApi.current.mockResolvedValue({ call: null });
+  signals.handlers = {};
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -118,7 +256,9 @@ describe('VoiceProvider — unirse (SCRUM-21)', () => {
   });
 
   it('CA2: sin permiso (403) NO abre ninguna conexión y muestra el motivo', async () => {
-    voiceApi.join.mockRejectedValue(new ApiError('No tienes permiso para conectarte a este canal de voz', 403, null));
+    voiceApi.join.mockRejectedValue(
+      new ApiError('No tienes permiso para conectarte a este canal de voz', 403, null),
+    );
     const { result } = setup();
 
     await act(() => result.current.join(A));
@@ -159,7 +299,10 @@ describe('VoiceProvider — unirse (SCRUM-21)', () => {
     await act(() => result.current.join(A));
 
     expect(lk.instances).toHaveLength(0);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining('paso: permiso'), expect.any(ApiError));
+    expect(log).toHaveBeenCalledWith(
+      expect.stringContaining('paso: permiso'),
+      expect.any(ApiError),
+    );
     log.mockRestore();
   });
 
@@ -263,7 +406,7 @@ describe('VoiceProvider — silenciar (SCRUM-23)', () => {
     await act(() => result.current.join(A));
     const room = lk.instances[0];
 
-    room.remoteParticipants.set('beto', { identity: 'beto', isMicrophoneEnabled: false });
+    room.remoteParticipants.set('beto', lk.remote('beto', { isMicrophoneEnabled: false }));
     await act(async () => room.emit('trackMuted'));
 
     expect(result.current.liveMuted.beto).toBe(true);
@@ -275,7 +418,7 @@ describe('VoiceProvider — silenciar (SCRUM-23)', () => {
     const room = lk.instances[0];
 
     // Entra sin pista de micrófono todavía: LiveKit lo cuenta como "silenciado".
-    const beto = { identity: 'beto', isMicrophoneEnabled: false };
+    const beto = lk.remote('beto', { isMicrophoneEnabled: false });
     room.remoteParticipants.set('beto', beto);
     await act(async () => room.emit('participantConnected'));
     expect(result.current.liveMuted.beto).toBe(true);
@@ -315,10 +458,694 @@ describe('VoiceProvider — quién habla (aro verde)', () => {
   });
 });
 
+describe('VoiceProvider — compartir pantalla', () => {
+  it('CA1: publica mi pantalla (con audio) y me la muestra como vista previa', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+
+    await act(() => result.current.toggleScreenShare());
+
+    expect(room.localParticipant.setScreenShareEnabled).toHaveBeenCalledWith(true, { audio: true });
+    expect(result.current.isSharingScreen).toBe(true);
+    expect(result.current.liveStreaming).toEqual({ me: true });
+    expect(result.current.screenShares).toEqual([
+      expect.objectContaining({ identity: 'me', name: 'Yo', isLocal: true, track: room.screen }),
+    ]);
+  });
+
+  it('CA2: al dejar de compartir despublica la pantalla y desaparece', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    await act(() => result.current.toggleScreenShare());
+
+    await act(() => result.current.toggleScreenShare());
+
+    expect(lk.instances[0].localParticipant.setScreenShareEnabled).toHaveBeenLastCalledWith(false, {
+      audio: true,
+    });
+    expect(result.current.isSharingScreen).toBe(false);
+    expect(result.current.screenShares).toEqual([]);
+  });
+
+  it('CA2: dejar de compartir desde el botón del navegador también se refleja', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    await act(() => result.current.toggleScreenShare());
+    const room = lk.instances[0];
+
+    // El navegador corta la captura y LiveKit despublica la pista por su cuenta.
+    room.screen = null;
+    await act(async () => room.emit('localTrackUnpublished'));
+
+    expect(result.current.isSharingScreen).toBe(false);
+    expect(result.current.screenShares).toEqual([]);
+  });
+
+  it('CA1: ve en vivo la pantalla de otro participante cuando termina la suscripción', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    room.remoteParticipants.set('beto', beto);
+
+    // Publicó, pero todavía no llegó la pista: ya está "en vivo", aún no hay video.
+    beto.screen = null;
+    await act(async () => room.emit('trackPublished'));
+    expect(result.current.liveStreaming).toEqual({ beto: true });
+    expect(result.current.screenShares).toEqual([]);
+
+    const track = lk.videoTrack('pantalla-beto');
+    beto.screen = track;
+    await act(async () => room.emit('trackSubscribed', { kind: 'video' }, {}, beto));
+    expect(result.current.screenShares).toEqual([
+      expect.objectContaining({ identity: 'beto', name: 'Nombre beto', isLocal: false, track }),
+    ]);
+
+    // CA2: deja de compartir.
+    beto.screen = undefined;
+    await act(async () => room.emit('trackUnpublished'));
+    expect(result.current.screenShares).toEqual([]);
+    expect(result.current.liveStreaming).toEqual({});
+  });
+
+  it('la pista de video de una pantalla NO se agrega como <audio> ni se borra del DOM al irse', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const video = document.createElement('video');
+    document.body.appendChild(video);
+    const track = { kind: 'video', attach: vi.fn(), detach: vi.fn(() => [video]) };
+
+    await act(async () => room.emit('trackSubscribed', track, {}, lk.remote('beto')));
+    await act(async () => room.emit('trackUnsubscribed', track, {}, lk.remote('beto')));
+
+    expect(track.attach).not.toHaveBeenCalled();
+    expect(document.body.contains(video)).toBe(true);
+    video.remove();
+  });
+
+  it('cerrar el selector sin elegir nada no muestra error ni corta la llamada', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    lk.behavior.screenFails = Object.assign(new Error('Permission denied'), {
+      name: 'NotAllowedError',
+    });
+
+    await act(() => result.current.toggleScreenShare());
+
+    expect(result.current.screenError).toBeNull();
+    expect(result.current.isSharingScreen).toBe(false);
+    expect(result.current.status).toBe('connected');
+  });
+
+  it('si el sistema bloquea la captura avisa, y la llamada sigue', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    lk.behavior.screenFails = Object.assign(new Error('Permission denied by system'), {
+      name: 'NotAllowedError',
+    });
+
+    await act(() => result.current.toggleScreenShare());
+
+    expect(result.current.screenError).toMatch(/No pudimos compartir tu pantalla/);
+    expect(result.current.status).toBe('connected');
+    spy.mockRestore();
+  });
+
+  it('al salir de la llamada no queda ninguna pantalla compartida', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    await act(() => result.current.toggleScreenShare());
+
+    await act(() => result.current.leave());
+
+    expect(result.current.isSharingScreen).toBe(false);
+    expect(result.current.screenShares).toEqual([]);
+    expect(result.current.liveStreaming).toEqual({});
+  });
+
+  it('cerrar una pantalla la oculta sin salir; verla de nuevo la reabre y la enfoca', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    beto.screen = lk.videoTrack('pantalla-beto');
+    room.remoteParticipants.set('beto', beto);
+    await act(async () => room.emit('trackSubscribed', { kind: 'video' }, {}, beto));
+
+    act(() => result.current.closeScreenShare('beto'));
+    expect(result.current.closedScreenShares).toEqual({ beto: true });
+    expect(result.current.screenShares).toHaveLength(1); // la sigo recibiendo
+    expect(result.current.status).toBe('connected');
+
+    act(() => result.current.watchScreenShare('beto'));
+    expect(result.current.closedScreenShares).toEqual({});
+    expect(result.current.screenFocus).toEqual({ identity: 'beto' });
+  });
+
+  it('si quien cerré deja de compartir y vuelve, su pantalla se muestra de nuevo', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    beto.screen = lk.videoTrack('pantalla-beto');
+    room.remoteParticipants.set('beto', beto);
+    await act(async () => room.emit('trackSubscribed', { kind: 'video' }, {}, beto));
+    act(() => result.current.closeScreenShare('beto'));
+
+    beto.screen = undefined;
+    await act(async () => room.emit('trackUnpublished'));
+
+    expect(result.current.closedScreenShares).toEqual({});
+  });
+
+  it('toggleScreenShare sin conexión no hace nada', async () => {
+    const { result } = setup();
+    await act(() => result.current.toggleScreenShare());
+    expect(result.current.isSharingScreen).toBe(false);
+  });
+});
+
+describe('VoiceProvider — camara', () => {
+  it('CA1: enciende mi camara y me la muestra como vista previa', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+
+    await act(() => result.current.toggleCamera());
+
+    expect(room.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+    expect(result.current.isCameraOn).toBe(true);
+    expect(result.current.cameraShares).toEqual([
+      expect.objectContaining({ identity: 'me', name: 'Yo', isLocal: true, track: room.camera }),
+    ]);
+  });
+
+  it('CA1: ve en vivo la camara de otro participante cuando termina la suscripción', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    room.remoteParticipants.set('beto', beto);
+
+    // Publicó la camara, pero todavia no llego la pista: aun no hay video.
+    beto.camera = null;
+    await act(async () => room.emit('trackPublished'));
+    expect(result.current.cameraShares).toEqual([]);
+
+    const track = lk.videoTrack('camara-beto');
+    beto.camera = track;
+    await act(async () => room.emit('trackSubscribed', { kind: 'video' }, {}, beto));
+    expect(result.current.cameraShares).toEqual([
+      expect.objectContaining({ identity: 'beto', name: 'Nombre beto', isLocal: false, track }),
+    ]);
+  });
+
+  it('CA2: al apagar la camara deja de verse y el audio sigue sin cambios', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    await act(() => result.current.toggleCamera());
+    expect(result.current.isMuted).toBe(false);
+
+    await act(() => result.current.toggleCamera());
+
+    expect(room.localParticipant.setCameraEnabled).toHaveBeenLastCalledWith(false);
+    expect(result.current.isCameraOn).toBe(false);
+    expect(result.current.cameraShares).toEqual([]);
+    // Apagar la camara no toca el microfono: sigue abierto y la llamada sigue.
+    expect(room.localParticipant.setMicrophoneEnabled).not.toHaveBeenCalledWith(false);
+    expect(result.current.isMuted).toBe(false);
+    expect(result.current.status).toBe('connected');
+  });
+
+  it('CA2: si el otro apaga la camara (queda muteada), desaparece de mi vista', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    beto.camera = lk.videoTrack('camara-beto');
+    room.remoteParticipants.set('beto', beto);
+    await act(async () => room.emit('trackSubscribed', { kind: 'video' }, {}, beto));
+
+    beto.cameraMuted = true;
+    await act(async () => room.emit('trackMuted'));
+
+    expect(result.current.cameraShares).toEqual([]);
+    expect(result.current.callParticipants).toEqual([
+      expect.objectContaining({ identity: 'me', camera: null }),
+      expect.objectContaining({ identity: 'beto', camera: null }),
+    ]);
+  });
+
+  it('CA2: al apagar mi camara se quita de la lista aunque la publicacion quede muteada', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    await act(() => result.current.toggleCamera());
+    expect(result.current.cameraShares).toHaveLength(1);
+
+    await act(() => result.current.toggleCamera());
+
+    expect(result.current.cameraShares).toEqual([]);
+    expect(result.current.callParticipants).toEqual([
+      expect.objectContaining({ identity: 'me', camera: null }),
+    ]);
+  });
+
+  it('la cuadricula incluye a toda la llamada: con camara encendida o con su avatar', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    beto.metadata = JSON.stringify({ avatarUrl: 'http://x/beto.png' });
+    beto.camera = lk.videoTrack('camara-beto');
+    const ana = lk.remote('ana');
+    room.remoteParticipants.set('beto', beto);
+    room.remoteParticipants.set('ana', ana);
+    await act(async () => room.emit('participantConnected'));
+
+    expect(result.current.callParticipants).toEqual([
+      expect.objectContaining({ identity: 'me', isLocal: true, camera: null }),
+      expect.objectContaining({
+        identity: 'beto',
+        avatarUrl: 'http://x/beto.png',
+        camera: expect.any(Object),
+      }),
+      expect.objectContaining({ identity: 'ana', avatarUrl: null, camera: null }),
+    ]);
+  });
+
+  it('si el navegador niega la camara avisa, y la llamada sigue', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    lk.behavior.cameraFails = Object.assign(new Error('Permission denied'), {
+      name: 'NotAllowedError',
+    });
+
+    await act(() => result.current.toggleCamera());
+
+    expect(result.current.cameraError).toMatch(/No pudimos usar tu cámara/);
+    expect(result.current.isCameraOn).toBe(false);
+    expect(result.current.status).toBe('connected');
+    spy.mockRestore();
+  });
+
+  it('al salir de la llamada no queda ninguna camara', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    await act(() => result.current.toggleCamera());
+
+    await act(() => result.current.leave());
+
+    expect(result.current.isCameraOn).toBe(false);
+    expect(result.current.cameraShares).toEqual([]);
+  });
+
+  it('toggleCamera sin conexión no hace nada', async () => {
+    const { result } = setup();
+    await act(() => result.current.toggleCamera());
+    expect(result.current.isCameraOn).toBe(false);
+  });
+});
+
+describe('VoiceProvider — sala de voz', () => {
+  it('se abre sola al empezar a compartir pantalla y no se abre si el selector se cancela', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    expect(result.current.isRoomOpen).toBe(false);
+
+    await act(() => result.current.toggleScreenShare());
+    expect(result.current.isRoomOpen).toBe(true);
+
+    await act(() => result.current.leave());
+    expect(result.current.isRoomOpen).toBe(false);
+
+    lk.behavior.screenFails = Object.assign(new Error('Permission denied'), {
+      name: 'NotAllowedError',
+    });
+    await act(() => result.current.join(A));
+    await act(() => result.current.toggleScreenShare());
+    expect(result.current.isRoomOpen).toBe(false);
+  });
+
+  it('se abre sola al encender la camara', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    expect(result.current.isRoomOpen).toBe(false);
+
+    await act(() => result.current.toggleCamera());
+
+    expect(result.current.isCameraOn).toBe(true);
+    expect(result.current.isRoomOpen).toBe(true);
+  });
+
+  it('ver una pantalla desde la lista abre la sala', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = lk.remote('beto');
+    beto.screen = lk.videoTrack('pantalla-beto');
+    room.remoteParticipants.set('beto', beto);
+    await act(async () => room.emit('trackSubscribed', { kind: 'video' }, {}, beto));
+
+    act(() => result.current.watchScreenShare('beto'));
+    expect(result.current.isRoomOpen).toBe(true);
+  });
+
+  it('cerrar la sala no corta la llamada; se puede volver a abrir', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+
+    act(() => result.current.openRoom());
+    expect(result.current.isRoomOpen).toBe(true);
+
+    act(() => result.current.closeRoom());
+    expect(result.current.isRoomOpen).toBe(false);
+    expect(result.current.status).toBe('connected');
+    expect(result.current.activeChannel).toEqual(A);
+
+    act(() => result.current.openRoom());
+    expect(result.current.isRoomOpen).toBe(true);
+  });
+});
+
 describe('useVoice', () => {
   it('lanza un error claro si se usa fuera del proveedor', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => renderHook(() => useVoice())).toThrow(/VoiceProvider/);
     spy.mockRestore();
+  });
+});
+
+describe('VoiceProvider — llamada privada: iniciar (CA1)', () => {
+  it('pide la llamada, se conecta al audio de la llamada y queda "Llamando…" hasta que atiendan', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+
+    expect(callsApi.start).toHaveBeenCalledWith('conv-1');
+    expect(lk.instances[0].connect).toHaveBeenCalledWith('ws://sfu', 'token-call');
+    expect(result.current.status).toBe('connected');
+    expect(result.current.activeCall).toMatchObject({
+      id: 'call-1',
+      role: 'caller',
+      phase: 'ringing',
+      peer: BETO,
+    });
+    expect(result.current.activeChannel).toMatchObject({
+      callId: 'call-1',
+      name: 'Beto',
+      serverId: null,
+    });
+  });
+
+  it('cuando el otro atiende pasa a "en curso" (CA2)', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    await act(async () => signals.handlers.onAccepted?.({ callId: 'call-1' }));
+    expect(result.current.activeCall?.phase).toBe('active');
+  });
+
+  it('si no se puede iniciar (ocupado/bloqueado) no queda nada conectado y se explica', async () => {
+    callsApi.start.mockRejectedValue(new ApiError('conflict', 409, { code: 'callee_busy' }));
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    expect(result.current.status).toBe('idle');
+    expect(result.current.activeCall).toBeNull();
+    expect(result.current.error).toMatch(/otra llamada/i);
+    expect(lk.instances).toHaveLength(0);
+  });
+
+  it('si falla el SFU despues de crear la llamada, la cancela en el servidor', async () => {
+    lk.behavior.connectFails = true;
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    expect(callsApi.end).toHaveBeenCalledWith('call-1');
+    expect(result.current.status).toBe('idle');
+    expect(result.current.activeCall).toBeNull();
+  });
+
+  it('no inicia dos llamadas a la vez', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    await act(() => result.current.startCall('conv-2', BETO));
+    expect(callsApi.start).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('VoiceProvider — llamada privada: recibir', () => {
+  it('CA1: call:incoming muestra la llamada entrante con quien llama', async () => {
+    const { result } = setup();
+    await act(async () => signals.handlers.onIncoming?.(incomingEvent()));
+    expect(result.current.incomingCall).toMatchObject({
+      id: 'call-9',
+      caller: { id: 'beto', name: 'Beto' },
+    });
+  });
+
+  it('ignora una llamada entrante dirigida a otro usuario', async () => {
+    const { result } = setup();
+    await act(async () => signals.handlers.onIncoming?.(incomingEvent({ calleeId: 'otro' })));
+    expect(result.current.incomingCall).toBeNull();
+  });
+
+  it('CA2: aceptar conecta al audio y deja la llamada en curso', async () => {
+    const { result } = setup();
+    await act(async () => signals.handlers.onIncoming?.(incomingEvent()));
+    await act(() => result.current.acceptCall());
+
+    expect(callsApi.accept).toHaveBeenCalledWith('call-9');
+    expect(lk.instances[0].connect).toHaveBeenCalledWith('ws://sfu', 'token-call');
+    expect(result.current.incomingCall).toBeNull();
+    expect(result.current.activeCall).toMatchObject({
+      role: 'callee',
+      phase: 'active',
+      peer: { name: 'Beto' },
+    });
+    expect(result.current.status).toBe('connected');
+  });
+
+  it('aceptar estando en un canal de voz lo saca del canal primero', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    await act(async () => signals.handlers.onIncoming?.(incomingEvent()));
+    await act(() => result.current.acceptCall());
+    expect(lk.instances[0].disconnect).toHaveBeenCalled();
+    expect(lk.instances).toHaveLength(2);
+    expect(result.current.activeCall?.id).toBe('call-1');
+  });
+
+  it('CA3: rechazar cierra el aviso y se lo informa al servidor, sin conectar audio', async () => {
+    const { result } = setup();
+    await act(async () => signals.handlers.onIncoming?.(incomingEvent()));
+    await act(() => result.current.rejectCall());
+
+    expect(callsApi.reject).toHaveBeenCalledWith('call-9');
+    expect(result.current.incomingCall).toBeNull();
+    expect(lk.instances).toHaveLength(0);
+  });
+
+  it('si la llamada ya terminó cuando atiendo, avisa y no deja nada conectado', async () => {
+    callsApi.accept.mockRejectedValue(new ApiError('conflict', 409, { code: 'call_ended' }));
+    const { result } = setup();
+    await act(async () => signals.handlers.onIncoming?.(incomingEvent()));
+    await act(() => result.current.acceptCall());
+    expect(result.current.error).toMatch(/ya terminó/i);
+    expect(result.current.activeCall).toBeNull();
+    expect(result.current.incomingCall).toBeNull();
+  });
+
+  it('si quien llama corta antes de que atienda, el aviso desaparece y queda "llamada perdida"', async () => {
+    const { result } = setup();
+    await act(async () => signals.handlers.onIncoming?.(incomingEvent()));
+    await act(async () =>
+      signals.handlers.onEnded?.(
+        endedEvent({ callId: 'call-9', reason: 'cancelled', endedBy: 'beto' }),
+      ),
+    );
+    expect(result.current.incomingCall).toBeNull();
+    expect(result.current.callNotice).toMatch(/perdida de Beto/);
+  });
+
+  it('si la atiendo en otro dispositivo, el aviso de este se cierra', async () => {
+    const { result } = setup();
+    await act(async () => signals.handlers.onIncoming?.(incomingEvent()));
+    await act(async () => signals.handlers.onAccepted?.({ callId: 'call-9' }));
+    expect(result.current.incomingCall).toBeNull();
+  });
+
+  it('al abrir la app (o reconectar) recupera una llamada que sigue sonando', async () => {
+    callsApi.current.mockResolvedValue({
+      call: {
+        ...call('ringing'),
+        callerId: 'beto',
+        calleeId: 'me',
+        caller: { name: 'Beto', avatarUrl: null },
+      },
+    });
+    const { result } = setup();
+    await act(async () => signals.handlers.onConnected?.());
+    await waitFor(() => expect(result.current.incomingCall?.id).toBe('call-1'));
+  });
+
+  it('al recargar la pagina en plena llamada vuelve al audio con un token nuevo', async () => {
+    callsApi.current.mockResolvedValue({
+      call: { ...call('active'), callerId: 'beto', calleeId: 'me' },
+    });
+    callsApi.access.mockResolvedValue({ call: call('active'), access: callAccess });
+    const { result } = setup();
+    await act(async () => signals.handlers.onConnected?.());
+    await waitFor(() => expect(result.current.status).toBe('connected'));
+    expect(result.current.activeCall?.phase).toBe('active');
+  });
+});
+
+describe('VoiceProvider — llamada privada: terminar (CA3/CA4)', () => {
+  it('CA3: si el destinatario rechaza, quien llamó se entera y se corta el audio', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    await act(async () =>
+      signals.handlers.onEnded?.(endedEvent({ reason: 'rejected', endedBy: 'beto' })),
+    );
+
+    await waitFor(() => expect(result.current.status).toBe('idle'));
+    expect(result.current.callNotice).toMatch(/Beto rechazó/);
+    expect(lk.instances[0].disconnect).toHaveBeenCalled();
+  });
+
+  it('CA3: si no responde, quien llamó recibe "no respondió"', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    await act(async () =>
+      signals.handlers.onEnded?.(endedEvent({ reason: 'missed', endedBy: null })),
+    );
+    await waitFor(() => expect(result.current.callNotice).toMatch(/no respondió/));
+    expect(result.current.activeCall).toBeNull();
+  });
+
+  it('CA4: si el otro cuelga, mi llamada termina y se corta el audio', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    await act(async () => signals.handlers.onAccepted?.({ callId: 'call-1' }));
+    await act(async () => signals.handlers.onEnded?.(endedEvent()));
+
+    await waitFor(() => expect(result.current.status).toBe('idle'));
+    expect(result.current.callNotice).toMatch(/Beto terminó la llamada/);
+    expect(result.current.activeChannel).toBeNull();
+  });
+
+  it('CA4: si yo cuelgo, corto el audio de inmediato y le aviso al servidor (sin aviso para mí)', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    await act(async () => signals.handlers.onAccepted?.({ callId: 'call-1' }));
+    await act(() => result.current.leave());
+
+    expect(callsApi.end).toHaveBeenCalledWith('call-1');
+    expect(voiceApi.leave).not.toHaveBeenCalled();
+    expect(result.current.status).toBe('idle');
+    await act(async () => signals.handlers.onEnded?.(endedEvent({ endedBy: 'me' })));
+    expect(result.current.callNotice).toBeNull();
+  });
+
+  it('si la sala se cierra antes de que llegue la señal, igual se informa como fin de llamada (no como error)', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    await act(async () => lk.instances[0].emit('disconnected', 4));
+    await waitFor(() => expect(result.current.status).toBe('idle'));
+    expect(result.current.callNotice).toMatch(/terminó/);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('si el servidor dice que ya no hay llamada al reconectar, corta lo que quedó colgado', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    callsApi.current.mockResolvedValue({ call: null });
+    await act(async () => signals.handlers.onConnected?.());
+    await waitFor(() => expect(result.current.status).toBe('idle'));
+  });
+});
+
+describe('VoiceProvider — silenciar a otro participante localmente', () => {
+  const audioTrack = () => {
+    const element = document.createElement('audio');
+    return {
+      element,
+      track: { kind: 'audio', attach: vi.fn(() => element), detach: vi.fn(() => [element]) },
+    };
+  };
+
+  it('CA1: silenciar a alguien apaga SU audio en mi cliente y no toca mi micrófono ni a los demás', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = audioTrack();
+    const carla = audioTrack();
+    await act(async () => room.emit('trackSubscribed', beto.track, {}, lk.remote('beto')));
+    await act(async () => room.emit('trackSubscribed', carla.track, {}, lk.remote('carla')));
+
+    act(() => result.current.toggleLocalMute('beto'));
+
+    expect(beto.element.muted).toBe(true);
+    expect(carla.element.muted).toBe(false);
+    expect(result.current.locallyMuted).toEqual({ beto: true });
+    // Nada de lo que transmito cambia: ni micrófono ni conexión.
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledTimes(1);
+    expect(result.current.isMuted).toBe(false);
+    expect(room.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('CA2: revertir restaura su audio', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = audioTrack();
+    await act(async () => room.emit('trackSubscribed', beto.track, {}, lk.remote('beto')));
+
+    act(() => result.current.toggleLocalMute('beto'));
+    act(() => result.current.toggleLocalMute('beto'));
+
+    expect(beto.element.muted).toBe(false);
+    expect(result.current.locallyMuted).toEqual({});
+  });
+
+  it('si el silenciado publica audio nuevo (reconexión, sonido de pantalla), nace silenciado', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    await act(async () => room.emit('trackSubscribed', audioTrack().track, {}, lk.remote('beto')));
+    act(() => result.current.toggleLocalMute('beto'));
+
+    const later = audioTrack();
+    await act(async () => room.emit('trackSubscribed', later.track, {}, lk.remote('beto')));
+    expect(later.element.muted).toBe(true);
+  });
+
+  it('no se puede silenciar a uno mismo ni sin estar conectado', async () => {
+    const { result } = setup();
+    act(() => result.current.toggleLocalMute('beto'));
+    expect(result.current.locallyMuted).toEqual({});
+    await act(() => result.current.join(A));
+    act(() => result.current.toggleLocalMute('me'));
+    expect(result.current.locallyMuted).toEqual({});
+  });
+
+  it('al salir de la llamada se olvida: la próxima vez nadie está silenciado', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    act(() => result.current.toggleLocalMute('beto'));
+    await act(() => result.current.leave());
+    expect(result.current.locallyMuted).toEqual({});
+  });
+
+  it('también funciona dentro de una llamada privada', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    const room = lk.instances[0];
+    const beto = audioTrack();
+    await act(async () => room.emit('trackSubscribed', beto.track, {}, lk.remote('beto')));
+    act(() => result.current.toggleLocalMute('beto'));
+    expect(beto.element.muted).toBe(true);
   });
 });

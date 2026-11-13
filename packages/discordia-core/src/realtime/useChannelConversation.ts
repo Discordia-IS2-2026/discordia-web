@@ -16,6 +16,8 @@ const toMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Ocurrió un error inesperado.';
 
 export interface ChannelConversationOptions {
+  /** Load a bounded history window containing this search result. */
+  initialMessageId?: string;
   /** Optional UI feedback; a history 403 denies viewing, a send 403 only denies publishing. */
   onReadForbidden?: () => void;
   onSendForbidden?: (content: string) => void;
@@ -58,6 +60,7 @@ export function useChannelConversation(
 ): UseChannelConversationResult {
   const { user } = useAuth();
   const currentUserId = user?.id ?? null;
+  const initialMessageId = options.initialMessageId;
 
   const [state, dispatch] = useReducer(conversationReducer, initialConversationState);
   const stateRef = useRef(state);
@@ -90,7 +93,13 @@ export function useChannelConversation(
 
     dispatch({ type: 'load/start' });
     messagesApi
-      .getHistory(channelId, { limit: HISTORY_PAGE_SIZE, direction: 'before' }, controller.signal)
+      .getHistory(
+        channelId,
+        initialMessageId
+          ? { around: initialMessageId }
+          : { limit: HISTORY_PAGE_SIZE, direction: 'before' },
+        controller.signal,
+      )
       .then((page) => {
         if (cancelled) return;
         dispatch({ type: 'load/success', items: page.items, nextCursor: page.nextCursor });
@@ -105,7 +114,7 @@ export function useChannelConversation(
       controller.abort();
       if (activeChannelRef.current === channelId) activeChannelRef.current = undefined;
     };
-  }, [channelId, reportReadFailure]);
+  }, [channelId, initialMessageId, reportReadFailure]);
 
   const reload = useCallback(async () => {
     const targetChannel = activeChannelRef.current;
@@ -113,10 +122,12 @@ export function useChannelConversation(
 
     dispatch({ type: 'load/start' });
     try {
-      const page = await messagesApi.getHistory(targetChannel, {
-        limit: HISTORY_PAGE_SIZE,
-        direction: 'before',
-      });
+      const page = await messagesApi.getHistory(
+        targetChannel,
+        optionsRef.current.initialMessageId
+          ? { around: optionsRef.current.initialMessageId }
+          : { limit: HISTORY_PAGE_SIZE, direction: 'before' },
+      );
       if (activeChannelRef.current !== targetChannel) return;
       dispatch({ type: 'load/success', items: page.items, nextCursor: page.nextCursor });
     } catch (error) {

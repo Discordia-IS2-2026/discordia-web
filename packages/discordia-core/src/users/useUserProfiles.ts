@@ -18,6 +18,20 @@ export function clearUserProfilesCache(): void {
   requested.clear();
 }
 
+/**
+ * Actualiza un perfil que ya esta en cache (por ejemplo, al guardar el perfil
+ * propio) para que las listas de miembros reflejen el cambio sin recargar.
+ */
+export function updateCachedUserProfile(
+  id: string,
+  patch: Partial<PublicUser>,
+): void {
+  const current = profiles.get(id);
+  if (!current) return;
+  profiles.set(id, { ...current, ...patch });
+  notify();
+}
+
 function fetchMissing(ids: string[]): void {
   const missing = ids.filter((id) => !requested.has(id));
   if (missing.length === 0) return;

@@ -30,6 +30,48 @@ const socketMocks = vi.hoisted(() => {
   return { clients: [] as TestSocket[], io: vi.fn() };
 });
 vi.mock('socket.io-client', () => ({ io: socketMocks.io }));
+// El chat directo usa la voz para el boton "Llamar"; aca no se monta el VoiceProvider.
+const voiceMock = vi.hoisted(() => ({
+  value: {
+    activeCall: null as unknown,
+    status: 'idle',
+    startCall: vi.fn().mockResolvedValue(undefined),
+    // Lo que lee el panel de la llamada (DMCallPanel) cuando hay una llamada en este chat.
+    callParticipants: [] as unknown[],
+    liveMuted: {},
+    speaking: {},
+    locallyMuted: {},
+    error: null,
+    callNotice: null,
+    micError: null,
+    cameraError: null,
+    screenError: null,
+    canShareScreen: false,
+    isMuted: false,
+    isCameraOn: false,
+    isSharingScreen: false,
+    isRoomOpen: false,
+    leave: vi.fn().mockResolvedValue(undefined),
+    toggleMute: vi.fn(),
+    toggleCamera: vi.fn(),
+    toggleScreenShare: vi.fn(),
+    toggleLocalMute: vi.fn(),
+    openRoom: vi.fn(),
+    dismissError: vi.fn(),
+    dismissCallNotice: vi.fn(),
+  },
+}));
+vi.mock('../voice/useVoice', () => ({ useVoice: () => voiceMock.value }));
+// Avisos del chat: se espían para comprobar que el botón "Llamar" explica por qué no llama.
+const toastMock = vi.hoisted(() => ({
+  show: vi.fn(() => 0),
+  dismiss: vi.fn(),
+  dismissKey: vi.fn(),
+}));
+vi.mock('../state/ToastContext', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  useToast: () => toastMock,
+}));
 const socketEvent = (name: string, payload?: unknown) => {
   act(() => socketMocks.clients.at(-1)?.handlers.get(name)?.(payload));
 };
@@ -71,6 +113,14 @@ const auth: AuthContextValue = {
 };
 const json = (value: unknown, status = 200) =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+
+/** El composer se habilita cuando cargan el historial y el estado de bloqueo. */
+async function enabledComposer() {
+  const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+  await waitFor(() => expect(textbox).toBeEnabled());
+  return textbox;
+}
+
 let inbox: DirectConversation[];
 let messages: DirectMessage[];
 let requests: {
@@ -317,6 +367,8 @@ beforeEach(() => {
   );
 });
 afterEach(() => {
+  voiceMock.value.activeCall = null;
+  voiceMock.value.status = 'idle';
   removeStoredSession();
   clearUserProfilesCache();
   vi.restoreAllMocks();
@@ -324,6 +376,50 @@ afterEach(() => {
 });
 
 describe('first Web version of direct messages', () => {
+  it('Llamar inicia una llamada de voz con el otro usuario de la conversación (CA1)', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Primer mensaje privado');
+    await user.click(await screen.findByRole('button', { name: 'Llamar' }));
+    expect(voiceMock.value.startCall).toHaveBeenCalledWith(
+      CHAT,
+      expect.objectContaining({ id: B, name: 'Juan' }),
+    );
+  });
+
+  it('en un chat nuevo (sin conversación) Llamar avisa que hay que escribir primero y no llama', async () => {
+    inbox = [];
+    messages = [];
+    const user = userEvent.setup();
+    open(`/messages/new/${B}`);
+    await enabledComposer();
+    const button = screen.getByRole('button', { name: 'Llamar' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('title', 'Enviá un mensaje para poder llamar.');
+    await user.click(button);
+    expect(toastMock.show).toHaveBeenCalledWith('Enviá un mensaje para poder llamar.', {
+      key: 'dm-call',
+    });
+    expect(voiceMock.value.startCall).not.toHaveBeenCalled();
+  });
+
+  it('con una llamada en curso, Llamar queda deshabilitado', async () => {
+    voiceMock.value.activeCall = {
+      id: 'call-1',
+      conversationId: CHAT,
+      peer: { id: B, name: 'Juan', avatarUrl: null },
+      role: 'caller',
+      phase: 'active',
+    };
+    voiceMock.value.status = 'connected';
+    open();
+    await screen.findByText('Primer mensaje privado');
+    expect(await screen.findByRole('button', { name: 'Llamada en curso' })).toBeDisabled();
+    // La llamada se ve dentro del chat con la otra persona, no solo en la barra de servidores.
+    expect(screen.getByRole('region', { name: 'Llamada con la otra persona' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Colgar' })).toBeInTheDocument();
+  });
+
   it('logs out from the same icon button used in servers', async () => {
     const user = userEvent.setup();
     vi.mocked(auth.logout).mockClear();
@@ -379,7 +475,7 @@ describe('first Web version of direct messages', () => {
     async (blockedByMe) => {
       const user = userEvent.setup();
       open();
-      const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+      const textbox = await enabledComposer();
       await waitFor(() => expect(textbox).toBeEnabled());
       blockedSend = !blockedByMe;
       ownBlock = blockedByMe;
@@ -388,7 +484,7 @@ describe('first Web version of direct messages', () => {
         blockedByMe ? 'Bloqueaste a este usuario' : 'No se puede enviar el mensaje',
       );
       expect(notice).toBeVisible();
-      expect(notice.closest('[role="status"]')).not.toHaveClass('direct-error');
+      expect(notice.closest('[role="status"]')).not.toHaveAttribute('data-error');
       expect(screen.queryByText('No enviado')).not.toBeInTheDocument();
       expect(
         screen.queryByText('No podés enviar mensajes directos a este usuario.'),
@@ -408,7 +504,7 @@ describe('first Web version of direct messages', () => {
     failSend = true;
     const user = userEvent.setup();
     open();
-    const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+    const textbox = await enabledComposer();
     await user.type(textbox, 'Guardar mi borrador{Enter}');
     await screen.findByText('No enviado');
     blockedSend = true;
@@ -438,7 +534,7 @@ describe('first Web version of direct messages', () => {
     );
     const user = userEvent.setup();
     open();
-    const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+    const textbox = await enabledComposer();
     await user.type(textbox, 'Texto inicial{Enter}');
     await user.type(textbox, 'Texto nuevo');
     blockedSend = true;
@@ -517,7 +613,7 @@ describe('first Web version of direct messages', () => {
     const user = userEvent.setup();
     open();
     expect(await screen.findByText('Primer mensaje privado')).toBeVisible();
-    const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+    const textbox = await enabledComposer();
     await user.type(textbox, 'Hola Juan{Enter}');
     expect(await screen.findByText('Hola Juan')).toBeVisible();
     const sent = requests.find((item) => item.method === 'POST');
@@ -534,7 +630,7 @@ describe('first Web version of direct messages', () => {
     messages = [];
     const user = userEvent.setup();
     open(`/messages/new/${B}`);
-    const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+    const textbox = await enabledComposer();
     expect(requests.filter((item) => item.method === 'POST')).toHaveLength(0);
     await user.type(textbox, 'Primera conversación{Enter}');
     await waitFor(() =>
@@ -554,7 +650,7 @@ describe('first Web version of direct messages', () => {
     failSend = true;
     const user = userEvent.setup();
     open();
-    const textbox = await screen.findByRole('textbox', { name: 'Mensaje para Juan' });
+    const textbox = await enabledComposer();
     await user.type(textbox, 'Reintentar esto{Enter}');
     expect(await screen.findByText('No enviado')).toBeVisible();
     expect(screen.getByText('No se pudo enviar el mensaje')).toBeVisible();
@@ -565,7 +661,6 @@ describe('first Web version of direct messages', () => {
     expect(posts[0]!.body).toEqual(posts[1]!.body);
   });
   it('edits and soft-deletes own messages through private endpoints', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     const user = userEvent.setup();
     open();
     await screen.findByText('Primer mensaje privado');
@@ -578,6 +673,8 @@ describe('first Web version of direct messages', () => {
     expect(await screen.findByText('Texto corregido')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Acciones del mensaje' }));
     await user.click(screen.getByRole('menuitem', { name: 'Eliminar' }));
+    const confirmation = screen.getByRole('dialog', { name: '¿Eliminar este mensaje?' });
+    await user.click(within(confirmation).getByRole('button', { name: 'Eliminar' }));
     expect(await screen.findByText('Este mensaje fue eliminado.')).toBeVisible();
     expect(
       requests
@@ -723,11 +820,13 @@ describe('first Web version of direct messages', () => {
     expect(
       screen.queryByRole('region', { name: 'Personas de tus servidores' }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
+    // El buscador del prototipo solo filtra las conversaciones existentes.
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Enviar mensaje a|Nuevo mensaje/ }),
-    ).not.toBeInTheDocument();
+    await userEvent
+      .setup()
+      .type(screen.getByRole('searchbox', { name: 'Buscar conversación' }), 'zzz');
+    expect(within(inbox).queryAllByRole('link')).toHaveLength(0);
+    expect(screen.getByText('Ninguna conversación coincide.')).toBeVisible();
     expect(requests.some((request) => request.path.endsWith('/members'))).toBe(false);
   });
   it('explains the server context-menu entry when there are no conversations', async () => {
@@ -809,18 +908,18 @@ describe('unread direct messages', () => {
     open('/messages', unread({ directUnreadCount: (id) => (id === CHAT ? 2 : 0) }));
 
     const link = await screen.findByRole('link', { name: /Juan/ });
-    expect(link).toHaveClass('unread');
+    expect(link).toHaveAttribute('data-unread');
     const badge = within(link).getByRole('img', { name: '2 mensajes sin leer' });
     expect(badge).toHaveTextContent('2');
-    expect(badge).toHaveClass('mention-count-badge', 'direct-unread-badge');
+    expect(badge).toHaveAttribute('data-mention-badge');
   });
 
   it('never shows the open conversation as unread', async () => {
     open(`/messages/${CHAT}`, unread({ directUnreadCount: () => 2 }));
 
     const link = await screen.findByRole('link', { name: /Juan/ });
-    expect(link).toHaveClass('selected');
-    expect(link).not.toHaveClass('unread');
+    expect(link).toHaveAttribute('aria-current', 'page');
+    expect(link).not.toHaveAttribute('data-unread');
     expect(within(link).queryByRole('img', { name: /sin leer/ })).toBeNull();
   });
 

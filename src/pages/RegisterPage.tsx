@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import type { FormEvent } from 'react';
 
+import { GoogleSignInButton } from '../auth/GoogleSignInButton';
+import { useGoogleLogin } from '../auth/useGoogleLogin';
 import { PageShell } from '../components/PageShell';
 import { PasswordRequirements } from '../components/PasswordRequirements';
 import { authApi } from '@discordia/core';
@@ -17,6 +19,7 @@ export function RegisterPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { isAuthenticated, login } = useAuth();
   const navigate = useNavigate();
+  const google = useGoogleLogin();
 
   if (isAuthenticated) {
     return <Navigate to="/app" replace />;
@@ -112,6 +115,18 @@ export function RegisterPage() {
           {isSubmitting ? 'Creando cuenta...' : 'Continuar'}
         </button>
       </form>
+
+      <div className="auth-divider">o</div>
+      <GoogleSignInButton
+        disabled={google.isSubmitting}
+        onCredential={google.handleCredential}
+        onUnavailable={google.handleUnavailable}
+      />
+      {google.error && (
+        <span className="form-error" role="alert">
+          {google.error}
+        </span>
+      )}
 
       <p className="field-help">
         ¿Ya tienes una cuenta? <Link to="/login">Iniciar sesión</Link>

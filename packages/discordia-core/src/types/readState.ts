@@ -53,6 +53,12 @@ export interface MentionReceivedEvent {
   authorId: string;
   /** createdAt del mensaje (ISO 8601). */
   createdAt: string;
+  /**
+   * Si se muestra como aviso destacado (toast). `false` en canales o servidores
+   * silenciados, con nivel `none` o sin acceso; el contador de menciones cuenta
+   * igual. Un backend viejo no lo manda: se trata como `true`.
+   */
+  notify?: boolean;
 }
 
 /** Lo que el estado de no leídos guarda por canal. */

@@ -10,7 +10,7 @@ import {
 import { hierarchyContext, deferred } from '../../test/roleFixtures';
 import { TestPointerEvent } from '../../test/pointerEvents';
 import { ServerRolesSettings } from './ServerRolesSettings';
-import { ServerSettingsModal } from '../ServerSettingsModal';
+import { AdminPanelHarness } from '../../test/AdminPanelHarness';
 
 let context = hierarchyContext();
 beforeEach(() => {
@@ -397,24 +397,23 @@ it('blocks duplicate saves, movements and close while saving; warns on unsaved o
   };
   const close = vi.fn();
   render(
-    <ServerSettingsModal
+    <AdminPanelHarness
       server={{ id: 'server-a', name: 'Server', ownerId: 'owner', iconUrl: null }}
       isOwner
       onClose={close}
-      onOpenOwnershipTransfers={vi.fn()}
-      initialSection="roles"
+      tab="roles"
     />,
   );
   await ready();
   const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: 'Subir Bajo' }));
   vi.mocked(window.confirm).mockReturnValue(false);
-  await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+  await user.click(screen.getByRole('button', { name: 'Cerrar administración' }));
   expect(close).not.toHaveBeenCalled();
   await user.dblClick(screen.getByRole('button', { name: 'Guardar orden' }));
   await waitFor(() => expect(serversApi.reorderRoles).toHaveBeenCalledTimes(1));
   expect(screen.getByRole('button', { name: 'Subir Bajo' })).toBeDisabled();
-  await user.click(screen.getByRole('button', { name: 'Cerrar' }));
+  await user.click(screen.getByRole('button', { name: 'Cerrar administración' }));
   expect(close).not.toHaveBeenCalled();
   context.roles = ['Superior', 'Alto', 'Protegido', 'Bajo', 'Medio'].map((id, index) => ({
     ...context.roles.find((role) => role.id === id)!,

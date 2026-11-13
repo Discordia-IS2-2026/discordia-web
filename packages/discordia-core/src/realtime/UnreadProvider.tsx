@@ -6,6 +6,11 @@ import { getStoredSession } from '../auth/authStorage';
 import { AuthContext } from '../auth/AuthContext';
 import { MembershipEventsContext } from './MembershipEventsContext';
 import { MentionEventsContext } from './MentionEventsContext';
+import { NotificationEventsContext } from './NotificationEventsContext';
+import type {
+  NotificationEventListeners,
+  NotificationEventsContextValue,
+} from './NotificationEventsContext';
 import type { MentionEventsContextValue, MentionListener } from './MentionEventsContext';
 import type {
   MembershipEventListeners,
@@ -37,6 +42,7 @@ import type {
   ServerDeletedEvent,
   ServerReactivatedEvent,
   ServerSuspendedEvent,
+  ServerUpdatedEvent,
 } from '../types/membershipEvents';
 import type {
   ChannelActivityEvent,
@@ -45,6 +51,11 @@ import type {
   MentionReceivedEvent,
   ReadStateUpdatedEvent,
 } from '../types/readState';
+import type { ReportCreatedEvent, ReportResolvedEvent } from '../types/report';
+import type {
+  ChannelNotificationEvent,
+  NotificationSettingsUpdatedEvent,
+} from '../types/notificationSettings';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
 const REJECTED_RETRY_MS = 5_000;
@@ -83,6 +94,22 @@ const hasServerId = (event: unknown): event is { serverId: string } =>
   event !== null &&
   typeof (event as { serverId?: unknown }).serverId === 'string';
 
+const isNullableString = (value: unknown): boolean => value === null || typeof value === 'string';
+
+const isServerUpdated = (event: unknown): event is ServerUpdatedEvent =>
+  hasStrings(event, ['serverId', 'name', 'updatedAt']) &&
+  !Number.isNaN(Date.parse((event as { updatedAt: string }).updatedAt)) &&
+  isNullableString((event as { iconUrl?: unknown }).iconUrl) &&
+  isNullableString((event as { bannerUrl?: unknown }).bannerUrl);
+
+const isReportCreated = (event: unknown): event is ReportCreatedEvent =>
+  hasStrings(event, ['serverId', 'reportId', 'createdAt']) &&
+  ['MESSAGE', 'USER'].includes((event as { targetType?: unknown }).targetType as string);
+
+const isReportResolved = (event: unknown): event is ReportResolvedEvent =>
+  hasStrings(event, ['serverId', 'reportId', 'resolvedBy', 'resolvedAt']) &&
+  ['RESOLVED', 'DISMISSED'].includes((event as { status?: unknown }).status as string);
+
 export interface UnreadProviderProps extends PropsWithChildren {
   /** Inyectables para tests (o para otra plataforma). */
   api?: Pick<typeof readStatesApi, 'list' | 'ack' | 'ackAll' | 'ackDirect'>;
@@ -98,8 +125,12 @@ export interface UnreadProviderProps extends PropsWithChildren {
  *
  * El mismo socket trae los cambios de membresía (membership.revoked,
  * member.added y member.removed), de suspensión del servidor (server.suspended
- * y server.reactivated) y los avisos de mención (mention.received): se reparten
- * a quien los escuche con useMembershipEvents y useMentionNotifications.
+ * y server.reactivated), las ediciones del servidor (server.updated) y los avisos
+ * de mención (mention.received): se reparten
+ * a quien los escuche con useMembershipEvents y useMentionNotifications. También
+ * las preferencias de notificación (notification_settings.updated, más cada
+ * reconexión) y los avisos de nivel `all` (channel.notification), para
+ * NotificationSettingsProvider y useChannelNotifications.
  */
 export function UnreadProvider({
   children,
@@ -131,6 +162,7 @@ export function UnreadProvider({
   const fetchRef = useRef<AbortController | null>(null);
   const membershipListenersRef = useRef(new Set<MembershipEventListeners>());
   const mentionListenersRef = useRef(new Set<MentionListener>());
+  const notificationListenersRef = useRef(new Set<NotificationEventListeners>());
   /** Último lastMessageId acked por canal: no repetir el mismo ack. */
   const ackedRef = useRef(new Map<string, string>());
   /** Último lastMessageId acked por conversación de DM: no repetir el mismo ack. */
@@ -172,7 +204,25 @@ export function UnreadProvider({
     let socket: NotificationsSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-    const onConnect = () => refresh();
+    const notifyNotification = (notify: (listeners: NotificationEventListeners) => void) => {
+      for (const listeners of notificationListenersRef.current) {
+        try {
+          notify(listeners);
+        } catch (error) {
+          logError('notification event listener failed', error);
+        }
+      }
+    };
+    const onConnect = () => {
+      refresh();
+      notifyNotification((listeners) => listeners.onConnect?.());
+    };
+    const onSettingsUpdated = (event: NotificationSettingsUpdatedEvent) =>
+      notifyNotification((listeners) => listeners.onSettingsUpdated?.(event));
+    const onPlatformStatusUpdated = () =>
+      notifyNotification((listeners) => listeners.onPlatformStatusUpdated?.());
+    const onChannelNotification = (event: ChannelNotificationEvent) =>
+      notifyNotification((listeners) => listeners.onChannelNotification?.(event));
     const activityContext = () => ({
       currentUserId: userIdRef.current,
       activeChannelId: activeChannelRef.current,
@@ -253,6 +303,20 @@ export function UnreadProvider({
       refresh();
       notifyMembership((listeners) => listeners.onServerDeleted?.(event));
     };
+    const onServerUpdated = (event: unknown) => {
+      // No toca los no leídos: solo nombre, ícono y banner de la lista de servidores.
+      if (!isServerUpdated(event)) return;
+      notifyMembership((listeners) => listeners.onServerUpdated?.(event));
+    };
+    // Solo les llegan a los moderadores (room user:{id}); no tocan los no leídos.
+    const onReportCreated = (event: unknown) => {
+      if (!isReportCreated(event)) return;
+      notifyMembership((listeners) => listeners.onReportCreated?.(event));
+    };
+    const onReportResolved = (event: unknown) => {
+      if (!isReportResolved(event)) return;
+      notifyMembership((listeners) => listeners.onReportResolved?.(event));
+    };
     const onConnectError = (error: Error) => {
       logError('notifications socket connection failed', error);
       // Rechazo del servidor (token vencido, membresías no disponibles): Socket.IO
@@ -278,6 +342,12 @@ export function UnreadProvider({
       socket.off('server.suspended', onServerSuspended);
       socket.off('server.reactivated', onServerReactivated);
       socket.off('server.deleted', onServerDeleted);
+      socket.off('server.updated', onServerUpdated);
+      socket.off('report.created', onReportCreated);
+      socket.off('report.resolved', onReportResolved);
+      socket.off('notification_settings.updated', onSettingsUpdated);
+      socket.off('platform.status.updated', onPlatformStatusUpdated);
+      socket.off('channel.notification', onChannelNotification);
       socket.disconnect();
       socket = null;
     };
@@ -303,6 +373,12 @@ export function UnreadProvider({
       socket.on('server.suspended', onServerSuspended);
       socket.on('server.reactivated', onServerReactivated);
       socket.on('server.deleted', onServerDeleted);
+      socket.on('server.updated', onServerUpdated);
+      socket.on('report.created', onReportCreated);
+      socket.on('report.resolved', onReportResolved);
+      socket.on('notification_settings.updated', onSettingsUpdated);
+      socket.on('platform.status.updated', onPlatformStatusUpdated);
+      socket.on('channel.notification', onChannelNotification);
     }
 
     refresh();
@@ -448,10 +524,24 @@ export function UnreadProvider({
     [],
   );
 
+  const notificationEvents = useMemo<NotificationEventsContextValue>(
+    () => ({
+      subscribe: (listeners) => {
+        notificationListenersRef.current.add(listeners);
+        return () => {
+          notificationListenersRef.current.delete(listeners);
+        };
+      },
+    }),
+    [],
+  );
+
   return (
     <MembershipEventsContext.Provider value={membershipEvents}>
       <MentionEventsContext.Provider value={mentionEvents}>
-        <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>
+        <NotificationEventsContext.Provider value={notificationEvents}>
+          <UnreadContext.Provider value={value}>{children}</UnreadContext.Provider>
+        </NotificationEventsContext.Provider>
       </MentionEventsContext.Provider>
     </MembershipEventsContext.Provider>
   );

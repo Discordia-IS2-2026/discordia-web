@@ -1,0 +1,287 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import type { ReactNode } from 'react';
+
+import { extractMentionedUserIds, useUserProfiles } from '@discordia/core';
+import type { ConversationView, Message } from '@discordia/core';
+
+import { Avatar } from '../../ui/Avatar';
+import { Button } from '../../ui/Button';
+import { cx } from '../../ui/cx';
+import { Spinner } from '../../ui/Spinner';
+import { MessageContent } from './MessageContent';
+import { MessageItem } from './MessageItem';
+
+interface MessageListProps {
+  conversation: ConversationView;
+  currentUserId: string | null;
+  focusMessageId?: string;
+  roleNames?: Record<string, string>;
+  emptyDescription?: string;
+  disableRetries?: boolean;
+  /** Solo canales de servidor (no MDs): habilita "Reportar mensaje". */
+  onReport?: (message: Message) => void;
+  variant?: 'channel' | 'bubble';
+  /** Encabezado del comienzo de la conversación (se ve al llegar al principio). */
+  welcome?: ReactNode;
+}
+
+/**
+ * Historial con scroll anclado: se queda abajo si estabas abajo, carga los
+ * anteriores al llegar arriba sin saltar, y solo anima lo que llega en vivo.
+ */
+export function MessageList({
+  conversation,
+  currentUserId,
+  focusMessageId,
+  roleNames = {},
+  emptyDescription = 'Sé el primero en escribir en este canal.',
+  disableRetries = false,
+  onReport,
+  variant = 'channel',
+  welcome,
+}: MessageListProps) {
+  const {
+    messages,
+    pending,
+    isLoading,
+    error,
+    isLoadingOlder,
+    olderError,
+    hasMore,
+    reactionDetails,
+    loadOlder,
+    reload,
+    retry,
+    edit,
+    remove,
+    toggleReaction,
+    loadReactions,
+  } = conversation;
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const lastRenderedIdRef = useRef<string | null>(null);
+  const isAtBottomRef = useRef(true);
+  const anchorRef = useRef<{ height: number; top: number } | null>(null);
+  const focusedRef = useRef<string | null>(null);
+  // Los mensajes del historial inicial no se animan; los que llegan después sí.
+  const initialIds = useRef<Set<string> | null>(null);
+  if (!isLoading && initialIds.current === null)
+    initialIds.current = new Set(messages.map((message) => message.messageId));
+
+  const loadOlderAnchored = () => {
+    const element = containerRef.current;
+    if (element) anchorRef.current = { height: element.scrollHeight, top: element.scrollTop };
+    void loadOlder();
+  };
+
+  const handleScroll = () => {
+    const element = containerRef.current;
+    if (!element) return;
+    isAtBottomRef.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+    if (element.scrollTop < 60 && hasMore && !isLoadingOlder) loadOlderAnchored();
+  };
+
+  useLayoutEffect(() => {
+    const element = containerRef.current;
+    if (!element) return;
+    const anchor = anchorRef.current;
+    if (anchor) {
+      element.scrollTop = anchor.top + (element.scrollHeight - anchor.height);
+      anchorRef.current = null;
+    } else {
+      const newestId = messages.length > 0 ? messages[messages.length - 1].messageId : null;
+      const isFirstRender = lastRenderedIdRef.current === null && newestId !== null;
+      if (isFirstRender || isAtBottomRef.current) element.scrollTop = element.scrollHeight;
+    }
+    lastRenderedIdRef.current =
+      messages.length > 0 ? messages[messages.length - 1].messageId : null;
+  }, [messages, pending.length]);
+
+  useLayoutEffect(() => {
+    if (!isLoadingOlder) anchorRef.current = null;
+  }, [isLoadingOlder]);
+
+  useLayoutEffect(() => {
+    if (!focusMessageId || isLoading || focusedRef.current === focusMessageId) return;
+    const row = Array.from(containerRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])
+      .find((element) => element.dataset.messageId === focusMessageId);
+    if (!row) return;
+    row.scrollIntoView?.({ block: 'center' });
+    focusedRef.current = focusMessageId;
+    isAtBottomRef.current = false;
+  }, [focusMessageId, isLoading, messages]);
+
+  const userIds = useMemo(() => {
+    const ids = messages.map((message) => message.authorId).filter(Boolean);
+    for (const message of messages) for (const userId of message.mentions ?? []) ids.push(userId);
+    for (const item of pending) ids.push(...extractMentionedUserIds(item.content));
+    if (currentUserId) ids.push(currentUserId);
+    return ids;
+  }, [messages, pending, currentUserId]);
+  const profiles = useUserProfiles(userIds);
+
+  if (isLoading) {
+    return (
+      <div
+        className="flex flex-1 items-center justify-center gap-2 text-sm text-fg-subtle"
+        ref={containerRef}
+      >
+        <Spinner /> Cargando mensajes…
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-1 items-center justify-center p-6">
+        <div className="grid justify-items-center gap-2 text-center" role="alert">
+          <p className="font-semibold">No se pudieron cargar los mensajes.</p>
+          <span className="text-sm text-fg-subtle">{error}</span>
+          <Button onClick={() => void reload().catch(() => {})} size="sm" variant="secondary">
+            Reintentar
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const isEmpty = messages.length === 0 && pending.length === 0;
+  const bubble = variant === 'bubble';
+
+  return (
+    <div
+      aria-live="polite"
+      aria-relevant="additions"
+      className={cx(
+        'min-h-0 flex-1 overflow-y-auto px-4 md:px-8',
+        bubble ? 'py-6' : 'py-3',
+      )}
+      onScroll={handleScroll}
+      ref={containerRef}
+      role="log"
+    >
+      <div className={cx('mx-auto', bubble ? 'max-w-[760px]' : 'max-w-[880px]')}>
+        {hasMore ? (
+          <div className={cx('flex flex-col items-center gap-1', bubble ? 'mb-4' : 'mb-2')}>
+            <Button
+              loading={isLoadingOlder}
+              onClick={loadOlderAnchored}
+              size="sm"
+              variant="secondary"
+            >
+              {isLoadingOlder ? 'Cargando…' : 'Cargar mensajes anteriores'}
+            </Button>
+            {olderError && <span className="text-xs text-danger-300">{olderError}</span>}
+          </div>
+        ) : (
+          welcome
+        )}
+
+        {isEmpty ? (
+          <div className="py-10 text-center">
+            <p className="text-sm font-semibold">Todavía no hay mensajes.</p>
+            <span className="mt-1 block text-xs text-fg-subtle">{emptyDescription}</span>
+          </div>
+        ) : (
+          <div className="space-y-1">
+            {messages.map((message) => (
+              <MessageItem
+                author={profiles[message.authorId]}
+                currentUserId={currentUserId}
+                focused={message.messageId === focusMessageId}
+                isNew={!initialIds.current?.has(message.messageId)}
+                key={message.messageId}
+                mentionedUsers={profiles}
+                message={message}
+                onEdit={edit}
+                onLoadReactions={loadReactions}
+                onRemove={remove}
+                onReport={onReport}
+                onToggleReaction={toggleReaction}
+                reactionDetail={reactionDetails[message.messageId] ?? {}}
+                roleNames={roleNames}
+                variant={variant}
+              />
+            ))}
+
+            {pending.map((item) => {
+              const failed = item.status === 'failed';
+              const mentions = extractMentionedUserIds(item.content);
+              const mentioned = Boolean(
+                currentUserId && mentions.includes(currentUserId.toLowerCase()),
+              );
+              const content = (
+                <MessageContent
+                  className={cx('text-[14px] leading-5', !bubble && 'mt-1 text-fg-secondary')}
+                  content={item.content}
+                  currentUserId={currentUserId}
+                  mentions={mentions}
+                  roleNames={roleNames}
+                  users={profiles}
+                />
+              );
+              const status = (
+                <span className={cx('text-[10px]', failed ? 'text-danger-300' : 'text-fg-faint')}>
+                  {failed ? 'No enviado' : 'Enviando…'}
+                </span>
+              );
+              const failure = failed && (
+                <p className="mt-1 text-xs text-danger-300">
+                  {item.error ?? 'No se pudo enviar.'}{' '}
+                  <button
+                    className="font-semibold underline disabled:opacity-50"
+                    disabled={disableRetries}
+                    onClick={() => void retry(item.clientMsgId)}
+                    type="button"
+                  >
+                    Reintentar
+                  </button>
+                </p>
+              );
+              return (
+                <article
+                  className={cx(
+                    'animate-message-in',
+                    failed ? 'opacity-100' : 'opacity-70',
+                    bubble
+                      ? 'flex justify-end px-1 py-1'
+                      : '-mx-3 flex items-start gap-3 px-3 py-1.5',
+                  )}
+                  data-mentioned={mentioned || undefined}
+                  data-message-row=""
+                  data-pending={item.status}
+                  key={item.clientMsgId}
+                >
+                  {bubble ? (
+                    <div className="max-w-[78%] rounded-2xl rounded-br-md bg-primary-500 px-4 py-3">
+                      {content}
+                      <p className="mt-1 text-right">{status}</p>
+                      {failure}
+                    </div>
+                  ) : (
+                    <>
+                      <Avatar
+                        className="rounded-avatar-lg"
+                        id={currentUserId ?? 'me'}
+                        name={currentUserId ? (profiles[currentUserId]?.name ?? '·') : '·'}
+                        src={currentUserId ? profiles[currentUserId]?.avatar_url : null}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline gap-2">
+                          <span className="text-sm font-bold">Tú</span>
+                          {status}
+                        </div>
+                        {content}
+                        {failure}
+                      </div>
+                    </>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -33,6 +33,7 @@ export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './m
 // Tipos compartidos.
 export * from './types/api';
 export * from './types/auth';
+export * from './types/call';
 export * from './types/invite';
 export * from './types/media';
 export * from './types/message';
@@ -40,11 +41,18 @@ export * from './types/ownershipTransfer';
 export * from './types/profile';
 export * from './types/membershipEvents';
 export * from './types/readState';
+export * from './types/report';
+export * from './types/notificationSettings';
 export * from './types/push';
 export * from './types/server';
+export * from './types/serverActivity';
+export { serverActivityCsv, serverActivityCsvFilename } from './metrics/serverActivityCsv';
+export * from './types/memberGrowth';
 export * from './types/user';
 export * from './types/direct';
 export * from './types/voice';
+export * from './types/presence';
+export * from './types/platformStatus';
 
 // Sesión persistida de auth.
 export {
@@ -59,13 +67,41 @@ export {
 export { AuthContext } from './auth/AuthContext';
 export { AuthProvider } from './auth/AuthProvider';
 export { useAuth } from './auth/useAuth';
+export { useTwoFactorLogin } from './auth/useTwoFactorLogin';
+export {
+  classifyTwoFactorLoginError,
+  looksLikeRecoveryCode,
+} from './auth/twoFactorErrors';
+export type { TwoFactorLoginError } from './auth/twoFactorErrors';
+export {
+  GOOGLE_LOGIN_FAILED_MESSAGE,
+  GOOGLE_UNAVAILABLE_MESSAGE,
+  googleAuthErrorMessage,
+  isIdentityProviderUnavailable,
+} from './auth/googleAuth';
+export { useUsernameAvailability } from './auth/useUsernameAvailability';
+export type { UsernameAvailabilityState } from './auth/useUsernameAvailability';
 
 // Cliente HTTP + APIs.
 export { apiClient, ApiError, setUnauthorizedHandler } from './api/client';
-export { authApi } from './api/auth';
+export { authApi, isMfaChallenge, MfaRequiredError, MFA_REQUIRED_MESSAGE } from './api/auth';
+export { twoFactorApi } from './api/twoFactor';
 export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
-export { clearUserProfilesCache, useUserProfiles } from './users/useUserProfiles';
+export {
+  clearUserProfilesCache,
+  updateCachedUserProfile,
+  useUserProfiles,
+} from './users/useUserProfiles';
+export {
+  formatCustomStatus,
+  hasCustomStatus,
+} from './users/customStatus';
+export type { CustomStatusLike } from './users/customStatus';
+export { usePublicProfile } from './users/usePublicProfile';
+export type { UsePublicProfileResult } from './users/usePublicProfile';
+export { useCommonServers } from './servers/useCommonServers';
+export type { UseCommonServersResult } from './servers/useCommonServers';
 export {
   DEFAULT_NOTIFICATIONS_SOCKET_PATH,
   getNotificationsSocketPath,
@@ -98,13 +134,21 @@ export { readStatesApi } from './api/readStates';
 export { useNotificationHistory } from './notifications/useNotificationHistory';
 export type { NotificationHistoryState } from './notifications/useNotificationHistory';
 export { pushApi } from './api/push';
-export { mediaApi } from './api/media';
-export type { RemoteFileInput } from './api/media';
+export { notificationSettingsApi } from './api/notificationSettings';
+export {
+  MEDIA_IMAGE_RULES,
+  MediaUploadRejectedError,
+  mediaApi,
+  mediaUploadProblem,
+} from './api/media';
+export type { ImagePurpose, RemoteFileInput } from './api/media';
 export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';
 export { voiceApi } from './api/voice';
+export { callsApi } from './api/calls';
 export { getUserErrorMessage, isServerSuspendedError } from './api/userError';
+export { getPlatformStatus } from './api/platformStatus';
 
 // Mensajería en tiempo real (REST + Socket.IO).
 export { useChannelConversation } from './realtime/useChannelConversation';
@@ -126,6 +170,27 @@ export type {
   UseMentionNotificationsResult,
 } from './realtime/useMentionNotifications';
 export { MentionEventsContext } from './realtime/MentionEventsContext';
+export { useChannelNotifications } from './realtime/useChannelNotifications';
+export type {
+  ChannelNotification,
+  UseChannelNotificationsResult,
+} from './realtime/useChannelNotifications';
+export { NotificationEventsContext } from './realtime/NotificationEventsContext';
+export type {
+  NotificationEventListeners,
+  NotificationEventsContextValue,
+} from './realtime/NotificationEventsContext';
+
+// Preferencias de notificación por canal y servidor (#64/#65).
+export { NotificationSettingsProvider } from './notificationSettings/NotificationSettingsProvider';
+export type { NotificationSettingsProviderProps } from './notificationSettings/NotificationSettingsProvider';
+export { NotificationSettingsContext } from './notificationSettings/NotificationSettingsContext';
+export type { NotificationSettingsContextValue } from './notificationSettings/NotificationSettingsContext';
+export { useNotificationSettings } from './notificationSettings/useNotificationSettings';
+export {
+  DEFAULT_NOTIFICATION_LEVEL,
+  resolveNotificationLevel,
+} from './notificationSettings/resolveNotificationLevel';
 export type { MentionEventsContextValue, MentionListener } from './realtime/MentionEventsContext';
 export {
   conversationReducer,
@@ -142,8 +207,22 @@ export type {
 // plataforma (livekit-client en web, @livekit/react-native en mobile) y vive en cada app.
 export { useVoicePresence, VOICE_SOCKET_PATH } from './realtime/useVoicePresence';
 export type { UseVoicePresenceResult } from './realtime/useVoicePresence';
+export { useCallSignals } from './realtime/useCallSignals';
 export { voicePresenceReducer, initialVoicePresence } from './realtime/voicePresenceReducer';
 export type { VoicePresenceAction, VoicePresenceState } from './realtime/voicePresenceReducer';
+
+// Presencia en tiempo real (CA1: en línea / desconectado). Un PresenceProvider por sesión
+// en la raíz de la app; cada componente usa useUserPresence(ids) para mirar a otros.
+export { PresenceProvider, PRESENCE_SOCKET_PATH } from './realtime/PresenceProvider';
+export type { PresenceProviderProps } from './realtime/PresenceProvider';
+export { PresenceContext } from './realtime/PresenceContext';
+export type { PresenceContextValue } from './realtime/PresenceContext';
+export { useUserPresence } from './realtime/useUserPresence';
+export type { UseUserPresenceResult } from './realtime/useUserPresence';
+export { usePresenceControls } from './realtime/usePresenceControls';
+export type { UsePresenceControlsResult } from './realtime/usePresenceControls';
+export { userPresenceReducer, initialUserPresence } from './realtime/presenceReducer';
+export type { UserPresenceAction, UserPresenceState } from './realtime/presenceReducer';
 
 // No leídos (discordia-notifications: REST + Socket.IO).
 export { UnreadProvider } from './realtime/UnreadProvider';
@@ -152,6 +231,16 @@ export { UnreadContext } from './realtime/UnreadContext';
 export type { UnreadContextValue } from './realtime/UnreadContext';
 export { useUnread } from './realtime/useUnread';
 export { useMembershipEvents } from './realtime/useMembershipEvents';
+export { applyServerUpdate, serverUpdateFrom, useServerUpdates } from './servers/serverUpdates';
+export {
+  getReportErrorMessage,
+  getReviewErrorMessage,
+  isReportAlreadyPending,
+  useReportNotifications,
+  useServerReports,
+} from './servers/reports';
+export type { ReportNotification, ServerReportsState } from './servers/reports';
+export { MembershipEventsContext } from './realtime/MembershipEventsContext';
 export type {
   MembershipEventListeners,
   MembershipEventsContextValue,
@@ -206,3 +295,4 @@ export type {
   ChannelPermissionChange,
   BatchChannelPermissionsInput,
 } from './types/server';
+export { usePlatformStatusUpdates } from './realtime/usePlatformStatusUpdates';

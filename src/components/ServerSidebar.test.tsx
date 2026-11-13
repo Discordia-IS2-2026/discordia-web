@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { Category, Channel } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
-import { ServerSidebar } from './ServerSidebar';
+import { ChannelSidebar as ServerSidebar } from '../features/layout/sidebar/ChannelSidebar';
 
 const voiceActions = vi.hoisted(() => ({ join: vi.fn() }));
 vi.mock('@discordia/core', async (importOriginal) => ({
@@ -11,7 +11,6 @@ vi.mock('@discordia/core', async (importOriginal) => ({
   useAuth: () => ({ logout: vi.fn() }),
   useVoicePresence: () => ({ presence: {}, isConnected: false }),
 }));
-vi.mock('./UserProfileMenu', () => ({ UserProfileMenu: () => null }));
 // La voz (VoiceProvider / presencia por socket) se prueba en sus propios tests.
 vi.mock('../voice/useVoice', () => ({
   useVoice: () => ({
@@ -74,12 +73,12 @@ describe('sidebar reordering', () => {
   it('places a later channel before the target within its category', async () => {
     const { onMoveChannel, dataTransfer } = setup();
     fireEvent.dragStart(screen.getByRole('link', { name: 'Channel 2' }), { dataTransfer });
-    const row = screen.getByRole('link', { name: 'Channel 0' }).closest('.channel-row')!;
+    const row = screen.getByRole('link', { name: 'Channel 0' }).closest('[data-channel-row]')!;
     vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 40 } as DOMRect);
     const hover = createEvent.dragOver(row, { dataTransfer });
     Object.defineProperty(hover, 'clientY', { value: 105 });
     fireEvent(row, hover);
-    expect(row).toHaveClass('reorder-drop-before');
+    expect(row).toHaveAttribute('data-drop', 'before');
     expect(screen.getByRole('status')).toHaveTextContent('Antes de #Channel 0');
     const drop = createEvent.drop(row, { dataTransfer });
     Object.defineProperty(drop, 'clientY', { value: 105 });
@@ -88,13 +87,13 @@ describe('sidebar reordering', () => {
       expect(onMoveChannel).toHaveBeenCalledWith(channels[2], categories[0]!.id, 0),
     );
     expect(onMoveChannel).toHaveBeenCalledTimes(1);
-    expect(row).not.toHaveClass('reorder-drop-before');
+    expect(row).not.toHaveAttribute('data-drop', 'before');
   });
 
   it('adjusts the insertion position when moving an earlier channel after a later one', async () => {
     const { onMoveChannel, dataTransfer } = setup();
     fireEvent.dragStart(screen.getByRole('link', { name: 'Channel 0' }), { dataTransfer });
-    const row = screen.getByRole('link', { name: 'Channel 2' }).closest('.channel-row')!;
+    const row = screen.getByRole('link', { name: 'Channel 2' }).closest('[data-channel-row]')!;
     vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({ top: 100, height: 40 } as DOMRect);
     const drop = createEvent.drop(row, { dataTransfer });
     Object.defineProperty(drop, 'clientY', { value: 135 });
@@ -197,7 +196,13 @@ describe('channel settings menu', () => {
       item.focus();
       fireEvent.contextMenu(item, { clientX: 100, clientY: 100 });
       expect(voiceActions.join).not.toHaveBeenCalled();
-      expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+      // Editar canal y Editar permisos; los de texto suman Notificaciones (y "Silenciar
+      // canal", checkbox). Los de voz no notifican: sin esas opciones.
+      const isVoice = name === 'Sala de voz';
+      expect(screen.getAllByRole('menuitem')).toHaveLength(isVoice ? 2 : 3);
+      expect(Boolean(screen.queryByRole('menuitemcheckbox', { name: 'Silenciar canal' }))).toBe(
+        !isVoice,
+      );
       expect(screen.getByRole('menuitem', { name: 'Editar canal' })).toHaveFocus();
       fireEvent.click(screen.getByRole('menuitem', { name: 'Editar permisos' }));
       expect(onEditChannel).toHaveBeenCalledWith(expect.objectContaining({ name }), 'permissions');
@@ -241,11 +246,26 @@ describe('channel settings menu', () => {
     expect(screen.getByRole('dialog', { name: /Channel 0/ })).toBeInTheDocument();
   });
 
-  it('does not expose management to members without the existing editing capability', () => {
+  it('offers members without the editing capability only the notification options', () => {
     open(false);
     fireEvent.contextMenu(screen.getByRole('link', { name: 'Channel 0' }));
+    expect(screen.getByRole('menu', { name: 'Opciones de Channel 0' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Editar canal' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Editar permisos' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Silenciar canal' })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.getByRole('button', { name: 'Opciones de Channel 0' })).toBeInTheDocument();
+  });
+
+  it('gives voice channels no menu without the editing capability (nothing to offer)', () => {
+    open(false);
+    fireEvent.contextMenu(
+      screen.getByRole('button', { name: 'Unirse al canal de voz Sala de voz' }),
+    );
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Opciones de Channel 0' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Opciones de Sala de voz' }),
+    ).not.toBeInTheDocument();
   });
 
   it('clamps the menu at viewport edges, closes on outside click, drag and server changes', () => {

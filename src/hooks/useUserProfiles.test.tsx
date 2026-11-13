@@ -1,7 +1,12 @@
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearUserProfilesCache, usersApi, useUserProfiles } from '@discordia/core';
+import {
+  clearUserProfilesCache,
+  updateCachedUserProfile,
+  usersApi,
+  useUserProfiles,
+} from '@discordia/core';
 
 const ana = { id: 'id-ana', name: 'Ana Perez', avatar_url: null };
 const beto = { id: 'id-beto', name: 'Beto Gomez', avatar_url: null };
@@ -24,6 +29,19 @@ describe('useUserProfiles', () => {
     expect(result.current['id-ana']?.name).toBe('Ana Perez');
     expect(getByIds).toHaveBeenCalledTimes(1);
     expect(getByIds.mock.calls[0][0].sort()).toEqual(['id-ana', 'id-beto']);
+  });
+
+  it('actualiza en el acto el estado personalizado de un perfil cacheado', async () => {
+    vi.spyOn(usersApi, 'getByIds').mockResolvedValue([ana]);
+
+    const { result } = renderHook(() => useUserProfiles(['id-ana']));
+    await waitFor(() => expect(result.current['id-ana']).toBeDefined());
+
+    act(() => {
+      updateCachedUserProfile('id-ana', { custom_status: 'En llamada' });
+    });
+
+    expect(result.current['id-ana']?.custom_status).toBe('En llamada');
   });
 
   it('no vuelve a pedir ids que ya estan en cache', async () => {

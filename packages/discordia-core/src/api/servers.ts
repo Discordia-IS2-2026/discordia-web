@@ -1,6 +1,8 @@
 import { apiClient } from './client';
 import { getAuthHeaders } from './authHeaders';
 import { withChannelAccessRefresh } from '../servers/channelAccessChanges';
+import type { ServerActivityMetrics, ServerActivityPeriod } from '../types/serverActivity';
+import type { MemberGrowth } from '../types/memberGrowth';
 import type {
   Category,
   CreateCategoryInput,
@@ -8,6 +10,7 @@ import type {
   VisibleChannel,
   CreateChannelInput,
   CreateServerInput,
+  UpdateServerInput,
   DefaultPermissions,
   LeaveServerResponse,
   Server,
@@ -25,9 +28,27 @@ import type {
   BatchChannelPermissionsInput,
   DefaultRoleResponse,
   RoleMembersPage,
+  CommonServersResponse,
 } from '../types/server';
+import type {
+  CreateReportInput,
+  ReportClosingStatus,
+  ReportStatus,
+  ServerReport,
+  ServerReportsPage,
+} from '../types/report';
 
 export const serversApi = {
+  getActivityMetrics: async (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
+    apiClient.get<ServerActivityMetrics>(
+      `/servers/${encodeURIComponent(serverId)}/activity-metrics?period=${period}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
+  getMemberGrowth: async (serverId: string, period: ServerActivityPeriod, signal?: AbortSignal) =>
+    apiClient.get<MemberGrowth>(
+      `/servers/${encodeURIComponent(serverId)}/member-growth?period=${period}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
   setDefaultRole: (serverId: string, roleId: string | null, signal?: AbortSignal) =>
     apiClient.put<DefaultRoleResponse>(
       `/servers/${encodeURIComponent(serverId)}/default-role`,
@@ -142,6 +163,16 @@ export const serversApi = {
       { position },
       { headers: getAuthHeaders() },
     ),
+  /** Servidores activos en comun con otro usuario (CA1). */
+  listCommonServers: (userId: string, signal?: AbortSignal) =>
+    apiClient.get<CommonServersResponse>(
+      `/servers/common/${encodeURIComponent(userId)}`,
+      {
+        headers: getAuthHeaders(),
+        signal,
+        cache: 'no-store',
+      },
+    ),
   listMembers: (serverId: string, cursor?: string, signal?: AbortSignal) => {
     const searchParams = new URLSearchParams({ limit: '50' });
     if (cursor) searchParams.set('cursor', cursor);
@@ -204,6 +235,12 @@ export const serversApi = {
   create: (input: CreateServerInput) =>
     apiClient.post<Server>('/servers', input, {
       headers: getAuthHeaders(),
+    }),
+  /** Edita nombre, ícono o banner (owner o ADMINISTRATOR). Devuelve el servidor vigente. */
+  update: (serverId: string, input: UpdateServerInput, signal?: AbortSignal) =>
+    apiClient.patch<Server>(`/servers/${encodeURIComponent(serverId)}`, input, {
+      headers: getAuthHeaders(),
+      signal,
     }),
   listChannels: async (serverId: string, signal?: AbortSignal): Promise<VisibleChannel[]> => {
     const channels = await apiClient.get<Channel[]>(
@@ -269,6 +306,33 @@ export const serversApi = {
   revokeBan: (serverId: string, userId: string) =>
     apiClient.delete<void>(
       `/servers/${encodeURIComponent(serverId)}/bans/${encodeURIComponent(userId)}`,
+      { headers: getAuthHeaders() },
+    ),
+
+  /** Cualquier miembro. 409 con code REPORT_ALREADY_PENDING si ya reportó ese contenido. */
+  createReport: (serverId: string, input: CreateReportInput) =>
+    apiClient.post<ServerReport>(`/servers/${encodeURIComponent(serverId)}/reports`, input, {
+      headers: getAuthHeaders(),
+    }),
+  /** Solo moderadores (owner o ADMINISTRATOR). Más nuevos primero. */
+  listReports: (
+    serverId: string,
+    status: ReportStatus = 'PENDING',
+    cursor?: string,
+    signal?: AbortSignal,
+  ) => {
+    const searchParams = new URLSearchParams({ status, limit: '50' });
+    if (cursor) searchParams.set('cursor', cursor);
+
+    return apiClient.get<ServerReportsPage>(
+      `/servers/${encodeURIComponent(serverId)}/reports?${searchParams.toString()}`,
+      { headers: getAuthHeaders(), signal },
+    );
+  },
+  resolveReport: (serverId: string, reportId: string, status: ReportClosingStatus) =>
+    apiClient.patch<ServerReport>(
+      `/servers/${encodeURIComponent(serverId)}/reports/${encodeURIComponent(reportId)}`,
+      { status },
       { headers: getAuthHeaders() },
     ),
 };

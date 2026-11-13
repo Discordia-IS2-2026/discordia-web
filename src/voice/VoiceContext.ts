@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { Track } from 'livekit-client';
 
 export type VoiceStatus = 'idle' | 'connecting' | 'connected';
 
@@ -7,12 +8,76 @@ export interface VoiceChannelRef {
   id: string;
   name: string;
   serverId: string | null;
+  /** Llamada privada: id de la llamada. Si esta, `id` es el de la llamada y `name` el del otro. */
+  callId?: string;
+}
+
+/** El otro usuario de una llamada privada. */
+export interface CallPeer {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+}
+
+/** Llamada privada en la que estoy (sonando o en curso). */
+export interface ActiveCall {
+  id: string;
+  conversationId: string;
+  peer: CallPeer;
+  /** caller: yo llame | callee: me llamaron y atendi. */
+  role: 'caller' | 'callee';
+  /** ringing: esperando que atienda | active: ya atendio. */
+  phase: 'ringing' | 'active';
+}
+
+/** Llamada que me esta sonando y todavia no atendi ni rechace. */
+export interface IncomingCall {
+  id: string;
+  conversationId: string;
+  caller: CallPeer;
+  expiresAt: string;
+}
+
+/** Una pantalla compartida en el canal activo (la mia incluida, como vista previa). */
+export interface ScreenShare {
+  /** userId de quien comparte. */
+  identity: string;
+  name: string;
+  /** Pista de video de la pantalla: se muestra con track.attach(<video>). */
+  track: Track;
+  isLocal: boolean;
+}
+
+/** Una camara encendida en el canal activo (la mia incluida, como vista previa). */
+export interface CameraShare {
+  /** userId de quien tiene la camara encendida. */
+  identity: string;
+  name: string;
+  /** Pista de video de la camara: se muestra con track.attach(<video>). */
+  track: Track;
+  isLocal: boolean;
+}
+
+/** Quien esta en la llamada, con o sin camara (para la cuadricula de video). */
+export interface CallParticipant {
+  identity: string;
+  name: string;
+  avatarUrl: string | null;
+  isLocal: boolean;
+  /** Su camara, si la tiene encendida; null = camara apagada (se ve su avatar). */
+  camera: CameraShare | null;
 }
 
 export interface VoiceContextValue {
   status: VoiceStatus;
   /** Canal al que estoy conectado (o intentando conectarme). */
   activeChannel: VoiceChannelRef | null;
+  /** La sala de voz (pantalla completa con video y pantallas compartidas) esta abierta. */
+  isRoomOpen: boolean;
+  /** Abre la sala de voz sin cambiar la conexion (la llamada sigue). */
+  openRoom: () => void;
+  /** Cierra la sala de voz; la llamada sigue en segundo plano. */
+  closeRoom: () => void;
   /** Mi microfono esta silenciado. */
   isMuted: boolean;
   /** userId -> microfono silenciado, EN VIVO desde el SFU, solo para el canal activo. */
@@ -23,10 +88,61 @@ export interface VoiceContextValue {
   error: string | null;
   /** El navegador no dejo usar el microfono: se entra como oyente. */
   micError: string | null;
+  /** El navegador permite compartir pantalla (getDisplayMedia; los moviles no lo tienen). */
+  canShareScreen: boolean;
+  /** Estoy compartiendo mi pantalla. */
+  isSharingScreen: boolean;
+  /** Pantallas que se estan compartiendo en el canal activo. */
+  screenShares: ScreenShare[];
+  /** userId -> esta compartiendo pantalla, EN VIVO desde el SFU, solo para el canal activo. */
+  liveStreaming: Record<string, boolean>;
+  /** No se pudo compartir la pantalla (la llamada sigue). */
+  screenError: string | null;
+  /** userId -> cerre su pantalla (sigue compartiendo, pero no la miro). */
+  closedScreenShares: Record<string, boolean>;
+  /** Ultimo pedido de mirar una pantalla. Un objeto nuevo en cada pedido, aunque sea la misma. */
+  screenFocus: { identity: string } | null;
   join: (channel: VoiceChannelRef) => Promise<void>;
   leave: () => Promise<void>;
   toggleMute: () => Promise<void>;
+  /** Empieza o deja de compartir mi pantalla (SCRUM compartir pantalla, CA1/CA2). */
+  toggleScreenShare: () => Promise<void>;
+  /** Deja de mostrar la pantalla de alguien sin salir de la llamada. */
+  closeScreenShare: (identity: string) => void;
+  /** Vuelve a mostrar (y pone al frente) la pantalla de alguien. */
+  watchScreenShare: (identity: string) => void;
+  /** Estoy con la camara encendida. */
+  isCameraOn: boolean;
+  /** Camaras encendidas en el canal activo. */
+  cameraShares: CameraShare[];
+  /** Todos los de la llamada (yo incluido), para la cuadricula de video. */
+  callParticipants: CallParticipant[];
+  /** No se pudo encender la camara (la llamada sigue). */
+  cameraError: string | null;
+  /** Prende o apaga mi camara (CA1/CA2). No toca el microfono. */
+  toggleCamera: () => Promise<void>;
   dismissError: () => void;
+
+  // ---- Llamadas privadas (1 a 1) ----
+  /** La llamada privada en la que estoy, o null. */
+  activeCall: ActiveCall | null;
+  /** Llamada entrante sin responder, o null. */
+  incomingCall: IncomingCall | null;
+  /** Aviso del final de una llamada ("rechazo la llamada", "no respondio"...). No es un error. */
+  callNotice: string | null;
+  /** Inicia una llamada al otro usuario de una conversacion directa. */
+  startCall: (conversationId: string, peer: CallPeer) => Promise<void>;
+  /** Atiende la llamada entrante: se conecta al audio. */
+  acceptCall: () => Promise<void>;
+  /** Rechaza la llamada entrante. */
+  rejectCall: () => Promise<void>;
+  dismissCallNotice: () => void;
+
+  // ---- Silenciar a otro participante SOLO para mi ----
+  /** userId -> lo silencie localmente (no lo oigo; los demas lo siguen oyendo igual). */
+  locallyMuted: Record<string, boolean>;
+  /** Silencia o reactiva localmente a otro participante. No toca lo que oyen ni reciben los demas. */
+  toggleLocalMute: (identity: string) => void;
 }
 
 export const VoiceContext = createContext<VoiceContextValue | null>(null);

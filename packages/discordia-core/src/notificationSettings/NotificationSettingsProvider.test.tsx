@@ -68,6 +68,7 @@ const authValue = (): AuthContextValue => ({
 });
 
 let actions: ReturnType<typeof useNotificationSettings>;
+type SettingsApi = NonNullable<NotificationSettingsProviderProps['api']>;
 
 function Probe() {
   actions = useNotificationSettings();
@@ -103,18 +104,21 @@ function renderWithProviders(responses: NotificationSettingsResponse[] = []) {
     ackDirect: vi.fn(async () => undefined),
   };
   const api = {
-    list: vi.fn(async () => responses.shift() ?? { servers: [], channels: [] }),
-    putServer: vi.fn(async (serverId: string, setting: object) => ({ serverId, ...setting })),
-    deleteServer: vi.fn(async () => undefined),
-    putChannel: vi.fn(async (serverId: string, channelId: string, setting: object) => ({
+    list: vi.fn<SettingsApi['list']>(
+      async () => responses.shift() ?? { servers: [], channels: [] },
+    ),
+    putServer: vi.fn<SettingsApi['putServer']>(async (serverId, setting) => ({
+      serverId,
+      ...setting,
+    })),
+    deleteServer: vi.fn<SettingsApi['deleteServer']>(async () => undefined),
+    putChannel: vi.fn<SettingsApi['putChannel']>(async (serverId, channelId, setting) => ({
       serverId,
       channelId,
       ...setting,
     })),
-    deleteChannel: vi.fn(async () => undefined),
-  } as unknown as NonNullable<NotificationSettingsProviderProps['api']> & {
-    [key: string]: ReturnType<typeof vi.fn>;
-  };
+    deleteChannel: vi.fn<SettingsApi['deleteChannel']>(async () => undefined),
+  } satisfies SettingsApi;
   const Wrapper = ({ children }: PropsWithChildren) => (
     <AuthContext.Provider value={authValue()}>
       <UnreadProvider api={unreadApi} createSocket={createSocket} isVisible={() => true}>
@@ -212,7 +216,7 @@ describe('NotificationSettingsProvider', () => {
       { servers: [], channels: [{ serverId: 's1', channelId: 'c1', level: 'none', muted: false }] },
     ]);
     await waitFor(() => expect(text('c1')).toBe('none@channel'));
-    const pending = deferred<void>();
+    const pending = deferred<Awaited<ReturnType<SettingsApi['putChannel']>>>();
     api.putChannel.mockReturnValueOnce(pending.promise);
 
     let result!: Promise<void>;
@@ -229,7 +233,7 @@ describe('NotificationSettingsProvider', () => {
   it('a pending change is not overwritten by a slower GET or by an older socket event', async () => {
     const { api, sockets } = renderWithProviders();
     await waitFor(() => expect(api.list).toHaveBeenCalledTimes(1));
-    const pending = deferred<void>();
+    const pending = deferred<Awaited<ReturnType<SettingsApi['putChannel']>>>();
     api.putChannel.mockReturnValueOnce(pending.promise);
     const slowList = deferred<NotificationSettingsResponse>();
     api.list.mockReturnValueOnce(slowList.promise);
@@ -255,7 +259,9 @@ describe('NotificationSettingsProvider', () => {
 
     expect(text('s1')).toBe('none@server');
     expect(text('c1')).toBe('all@channel');
-    await act(async () => pending.resolve());
+    await act(async () =>
+      pending.resolve({ serverId: 's1', channelId: 'c1', level: 'all', muted: false }),
+    );
     await result;
     expect(text('c1')).toBe('all@channel');
   });

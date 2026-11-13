@@ -158,21 +158,28 @@ export function ServerRolesSettings({
       aria-labelledby="roles-settings-title"
       data-mobile-editor={Boolean(selected)}
     >
-      <div className="roles-settings-heading">
-        <h3 id="roles-settings-title">Roles del servidor</h3>
-        <span
-          className="role-capabilities-status"
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {refreshing && refreshIndicatorServer === serverId && (
-            <>
-              <span className="role-capabilities-spinner" aria-hidden="true" />
-              <span className="visually-hidden">Actualizando capacidades…</span>
-            </>
-          )}
-        </span>
+      <div className="mb-6 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 id="roles-settings-title" className="text-2xl font-extrabold">
+              Roles del servidor
+            </h2>
+            <span
+              className="role-capabilities-status"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              {refreshing && refreshIndicatorServer === serverId && (
+                <>
+                  <span className="role-capabilities-spinner" aria-hidden="true" />
+                  <span className="visually-hidden">Actualizando capacidades…</span>
+                </>
+              )}
+            </span>
+          </div>
+          <p className="mt-1 text-sm text-fg-subtle">Jerarquía y permisos de cada rol.</p>
+        </div>
       </div>
       {error && (
         <div className="form-error" role="alert">
@@ -258,25 +265,36 @@ export function ServerRolesSettings({
         </div>
       )}
       <div className="roles-settings-layout" aria-busy={isLoading}>
-        <div className="role-list-pane">
-          {context?.actor.canCreateRoles && (
-            <button
-              className="primary-button"
-              type="button"
-              disabled={busy || isLoading || Boolean(error) || order.dirty}
-              onClick={() => {
-                if (!canChangeEditor()) return;
-                setSelectedId(null);
-                setEditorStatus({ dirty: false, busy: false });
-                setShowCreate(true);
-                setName('');
-                toast.clear();
-                setCreateError(null);
-              }}
-            >
-              Crear rol
-            </button>
-          )}
+        <section className="role-list-pane roles-card" aria-labelledby="roles-hierarchy-title">
+          <div className="roles-card-header">
+            <div className="min-w-0">
+              <h3 id="roles-hierarchy-title" className="text-sm font-bold">
+                Jerarquía
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-fg-subtle">
+                Los roles de más arriba pueden gestionar a los de abajo. Arrastralos o usá las
+                flechas para reordenar, y elegí uno para editar sus permisos.
+              </p>
+            </div>
+            {context?.actor.canCreateRoles && (
+              <button
+                className="primary-button"
+                type="button"
+                disabled={busy || isLoading || Boolean(error) || order.dirty}
+                onClick={() => {
+                  if (!canChangeEditor()) return;
+                  setSelectedId(null);
+                  setEditorStatus({ dirty: false, busy: false });
+                  setShowCreate(true);
+                  setName('');
+                  toast.clear();
+                  setCreateError(null);
+                }}
+              >
+                Crear rol
+              </button>
+            )}
+          </div>
           {showCreate && (
             <form
               className="role-create-form"
@@ -384,9 +402,9 @@ export function ServerRolesSettings({
               setEditorStatus({ dirty: false, busy: false });
             }}
           />
-        </div>
+        </section>
         {selected ? (
-          <div className="role-editor-pane" key={`${serverId}:${selected.id}`}>
+          <div className="role-editor-pane roles-card" key={`${serverId}:${selected.id}`}>
             <header className="role-editor-header">
               <button
                 type="button"

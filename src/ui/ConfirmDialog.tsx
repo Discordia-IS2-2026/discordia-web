@@ -30,6 +30,8 @@ interface ConfirmDialogProps {
   confirmDisabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
+  /** Sensitive actions can require explicit dismissal. */
+  dismissible?: boolean;
   /** Campos extra (p. ej. el motivo de un veto). */
   children?: ReactNode;
 }
@@ -51,13 +53,20 @@ export function ConfirmDialog({
   confirmDisabled = false,
   onConfirm,
   onClose,
+  dismissible,
   children,
 }: ConfirmDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
 
   return (
-    <Modal busy={pending} describedBy={descriptionId} labelledBy={titleId} onClose={onClose}>
+    <Modal
+      busy={pending}
+      describedBy={descriptionId}
+      labelledBy={titleId}
+      onClose={onClose}
+      dismissible={dismissible}
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault();

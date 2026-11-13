@@ -27,10 +27,14 @@ describe('servicio de moderación mock', () => {
     await expect(service.unban('s1', 'ghost')).rejects.toMatchObject({ status: 404 });
   });
 
-  it('expulsar se simula: quita al miembro pero informa que no se guardó', async () => {
+  it('expulsar elimina solo la membresía indicada, sin banear ni afectar un reingreso', async () => {
     const service = createMockModerationService({ members: [member('luna')] });
-    expect(await service.kick('s1', 'luna')).toEqual({ persisted: false });
+    expect(await service.kick('s1', 'm-luna')).toBeUndefined();
     expect((await service.listMembers('s1')).data).toEqual([]);
+    expect((await service.listBans('s1')).data).toEqual([]);
+    service.state.members.push({ ...member('luna'), membershipId: 'rejoined' });
+    await expect(service.kick('s1', 'm-luna')).rejects.toMatchObject({ status: 404 });
+    expect((await service.listMembers('s1')).data).toHaveLength(1);
   });
 
   it('solo admite una transferencia pendiente por servidor y se puede cancelar', async () => {

@@ -39,6 +39,7 @@ import { VoiceStatusCard } from '../features/voice/VoiceStatusBar';
 import { ServerDirectoryContext } from '../state/ServerDirectoryContext';
 import {
   BanMemberDialog,
+  KickMemberDialog,
   TransferOwnershipDialog,
 } from '../features/admin/MemberModerationDialogs';
 import { SearchPanelSlot } from '../features/search/SearchPanelSlot';
@@ -240,6 +241,12 @@ function AppShellContent() {
             : 'Fuiste vetado de un servidor.',
         );
       }
+      if (event.reason === 'KICKED')
+        notify(
+          revokedServer
+            ? `Fuiste expulsado de ${revokedServer.name}. Podés volver con una invitación.`
+            : 'Fuiste expulsado de un servidor. Podés volver con una invitación.',
+        );
       if (event.serverId === serverId) navigate('/app', { replace: true });
     },
     // Si estaba adentro, el efecto de isCurrentServerSuspended lo saca con el aviso.
@@ -309,6 +316,7 @@ function AppShellContent() {
   const reportMember = findModal(ui, 'reportMember');
   const transfer = findModal(ui, 'transferOwnership');
   const banMember = findModal(ui, 'banMember');
+  const kickMember = findModal(ui, 'kickMember');
   const ownershipTransfers = findModal(ui, 'ownershipTransfers');
   const leaveServer = findModal(ui, 'leaveServer');
   const deleteServer = findModal(ui, 'deleteServer');
@@ -514,6 +522,11 @@ function AppShellContent() {
                   ? (member) => dispatch({ type: 'open', modal: { type: 'banMember', member } })
                   : undefined
               }
+              onKickMember={
+                canModerateMembers
+                  ? (member) => dispatch({ type: 'open', modal: { type: 'kickMember', member } })
+                  : undefined
+              }
               onReportMember={(member) =>
                 dispatch({ type: 'open', modal: { type: 'reportMember', member } })
               }
@@ -602,6 +615,18 @@ function AppShellContent() {
               openAdmin('ownership');
             }}
             server={currentServer}
+          />
+        )}
+
+        {kickMember && currentServer && canModerateMembers && (
+          <KickMemberDialog
+            member={kickMember.member}
+            server={currentServer}
+            onClose={() => dispatch({ type: 'closeType', modal: 'kickMember' })}
+            onDone={() => {
+              dispatch({ type: 'closeType', modal: 'kickMember' });
+              forceMembersRefresh();
+            }}
           />
         )}
 

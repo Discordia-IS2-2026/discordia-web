@@ -15,12 +15,6 @@ export interface Page<T> {
   nextCursor: string | null;
 }
 
-/** Resultado de una acción que todavía no tiene endpoint en el backend. */
-export interface MockedResult {
-  /** false: la acción se simuló y no se guardó en ningún lado. */
-  persisted: boolean;
-}
-
 /**
  * Moderación de un servidor. Cada acción la autoriza discordia-servers (owner o
  * rol con ADMINISTRATOR, y jerarquía de roles): la UI solo muestra lo que el
@@ -38,11 +32,8 @@ export interface ModerationService {
   listBans(serverId: string, cursor?: string, signal?: AbortSignal): Promise<Page<ServerBan>>;
   ban(serverId: string, userId: string, reason?: string): Promise<ServerBan>;
   unban(serverId: string, userId: string): Promise<void>;
-  /**
-   * Expulsar: hoy no existe en discordia-servers. Sería el mismo flujo que
-   * vetar (quitar la membresía y emitir membership.revoked) sin crear el veto.
-   */
-  kick(serverId: string, userId: string): Promise<MockedResult>;
+  /** Removes this membership without banning; a later rejoin has another ID. */
+  kick(serverId: string, membershipId: string): Promise<void>;
   /** La transferencia es una solicitud: el destinatario la acepta o la rechaza. */
   requestOwnershipTransfer(serverId: string, recipientId: string): Promise<OwnershipTransfer>;
   cancelOwnershipTransfer(serverId: string, transferId: string): Promise<OwnershipTransfer>;

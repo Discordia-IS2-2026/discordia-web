@@ -695,6 +695,11 @@ describe('server leave flow', () => {
       if (url.endsWith(`/servers/${server.id}/members?limit=50`)) {
         return jsonResponse({ data: listedMembers, nextCursor: null });
       }
+      const kickMatch = url.match(new RegExp(`/servers/${server.id}/members/(membership-[^/?]+)$`));
+      if (kickMatch && init?.method === 'DELETE') {
+        listedMembers = listedMembers.filter((member) => member.membershipId !== kickMatch[1]);
+        return new Response(null, { status: 204 });
+      }
       if (url.endsWith('/ownership-transfers/me')) {
         return jsonResponse({ data: pendingTransfers });
       }
@@ -947,6 +952,47 @@ describe('server leave flow', () => {
     ).toBeVisible();
   });
 
+  it.each(['owner', 'administrator'])(
+    'kicks from the member context menu as %s and refreshes the list',
+    async (actor) => {
+      const user = userEvent.setup();
+      auth.user.id = actor === 'owner' ? server.ownerId : 'administrator';
+      canManagePermissions = actor === 'administrator';
+      listedMembers = [
+        {
+          membershipId: 'membership-owner',
+          userId: server.ownerId,
+          joinedAt: '2026-09-25T00:00:00.000Z',
+        },
+        {
+          membershipId: 'membership-kicked',
+          userId: 'kicked-user',
+          joinedAt: '2026-09-25T00:00:01.000Z',
+        },
+      ];
+      renderApp();
+      const row = (await screen.findByText('kicked-u')).closest('li')!;
+      fireEvent.contextMenu(row);
+      await user.click(await screen.findByRole('menuitem', { name: 'Expulsar del servidor' }));
+      const dialog = screen.getByRole('dialog', { name: 'Expulsar a kicked-u' });
+      await user.click(within(dialog).getByRole('button', { name: 'Expulsar del servidor' }));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('dialog', { name: 'Expulsar a kicked-u' }),
+        ).not.toBeInTheDocument(),
+      );
+      await waitFor(() => expect(screen.queryByText('kicked-u')).not.toBeInTheDocument());
+      expect(
+        vi
+          .mocked(global.fetch)
+          .mock.calls.filter(
+            ([url, init]) =>
+              init?.method === 'DELETE' && url.toString().endsWith(`/members/membership-kicked`),
+          ),
+      ).toHaveLength(1);
+    },
+  );
+
   it('bans the selected member and refreshes the members list', async () => {
     const user = userEvent.setup();
     const bannedId = 'banned-member-id';
@@ -1045,6 +1091,9 @@ describe('server leave flow', () => {
 
     fireEvent.contextMenu((await screen.findByText('other-me')).closest('li')!);
     expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitem', { name: 'Expulsar del servidor' }),
+    ).not.toBeInTheDocument();
   });
 
   it('lets the owner revoke a ban from server settings', async () => {
@@ -1218,6 +1267,18 @@ describe('server leave flow', () => {
           revokedAt: '2026-10-15T00:00:00.000Z',
         }),
       );
+
+    it('removes the open server and channel when the user is kicked, without treating it as a ban', async () => {
+      renderApp(`/servers/${server.id}/channels/${channel.id}`);
+      expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
+      emitRevoked(server.id, 'KICKED');
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
+      expect(
+        screen.getByText(`Fuiste expulsado de ${server.name}. Podés volver con una invitación.`),
+      ).toBeVisible();
+      expect(screen.queryByText(/Fuiste vetado/)).not.toBeInTheDocument();
+    });
 
     it('removes the open server, leaves it and shows a notice when the user is banned', async () => {
       const user = userEvent.setup();

@@ -52,6 +52,14 @@ Server administration lives at `/servers/:serverId/settings/:tab` (`general`,
 `members`, `roles`, `bans`, `ownership`, `reports`); every moderation action goes
 through `ModerationService` with confirmation, loading and error states.
 
+Moderators (owner or a role with `ADMINISTRATOR`) can right-click a member and
+choose **Expulsar del servidor**. A sensitive confirmation calls
+`DELETE /servers/:serverId/members/:membershipId` via Gateway/Core, then refreshes
+the list. Self and owner are protected; Servers checks the current hierarchy.
+Kick removes membership and role assignments, not a ban: a valid invitation can
+admit the user again. The existing `membership.revoked` notification takes the
+kicked client out of the server; broker delivery is eventually consistent.
+
 ## Role hierarchy
 
 In **Server settings → Roles**, drag from anywhere on a movable role card, or use its labelled

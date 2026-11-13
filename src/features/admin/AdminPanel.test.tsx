@@ -118,19 +118,24 @@ describe('panel de administración: miembros', () => {
     expect(await screen.findByText('Luna fue baneado.')).toBeVisible();
   });
 
-  it('expulsar se simula: avisa antes y después que no se guardó', async () => {
+  it('expulsa después de confirmar, actualiza miembros y no crea un ban', async () => {
     const services = {
       moderation: createMockModerationService({ members: [member(OWNER), member('luna')] }),
     };
-    const { user } = renderPanel({ services });
+    const kick = vi.spyOn(services.moderation, 'kick');
+    const { user, onMembersChanged } = renderPanel({ services });
 
     await user.click(await screen.findByRole('button', { name: 'Expulsar a Luna' }));
     const dialog = screen.getByRole('dialog', { name: 'Expulsar a Luna' });
-    expect(dialog).toHaveTextContent('se va a simular');
+    expect(dialog).toHaveTextContent('Podrá volver con una invitación');
+    expect(kick).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole('button', { name: 'Expulsar' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Luna sigue siendo miembro');
-    expect(screen.getByRole('button', { name: 'Expulsar a Luna' })).toBeVisible();
+    expect(await screen.findByText('Luna fue expulsado.')).toBeVisible();
+    expect(kick).toHaveBeenCalledExactlyOnceWith(server.id, 'm-luna');
+    expect(screen.queryByRole('button', { name: 'Expulsar a Luna' })).not.toBeInTheDocument();
+    expect(services.moderation.state.bans).toEqual([]);
+    expect(onMembersChanged).toHaveBeenCalledOnce();
   });
 
   it('filtra por nombre', async () => {

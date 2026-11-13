@@ -1,5 +1,5 @@
 /** Motivo con el que se cerró una membresía. Puede llegar uno nuevo: no asumir que son solo estos. */
-export type MembershipRevokedReason = 'LEFT' | 'BANNED' | (string & {});
+export type MembershipRevokedReason = 'LEFT' | 'BANNED' | 'KICKED' | (string & {});
 
 /** Socket de notificaciones (room user:{id}): se cerró una membresía del usuario actual. */
 export interface MembershipRevokedEvent {

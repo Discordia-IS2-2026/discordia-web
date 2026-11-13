@@ -38,7 +38,11 @@ export const loadBansErrorMessage = (error: unknown) =>
   moderationMessage(error, 'No se pudieron cargar los baneados.');
 
 export const kickErrorMessage = (error: unknown) =>
-  moderationMessage(error, 'No se pudo expulsar al miembro. Probá de nuevo.');
+  moderationMessage(error, 'No se pudo expulsar al miembro. Probá de nuevo.', {
+    400: 'No podés expulsarte a vos mismo.',
+    404: 'El miembro ya no pertenece al servidor o el servidor no está disponible.',
+    409: 'No se puede expulsar al propietario o el servidor no permite esta operación ahora.',
+  });
 
 export const transferErrorMessage = (error: unknown) =>
   getOwnershipErrorMessage(error, 'No se pudo enviar la solicitud. Probá de nuevo.');

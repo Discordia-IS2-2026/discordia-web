@@ -7,7 +7,7 @@ import { useServices } from '../../services/ServicesContext';
 import { useToast } from '../../state/ToastContext';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { TextField } from '../../ui/TextField';
-import { banErrorMessage, transferErrorMessage } from './moderationErrors';
+import { banErrorMessage, kickErrorMessage, transferErrorMessage } from './moderationErrors';
 import { useModerationAction } from './useModerationAction';
 
 const REASON_MAX_LENGTH = 512;
@@ -22,6 +22,37 @@ interface MemberDialogProps {
   member: ServerMember;
   onClose: () => void;
   onDone: () => void;
+}
+
+/** Kick closes this membership, without banning or preventing invitation rejoin. */
+export function KickMemberDialog({ server, member, onClose, onDone }: MemberDialogProps) {
+  const { moderation } = useServices();
+  const toast = useToast();
+  const name = useMemberName(member.userId);
+  const kick = useModerationAction({
+    initialTarget: member,
+    run: (target: ServerMember) => moderation.kick(server.id, target.membershipId),
+    errorMessage: kickErrorMessage,
+    onSuccess: () => {
+      toast.show(`${name} fue expulsado.`, { tone: 'success' });
+      onDone();
+    },
+  });
+  return (
+    <ConfirmDialog
+      title={`Expulsar a ${name}`}
+      description={`Perderá acceso a ${server.name} y sus canales.`}
+      confirmLabel="Expulsar del servidor"
+      pendingLabel="Expulsando..."
+      icon="userMinus"
+      tone="warning"
+      dismissible={false}
+      pending={kick.isPending}
+      error={kick.error}
+      onClose={onClose}
+      onConfirm={() => void kick.confirm()}
+    />
+  );
 }
 
 /** Banear desde el menú de un miembro: mismo flujo que la administración. */

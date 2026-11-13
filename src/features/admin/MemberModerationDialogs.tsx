@@ -41,7 +41,7 @@ export function KickMemberDialog({ server, member, onClose, onDone }: MemberDial
   return (
     <ConfirmDialog
       title={`Expulsar a ${name}`}
-      description={`Perderá acceso a ${server.name} y sus canales.`}
+      description={`Perderá acceso a ${server.name} y sus canales. Podrá volver a unirse con una invitación nueva.`}
       confirmLabel="Expulsar del servidor"
       pendingLabel="Expulsando..."
       icon="userMinus"

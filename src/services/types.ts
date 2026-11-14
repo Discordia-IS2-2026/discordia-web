@@ -1,4 +1,5 @@
 import type {
+  MemberTimeout,
   OwnershipTransfer,
   ReportClosingStatus,
   ReportStatus,
@@ -6,6 +7,7 @@ import type {
   ServerMember,
   ServerReport,
   ServerRole,
+  SetMemberTimeoutInput,
   UserOwnershipTransfer,
 } from '@discordia/core';
 
@@ -34,6 +36,14 @@ export interface ModerationService {
   unban(serverId: string, userId: string): Promise<void>;
   /** Removes this membership without banning; a later rejoin has another ID. */
   kick(serverId: string, membershipId: string): Promise<void>;
+  /** Aísla temporalmente (o reemplaza el aislamiento). */
+  timeoutMember(
+    serverId: string,
+    membershipId: string,
+    input: SetMemberTimeoutInput,
+  ): Promise<MemberTimeout>;
+  /** Levanta el aislamiento; idempotente. */
+  liftMemberTimeout(serverId: string, membershipId: string): Promise<void>;
   /** La transferencia es una solicitud: el destinatario la acepta o la rechaza. */
   requestOwnershipTransfer(serverId: string, recipientId: string): Promise<OwnershipTransfer>;
   cancelOwnershipTransfer(serverId: string, transferId: string): Promise<OwnershipTransfer>;

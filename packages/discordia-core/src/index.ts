@@ -1,6 +1,32 @@
 // Configuración platform-agnostic (web: import.meta.env; mobile: constants/AsyncStorage).
 export { configureDiscordia, getDiscordiaConfig } from './config';
-export { subscribeChannelAccessChanges } from './servers/channelAccessChanges';
+export {
+  notifyChannelAccessChanged,
+  subscribeChannelAccessChanges,
+} from './servers/channelAccessChanges';
+export {
+  MEMBER_TIMED_OUT_CODE,
+  MEMBER_TIMEOUT_DURATIONS,
+  MEMBER_TIMEOUT_REASON_MAX_LENGTH,
+  formatTimeoutUntil,
+  getLiftMemberTimeoutErrorMessage,
+  getMemberTimeoutErrorMessage,
+  isTimeoutActive,
+  memberTimedOutMessage,
+  memberTimedOutUntil,
+  memberTimeoutLabel,
+  myTimeoutNotice,
+  timeoutUntilPhrase,
+} from './servers/memberTimeout';
+export {
+  MAX_TIMER_DELAY_MS,
+  MEMBER_TIMEOUT_EXPIRY_MARGIN_MS,
+  clearMyMemberTimeoutCache,
+  refreshMyMemberTimeout,
+  reportMemberTimedOut,
+  useMyMemberTimeout,
+} from './servers/useMyMemberTimeout';
+export type { MyMemberTimeoutState, UseMyMemberTimeoutResult } from './servers/useMyMemberTimeout';
 export type { ApiRoute, DiscordiaConfig } from './config';
 
 // Storage inyectable (web: localStorage; mobile: AsyncStorage).
@@ -40,6 +66,7 @@ export * from './types/message';
 export * from './types/ownershipTransfer';
 export * from './types/profile';
 export * from './types/membershipEvents';
+export * from './types/memberTimeout';
 export * from './types/readState';
 export * from './types/report';
 export * from './types/notificationSettings';

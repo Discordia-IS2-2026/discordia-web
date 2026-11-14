@@ -187,7 +187,7 @@ export function VoiceRoom() {
         <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-surface-sunken/90 p-2 shadow-2xl backdrop-blur-xl">
           <RoomControl
             active={voice.isMuted ? 'danger' : undefined}
-            disabled={!connected}
+            disabled={!connected || !voice.canPublish}
             label={voice.isMuted ? 'Activar micrófono' : 'Silenciar micrófono'}
             onClick={() => void voice.toggleMute()}
             pressed={voice.isMuted}
@@ -196,7 +196,7 @@ export function VoiceRoom() {
           </RoomControl>
           <RoomControl
             active={voice.isCameraOn ? 'primary' : undefined}
-            disabled={!connected}
+            disabled={!connected || !voice.canPublish}
             label={voice.isCameraOn ? 'Apagar cámara' : 'Encender cámara'}
             onClick={() => void voice.toggleCamera()}
             pressed={voice.isCameraOn}
@@ -206,7 +206,7 @@ export function VoiceRoom() {
           {voice.canShareScreen && (
             <RoomControl
               active={voice.isSharingScreen ? 'primary' : undefined}
-              disabled={!connected}
+              disabled={!connected || !voice.canPublish}
               label={voice.isSharingScreen ? 'Dejar de compartir pantalla' : 'Compartir pantalla'}
               onClick={() => void voice.toggleScreenShare()}
               pressed={voice.isSharingScreen}

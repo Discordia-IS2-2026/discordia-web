@@ -16,6 +16,8 @@ export type ModalState =
   | { type: 'transferOwnership'; recipient: ServerMember }
   | { type: 'banMember'; member: ServerMember }
   | { type: 'kickMember'; member: ServerMember }
+  | { type: 'timeoutMember'; member: ServerMember }
+  | { type: 'liftMemberTimeout'; member: ServerMember }
   | { type: 'reportMember'; member: ServerMember }
   | { type: 'ownershipTransfers'; serverId?: string }
   | { type: 'profile'; member: ServerMember }

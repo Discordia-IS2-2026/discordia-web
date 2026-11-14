@@ -40,6 +40,8 @@ import { ServerDirectoryContext } from '../state/ServerDirectoryContext';
 import {
   BanMemberDialog,
   KickMemberDialog,
+  LiftMemberTimeoutDialog,
+  TimeoutMemberDialog,
   TransferOwnershipDialog,
 } from '../features/admin/MemberModerationDialogs';
 import { SearchPanelSlot } from '../features/search/SearchPanelSlot';
@@ -274,6 +276,13 @@ function AppShellContent() {
       if (event.userId === user?.id || event.serverId !== serverId) return;
       forceMembersRefresh();
     },
+    // Aislaron, levantaron o venció el aislamiento de alguien: la marca de la lista
+    // sale de GET /members (el evento es solo un aviso). El estado propio y los
+    // permisos de canales ya los recarga UnreadProvider.
+    onMemberTimeoutChanged: (event) => {
+      if (event.serverId !== serverId) return;
+      forceMembersRefresh();
+    },
   });
 
   const leaveCurrentServer = (id: string) => {
@@ -318,6 +327,8 @@ function AppShellContent() {
   const transfer = findModal(ui, 'transferOwnership');
   const banMember = findModal(ui, 'banMember');
   const kickMember = findModal(ui, 'kickMember');
+  const timeoutMember = findModal(ui, 'timeoutMember');
+  const liftMemberTimeout = findModal(ui, 'liftMemberTimeout');
   const ownershipTransfers = findModal(ui, 'ownershipTransfers');
   const leaveServer = findModal(ui, 'leaveServer');
   const deleteServer = findModal(ui, 'deleteServer');
@@ -529,6 +540,17 @@ function AppShellContent() {
                   ? (member) => dispatch({ type: 'open', modal: { type: 'kickMember', member } })
                   : undefined
               }
+              onTimeoutMember={
+                canModerateMembers
+                  ? (member) => dispatch({ type: 'open', modal: { type: 'timeoutMember', member } })
+                  : undefined
+              }
+              onLiftMemberTimeout={
+                canModerateMembers
+                  ? (member) =>
+                      dispatch({ type: 'open', modal: { type: 'liftMemberTimeout', member } })
+                  : undefined
+              }
               onReportMember={(member) =>
                 dispatch({ type: 'open', modal: { type: 'reportMember', member } })
               }
@@ -629,6 +651,30 @@ function AppShellContent() {
               dispatch({ type: 'closeType', modal: 'kickMember' });
               forceMembersRefresh();
             }}
+          />
+        )}
+
+        {timeoutMember && currentServer && canModerateMembers && (
+          <TimeoutMemberDialog
+            member={timeoutMember.member}
+            onClose={() => dispatch({ type: 'closeType', modal: 'timeoutMember' })}
+            onDone={() => {
+              dispatch({ type: 'closeType', modal: 'timeoutMember' });
+              forceMembersRefresh();
+            }}
+            server={currentServer}
+          />
+        )}
+
+        {liftMemberTimeout && currentServer && canModerateMembers && (
+          <LiftMemberTimeoutDialog
+            member={liftMemberTimeout.member}
+            onClose={() => dispatch({ type: 'closeType', modal: 'liftMemberTimeout' })}
+            onDone={() => {
+              dispatch({ type: 'closeType', modal: 'liftMemberTimeout' });
+              forceMembersRefresh();
+            }}
+            server={currentServer}
           />
         )}
 

@@ -10,6 +10,7 @@ import { useUnread } from './useUnread';
 import { useMembershipEvents } from './useMembershipEvents';
 import { usePlatformStatusUpdates } from './usePlatformStatusUpdates';
 import { useServerUpdates } from '../servers/serverUpdates';
+import { subscribeChannelAccessChanges } from '../servers/channelAccessChanges';
 import type { MembershipEventListeners } from './MembershipEventsContext';
 import type { NotificationsSocket } from './notificationsSocket';
 import type { UnreadProviderProps } from './UnreadProvider';
@@ -733,6 +734,32 @@ describe('UnreadProvider', () => {
       expect(onMemberRemoved).toHaveBeenCalledWith(event);
       expect(text('servers')).toBe('s1');
       expect(list).toHaveBeenCalledTimes(1);
+    });
+
+    it('member.timeout.changed: reloads own permissions and notifies listeners, never trusting the payload', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse]);
+      const onMemberTimeoutChanged = vi.fn();
+      const channelAccess = vi.fn();
+      const unsubscribe = subscribeChannelAccessChanges('s1', 'me', channelAccess);
+      renderWithMembership({ api, createSocket }, { onMemberTimeoutChanged });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      // De otro miembro (vista del moderador): solo el aviso.
+      sockets[0]!.emit('member.timeout.changed', { serverId: 's1', userId: 'other-user' });
+      expect(channelAccess).not.toHaveBeenCalled();
+      // Del propio usuario: además recarga sus permisos de canales.
+      sockets[0]!.emit('member.timeout.changed', { serverId: 's1', userId: 'ME' });
+      expect(channelAccess).toHaveBeenCalledTimes(1);
+      for (const malformed of [{}, { serverId: 's1' }, { userId: 'me' }, null])
+        sockets[0]!.emit('member.timeout.changed', malformed);
+
+      expect(onMemberTimeoutChanged.mock.calls).toEqual([
+        [{ serverId: 's1', userId: 'other-user' }],
+        [{ serverId: 's1', userId: 'ME' }],
+      ]);
+      expect(text('servers')).toBe('s1');
+      expect(list).toHaveBeenCalledTimes(1);
+      unsubscribe();
     });
 
     it('member.added notifies without touching the unread state', async () => {

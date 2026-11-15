@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, clearUserProfilesCache, usersApi } from '@discordia/core';
+import { ApiError, clearUserProfilesCache, timeoutUntilPhrase, usersApi } from '@discordia/core';
 
 import { createMockModerationService } from '../../services/mock/moderation';
 import { ServicesProvider } from '../../services/ServicesProvider';
@@ -18,6 +18,7 @@ const member = {
 const mount = (
   moderation: Partial<ReturnType<typeof createMockModerationService>>,
   Dialog: typeof TimeoutMemberDialog = TimeoutMemberDialog,
+  target: typeof member & { timedOutUntil?: string | null } = member,
 ) => {
   const onClose = vi.fn();
   const onDone = vi.fn();
@@ -26,7 +27,7 @@ const mount = (
       services={{ moderation: { ...createMockModerationService(), ...moderation } }}
     >
       <ToastProvider>
-        <Dialog member={member} onClose={onClose} onDone={onDone} server={server} />
+        <Dialog member={target} onClose={onClose} onDone={onDone} server={server} />
       </ToastProvider>
     </ServicesProvider>,
   );
@@ -96,5 +97,44 @@ describe('Quitar aislamiento (CA3)', () => {
     await user.click(screen.getByRole('button', { name: 'Quitar aislamiento' }));
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
     expect(liftMemberTimeout).toHaveBeenCalledWith('server-1', 'membership-luna');
+  });
+});
+
+describe('Cambiar el aislamiento de alguien ya aislado', () => {
+  it('sin aislamiento vigente: título, botón y sin la línea del actual (como siempre)', async () => {
+    mount({}, TimeoutMemberDialog, {
+      ...member,
+      timedOutUntil: new Date(Date.now() - 1000).toISOString(),
+    });
+    await screen.findByRole('dialog', { name: 'Aislar temporalmente a Luna' });
+    expect(screen.getByRole('button', { name: 'Aislar' })).toBeInTheDocument();
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('ya aislado: "Cambiar aislamiento de", la línea con la hora actual y el botón "Cambiar"', async () => {
+    const current = new Date(Date.now() + 10 * 60_000).toISOString();
+    const newUntil = new Date(Date.now() + 3_600_000).toISOString();
+    const timeoutMember = vi.fn().mockResolvedValue({ userId: 'luna', until: newUntil });
+    const { user, onDone } = mount({ timeoutMember }, TimeoutMemberDialog, {
+      ...member,
+      timedOutUntil: current,
+    });
+    await screen.findByRole('dialog', { name: 'Cambiar aislamiento de Luna' });
+    expect(screen.getByRole('note')).toHaveTextContent(
+      `Ahora está aislado ${timeoutUntilPhrase(current)}. La nueva duración reemplaza a la actual y empieza a contar desde ahora.`,
+    );
+    expect(screen.queryByRole('button', { name: 'Aislar' })).toBeNull();
+
+    await user.click(screen.getByRole('radio', { name: '1 hora' }));
+    await user.click(screen.getByRole('button', { name: 'Cambiar' }));
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(timeoutMember).toHaveBeenCalledWith('server-1', 'membership-luna', {
+      durationSeconds: 3600,
+      reason: null,
+    });
+    // El toast informa el until nuevo.
+    expect(
+      await screen.findByText(`Luna quedó aislado ${timeoutUntilPhrase(newUntil)}.`),
+    ).toBeInTheDocument();
   });
 });

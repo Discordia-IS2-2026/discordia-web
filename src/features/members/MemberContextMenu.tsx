@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
+import { memberTimeoutMenuLabel } from '@discordia/core';
 import type { ServerMember, ServerSummary } from '@discordia/core';
 
 import { DirectBlockControl } from '../../components/DirectBlockControl';
@@ -157,7 +158,11 @@ export function MemberContextMenu({
       )}
       {actions.canReport && item('Reportar miembro', () => handlers.onReportMember?.(member), true)}
       {actions.canTimeout &&
-        item('Aislar temporalmente', () => handlers.onTimeoutMember?.(member), true)}
+        item(
+          memberTimeoutMenuLabel(actions.isTimedOut),
+          () => handlers.onTimeoutMember?.(member),
+          true,
+        )}
       {actions.canLiftTimeout &&
         item('Quitar aislamiento', () => handlers.onLiftMemberTimeout?.(member))}
       {actions.canKick &&

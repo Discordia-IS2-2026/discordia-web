@@ -9,6 +9,8 @@ import {
   isTimeoutActive,
   memberTimedOutMessage,
   memberTimedOutUntil,
+  memberTimeoutDialogCopy,
+  memberTimeoutMenuLabel,
   memberTimeoutLabel,
   myTimeoutNotice,
   timeoutUntilPhrase,
@@ -142,6 +144,39 @@ describe('errores de aislar y quitar aislamiento', () => {
     ).toBe('No podés moderar a alguien con un rol igual o superior al tuyo.');
     expect(getLiftMemberTimeoutErrorMessage(new Error('red'))).toBe(
       'No se pudo quitar el aislamiento. Probá de nuevo.',
+    );
+  });
+});
+
+describe('textos de aislar / cambiar aislamiento', () => {
+  it('el menú se llama según haya un aislamiento vigente', () => {
+    expect(memberTimeoutMenuLabel(false)).toBe('Aislar temporalmente');
+    expect(memberTimeoutMenuLabel(true)).toBe('Cambiar aislamiento');
+  });
+
+  it('modal sin aislamiento vigente (o vencido): los textos de siempre', () => {
+    const expected = {
+      title: 'Aislar temporalmente a Luna',
+      confirmLabel: 'Aislar',
+      pendingLabel: 'Aislando...',
+      currentNotice: null,
+    };
+    expect(memberTimeoutDialogCopy('Luna', null, now)).toEqual(expected);
+    expect(
+      memberTimeoutDialogCopy('Luna', new Date(2026, 10, 14, 11, 0).toISOString(), now),
+    ).toEqual(expected);
+  });
+
+  it('modal ya aislado: cambiar, con la hora del actual', () => {
+    expect(memberTimeoutDialogCopy('Luna', todayAt, now)).toEqual({
+      title: 'Cambiar aislamiento de Luna',
+      confirmLabel: 'Cambiar',
+      pendingLabel: 'Cambiando...',
+      currentNotice:
+        'Ahora está aislado hasta las 18:05. La nueva duración reemplaza a la actual y empieza a contar desde ahora.',
+    });
+    expect(memberTimeoutDialogCopy('Luna', tomorrowAt, now).currentNotice).toMatch(
+      /^Ahora está aislado hasta el 15\/11 a las 09:30\./,
     );
   });
 });

@@ -5,6 +5,7 @@ import {
   MEMBER_TIMEOUT_REASON_MAX_LENGTH,
   getLiftMemberTimeoutErrorMessage,
   getMemberTimeoutErrorMessage,
+  memberTimeoutDialogCopy,
   timeoutUntilPhrase,
   useUserProfiles,
 } from '@discordia/core';
@@ -149,6 +150,8 @@ export function TimeoutMemberDialog({ server, member, onClose, onDone }: MemberD
     MEMBER_TIMEOUT_DURATIONS[0].seconds,
   );
   const [reason, setReason] = useState('');
+  // Ya aislado: aislarlo de nuevo reemplaza el aislamiento (servers hace upsert).
+  const copy = memberTimeoutDialogCopy(name, member.timedOutUntil);
   const timeout = useModerationAction({
     initialTarget: member,
     run: (target: ServerMember) =>
@@ -167,17 +170,22 @@ export function TimeoutMemberDialog({ server, member, onClose, onDone }: MemberD
 
   return (
     <ConfirmDialog
-      confirmLabel="Aislar"
+      confirmLabel={copy.confirmLabel}
       description="No va a poder enviar mensajes, reaccionar ni hablar por voz hasta que termine. Sigue en el servidor y puede leer y escuchar."
       error={timeout.error}
       icon="micOff"
       onClose={onClose}
       onConfirm={() => void timeout.confirm()}
       pending={timeout.isPending}
-      pendingLabel="Aislando..."
-      title={`Aislar temporalmente a ${name}`}
+      pendingLabel={copy.pendingLabel}
+      title={copy.title}
       tone="warning"
     >
+      {copy.currentNotice && (
+        <p className="mb-3 rounded-xl bg-warning-500/10 p-3 text-xs text-warning-200" role="note">
+          {copy.currentNotice}
+        </p>
+      )}
       <fieldset className="mb-3 grid gap-2" disabled={timeout.isPending}>
         <legend className="mb-1.5 text-xs font-semibold text-fg-subtle">Duración</legend>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">

@@ -128,3 +128,44 @@ export function getLiftMemberTimeoutErrorMessage(error: unknown): string {
   if (error.status === 400) return 'No podés quitarte el aislamiento a vos mismo.';
   return commonModerationMessage(error) ?? fallback;
 }
+
+/**
+ * Opción del menú del miembro. Aislar a alguien que ya está aislado reemplaza su
+ * aislamiento (servers hace upsert): por eso se llama "Cambiar aislamiento".
+ */
+export function memberTimeoutMenuLabel(isTimedOut: boolean): string {
+  return isTimedOut ? 'Cambiar aislamiento' : 'Aislar temporalmente';
+}
+
+export interface MemberTimeoutDialogCopy {
+  title: string;
+  confirmLabel: string;
+  pendingLabel: string;
+  /** Solo si ya está aislado: cuándo termina el actual y que la nueva duración lo reemplaza. */
+  currentNotice: string | null;
+}
+
+/**
+ * Textos del modal de aislar. `timedOutUntil`: el aislamiento vigente del miembro (o
+ * null); si ya venció se trata como no aislado.
+ */
+export function memberTimeoutDialogCopy(
+  name: string,
+  timedOutUntil: string | null | undefined,
+  now: Date = new Date(),
+): MemberTimeoutDialogCopy {
+  if (!timedOutUntil || !isTimeoutActive(timedOutUntil, now.getTime())) {
+    return {
+      title: `Aislar temporalmente a ${name}`,
+      confirmLabel: 'Aislar',
+      pendingLabel: 'Aislando...',
+      currentNotice: null,
+    };
+  }
+  return {
+    title: `Cambiar aislamiento de ${name}`,
+    confirmLabel: 'Cambiar',
+    pendingLabel: 'Cambiando...',
+    currentNotice: `Ahora está aislado ${timeoutUntilPhrase(timedOutUntil, now)}. La nueva duración reemplaza a la actual y empieza a contar desde ahora.`,
+  };
+}

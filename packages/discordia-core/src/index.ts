@@ -14,6 +14,8 @@ export {
   isTimeoutActive,
   memberTimedOutMessage,
   memberTimedOutUntil,
+  memberTimeoutDialogCopy,
+  memberTimeoutMenuLabel,
   memberTimeoutLabel,
   myTimeoutNotice,
   timeoutUntilPhrase,
@@ -27,6 +29,7 @@ export {
   useMyMemberTimeout,
 } from './servers/useMyMemberTimeout';
 export type { MyMemberTimeoutState, UseMyMemberTimeoutResult } from './servers/useMyMemberTimeout';
+export type { MemberTimeoutDialogCopy } from './servers/memberTimeout';
 export type { ApiRoute, DiscordiaConfig } from './config';
 
 // Storage inyectable (web: localStorage; mobile: AsyncStorage).

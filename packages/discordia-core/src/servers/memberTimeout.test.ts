@@ -9,6 +9,7 @@ import {
   isTimeoutActive,
   memberTimedOutMessage,
   memberTimedOutUntil,
+  memberTimeoutActions,
   memberTimeoutDialogCopy,
   memberTimeoutMenuLabel,
   memberTimeoutLabel,
@@ -178,5 +179,73 @@ describe('textos de aislar / cambiar aislamiento', () => {
     expect(memberTimeoutDialogCopy('Luna', tomorrowAt, now).currentNotice).toMatch(
       /^Ahora está aislado hasta el 15\/11 a las 09:30\./,
     );
+  });
+});
+
+describe('memberTimeoutActions (reglas compartidas web y mobile)', () => {
+  const role = (position: number, permissions: string[] = ['SEND_MESSAGES']) => ({
+    position,
+    permissions,
+  });
+  const base = { ownerId: 'owner', canModerate: true, now: now.getTime() };
+  const future = new Date(now.getTime() + 60_000).toISOString();
+
+  it('el owner aísla a cualquiera salvo a sí mismo y a un ADMINISTRATOR', () => {
+    const run = (targetUserId: string, targetRole?: ReturnType<typeof role>) =>
+      memberTimeoutActions({ ...base, actorId: 'owner', targetUserId, targetRole });
+    expect(run('ana').canTimeout).toBe(true);
+    expect(run('ana', role(9)).canTimeout).toBe(true);
+    expect(run('OWNER').canTimeout).toBe(false);
+    expect(run('ana', role(0, ['ADMINISTRATOR'])).canTimeout).toBe(false);
+  });
+
+  it('un administrador solo sobre roles estrictamente menores; nunca al owner ni a sí mismo', () => {
+    const actorRole = role(3, ['ADMINISTRATOR']);
+    const run = (targetUserId: string, targetRole?: ReturnType<typeof role>) =>
+      memberTimeoutActions({ ...base, actorId: 'admin', actorRole, targetUserId, targetRole });
+    expect(run('ana').canTimeout).toBe(true);
+    expect(run('ana', role(2)).canTimeout).toBe(true);
+    expect(run('ana', role(3)).canTimeout).toBe(false);
+    expect(run('ana', role(4)).canTimeout).toBe(false);
+    expect(run('owner').canTimeout).toBe(false);
+    expect(run('admin', actorRole).canTimeout).toBe(false);
+  });
+
+  it('sin moderar no ofrece nada; quitar y "Cambiar aislamiento" solo con uno vigente', () => {
+    expect(
+      memberTimeoutActions({
+        ...base,
+        canModerate: false,
+        actorId: 'owner',
+        targetUserId: 'ana',
+        timedOutUntil: future,
+      }),
+    ).toEqual({
+      canTimeout: false,
+      canLiftTimeout: false,
+      isTimedOut: true,
+      menuLabel: 'Cambiar aislamiento',
+    });
+    expect(
+      memberTimeoutActions({
+        ...base,
+        actorId: 'owner',
+        targetUserId: 'ana',
+        timedOutUntil: future,
+      }),
+    ).toEqual({
+      canTimeout: true,
+      canLiftTimeout: true,
+      isTimedOut: true,
+      menuLabel: 'Cambiar aislamiento',
+    });
+    expect(
+      memberTimeoutActions({ ...base, actorId: 'owner', targetUserId: 'ana', timedOutUntil: null }),
+    ).toEqual({
+      canTimeout: true,
+      canLiftTimeout: false,
+      isTimedOut: false,
+      menuLabel: 'Aislar temporalmente',
+    });
   });
 });

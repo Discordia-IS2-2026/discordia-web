@@ -169,3 +169,68 @@ export function memberTimeoutDialogCopy(
     currentNotice: `Ahora está aislado ${timeoutUntilPhrase(timedOutUntil, now)}. La nueva duración reemplaza a la actual y empieza a contar desde ahora.`,
   };
 }
+
+/** Rol más alto de un miembro: alcanza con su posición y sus permisos. */
+export interface MemberTimeoutRole {
+  position: number;
+  permissions: readonly string[];
+}
+
+export interface MemberTimeoutActionsInput {
+  actorId: string | null | undefined;
+  targetUserId: string;
+  ownerId: string;
+  /** El actor modera el servidor (owner o un rol con ADMINISTRATOR). */
+  canModerate: boolean;
+  /** Rol más alto del actor y del miembro (null o ausente = sin roles). */
+  actorRole?: MemberTimeoutRole | null;
+  targetRole?: MemberTimeoutRole | null;
+  timedOutUntil?: string | null;
+  /** Para tests; por defecto Date.now(). */
+  now?: number;
+}
+
+export interface MemberTimeoutActions {
+  /** "Aislar temporalmente" o "Cambiar aislamiento" (ver menuLabel). */
+  canTimeout: boolean;
+  /** "Quitar aislamiento": solo con uno vigente. */
+  canLiftTimeout: boolean;
+  isTimedOut: boolean;
+  menuLabel: string;
+}
+
+/**
+ * Qué opciones de aislamiento ve quien mira sobre un miembro (web y mobile). Oculta
+ * lo que servers rechazaría seguro, con el rol más alto de cada uno: el owner modera
+ * a cualquiera; un administrador, solo a roles estrictamente menores. Nunca sobre uno
+ * mismo ni el owner, y nunca se aísla a un ADMINISTRATOR. Servers vuelve a validar todo.
+ */
+export function memberTimeoutActions({
+  actorId,
+  targetUserId,
+  ownerId,
+  canModerate,
+  actorRole,
+  targetRole,
+  timedOutUntil,
+  now = Date.now(),
+}: MemberTimeoutActionsInput): MemberTimeoutActions {
+  const actor = actorId?.toLowerCase();
+  const target = targetUserId.toLowerCase();
+  const owner = ownerId.toLowerCase();
+  const isOther = Boolean(actor && actor !== target);
+  const isOwnerActing = isOther && actor === owner;
+  const moderatesTarget =
+    canModerate &&
+    isOther &&
+    target !== owner &&
+    (isOwnerActing || (targetRole?.position ?? -1) < (actorRole?.position ?? -1));
+  const targetIsAdministrator = Boolean(targetRole?.permissions.includes('ADMINISTRATOR'));
+  const isTimedOut = isTimeoutActive(timedOutUntil, now);
+  return {
+    canTimeout: moderatesTarget && !targetIsAdministrator,
+    canLiftTimeout: moderatesTarget && isTimedOut,
+    isTimedOut,
+    menuLabel: memberTimeoutMenuLabel(isTimedOut),
+  };
+}

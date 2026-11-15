@@ -1,4 +1,4 @@
-import { isTimeoutActive } from '@discordia/core';
+import { memberTimeoutActions } from '@discordia/core';
 import type { ServerMember, ServerRole, ServerSummary } from '@discordia/core';
 
 export interface MemberActionHandlers {
@@ -44,18 +44,21 @@ export function memberActions(
   const canBan = isOther && memberId !== ownerId && Boolean(handlers.onBanMember);
   const canKick = isOther && memberId !== ownerId && Boolean(handlers.onKickMember);
   const canReport = isOther && Boolean(handlers.onReportMember);
-  // Aislamiento: además de lo de kick, oculta lo que servers rechazaría seguro. Con
-  // el rol más alto de cada uno (aproximación de useTopRoles): el owner modera a
-  // cualquiera; un administrador, solo a roles estrictamente menores. Nunca a un
-  // ADMINISTRATOR. Si igual responde un error, el modal lo muestra.
-  const moderatesTarget =
-    isOther &&
-    memberId !== ownerId &&
-    (isOwnerActing || (targetRole?.position ?? -1) < (actorRole?.position ?? -1));
-  const targetIsAdministrator = Boolean(targetRole?.permissions.includes('ADMINISTRATOR'));
-  const isTimedOut = isTimeoutActive(member.timedOutUntil, now);
-  const canTimeout = moderatesTarget && !targetIsAdministrator && Boolean(handlers.onTimeoutMember);
-  const canLiftTimeout = moderatesTarget && isTimedOut && Boolean(handlers.onLiftMemberTimeout);
+  // Aislamiento: las mismas reglas que mobile (core). onTimeoutMember y
+  // onLiftMemberTimeout solo llegan si el actor modera (owner o ADMINISTRATOR).
+  const timeout = memberTimeoutActions({
+    actorId: currentUserId,
+    targetUserId: member.userId,
+    ownerId: server.ownerId,
+    canModerate: true,
+    actorRole,
+    targetRole,
+    timedOutUntil: member.timedOutUntil,
+    now,
+  });
+  const isTimedOut = timeout.isTimedOut;
+  const canTimeout = timeout.canTimeout && Boolean(handlers.onTimeoutMember);
+  const canLiftTimeout = timeout.canLiftTimeout && Boolean(handlers.onLiftMemberTimeout);
   const hasMenu =
     canMessage ||
     canTransfer ||

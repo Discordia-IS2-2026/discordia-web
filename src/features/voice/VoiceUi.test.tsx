@@ -21,6 +21,7 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   speaking: {},
   error: null,
   micError: null,
+  canPublish: true,
   canShareScreen: true,
   isSharingScreen: false,
   screenShares: [],

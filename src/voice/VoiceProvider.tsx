@@ -120,6 +120,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
   const [speaking, setSpeaking] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [micError, setMicError] = useState<string | null>(null);
+  const [canPublish, setCanPublish] = useState(true);
   const [canShareScreen] = useState(browserCanShareScreen);
   const [isSharingScreen, setIsSharingScreen] = useState(false);
   const [screenShares, setScreenShares] = useState<ScreenShare[]>([]);
@@ -252,6 +253,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     setSpeaking({});
     setIsMuted(false);
     setMicError(null);
+    setCanPublish(true);
     // Al desconectar, LiveKit despublica mi pantalla y los demas dejan de verla (CA2).
     setIsSharingScreen(false);
     setScreenShares([]);
@@ -330,6 +332,23 @@ export function VoiceProvider({ children }: PropsWithChildren) {
         setSpeaking(next);
       });
 
+      // Aislamiento temporal: voice cambia en vivo mis permisos de publicar. Con
+      // canPublish false LiveKit ya despublico microfono, camara y pantalla: la UI queda
+      // silenciada. Con true solo se rehabilitan los botones; el microfono NO se prende solo.
+      room.on(RoomEvent.ParticipantPermissionsChanged, (_previous, participant) => {
+        if (roomRef.current !== room || participant !== room.localParticipant) return;
+        const allowed = room.localParticipant.permissions?.canPublish !== false;
+        setCanPublish(allowed);
+        if (!allowed) {
+          setIsMuted(true);
+          setIsSharingScreen(false);
+          setIsCameraOn(false);
+        }
+        syncMuted(room);
+        syncScreenShares(room);
+        syncCameras(room);
+      });
+
       // Desconexion NO iniciada por mi: otro dispositivo me movio de canal (CA3), me
       // banearon/expulsaron, se borro el canal o se cayo la red.
       room.on(RoomEvent.Disconnected, (reason) => {
@@ -353,7 +372,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
    * microfono igual entra como OYENTE (silenciado).
    */
   const connectAudio = useCallback(
-    async (url: string, token: string) => {
+    async (url: string, token: string, { listenOnly = false }: { listenOnly?: boolean } = {}) => {
       const lk = await import('livekit-client'); // carga diferida (ver comentario arriba)
       // adaptiveStream/dynacast: el SFU manda la pantalla en la calidad del <video> donde se
       // ve (y nada si nadie la mira), en vez de 1080p a todos.
@@ -363,6 +382,16 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       await room.connect(url, token);
       // Los navegadores bloquean el audio hasta un gesto del usuario: nace de un click.
       await room.startAudio().catch(() => undefined);
+      // Aislado temporalmente (join con timedOutUntil o token sin canPublish): oyente,
+      // sin pedir el microfono (LiveKit lo rechazaria).
+      if (listenOnly || room.localParticipant.permissions?.canPublish === false) {
+        setCanPublish(false);
+        setIsMuted(true);
+        syncMuted(room);
+        syncCameras(room);
+        return;
+      }
+      setCanPublish(true);
       try {
         await room.localParticipant.setMicrophoneEnabled(true);
         setIsMuted(false);
@@ -400,8 +429,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
         const access = await voiceApi.join(channel.id);
         step = 'sfu'; // desde aca el fallo es de la conexion WebRTC con LiveKit
 
-        // 2) Conexion WebRTC al SFU con ese token + 3) microfono.
-        await connectAudio(access.url, access.token);
+        // 2) Conexion WebRTC al SFU con ese token + 3) microfono (salvo que este aislado).
+        await connectAudio(access.url, access.token, { listenOnly: Boolean(access.timedOutUntil) });
 
         setStatus('connected');
       } catch (caught) {
@@ -441,7 +470,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
 
   const toggleMute = useCallback(async () => {
     const room = roomRef.current;
-    if (!room) return;
+    if (!room || room.localParticipant.permissions?.canPublish === false) return;
     const enable = !room.localParticipant.isMicrophoneEnabled; // si esta mudo, lo activo
     try {
       // SCRUM-23: silenciar mantiene la conexion y la pista, pero deja de transmitir audio.
@@ -456,7 +485,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
 
   const toggleScreenShare = useCallback(async () => {
     const room = roomRef.current;
-    if (!room || sharingRef.current) return;
+    if (!room || sharingRef.current || room.localParticipant.permissions?.canPublish === false)
+      return;
     sharingRef.current = true;
     const enable = !room.localParticipant.isScreenShareEnabled;
     try {
@@ -483,7 +513,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
 
   const toggleCamera = useCallback(async () => {
     const room = roomRef.current;
-    if (!room || cameraRef.current) return;
+    if (!room || cameraRef.current || room.localParticipant.permissions?.canPublish === false)
+      return;
     cameraRef.current = true;
     const enable = !room.localParticipant.isCameraEnabled;
     try {
@@ -750,6 +781,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       speaking,
       error,
       micError,
+      canPublish,
       canShareScreen,
       isSharingScreen,
       screenShares,
@@ -790,6 +822,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       speaking,
       error,
       micError,
+      canPublish,
       canShareScreen,
       isSharingScreen,
       screenShares,

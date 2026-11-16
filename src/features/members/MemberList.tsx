@@ -155,13 +155,17 @@ export function MemberList({
             </h3>
             <ul className="space-y-1">
               {group.members.map((member) => {
-                const actions = memberActions(member, server, currentUserId, handlers);
+                const actions = memberActions(member, server, currentUserId, handlers, {
+                  actorRole: currentUserId ? byUser[currentUserId] : null,
+                  targetRole: byUser[member.userId],
+                });
                 return (
                   <MemberRow
                     hasMenu={actions.hasMenu}
                     isMenuOpen={menu?.member.membershipId === member.membershipId}
                     isOwner={member.userId.toLowerCase() === server.ownerId.toLowerCase()}
                     isPremium={badges.premiumUserIds.has(member.userId.toLowerCase())}
+                    isTimedOut={actions.isTimedOut}
                     key={member.membershipId}
                     member={member}
                     onOpen={
@@ -211,6 +215,10 @@ export function MemberList({
           memberName={profiles[menu.member.userId]?.name}
           onClose={closeMenu}
           origin={menu.origin}
+          roles={{
+            actorRole: currentUserId ? byUser[currentUserId] : null,
+            targetRole: byUser[menu.member.userId],
+          }}
           server={server}
           x={menu.x}
           y={menu.y}

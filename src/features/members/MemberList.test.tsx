@@ -134,6 +134,45 @@ describe('MembersSidebar', () => {
     },
   );
 
+  it.each([
+    { timedOutUntil: null, label: 'Aislar temporalmente', lift: false },
+    {
+      timedOutUntil: new Date(Date.now() - 1000).toISOString(),
+      label: 'Aislar temporalmente',
+      lift: false,
+    },
+    {
+      timedOutUntil: new Date(Date.now() + 600_000).toISOString(),
+      label: 'Cambiar aislamiento',
+      lift: true,
+    },
+  ])(
+    'names the timeout action after the current state: $label (lift: $lift)',
+    async ({ timedOutUntil, label, lift }) => {
+      const selected = { ...member('target-membership', memberId), timedOutUntil };
+      mocks.listMembers.mockResolvedValue({ data: [selected], nextCursor: null });
+      const onTimeoutMember = vi.fn();
+      render(
+        <MembersSidebar
+          isOpen
+          currentUserId={ownerId}
+          server={server}
+          onClose={vi.fn()}
+          onLiftMemberTimeout={vi.fn()}
+          onTimeoutMember={onTimeoutMember}
+        />,
+      );
+      fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
+      const other =
+        label === 'Aislar temporalmente' ? 'Cambiar aislamiento' : 'Aislar temporalmente';
+      expect(screen.queryByRole('menuitem', { name: other })).not.toBeInTheDocument();
+      expect(Boolean(screen.queryByRole('menuitem', { name: 'Quitar aislamiento' }))).toBe(lift);
+      await userEvent.setup().click(screen.getByRole('menuitem', { name: label }));
+      // Misma acción en los dos casos: el modal decide los textos (servers hace upsert).
+      expect(onTimeoutMember).toHaveBeenCalledExactlyOnceWith(selected);
+    },
+  );
+
   it('blocks and unblocks from the member menu without opening a chat or transferring ownership', async () => {
     mocks.listMembers.mockResolvedValue({ data: [member('other', memberId)], nextCursor: null });
     const user = userEvent.setup();

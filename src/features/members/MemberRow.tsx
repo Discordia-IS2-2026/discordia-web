@@ -1,11 +1,12 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
 
-import { formatCustomStatus } from '@discordia/core';
+import { formatCustomStatus, memberTimeoutLabel } from '@discordia/core';
 import type { PublicUser, ServerMember, UserPresenceStatus } from '@discordia/core';
 
 import { Avatar } from '../../ui/Avatar';
 import type { Presence } from '../../ui/Avatar';
 import { cx } from '../../ui/cx';
+import { Icon } from '../../ui/Icon';
 import { PremiumBadge } from '../premium/PremiumBadge';
 
 const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
@@ -21,6 +22,8 @@ interface MemberRowProps {
   status: UserPresenceStatus;
   isOwner: boolean;
   isPremium?: boolean;
+  /** Aislamiento temporal vigente: muestra la marca con "Aislado hasta …". */
+  isTimedOut?: boolean;
   /** Abrir el perfil con clic o Enter. */
   onOpen?: () => void;
   /** Hay menú de acciones (clic derecho o Shift+F10). */
@@ -35,6 +38,7 @@ export function MemberRow({
   status,
   isOwner,
   isPremium = false,
+  isTimedOut = false,
   onOpen,
   hasMenu,
   isMenuOpen,
@@ -91,6 +95,16 @@ export function MemberRow({
             {profile?.name ?? member.userId.slice(0, 8)}
           </span>
           {isPremium && <PremiumBadge floating />}
+          {isTimedOut && member.timedOutUntil && (
+            <span
+              className="shrink-0 text-warning-300"
+              data-member-timeout=""
+              title={memberTimeoutLabel(member.timedOutUntil)}
+            >
+              <Icon name="micOff" size={14} />
+              <span className="sr-only">{memberTimeoutLabel(member.timedOutUntil)}</span>
+            </span>
+          )}
           {isOwner && (
             <span className="shrink-0 rounded-md bg-warning-500/10 px-1.5 py-0.5 text-[9px] font-bold text-warning-300 uppercase">
               Propietario

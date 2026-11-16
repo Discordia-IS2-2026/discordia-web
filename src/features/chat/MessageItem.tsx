@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { mentionsUser } from '@discordia/core';
+import { memberTimedOutMessage, mentionsUser } from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
 
 import { rememberReaction } from '../../components/messaging/recentEmojis';
@@ -14,7 +14,7 @@ import { MessageToolbar } from './MessageToolbar';
 import { ReactionChip } from './ReactionChip';
 
 const errorMessage = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message : fallback;
+  memberTimedOutMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
 export interface MessageItemProps {
   message: Message;
@@ -37,6 +37,11 @@ export interface MessageItemProps {
   /** Llegó en vivo después de abrir la conversación: entra con animación. */
   isNew?: boolean;
   focused?: boolean;
+  /**
+   * Aislado temporalmente: el cartel a mostrar. No puede editar ni sumar reacciones;
+   * sí borrar sus mensajes y quitar sus reacciones.
+   */
+  restrictedNotice?: string | null;
 }
 
 export function MessageItem({
@@ -54,7 +59,9 @@ export function MessageItem({
   variant = 'channel',
   isNew = false,
   focused = false,
+  restrictedNotice = null,
 }: MessageItemProps) {
+  const restricted = Boolean(restrictedNotice);
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -145,6 +152,8 @@ export function MessageItem({
               count={users.length}
               emoji={emoji}
               key={emoji}
+              disabled={restricted && !(currentUserId && users.includes(currentUserId))}
+              disabledReason={restrictedNotice ?? undefined}
               mine={Boolean(currentUserId && users.includes(currentUserId))}
               onToggle={() => toggleReaction(emoji)}
             />
@@ -165,7 +174,9 @@ export function MessageItem({
 
   const toolbar = !message.deleted && (
     <MessageToolbar
-      canEdit={isOwn}
+      canDelete={isOwn}
+      canEdit={isOwn && !restricted}
+      canReact={!restricted}
       canReport={Boolean(onReport && currentUserId && !isOwn)}
       onDelete={() => {
         setDeleteError(null);

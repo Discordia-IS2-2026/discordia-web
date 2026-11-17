@@ -40,6 +40,7 @@ export interface ChannelSidebarProps {
   onMoveChannel?: (channel: Channel, categoryId: string | null, position?: number) => Promise<void>;
   onMoveCategory?: (category: Category, position: number) => Promise<void>;
   onInvitePeople?: () => void;
+  onInviteBot?: () => void;
   onOpenSettings?: () => void;
   onOpenRoles?: () => void;
   onOpenAdmin?: () => void;
@@ -66,6 +67,7 @@ export function ChannelSidebar({
   onMoveChannel,
   onMoveCategory,
   onInvitePeople,
+  onInviteBot,
   onOpenSettings,
   onOpenRoles,
   onOpenAdmin,
@@ -206,6 +208,11 @@ export function ChannelSidebar({
               {onInvitePeople && (
                 <SidebarAction icon="plus" onClick={onInvitePeople} tone="success">
                   Invitar a personas
+                </SidebarAction>
+              )}
+              {onInviteBot && (
+                <SidebarAction icon="volume" onClick={onInviteBot}>
+                  Invitar bot de música
                 </SidebarAction>
               )}
               {onCreateCategory && (

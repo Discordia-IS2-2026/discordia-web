@@ -8,6 +8,7 @@ import { CreateCategoryModal } from './CreateCategoryModal';
 import { CreateChannelModal } from './CreateChannelModal';
 import { CreateInviteModal } from './CreateInviteModal';
 import { CreateServerModal } from './CreateServerModal';
+import { InviteBotModal } from './InviteBotModal';
 import { JoinServerModal } from './JoinServerModal';
 import { EditChannelModal } from './EditChannelModal';
 import { DeleteChannelModal } from './DeleteChannelModal';
@@ -54,7 +55,7 @@ afterEach(() => {
 });
 
 // La administración del servidor es de pantalla completa: no tiene fondo para cerrar.
-it.each(['topic', 'category', 'channel', 'invite', 'server', 'join', 'edit'])(
+it.each(['topic', 'category', 'channel', 'invite', 'bot', 'server', 'join', 'edit'])(
   'enables light dismiss only after a complete backdrop click in ordinary %s modal',
   async (kind) => {
     const close = vi.fn();
@@ -71,6 +72,14 @@ it.each(['topic', 'category', 'channel', 'invite', 'server', 'join', 'edit'])(
         />
       ),
       invite: <CreateInviteModal serverName="Servidor" onClose={close} onCreate={vi.fn()} />,
+      bot: (
+        <InviteBotModal
+          serverName="Servidor"
+          onClose={close}
+          createInvite={vi.fn()}
+          joinBot={vi.fn()}
+        />
+      ),
       server: <CreateServerModal onClose={close} onCreate={vi.fn()} onCreated={vi.fn()} />,
       join: <JoinServerModal onClose={close} onContinue={vi.fn()} />,
       edit: (

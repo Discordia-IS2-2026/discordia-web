@@ -11,6 +11,7 @@ import {
 import {
   applyServerUpdate,
   invitesApi,
+  musicApi,
   NotificationSettingsProvider,
   serversApi,
   serverUpdateFrom,
@@ -62,6 +63,7 @@ import { CreateServerModal } from './CreateServerModal';
 import { DeleteChannelModal } from './DeleteChannelModal';
 import { DeleteServerModal } from './DeleteServerModal';
 import { EditChannelModal } from './EditChannelModal';
+import { InviteBotModal } from './InviteBotModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MentionToaster } from './MentionToaster';
@@ -336,6 +338,7 @@ function AppShellContent() {
   const editChannel = findModal(ui, 'editChannel');
   const deleteChannel = findModal(ui, 'deleteChannel');
   const invite = findModal(ui, 'invite');
+  const inviteBot = findModal(ui, 'inviteBot');
   const joinServer = findModal(ui, 'joinServer');
   const createCategory = findModal(ui, 'createCategory');
   const createChannel = findModal(ui, 'createChannel');
@@ -428,6 +431,19 @@ function AppShellContent() {
                       type: 'open',
                       modal: {
                         type: 'invite',
+                        serverId,
+                        serverName: displayedServer?.name ?? 'Servidor de Discordia',
+                      },
+                    })
+                : undefined
+            }
+            onInviteBot={
+              serverId
+                ? () =>
+                    dispatch({
+                      type: 'open',
+                      modal: {
+                        type: 'inviteBot',
                         serverId,
                         serverName: displayedServer?.name ?? 'Servidor de Discordia',
                       },
@@ -826,6 +842,15 @@ function AppShellContent() {
             onClose={() => dispatch({ type: 'closeType', modal: 'invite' })}
             onCreate={() => invitesApi.create(invite.serverId)}
             serverName={invite.serverName}
+          />
+        )}
+
+        {inviteBot && inviteBot.serverId === serverId && (
+          <InviteBotModal
+            createInvite={() => invitesApi.create(inviteBot.serverId)}
+            joinBot={(code) => musicApi.join(code)}
+            onClose={() => dispatch({ type: 'closeType', modal: 'inviteBot' })}
+            serverName={inviteBot.serverName}
           />
         )}
 

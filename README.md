@@ -212,6 +212,23 @@ port. The broker sends a copy to each client of that server; other servers do no
 receive it. The client refreshes by REST once the binding is confirmed and on every
 notification or reconnection. List updates do not use periodic polling.
 
+## Bot de música
+
+With the server open, **Invitar bot de música** in the sidebar adds the
+`discordia-music` bot in one step. Web creates a normal invitation with the
+signed-in user (`POST /servers/:serverId/invites`) and then calls
+`POST /music/join` with `{ code }`; the Gateway validates the JWT and forwards it
+to Music, which redeems the invitation with its own bot account. The bot never
+receives the user's credentials, and no new Web environment variable is needed:
+the request goes through `VITE_API_URL`.
+
+The modal handles three outcomes: the bot joined, the bot was already a member,
+or Music could not be reached. In the last case the invitation already exists, so
+the modal shows its code and asks to configure it as `BOT_INVITE_CODE` in
+`discordia-music` and restart the bot. Copying the code uses the clipboard; if it
+is unavailable the code stays selectable for manual copy. Invitation creation
+errors (for example, no permission) keep the modal open with the reason.
+
 ## Messaging
 
 Channel messages and direct messages use the authenticated REST API through the

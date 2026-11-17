@@ -12,6 +12,7 @@ import type {
   CreateServerInput,
   UpdateServerInput,
   DefaultPermissions,
+  WordFilter,
   LeaveServerResponse,
   Server,
   ServerListResponse,
@@ -219,6 +220,19 @@ export const serversApi = {
         { permissions },
         { headers: getAuthHeaders() },
       ),
+    ),
+  /** Palabras prohibidas del servidor. Owner o ADMINISTRATOR; el resto recibe 403. */
+  getWordFilter: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<WordFilter>(`/servers/${encodeURIComponent(serverId)}/word-filter`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+  /** Reemplaza la lista completa; aplica a los mensajes enviados desde ese momento. */
+  updateWordFilter: (serverId: string, words: string[]) =>
+    apiClient.put<WordFilter>(
+      `/servers/${encodeURIComponent(serverId)}/word-filter`,
+      { words },
+      { headers: getAuthHeaders() },
     ),
   delete: (serverId: string, confirmationName: string) =>
     apiClient.delete<void>(`/servers/${encodeURIComponent(serverId)}`, {

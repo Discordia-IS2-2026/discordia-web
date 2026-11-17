@@ -16,6 +16,7 @@ import { GeneralTab } from './GeneralTab';
 import { MembersTab } from './MembersTab';
 import { OwnershipTab } from './OwnershipTab';
 import { ReportsTab } from './ReportsTab';
+import { WordFilterTab } from './WordFilterTab';
 
 const PANEL_ID = 'admin-panel-content';
 
@@ -164,6 +165,9 @@ export function AdminPanel({
                   onMembersChanged={onMembersChanged}
                   server={server}
                 />
+              )}
+              {activeTab === 'words' && capabilities.canModerate && (
+                <WordFilterTab server={server} />
               )}
               {activeTab === 'activity' && capabilities.canModerate && (
                 <ServerActivityMetricsPanel serverId={server.id} serverName={server.name} />

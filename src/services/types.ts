@@ -51,6 +51,10 @@ export interface ModerationService {
     reportId: string,
     status: ReportClosingStatus,
   ): Promise<ServerReport>;
+  /** Palabras prohibidas del servidor (filtro automático de mensajes). */
+  getBlockedWords(serverId: string, signal?: AbortSignal): Promise<string[]>;
+  /** Reemplaza la lista; aplica a los mensajes enviados desde ese momento. */
+  updateBlockedWords(serverId: string, words: string[]): Promise<string[]>;
 }
 
 /** Plan del catálogo de discordia-billing. */

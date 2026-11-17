@@ -19,6 +19,7 @@ export interface MockModerationData {
   roles?: ServerRole[];
   /** userIds de cada rol, por roleId. */
   roleMembers?: Record<string, string[]>;
+  blockedWords?: string[];
 }
 
 export interface MockModerationOptions {
@@ -46,6 +47,7 @@ export function createMockModerationService(
     reports: [...(data.reports ?? [])],
     roles: [...(data.roles ?? [])],
     roleMembers: { ...(data.roleMembers ?? {}) },
+    blockedWords: [...(data.blockedWords ?? [])],
   };
   const pendingFailures = { ...failNext };
   let sequence = 0;
@@ -161,6 +163,12 @@ export function createMockModerationService(
         report.resolvedBy = actorId;
         report.resolvedAt = new Date().toISOString();
         return report;
+      }),
+    getBlockedWords: () => run('getBlockedWords', () => [...state.blockedWords]),
+    updateBlockedWords: (_serverId, words) =>
+      run('updateBlockedWords', () => {
+        state.blockedWords = [...words];
+        return [...state.blockedWords];
       }),
   };
 }

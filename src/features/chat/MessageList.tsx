@@ -55,6 +55,7 @@ export function MessageList({
     loadOlder,
     reload,
     retry,
+    discard,
     edit,
     remove,
     toggleReaction,
@@ -232,14 +233,25 @@ export function MessageList({
               const failure = failed && (
                 <p className="mt-1 text-xs text-danger-300">
                   {item.error ?? 'No se pudo enviar.'}{' '}
-                  <button
-                    className="font-semibold underline disabled:opacity-50"
-                    disabled={disableRetries}
-                    onClick={() => void retry(item.clientMsgId)}
-                    type="button"
-                  >
-                    Reintentar
-                  </button>
+                  {item.blocked && discard ? (
+                    // Reintentar el mismo texto volvería a fallar: solo se descarta.
+                    <button
+                      className="font-semibold underline"
+                      onClick={() => discard(item.clientMsgId)}
+                      type="button"
+                    >
+                      Descartar
+                    </button>
+                  ) : (
+                    <button
+                      className="font-semibold underline disabled:opacity-50"
+                      disabled={disableRetries}
+                      onClick={() => void retry(item.clientMsgId)}
+                      type="button"
+                    >
+                      Reintentar
+                    </button>
+                  )}
                 </p>
               );
               return (

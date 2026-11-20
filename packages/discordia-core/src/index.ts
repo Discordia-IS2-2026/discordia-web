@@ -186,6 +186,16 @@ export { musicApi } from './api/music';
 export { voiceApi } from './api/voice';
 export { callsApi } from './api/calls';
 export { getUserErrorMessage, isServerSuspendedError } from './api/userError';
+export {
+  BLOCKED_WORDS_CODE,
+  MAX_BLOCKED_WORD_LENGTH,
+  MAX_BLOCKED_WORDS,
+  blockedWordProblem,
+  blockedWordsFromError,
+  blockedWordsMessage,
+  foldBlockedWord,
+  normalizeBlockedWord,
+} from './moderation/blockedWords';
 export { getPlatformStatus } from './api/platformStatus';
 
 // Mensajería en tiempo real (REST + Socket.IO).

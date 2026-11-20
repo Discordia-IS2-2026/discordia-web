@@ -29,4 +29,8 @@ export const apiModerationService: ModerationService = {
     serversApi.listReports(serverId, status, cursor, signal),
   resolveReport: (serverId, reportId, status) =>
     serversApi.resolveReport(serverId, reportId, status),
+  getBlockedWords: async (serverId, signal) =>
+    (await serversApi.getWordFilter(serverId, signal)).words,
+  updateBlockedWords: async (serverId, words) =>
+    (await serversApi.updateWordFilter(serverId, words)).words,
 };

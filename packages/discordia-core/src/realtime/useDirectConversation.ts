@@ -27,7 +27,10 @@ export type ConversationView = Pick<
   | 'loadOlder'
   | 'loadReactions'
   | 'reload'
->;
+> & {
+  /** Solo los canales de servidor pueden tener envíos bloqueados por palabras prohibidas. */
+  discard?: UseChannelConversationResult['discard'];
+};
 
 // The existing presentation reducer uses channelId as its stream identifier.
 // This mapping is local only; all network calls below use private endpoints.

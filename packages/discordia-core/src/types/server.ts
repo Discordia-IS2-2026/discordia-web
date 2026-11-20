@@ -180,6 +180,13 @@ export interface DefaultPermissions {
   actorPermissions?: string[];
 }
 
+/** Palabras prohibidas del servidor (filtro automático). Solo owner o ADMINISTRATOR. */
+export interface WordFilter {
+  serverId: string;
+  words: string[];
+  canManage: boolean;
+}
+
 export interface CreateServerInput {
   name: string;
 }

@@ -56,6 +56,56 @@ describe('last-moment channel send checks', () => {
     expect(result.current.pending[0].content).toBe('Primero');
   });
 
+  it('marks a send rejected for blocked words: tells why, cannot be retried, can be discarded', async () => {
+    vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      prevCursor: null,
+    });
+    const send = vi.spyOn(messagesApi, 'send').mockRejectedValue(
+      new ApiError('message contains words blocked in this server', 422, {
+        error: { code: 'blocked_words', message: 'x', words: ['troll'] },
+      }),
+    );
+    const { result } = renderHook(() => useChannelConversation('channel'), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => {
+      await result.current.send('sos un troll');
+    });
+    const pending = result.current.pending[0];
+    expect(pending).toMatchObject({
+      status: 'failed',
+      blocked: true,
+      error: 'El mensaje tiene una palabra prohibida en este servidor: «troll».',
+    });
+
+    await act(async () => {
+      await result.current.retry(pending.clientMsgId);
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.discard(pending.clientMsgId));
+    expect(result.current.pending).toEqual([]);
+  });
+
+  it('explains in Spanish an edit rejected for blocked words', async () => {
+    vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      prevCursor: null,
+    });
+    vi.spyOn(messagesApi, 'edit').mockRejectedValue(
+      new ApiError('message contains words blocked in this server', 422, {
+        error: { code: 'blocked_words', message: 'x', words: ['troll', 'spoiler'] },
+      }),
+    );
+    const { result } = renderHook(() => useChannelConversation('channel'), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await expect(result.current.edit('message-1', 'troll spoiler')).rejects.toThrow(
+      'El mensaje tiene palabras prohibidas en este servidor: «troll», «spoiler».',
+    );
+  });
+
   it('does not let the same snapshot release a 403 latch; a newer verified grant may release it', async () => {
     vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
       items: [],

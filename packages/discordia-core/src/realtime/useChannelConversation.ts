@@ -4,6 +4,7 @@ import { messagesApi } from '../api/messages';
 import { ApiError } from '../api/client';
 import { memberTimedOutUntil } from '../servers/memberTimeout';
 import { useAuth } from '../auth/useAuth';
+import { blockedWordsFromError, blockedWordsMessage } from '../moderation/blockedWords';
 import { conversationReducer, initialConversationState } from './conversationReducer';
 import { newUUID } from '../uuid';
 import type { PendingMessage } from './conversationReducer';
@@ -46,6 +47,8 @@ export interface UseChannelConversationResult {
   reactionDetails: Record<string, Record<string, string[]>>;
   send: (content: string) => Promise<void>;
   retry: (clientMsgId: string) => Promise<void>;
+  /** Quita de la lista un envío fallido (p. ej. bloqueado por palabras prohibidas). */
+  discard: (clientMsgId: string) => void;
   edit: (messageId: string, content: string) => Promise<void>;
   remove: (messageId: string) => Promise<void>;
   toggleReaction: (messageId: string, emoji: string) => Promise<void>;
@@ -173,6 +176,16 @@ export function useChannelConversation(
         optionsRef.current.onSendForbidden(content);
         return;
       }
+      const blockedWords = blockedWordsFromError(error);
+      if (blockedWords) {
+        dispatch({
+          type: 'send/error',
+          clientMsgId,
+          error: blockedWordsMessage(blockedWords),
+          blocked: true,
+        });
+        return;
+      }
       dispatch({ type: 'send/error', clientMsgId, error: toMessage(error) });
     }
   }, []);
@@ -189,23 +202,33 @@ export function useChannelConversation(
   const retry = useCallback(
     async (clientMsgId: string) => {
       const pending = stateRef.current.pending.find((item) => item.clientMsgId === clientMsgId);
-      if (!pending) return;
+      // Un mensaje bloqueado por palabras prohibidas no se reenvía tal cual.
+      if (!pending || pending.blocked) return;
       await submit(pending.clientMsgId, pending.content);
     },
     [submit],
   );
+
+  const discard = useCallback((clientMsgId: string) => {
+    const pending = stateRef.current.pending.find((item) => item.clientMsgId === clientMsgId);
+    if (pending?.status !== 'failed') return;
+    dispatch({ type: 'send/cancel', clientMsgId });
+  }, []);
 
   const edit = useCallback(async (messageId: string, content: string) => {
     const targetChannel = activeChannelRef.current;
     const trimmed = content.trim();
     if (!targetChannel || trimmed.length === 0 || trimmed.length > MAX_CONTENT_LENGTH) return;
 
-    let message;
+    let message: Message;
     try {
       message = await messagesApi.edit(targetChannel, messageId, trimmed);
     } catch (error) {
       const timedOutUntil = memberTimedOutUntil(error);
       if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
+      // La edición también pasa por el filtro: se informa el motivo en castellano.
+      const blockedWords = blockedWordsFromError(error);
+      if (blockedWords) throw new Error(blockedWordsMessage(blockedWords), { cause: error });
       throw error;
     }
     if (activeChannelRef.current !== targetChannel) return;
@@ -357,6 +380,7 @@ export function useChannelConversation(
     reactionDetails: state.reactionDetails,
     send,
     retry,
+    discard,
     edit,
     remove,
     toggleReaction,

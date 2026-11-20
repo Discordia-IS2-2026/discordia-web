@@ -5,6 +5,11 @@ export interface PendingMessage {
   content: string;
   status: 'pending' | 'failed';
   error: string | null;
+  /**
+   * El servidor lo rechazó por palabras prohibidas: reintentar el mismo texto
+   * volvería a fallar, así que la UI ofrece descartarlo en vez de reintentar.
+   */
+  blocked?: boolean;
 }
 
 export interface ConversationState {
@@ -43,7 +48,7 @@ export type ConversationAction =
   | { type: 'older/error'; error: string }
   | { type: 'send/start'; clientMsgId: string; content: string }
   | { type: 'send/success'; message: Message }
-  | { type: 'send/error'; clientMsgId: string; error: string }
+  | { type: 'send/error'; clientMsgId: string; error: string; blocked?: boolean }
   | { type: 'send/cancel'; clientMsgId: string }
   | { type: 'message/upsert'; message: Message }
   | {
@@ -210,7 +215,12 @@ export const conversationReducer = (
         ...state,
         pending: state.pending.map((item) =>
           item.clientMsgId === action.clientMsgId
-            ? { ...item, status: 'failed', error: action.error }
+            ? {
+                ...item,
+                status: 'failed',
+                error: action.error,
+                ...(action.blocked ? { blocked: true } : {}),
+              }
             : item,
         ),
       };

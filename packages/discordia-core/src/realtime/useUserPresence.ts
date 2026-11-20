@@ -1,13 +1,17 @@
 import { useContext, useEffect } from 'react';
 
 import { PresenceContext } from './PresenceContext';
+import { initialUserActivity, type UserActivityState } from './activityReducer';
 import { initialUserPresence, type UserPresenceState } from './presenceReducer';
 
 const NO_PRESENCE: UserPresenceState = initialUserPresence;
+const NO_ACTIVITY: UserActivityState = initialUserActivity;
 
 export interface UseUserPresenceResult {
   /** userId -> estado conocido. Ausente = todavía no se sabe (tratar como offline). */
   presence: UserPresenceState;
+  /** userId -> actividad ("Escuchando en Spotify"). Ausente = sin actividad. */
+  activities: UserActivityState;
   isConnected: boolean;
 }
 
@@ -28,6 +32,7 @@ export function useUserPresence(userIds: readonly string[]): UseUserPresenceResu
 
   return {
     presence: context?.presence ?? NO_PRESENCE,
+    activities: context?.activities ?? NO_ACTIVITY,
     isConnected: context?.isConnected ?? false,
   };
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getUserErrorMessage, profileApi, useAuth } from '@discordia/core';
 import { TwoFactorModal } from '../components/TwoFactorModal';
+import { SpotifyConnectionCard } from '../features/activity/SpotifyConnectionCard';
 import type { TwoFactorFlow } from '../components/TwoFactorModal';
 
 type LoadState = 'loading' | 'ready' | 'error';
@@ -121,6 +122,8 @@ export function AccountSecurityPage() {
           </p>
         )}
       </section>
+
+      <SpotifyConnectionCard />
 
       {flow && (
         <TwoFactorModal

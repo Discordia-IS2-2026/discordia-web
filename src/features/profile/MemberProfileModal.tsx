@@ -16,6 +16,7 @@ import { Modal } from '../../ui/Modal';
 import { Spinner } from '../../ui/Spinner';
 import { PremiumBadge } from '../premium/PremiumBadge';
 import { usePublicPremiumBadge } from '../premium/usePublicPremiumBadge';
+import { SpotifyActivityCard } from '../activity/SpotifyActivity';
 
 const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
   online: { dot: 'online', label: 'En línea' },
@@ -44,7 +45,8 @@ export function MemberProfileModal({
   const titleId = useId();
   const { profile, isLoading, notFound, error, reload } = usePublicProfile(userId);
   const servers = useCommonServers(userId, Boolean(profile));
-  const { presence } = useUserPresence([userId]);
+  const { presence, activities } = useUserPresence([userId]);
+  const activity = activities[userId];
   const status = PRESENCE[presence[userId] ?? 'offline'];
   const customStatus = formatCustomStatus(profile);
   const badge = usePublicPremiumBadge(
@@ -127,6 +129,8 @@ export function MemberProfileModal({
             </p>
           )}
           <p className="text-xs text-fg-subtle">{status.label}</p>
+
+          {activity && <SpotifyActivityCard activity={activity} />}
 
           <section className="mt-4 rounded-xl bg-white/[0.03] p-3">
             <h3 className="text-[10px] font-bold text-fg-faint uppercase">Acerca de mí</h3>

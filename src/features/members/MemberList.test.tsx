@@ -9,7 +9,7 @@ import {
   PresenceContext,
   usersApi,
 } from '@discordia/core';
-import type { ServerMembersPage, ServerSummary } from '@discordia/core';
+import type { PresenceContextValue, ServerMembersPage, ServerSummary } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 import type * as DirectApiModule from '../../../packages/discordia-core/src/api/directMessages';
 import type * as ServersApiModule from '../../../packages/discordia-core/src/api/servers';
@@ -852,8 +852,12 @@ describe('MembersSidebar', () => {
 });
 
 describe('MembersSidebar presencia (CA1)', () => {
-  const presenceValue = (presence: Record<string, 'online' | 'offline'>) => ({
+  const presenceValue = (
+    presence: Record<string, 'online' | 'offline'>,
+    activities: PresenceContextValue['activities'] = {},
+  ) => ({
     presence,
+    activities,
     isConnected: true,
     watch: vi.fn(() => () => undefined),
     choice: 'auto' as const,
@@ -884,6 +888,45 @@ describe('MembersSidebar presencia (CA1)', () => {
     expect(ana.querySelector('[data-presence]')).toHaveAttribute('data-presence', 'offline');
     expect(within(juan).getByText('En línea')).toBeInTheDocument();
     expect(within(ana).getByText('Desconectado')).toBeInTheDocument();
+    vi.restoreAllMocks();
+    clearUserProfilesCache();
+  });
+
+  it('muestra lo que escucha en Spotify debajo del nombre', async () => {
+    clearUserProfilesCache();
+    vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
+      { id: ownerId, name: 'Ana', avatar_url: null },
+      { id: memberId, name: 'Juan', avatar_url: null },
+    ]);
+    mocks.listMembers.mockResolvedValue({
+      data: [member('own', ownerId), member('other', memberId)],
+      nextCursor: null,
+    });
+    const song = {
+      kind: 'spotify' as const,
+      title: 'Muchacha ojos de papel',
+      artist: 'Almendra',
+      album: null,
+      albumArtUrl: null,
+      trackUrl: null,
+      isPlaying: true,
+      updatedAt: '2026-11-20T12:00:00.000Z',
+    };
+
+    render(
+      <PresenceContext.Provider
+        value={presenceValue({ [memberId]: 'online' }, { [memberId]: song })}
+      >
+        <MembersSidebar isOpen currentUserId={ownerId} onClose={vi.fn()} server={server} />
+      </PresenceContext.Provider>,
+    );
+
+    const juan = (await screen.findByText('Juan')).closest('li')!;
+    const ana = screen.getByText('Ana').closest('li')!;
+    expect(juan.querySelector('[data-activity="spotify"]')).toHaveTextContent(
+      'Escuchando Spotify: Muchacha ojos de papel — Almendra',
+    );
+    expect(ana.querySelector('[data-activity]')).toBeNull();
     vi.restoreAllMocks();
     clearUserProfilesCache();
   });

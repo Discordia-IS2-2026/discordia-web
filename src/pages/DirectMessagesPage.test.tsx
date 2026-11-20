@@ -56,6 +56,8 @@ const voiceMock = vi.hoisted(() => ({
     toggleCamera: vi.fn(),
     toggleScreenShare: vi.fn(),
     toggleLocalMute: vi.fn(),
+    localVolumes: {},
+    setLocalVolume: vi.fn(),
     openRoom: vi.fn(),
     dismissError: vi.fn(),
     dismissCallNotice: vi.fn(),

@@ -1156,6 +1156,107 @@ describe('VoiceProvider — silenciar a otro participante localmente', () => {
   });
 });
 
+describe('VoiceProvider — volumen de salida de cada participante', () => {
+  const audioTrack = () => {
+    const element = document.createElement('audio');
+    return {
+      element,
+      track: { kind: 'audio', attach: vi.fn(() => element), detach: vi.fn(() => [element]) },
+    };
+  };
+  const KEY = 'discordia:voice-volumes:me';
+
+  afterEach(() => window.localStorage.clear());
+
+  it('bajar a alguien (o al bot) cambia SOLO su audio en mi cliente', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const bot = audioTrack();
+    const carla = audioTrack();
+    await act(async () => room.emit('trackSubscribed', bot.track, {}, lk.remote('music-bot')));
+    await act(async () => room.emit('trackSubscribed', carla.track, {}, lk.remote('carla')));
+
+    act(() => result.current.setLocalVolume('music-bot', 0.3));
+
+    expect(bot.element.volume).toBeCloseTo(0.3);
+    expect(carla.element.volume).toBe(1);
+    expect(result.current.localVolumes).toEqual({ 'music-bot': 0.3 });
+    expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenCalledTimes(1);
+  });
+
+  it('el audio nuevo de esa persona (otra canción, reconexión) nace con su volumen', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    act(() => result.current.setLocalVolume('music-bot', 0.5));
+
+    const next = audioTrack();
+    await act(async () => room.emit('trackSubscribed', next.track, {}, lk.remote('music-bot')));
+    expect(next.element.volume).toBeCloseTo(0.5);
+  });
+
+  it('silenciar y reactivar no pierde el volumen elegido', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    const room = lk.instances[0];
+    const beto = audioTrack();
+    await act(async () => room.emit('trackSubscribed', beto.track, {}, lk.remote('beto')));
+
+    act(() => result.current.setLocalVolume('beto', 0.4));
+    act(() => result.current.toggleLocalMute('beto'));
+    expect(beto.element.muted).toBe(true);
+    act(() => result.current.toggleLocalMute('beto'));
+    expect(beto.element.muted).toBe(false);
+    expect(beto.element.volume).toBeCloseTo(0.4);
+  });
+
+  it('se limita a 0–100% y el 100% no se guarda', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    act(() => result.current.setLocalVolume('beto', 7));
+    expect(result.current.localVolumes).toEqual({});
+    act(() => result.current.setLocalVolume('beto', -1));
+    expect(result.current.localVolumes).toEqual({ beto: 0 });
+  });
+
+  it('a uno mismo no se le cambia el volumen', async () => {
+    const { result } = setup();
+    await act(() => result.current.join(A));
+    act(() => result.current.setLocalVolume('me', 0.2));
+    expect(result.current.localVolumes).toEqual({});
+  });
+
+  it('se recuerda al salir y entre sesiones (por cuenta)', async () => {
+    const { result, unmount } = setup();
+    await act(() => result.current.join(A));
+    act(() => result.current.setLocalVolume('music-bot', 0.25));
+    await act(() => result.current.leave());
+    expect(result.current.localVolumes).toEqual({ 'music-bot': 0.25 });
+    expect(JSON.parse(window.localStorage.getItem(KEY) ?? '{}')).toEqual({ 'music-bot': 0.25 });
+    unmount();
+
+    const again = setup();
+    expect(again.result.current.localVolumes).toEqual({ 'music-bot': 0.25 });
+  });
+
+  it('si el dato guardado está roto, arranca todo al 100%', () => {
+    window.localStorage.setItem(KEY, '{no es json');
+    const { result } = setup();
+    expect(result.current.localVolumes).toEqual({});
+  });
+
+  it('también funciona dentro de una llamada privada', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+    const room = lk.instances[0];
+    const beto = audioTrack();
+    await act(async () => room.emit('trackSubscribed', beto.track, {}, lk.remote('beto')));
+    act(() => result.current.setLocalVolume('beto', 0.6));
+    expect(beto.element.volume).toBeCloseTo(0.6);
+  });
+});
+
 describe('VoiceProvider — aislamiento temporal', () => {
   const UNTIL = '2026-11-14T12:10:00.000Z';
   /** Voice cambia mis permisos en vivo y LiveKit avisa con ParticipantPermissionsChanged. */

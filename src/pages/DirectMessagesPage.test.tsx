@@ -205,6 +205,7 @@ beforeEach(() => {
       on: vi.fn((name: string, listener: (...args: unknown[]) => void) =>
         handlers.set(name, listener),
       ),
+      off: vi.fn((name: string) => handlers.delete(name)),
       removeAllListeners: vi.fn(() => handlers.clear()),
       io: { opts: { query: {} }, on: vi.fn(), off: vi.fn() },
     };

@@ -2,8 +2,8 @@ import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 
 import { getNotificationsSocketUrl } from '../api/messagingClient';
-import { getStoredSession } from '../auth/authStorage';
 import { getDiscordiaConfig } from '../config';
+import { keepSocketTokenFresh } from './socketToken';
 
 /** Path propio de discordia-notifications (el default /socket.io es de mensajería). */
 export const NOTIFICATIONS_SOCKET_PATH = '/notifications/socket.io';
@@ -28,14 +28,10 @@ export const createNotificationsSocket: NotificationsSocketFactory = (token) => 
     query: { token },
   });
 
-  // El access token se renueva con el refresh (api/client.ts) sin recrear el
-  // socket: cada reintento de conexión usa el último guardado.
-  socket.io.on('reconnect_attempt', () => {
-    const latest = getStoredSession()?.access_token;
-    if (!latest) return;
-    socket.auth = { token: latest };
-    socket.io.opts.query = { ...socket.io.opts.query, token: latest };
-  });
+  // El access token se renueva sin recrear el socket: cada reintento usa el último
+  // guardado y, si venció, se renueva. Un rechazo del servidor lo resuelve
+  // UnreadProvider recreando el socket, por eso aca no se reconecta.
+  keepSocketTokenFresh(socket, () => token, { reconnectRejected: false });
 
   return socket;
 };

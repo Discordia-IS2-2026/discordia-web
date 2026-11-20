@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSta
 import type { PropsWithChildren } from 'react';
 
 import { readStatesApi } from '../api/readStates';
-import { getStoredSession } from '../auth/authStorage';
+import { latestAccessToken } from './socketToken';
 import { AuthContext } from '../auth/AuthContext';
 import { MembershipEventsContext } from './MembershipEventsContext';
 import { MentionEventsContext } from './MentionEventsContext';
@@ -148,6 +148,12 @@ export function UnreadProvider({
   const auth = useContext(AuthContext);
   const userId = auth?.user?.id ?? null;
   const accessToken = auth?.accessToken ?? null;
+  const hasSession = Boolean(accessToken);
+  // El socket no se recrea al renovar el token: se lee de acá (ver socketToken.ts).
+  const accessTokenRef = useRef(accessToken);
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  });
 
   const [state, dispatch] = useReducer(unreadReducer, initialUnreadState);
   const stateRef = useRef(state);
@@ -203,8 +209,7 @@ export function UnreadProvider({
   }, [userId]);
 
   useEffect(() => {
-    if (!userId || !accessToken) return;
-    const sessionToken = accessToken;
+    if (!userId || !hasSession) return;
 
     let socket: NotificationsSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -371,7 +376,7 @@ export function UnreadProvider({
     function open() {
       close();
       try {
-        socket = createSocket(getStoredSession()?.access_token ?? sessionToken);
+        socket = createSocket(latestAccessToken(accessTokenRef.current) ?? '');
       } catch (error) {
         logError('could not create notifications socket', error);
         return;
@@ -406,7 +411,7 @@ export function UnreadProvider({
       close();
       fetchRef.current?.abort();
     };
-  }, [userId, accessToken, createSocket, refresh]);
+  }, [userId, hasSession, createSocket, refresh]);
 
   const markChannelRead = useCallback(
     (channelId: string, lastMessageId: string) => {

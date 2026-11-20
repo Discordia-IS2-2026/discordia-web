@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import { getMessagingSocketUrl } from '../api/messagingClient';
-import { directMessagesApi } from '../api/directMessages';
-import { getStoredSession } from '../auth/authStorage';
 import { useAuth } from '../auth/useAuth';
 import { getDiscordiaConfig } from '../config';
 import type { DirectEvent } from '../types/direct';
+import { keepSocketTokenFresh, latestAccessToken } from './socketToken';
 
 type Listener = (event: DirectEvent) => void;
 export interface DirectMessagesRealtime {
@@ -26,6 +25,12 @@ const EVENTS = [
 export function useDirectMessagesRealtime(onEvent: Listener): DirectMessagesRealtime {
   const { user, accessToken } = useAuth();
   const userId = user?.id;
+  const hasSession = Boolean(accessToken);
+  // El socket no se recrea al renovar el token: se lee de acá (ver socketToken.ts).
+  const accessTokenRef = useRef(accessToken);
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  });
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
   const listeners = useRef(new Set<Listener>());
@@ -40,9 +45,8 @@ export function useDirectMessagesRealtime(onEvent: Listener): DirectMessagesReal
   }, []);
 
   useEffect(() => {
-    if (!userId || !accessToken) return;
-    let cancelled = false;
-    const token = getStoredSession()?.access_token ?? accessToken;
+    if (!userId || !hasSession) return;
+    const token = latestAccessToken(accessTokenRef.current);
     const socket = io(`${getMessagingSocketUrl()?.replace(/\/$/, '') ?? ''}/direct`, {
       ...getDiscordiaConfig().socketOptions,
       auth: { token },
@@ -50,6 +54,9 @@ export function useDirectMessagesRealtime(onEvent: Listener): DirectMessagesReal
       forceNew: true,
       autoConnect: false,
     });
+    // Renueva el token vencido y reintenta también si el namespace rechazó el handshake
+    // (Socket.IO no reintenta solo un rechazo del middleware).
+    const stopTokenRefresh = keepSocketTokenFresh(socket, () => accessTokenRef.current);
     const connected = () => {
       setIsConnected(true);
       setConnectionError(null);
@@ -60,19 +67,6 @@ export function useDirectMessagesRealtime(onEvent: Listener): DirectMessagesReal
     const failed = () => {
       setIsConnected(false);
       setConnectionError('No se pudo conectar el chat en vivo.');
-      // HTTP already implements single-flight access-token renewal. A namespace
-      // auth rejection is not automatically retried by Socket.IO.
-      void directMessagesApi
-        .list()
-        .then(() => {
-          const renewed = getStoredSession()?.access_token;
-          if (!cancelled && renewed && renewed !== socket.io.opts.query?.token) {
-            socket.auth = { token: renewed };
-            socket.io.opts.query = { token: renewed };
-            socket.connect();
-          }
-        })
-        .catch(() => {});
     };
     const eventReceived = (event: DirectEvent) => {
       // The server enforces this too; keep unrelated data out of the UI.
@@ -80,28 +74,21 @@ export function useDirectMessagesRealtime(onEvent: Listener): DirectMessagesReal
       onEventRef.current(event);
       for (const listener of listeners.current) listener(event);
     };
-    const refreshToken = () => {
-      const nextToken = getStoredSession()?.access_token ?? accessToken;
-      socket.auth = { token: nextToken };
-      socket.io.opts.query = { token: nextToken };
-    };
     socket.on('connect', connected);
     socket.on('disconnect', disconnected);
     socket.on('connect_error', failed);
-    socket.io.on('reconnect_attempt', refreshToken);
     EVENTS.forEach((type) => socket.on(type, eventReceived));
     // Sin resincronizar al volver a la pestaña: con el socket conectado no se pierde
     // nada, y recargar mostraba el chat como si se refrescara. Solo `connected`
     // (conexión inicial y reconexiones) reconcilia lo que pasó offline.
     const timer = setTimeout(() => socket.connect(), 0);
     return () => {
-      cancelled = true;
       clearTimeout(timer);
+      stopTokenRefresh();
       socket.removeAllListeners();
-      socket.io.off('reconnect_attempt', refreshToken);
       socket.disconnect();
       setIsConnected(false);
     };
-  }, [userId, accessToken]);
+  }, [userId, hasSession]);
   return { isConnected, connectionError, syncVersion, subscribe };
 }

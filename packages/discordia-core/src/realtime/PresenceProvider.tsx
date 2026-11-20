@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 
-import { getStoredSession } from '../auth/authStorage';
 import { useAuth } from '../auth/useAuth';
 import { getDiscordiaConfig } from '../config';
 import type {
@@ -15,6 +14,7 @@ import type {
 import { PresenceContext, type PresenceContextValue } from './PresenceContext';
 import { initialUserActivity, userActivityReducer } from './activityReducer';
 import { initialUserPresence, userPresenceReducer } from './presenceReducer';
+import { keepSocketTokenFresh, latestAccessToken } from './socketToken';
 
 /** Path del Socket.IO de discordia-presence. El gateway lo rutea por path. */
 export const PRESENCE_SOCKET_PATH = '/presence-socket';
@@ -25,11 +25,6 @@ const SUBSCRIBE_CHUNK = 200;
 // esto alcanza para no pasar a ausente mientras el usuario interactúa.
 const ACTIVITY_INTERVAL_MS = 30_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Token más reciente: el guardado por la renovación (si hay) o el del estado de React. */
-function latestAccessToken(fallback: string): string {
-  return getStoredSession()?.access_token ?? fallback;
-}
 
 function chunks<T>(items: T[], size: number): T[][] {
   const result: T[][] = [];
@@ -59,6 +54,12 @@ export interface PresenceProviderProps {
 export function PresenceProvider({ children, createSocket = io }: PresenceProviderProps) {
   const { user, accessToken } = useAuth();
   const userId = user?.id ?? null;
+  const hasSession = Boolean(accessToken);
+  // El socket no se recrea al renovar el token: se lee de acá (ver socketToken.ts).
+  const accessTokenRef = useRef(accessToken);
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  });
   const [presence, dispatchPresence] = useReducer(userPresenceReducer, initialUserPresence);
   const [activities, dispatchActivity] = useReducer(userActivityReducer, initialUserActivity);
   // Snapshot, forget y reset valen para los dos estados (presencia y actividad).
@@ -72,11 +73,11 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
   const choiceRef = useRef<PresenceChoice>('auto');
   const lastActivityRef = useRef(0);
   // Ids que algún componente mira -> cuántos componentes los miran.
-  // Se conserva al recrear el socket (renovación de token): el nuevo connect re-suscribe todo.
+  // Se conserva al recrear el socket (cambio de cuenta): el nuevo connect re-suscribe todo.
   const watchedRef = useRef(new Map<string, number>());
 
   useEffect(() => {
-    if (!userId || !accessToken) {
+    if (!userId || !hasSession) {
       watchedRef.current.clear();
       choiceRef.current = 'auto';
       setChoiceState('auto');
@@ -89,7 +90,7 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
     // discordia-presence vuelve a verificar el JWT desde `auth`. El token se toma del
     // storage (ver latestAccessToken): el estado de React puede haber quedado con el
     // token vencido si la renovación ocurrió dentro de api/client.ts.
-    const token = latestAccessToken(accessToken);
+    const token = latestAccessToken(accessTokenRef.current);
     const socket: Socket = createSocket(config.presenceSocketUrl, {
       path: PRESENCE_SOCKET_PATH,
       auth: { token },
@@ -99,13 +100,9 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
     });
     socketRef.current = socket;
 
-    // El access token dura minutos: cada reintento de conexión usa el último guardado,
-    // o el gateway rechaza el upgrade con 401 y el socket queda reintentando para siempre.
-    socket.io.on('reconnect_attempt', () => {
-      const latest = latestAccessToken(accessToken);
-      socket.auth = { token: latest };
-      socket.io.opts.query = { ...socket.io.opts.query, token: latest };
-    });
+    // El access token dura minutos: cada reintento usa el último guardado y, si venció,
+    // se renueva; si no, el gateway rechaza el upgrade con 401 para siempre.
+    const stopTokenRefresh = keepSocketTokenFresh(socket, () => accessTokenRef.current);
 
     const onConnect = () => {
       setIsConnected(true);
@@ -127,12 +124,12 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
       socket.off('disconnect', onDisconnect);
       socket.off('presence:changed', onChanged);
       socket.off('presence:activity-changed', onActivityChanged);
-      socket.io.off('reconnect_attempt');
+      stopTokenRefresh();
       socket.disconnect();
       socketRef.current = null;
       setIsConnected(false);
     };
-  }, [userId, accessToken, createSocket, dispatch]);
+  }, [userId, hasSession, createSocket, dispatch]);
 
   const watch = useCallback<PresenceContextValue['watch']>((userIds) => {
     const ids = [...new Set(userIds)].filter((id) => UUID_RE.test(id));

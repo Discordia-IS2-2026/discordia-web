@@ -98,7 +98,8 @@ async function requestNewAccessToken(): Promise<string | null> {
 }
 
 // Un solo refresh a la vez: si varias llamadas reciben 401 juntas, comparten el resultado.
-function refreshAccessToken(): Promise<string | null> {
+// Lo usan también los sockets (realtime/socketToken.ts) cuando el gateway rechaza el upgrade.
+export function refreshAccessToken(): Promise<string | null> {
   if (!refreshInFlight) {
     refreshInFlight = requestNewAccessToken().finally(() => {
       refreshInFlight = null;

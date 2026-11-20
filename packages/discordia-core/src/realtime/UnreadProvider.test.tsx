@@ -474,22 +474,23 @@ describe('UnreadProvider', () => {
     expect(text('channels')).toBe('');
   });
 
-  it('recreates the socket when the token changes and closes it on logout', async () => {
+  it('keeps the socket when the token is renewed and closes it on logout', async () => {
     const { api, createSocket, sockets } = setup();
     const { rerender } = renderProvider({ api, createSocket });
     await waitFor(() => expect(sockets).toHaveLength(1));
 
+    // Renovación (por ejemplo, desde otra pestaña): el socket toma el token nuevo en
+    // su próximo reintento (socketToken.ts), no se corta la conexión.
     auth = { user, accessToken: 'token-2' };
     storeSession({ user, access_token: 'token-2', refresh_token: 'r', expires_in: 3600 });
     rerender(<Probe />);
-    await waitFor(() => expect(sockets).toHaveLength(2));
-    expect(sockets[0]!.disconnected).toBe(true);
-    expect(sockets[1]!.token).toBe('token-2');
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0]!.disconnected).toBe(false);
 
     auth = { user: null, accessToken: null };
     rerender(<Probe />);
-    expect(sockets[1]!.disconnected).toBe(true);
-    expect(sockets).toHaveLength(2);
+    expect(sockets[0]!.disconnected).toBe(true);
+    expect(sockets).toHaveLength(1);
   });
 
   it('closes the socket on unmount', async () => {

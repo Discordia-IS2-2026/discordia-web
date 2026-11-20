@@ -17,6 +17,7 @@ import type { Channel, MentionCandidate, Message, RoleMentionCandidate } from '@
 
 import { ReportModal } from '../../components/ReportModal';
 import { useChannelReadRefresh } from '../../hooks/useChannelReadRefresh';
+import { useDelayedFlag } from '../../hooks/useDelayedFlag';
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
 import { Button } from '../../ui/Button';
 import { Spinner } from '../../ui/Spinner';
@@ -25,6 +26,9 @@ import { MessageInput } from './composer/MessageInput';
 import { MessageList } from './MessageList';
 
 export { ACK_DEBOUNCE_MS };
+
+/** Cuánto tiene que durar la desconexión del socket para mostrar "Reconectando…". */
+export const CONNECTION_BANNER_DELAY_MS = 1500;
 
 interface ChannelViewProps {
   channelId: string;
@@ -99,6 +103,12 @@ export function ChannelView({
       void readRefresh.refresh(true);
     },
   });
+  // Al entrar a un canal (o ante un corte de red de un instante) el socket tarda unos
+  // milisegundos en conectar: el aviso solo aparece si la desconexión se sostiene.
+  const showConnectionBanner = useDelayedFlag(
+    !conversation.isConnected,
+    CONNECTION_BANNER_DELAY_MS,
+  );
   const currentUserId = user?.id ?? null;
   const [reportingMessage, setReportingMessage] = useState<Message | null>(null);
   const { markChannelRead, setActiveChannel } = useUnread();
@@ -186,7 +196,7 @@ export function ChannelView({
           </Link>
         </div>
       )}
-      {!conversation.isConnected && (
+      {showConnectionBanner && (
         <div
           className="flex shrink-0 animate-enter items-center gap-2 border-b border-warning-400/15 bg-warning-500/5 px-4 py-2 text-xs text-warning-300"
           role="status"

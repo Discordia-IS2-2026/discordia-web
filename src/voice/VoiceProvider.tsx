@@ -21,6 +21,8 @@ import type {
 } from '@discordia/core';
 
 import { VoiceContext } from './VoiceContext';
+import { loadVolumes, saveVolumes, volumeOf, withVolume } from './voiceVolume';
+import type { VolumeMap } from './voiceVolume';
 import type {
   ActiveCall,
   CallParticipant,
@@ -136,11 +138,14 @@ export function VoiceProvider({ children }: PropsWithChildren) {
   const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
   const [callNotice, setCallNotice] = useState<string | null>(null);
   const [locallyMuted, setLocallyMuted] = useState<Record<string, boolean>>({});
+  // Volumen de cada participante para mi: se recuerda por cuenta (ver voiceVolume.ts).
+  const [localVolumes, setLocalVolumes] = useState<VolumeMap>(() => loadVolumes(user?.id));
 
   // Espejos en ref de lo que leen los handlers de socket/LiveKit (que no se re-crean por render).
   const activeCallRef = useRef<ActiveCall | null>(null);
   const incomingCallRef = useRef<IncomingCall | null>(null);
   const locallyMutedRef = useRef<Record<string, boolean>>({});
+  const localVolumesRef = useRef<VolumeMap>(localVolumes);
   // Llamadas que el servidor ya dio por terminadas (para no conectar el audio de una llamada muerta).
   const endedCallsRef = useRef<Set<string>>(new Set());
   const setActiveCallBoth = useCallback((next: ActiveCall | null) => {
@@ -281,6 +286,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
         const element = track.attach();
         // Si ya lo silencie localmente, su audio nuevo (reconexion, pantalla con sonido) nace mudo.
         if (locallyMutedRef.current[participant.identity]) element.muted = true;
+        // Lo mismo con el volumen que le elegi (tambien al bot cuando arranca otra cancion).
+        element.volume = volumeOf(localVolumesRef.current, participant.identity);
         document.body.appendChild(element);
         const list = audioElementsRef.current.get(participant.identity) ?? [];
         audioElementsRef.current.set(participant.identity, [...list, element]);
@@ -755,6 +762,32 @@ export function VoiceProvider({ children }: PropsWithChildren) {
     });
   }, []);
 
+  // ---- Volumen de salida de otro participante solo para mi ----
+  // Si cambia la cuenta (logout/login en la misma pestana), se cargan SUS volumenes.
+  useEffect(() => {
+    const volumes = loadVolumes(user?.id);
+    localVolumesRef.current = volumes;
+    setLocalVolumes(volumes);
+  }, [user?.id]);
+
+  const setLocalVolume = useCallback(
+    (identity: string, volume: number) => {
+      // A uno mismo no se lo oye (no se reproduce el propio microfono): no hay nada que ajustar.
+      const selfId = roomRef.current?.localParticipant.identity ?? user?.id;
+      if (identity === selfId) return;
+      const next = withVolume(localVolumesRef.current, identity, volume);
+      localVolumesRef.current = next;
+      setLocalVolumes(next);
+      saveVolumes(user?.id, next);
+      // Solo cambian MIS <audio>; el silenciado local (element.muted) queda como estaba.
+      const effective = volumeOf(next, identity);
+      audioElementsRef.current.get(identity)?.forEach((element) => {
+        element.volume = effective;
+      });
+    },
+    [user?.id],
+  );
+
   const openRoom = useCallback(() => setIsRoomOpen(true), []);
   const closeRoom = useCallback(() => setIsRoomOpen(false), []);
 
@@ -810,6 +843,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       dismissCallNotice: () => setCallNotice(null),
       locallyMuted,
       toggleLocalMute,
+      localVolumes,
+      setLocalVolume,
     }),
     [
       status,
@@ -849,6 +884,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
       rejectCall,
       locallyMuted,
       toggleLocalMute,
+      localVolumes,
+      setLocalVolume,
     ],
   );
 

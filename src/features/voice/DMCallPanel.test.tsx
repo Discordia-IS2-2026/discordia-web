@@ -42,6 +42,8 @@ const inCall = (
   toggleCamera: vi.fn().mockResolvedValue(undefined),
   toggleScreenShare: vi.fn().mockResolvedValue(undefined),
   toggleLocalMute: vi.fn(),
+  localVolumes: {},
+  setLocalVolume: vi.fn(),
   openRoom: vi.fn(),
   dismissError: vi.fn(),
   dismissCallNotice: vi.fn(),

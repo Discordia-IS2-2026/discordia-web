@@ -249,7 +249,7 @@ interface ParticipantGridProps {
  * mas que a otros). Si son mas que una pagina, se navega con las flechitas de los costados.
  */
 function ParticipantGrid({ participants, speaking, liveMuted, pageSize }: ParticipantGridProps) {
-  const { locallyMuted, toggleLocalMute } = useVoice();
+  const { locallyMuted, toggleLocalMute, localVolumes, setLocalVolume } = useVoice();
   const paged = usePagedList(participants, pageSize);
   const { ref: areaRef, size } = useMeasuredArea();
 
@@ -293,6 +293,8 @@ function ParticipantGrid({ participants, speaking, liveMuted, pageSize }: Partic
                 speaking={!muted && speaking[participant.identity] === true}
                 locallyMuted={locallyMuted[participant.identity] === true}
                 onToggleLocalMute={() => toggleLocalMute(participant.identity)}
+                volume={localVolumes[participant.identity]}
+                onVolumeChange={(next) => setLocalVolume(participant.identity, next)}
               />
             );
           })}
@@ -456,7 +458,7 @@ function ParticipantRail({
   pageSize,
   height,
 }: ParticipantRailProps) {
-  const { locallyMuted, toggleLocalMute } = useVoice();
+  const { locallyMuted, toggleLocalMute, localVolumes, setLocalVolume } = useVoice();
   const paged = usePagedList(participants, pageSize);
   const { ref: areaRef, size } = useMeasuredArea();
   // El ancho se calcula con la cantidad de tarjetas de la primera pagina: todas las paginas
@@ -494,6 +496,8 @@ function ParticipantRail({
               speaking={!muted && speaking[participant.identity] === true}
               locallyMuted={locallyMuted[participant.identity] === true}
               onToggleLocalMute={() => toggleLocalMute(participant.identity)}
+              volume={localVolumes[participant.identity]}
+              onVolumeChange={(next) => setLocalVolume(participant.identity, next)}
               style={{ width: `${tileWidth}px`, height: `${tileHeight}px`, flex: '0 0 auto' }}
             />
           );

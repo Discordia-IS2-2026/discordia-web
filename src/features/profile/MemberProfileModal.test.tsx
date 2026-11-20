@@ -48,7 +48,7 @@ beforeEach(() => {
     error: null,
     reload: vi.fn(),
   });
-  mocks.useUserPresence.mockReturnValue({ presence: { [profile.id]: 'online' } });
+  mocks.useUserPresence.mockReturnValue({ presence: { [profile.id]: 'online' }, activities: {} });
   HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
     this.setAttribute('open', '');
   });
@@ -61,6 +61,58 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.restoreAllMocks();
+});
+
+const song = {
+  kind: 'spotify' as const,
+  title: 'Lamento boliviano',
+  artist: 'Enanitos Verdes',
+  album: 'Big Bang',
+  albumArtUrl: 'https://i.scdn.co/image/cover',
+  trackUrl: 'https://open.spotify.com/track/xyz',
+  isPlaying: true,
+  updatedAt: '2026-11-20T12:00:00.000Z',
+};
+
+describe('MemberProfileModal: escuchando en Spotify', () => {
+  it('muestra tema, artista, álbum y carátula, con link a Spotify', () => {
+    mocks.useUserPresence.mockReturnValue({
+      presence: { [profile.id]: 'online' },
+      activities: { [profile.id]: song },
+    });
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
+
+    const card = screen.getByRole('region', { name: 'Escuchando Spotify' });
+    expect(card).toHaveTextContent('Lamento boliviano');
+    expect(card).toHaveTextContent('de Enanitos Verdes');
+    expect(card).toHaveTextContent('en Big Bang');
+    expect(screen.getByRole('link', { name: 'Lamento boliviano' })).toHaveAttribute(
+      'href',
+      'https://open.spotify.com/track/xyz',
+    );
+    expect(screen.getByRole('img', { name: 'Portada de Big Bang' })).toHaveAttribute(
+      'src',
+      'https://i.scdn.co/image/cover',
+    );
+  });
+
+  it('en pausa lo indica, y no enlaza URLs que no sean de Spotify', () => {
+    mocks.useUserPresence.mockReturnValue({
+      presence: { [profile.id]: 'online' },
+      activities: { [profile.id]: { ...song, isPlaying: false, trackUrl: 'javascript:alert(1)' } },
+    });
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
+
+    expect(screen.getByRole('region', { name: 'Spotify en pausa' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Lamento boliviano' })).toBeNull();
+    expect(screen.getByText('Lamento boliviano')).toBeInTheDocument();
+  });
+
+  it('sin actividad no muestra la tarjeta', () => {
+    render(<MemberProfileModal userId={profile.id} onClose={vi.fn()} />);
+
+    expect(screen.queryByRole('region', { name: /Spotify/ })).toBeNull();
+  });
 });
 
 describe('MemberProfileModal', () => {

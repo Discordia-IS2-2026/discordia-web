@@ -55,7 +55,7 @@ export function MemberList({
   const memberIds = useMemo(() => list.members.map((member) => member.userId), [list.members]);
   const profiles = useUserProfiles(memberIds);
   const badges = usePublicPremiumBadges(isOpen ? memberIds : NO_IDS, server.id);
-  const { presence } = useUserPresence(isOpen ? memberIds : NO_IDS);
+  const { presence, activities } = useUserPresence(isOpen ? memberIds : NO_IDS);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const closeMenu = useCallback(() => setMenu(null), []);
   useEffect(() => {
@@ -161,6 +161,7 @@ export function MemberList({
                 });
                 return (
                   <MemberRow
+                    activity={activities[member.userId]}
                     hasMenu={actions.hasMenu}
                     isMenuOpen={menu?.member.membershipId === member.membershipId}
                     isOwner={member.userId.toLowerCase() === server.ownerId.toLowerCase()}

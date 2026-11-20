@@ -13,7 +13,7 @@ vi.mock('./useMemberList', () => ({ useMemberList: mocks.members }));
 vi.mock('./useTopRoles', () => ({ useTopRoles: () => ({ roles: [], byUser: {} }) }));
 vi.mock('@discordia/core', async (original) => ({
   ...(await original<typeof Core>()),
-  useUserPresence: () => ({ presence: {} }),
+  useUserPresence: () => ({ presence: {}, activities: {} }),
   useUserProfiles: (ids: string[]) =>
     Object.fromEntries(
       ids.map((id) => [id, { id, name: `Usuario ${id.slice(-4)}`, avatar_url: null }]),

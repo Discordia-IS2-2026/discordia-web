@@ -1,8 +1,9 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
 
 import { formatCustomStatus, memberTimeoutLabel } from '@discordia/core';
-import type { PublicUser, ServerMember, UserPresenceStatus } from '@discordia/core';
+import type { PublicUser, ServerMember, UserActivity, UserPresenceStatus } from '@discordia/core';
 
+import { SpotifyActivityLine } from '../activity/SpotifyActivity';
 import { Avatar } from '../../ui/Avatar';
 import type { Presence } from '../../ui/Avatar';
 import { cx } from '../../ui/cx';
@@ -20,6 +21,8 @@ interface MemberRowProps {
   member: ServerMember;
   profile?: PublicUser;
   status: UserPresenceStatus;
+  /** Lo que está escuchando en Spotify (solo llega con estado visible). */
+  activity?: UserActivity;
   isOwner: boolean;
   isPremium?: boolean;
   /** Aislamiento temporal vigente: muestra la marca con "Aislado hasta …". */
@@ -36,6 +39,7 @@ export function MemberRow({
   member,
   profile,
   status,
+  activity,
   isOwner,
   isPremium = false,
   isTimedOut = false,
@@ -121,6 +125,7 @@ export function MemberRow({
             {customStatus}
           </span>
         )}
+        {activity && <SpotifyActivityLine activity={activity} />}
         <span className="sr-only" data-presence={status}>
           {presence.label}
         </span>

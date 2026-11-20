@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { NavLink, useMatch } from 'react-router-dom';
 
 import { formatCustomStatus, useAuth, useUnread, useUserPresence } from '@discordia/core';
-import type { DirectConversation, PublicUser } from '@discordia/core';
+import type { DirectConversation, PublicUser, UserActivity } from '@discordia/core';
 
 import { MentionBadge } from '../../components/MentionBadge';
 import { unreadMessagesLabel } from '../../components/mentionCount';
@@ -15,6 +15,7 @@ import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
 import { Spinner } from '../../ui/Spinner';
 import { TextField } from '../../ui/TextField';
+import { SpotifyActivityLine } from '../activity/SpotifyActivity';
 import { UserPanel } from '../layout/UserPanel';
 
 interface DMListProps {
@@ -55,7 +56,7 @@ export function DMList({
   const toast = useToast();
   const profiles = useDirectPeerProfiles(conversations);
   const peers = conversations.map((item) => directPeerId(item.participantIds, user?.id) ?? '');
-  const { presence } = useUserPresence(peers);
+  const { presence, activities } = useUserPresence(peers);
   const { directUnreadCount } = useUnread();
   const [query, setQuery] = useState('');
   const normalized = query.trim().toLowerCase();
@@ -166,6 +167,7 @@ export function DMList({
             const profile = peer ? profiles[peer] : undefined;
             return (
               <DMRow
+                activity={peer ? activities[peer] : undefined}
                 conversation={conversation}
                 key={conversation.conversationId}
                 onNavigate={onNavigate}
@@ -202,11 +204,20 @@ interface DMRowProps {
   peerId?: string;
   profile?: PublicUser;
   online: boolean;
+  activity?: UserActivity;
   unreadCount: number;
   onNavigate: () => void;
 }
 
-function DMRow({ conversation, peerId, profile, online, unreadCount, onNavigate }: DMRowProps) {
+function DMRow({
+  conversation,
+  peerId,
+  profile,
+  online,
+  activity,
+  unreadCount,
+  onNavigate,
+}: DMRowProps) {
   const name = directPeerName(profile);
   // La conversación abierta nunca se muestra como sin leer.
   const isOpen = Boolean(useMatch(`/messages/${conversation.conversationId}`));
@@ -237,9 +248,14 @@ function DMRow({ conversation, peerId, profile, online, unreadCount, onNavigate 
           {name}
         </span>
         {/* Decorativo: el link se llama como la persona (y el badge suma los no leídos). */}
-        <span aria-hidden="true" className="block truncate text-[11px] text-fg-subtle">
-          {status}
-        </span>
+        {/* Si escucha algo, la actividad reemplaza la línea de estado (como Discord). */}
+        {activity ? (
+          <SpotifyActivityLine activity={activity} />
+        ) : (
+          <span aria-hidden="true" className="block truncate text-[11px] text-fg-subtle">
+            {status}
+          </span>
+        )}
       </span>
       <MentionBadge count={unread ? unreadCount : 0} label={unreadMessagesLabel} />
     </NavLink>

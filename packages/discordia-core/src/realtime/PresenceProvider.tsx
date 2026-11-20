@@ -6,8 +6,14 @@ import type { Socket } from 'socket.io-client';
 import { getStoredSession } from '../auth/authStorage';
 import { useAuth } from '../auth/useAuth';
 import { getDiscordiaConfig } from '../config';
-import type { PresenceChangedEvent, PresenceChoice, PresenceSubscribeAck } from '../types/presence';
+import type {
+  PresenceActivityChangedEvent,
+  PresenceChangedEvent,
+  PresenceChoice,
+  PresenceSubscribeAck,
+} from '../types/presence';
 import { PresenceContext, type PresenceContextValue } from './PresenceContext';
+import { initialUserActivity, userActivityReducer } from './activityReducer';
 import { initialUserPresence, userPresenceReducer } from './presenceReducer';
 
 /** Path del Socket.IO de discordia-presence. El gateway lo rutea por path. */
@@ -53,7 +59,13 @@ export interface PresenceProviderProps {
 export function PresenceProvider({ children, createSocket = io }: PresenceProviderProps) {
   const { user, accessToken } = useAuth();
   const userId = user?.id ?? null;
-  const [presence, dispatch] = useReducer(userPresenceReducer, initialUserPresence);
+  const [presence, dispatchPresence] = useReducer(userPresenceReducer, initialUserPresence);
+  const [activities, dispatchActivity] = useReducer(userActivityReducer, initialUserActivity);
+  // Snapshot, forget y reset valen para los dos estados (presencia y actividad).
+  const dispatch = useCallback((action: SharedAction) => {
+    dispatchPresence(action);
+    dispatchActivity(action);
+  }, []);
   const [isConnected, setIsConnected] = useState(false);
   const [choice, setChoiceState] = useState<PresenceChoice>('auto');
   const socketRef = useRef<Socket | null>(null);
@@ -101,22 +113,26 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
       if (choiceRef.current !== 'auto') socket.emit('presence:set-status', { status: choiceRef.current });
     };
     const onDisconnect = () => setIsConnected(false);
-    const onChanged = (event: PresenceChangedEvent) => dispatch({ type: 'changed', event });
+    const onChanged = (event: PresenceChangedEvent) => dispatchPresence({ type: 'changed', event });
+    const onActivityChanged = (event: PresenceActivityChangedEvent) =>
+      dispatchActivity({ type: 'changed', event });
 
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('presence:changed', onChanged);
+    socket.on('presence:activity-changed', onActivityChanged);
 
     return () => {
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
       socket.off('presence:changed', onChanged);
+      socket.off('presence:activity-changed', onActivityChanged);
       socket.io.off('reconnect_attempt');
       socket.disconnect();
       socketRef.current = null;
       setIsConnected(false);
     };
-  }, [userId, accessToken, createSocket]);
+  }, [userId, accessToken, createSocket, dispatch]);
 
   const watch = useCallback<PresenceContextValue['watch']>((userIds) => {
     const ids = [...new Set(userIds)].filter((id) => UUID_RE.test(id));
@@ -145,7 +161,7 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
       socketRef.current?.emit('presence:unsubscribe', { userIds: removed });
       dispatch({ type: 'forget', userIds: removed });
     };
-  }, []);
+  }, [dispatch]);
 
   const setChoice = useCallback<PresenceContextValue['setChoice']>((next) => {
     choiceRef.current = next;
@@ -165,18 +181,19 @@ export function PresenceProvider({ children, createSocket = io }: PresenceProvid
   }, []);
 
   const value = useMemo<PresenceContextValue>(
-    () => ({ presence, isConnected, watch, choice, setChoice, reportActivity }),
-    [presence, isConnected, watch, choice, setChoice, reportActivity],
+    () => ({ presence, activities, isConnected, watch, choice, setChoice, reportActivity }),
+    [presence, activities, isConnected, watch, choice, setChoice, reportActivity],
   );
 
   return <PresenceContext.Provider value={value}>{children}</PresenceContext.Provider>;
 }
 
-function subscribeAll(
-  socket: Socket,
-  userIds: string[],
-  dispatch: (action: { type: 'snapshot'; ack: PresenceSubscribeAck }) => void,
-) {
+type SharedAction =
+  | { type: 'snapshot'; ack: PresenceSubscribeAck }
+  | { type: 'forget'; userIds: string[] }
+  | { type: 'reset' };
+
+function subscribeAll(socket: Socket, userIds: string[], dispatch: (action: SharedAction) => void) {
   for (const part of chunks(userIds, SUBSCRIBE_CHUNK)) {
     socket.emit('presence:subscribe', { userIds: part }, (ack: PresenceSubscribeAck | { error: string }) => {
       if ('error' in ack) return; // payload inválido o presencia no disponible: se reintenta en el próximo connect

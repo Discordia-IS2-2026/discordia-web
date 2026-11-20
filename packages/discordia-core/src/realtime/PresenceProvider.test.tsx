@@ -32,6 +32,8 @@ class FakeSocket {
   emitted: { event: string; payload?: unknown }[] = [];
   /** Estado que el servidor responde a cada usuario en el snapshot. */
   serverStatus: Record<string, 'online' | 'offline'> = {};
+  /** Actividad que el servidor manda en el snapshot (solo los que tienen). */
+  serverActivities: Record<string, unknown> = {};
   auth: Record<string, unknown>;
   /** Manager de Socket.IO: eventos de reconexión (ver reconnect_attempt en el provider). */
   managerHandlers = new Map<string, () => void>();
@@ -70,7 +72,10 @@ class FakeSocket {
     if (event === 'presence:subscribe' && ack) {
       const ids = (payload as { userIds: string[] }).userIds;
       const users = Object.fromEntries(ids.map((id) => [id, this.serverStatus[id] ?? 'offline']));
-      ack({ users });
+      const activities = Object.fromEntries(
+        ids.filter((id) => id in this.serverActivities).map((id) => [id, this.serverActivities[id]]),
+      );
+      ack({ users, activities });
     }
     return this;
   }
@@ -126,6 +131,23 @@ function Member({ id }: { id: string }) {
   const { presence } = useUserPresence([id]);
   return <span data-testid={`status-${id}`}>{presence[id] ?? 'desconocido'}</span>;
 }
+
+function Listening({ id }: { id: string }) {
+  const { activities } = useUserPresence([id]);
+  const activity = activities[id];
+  return <span data-testid={`activity-${id}`}>{activity ? `${activity.title}|${activity.isPlaying}` : 'nada'}</span>;
+}
+
+const SONG = {
+  kind: 'spotify' as const,
+  title: 'Persiana americana',
+  artist: 'Soda Stereo',
+  album: 'Signos',
+  albumArtUrl: 'https://i.scdn.co/image/abc',
+  trackUrl: 'https://open.spotify.com/track/abc',
+  isPlaying: true,
+  updatedAt: '2026-11-20T12:00:00.000Z',
+};
 
 beforeEach(() => {
   sockets = [];
@@ -366,5 +388,70 @@ describe('PresenceProvider: token vigente (access token de 15 min)', () => {
 
     expect(socket.auth).toEqual({ token: 'token-2' });
     expect(socket.io.opts.query).toEqual({ token: 'token-2' });
+  });
+});
+
+describe('PresenceProvider: actividad de Spotify', () => {
+  it('el snapshot trae lo que escucha cada usuario mirado', () => {
+    render(
+      <>
+        <Listening id={ALICE} />
+        <Listening id={BOB} />
+      </>,
+      { wrapper },
+    );
+    const socket = sockets[0];
+    socket.serverStatus = { [ALICE]: 'online', [BOB]: 'online' };
+    socket.serverActivities = { [ALICE]: SONG };
+
+    socket.open();
+
+    expect(screen.getByTestId(`activity-${ALICE}`).textContent).toBe('Persiana americana|true');
+    expect(screen.getByTestId(`activity-${BOB}`).textContent).toBe('nada');
+  });
+
+  it('presence:activity-changed cambia la canción, la pausa y la borra con null', () => {
+    render(<Listening id={ALICE} />, { wrapper });
+    const socket = sockets[0];
+    socket.open();
+    expect(screen.getByTestId(`activity-${ALICE}`).textContent).toBe('nada');
+
+    socket.serverEmit('presence:activity-changed', { userId: ALICE, activity: SONG, occurredAt: SONG.updatedAt });
+    expect(screen.getByTestId(`activity-${ALICE}`).textContent).toBe('Persiana americana|true');
+
+    socket.serverEmit('presence:activity-changed', {
+      userId: ALICE,
+      activity: { ...SONG, isPlaying: false },
+      occurredAt: SONG.updatedAt,
+    });
+    expect(screen.getByTestId(`activity-${ALICE}`).textContent).toBe('Persiana americana|false');
+
+    socket.serverEmit('presence:activity-changed', { userId: ALICE, activity: null, occurredAt: SONG.updatedAt });
+    expect(screen.getByTestId(`activity-${ALICE}`).textContent).toBe('nada');
+  });
+
+  it('al reconectar, el snapshot nuevo reemplaza la actividad vieja', () => {
+    render(<Listening id={ALICE} />, { wrapper });
+    const socket = sockets[0];
+    socket.serverActivities = { [ALICE]: SONG };
+    socket.open();
+    expect(screen.getByTestId(`activity-${ALICE}`).textContent).toBe('Persiana americana|true');
+
+    socket.drop();
+    socket.serverActivities = {};
+    socket.open();
+
+    expect(screen.getByTestId(`activity-${ALICE}`).textContent).toBe('nada');
+  });
+
+  it('deja de escuchar presence:activity-changed al desmontar', () => {
+    const { unmount } = render(<Listening id={ALICE} />, { wrapper });
+    const socket = sockets[0];
+    socket.open();
+    expect(socket.handlers.get('presence:activity-changed')?.size).toBe(1);
+
+    unmount();
+
+    expect(socket.handlers.get('presence:activity-changed')?.size ?? 0).toBe(0);
   });
 });

@@ -89,6 +89,7 @@ export * from './types/user';
 export * from './types/direct';
 export * from './types/voice';
 export * from './types/presence';
+export * from './types/connections';
 export * from './types/platformStatus';
 
 // Sesión persistida de auth.
@@ -123,6 +124,11 @@ export type { UsernameAvailabilityState } from './auth/useUsernameAvailability';
 export { apiClient, ApiError, setUnauthorizedHandler } from './api/client';
 export { authApi, isMfaChallenge, MfaRequiredError, MFA_REQUIRED_MESSAGE } from './api/auth';
 export { twoFactorApi } from './api/twoFactor';
+export {
+  connectionsApi,
+  parseSpotifyCallbackResult,
+  spotifyCallbackMessage,
+} from './api/connections';
 export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
 export {
@@ -271,6 +277,13 @@ export { usePresenceControls } from './realtime/usePresenceControls';
 export type { UsePresenceControlsResult } from './realtime/usePresenceControls';
 export { userPresenceReducer, initialUserPresence } from './realtime/presenceReducer';
 export type { UserPresenceAction, UserPresenceState } from './realtime/presenceReducer';
+export {
+  activityLabel,
+  formatActivityTrack,
+  initialUserActivity,
+  userActivityReducer,
+} from './realtime/activityReducer';
+export type { UserActivityAction, UserActivityState } from './realtime/activityReducer';
 
 // No leídos (discordia-notifications: REST + Socket.IO).
 export { UnreadProvider } from './realtime/UnreadProvider';

@@ -8,6 +8,9 @@ import { useState } from 'react';
 import { TestPointerEvent } from '../../test/pointerEvents';
 import { ProfileModal } from './ProfileModal';
 
+// Las conexiones piden GET /users/connections; tienen su propio test.
+vi.mock('./ProfileConnections', () => ({ ProfileConnections: () => null }));
+
 /** Como en la app: un botón (el panel de usuario) abre el perfil en un modal. */
 function UserProfileMenu() {
   const [open, setOpen] = useState(false);

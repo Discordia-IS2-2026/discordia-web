@@ -16,6 +16,7 @@ import { PremiumBadge } from '../premium/PremiumBadge';
 import { usePremium } from '../premium/PremiumContext';
 import { formatPremiumDate, planSummary } from '../premium/premiumFormat';
 import { PremiumProfileButton } from '../premium/PremiumProfileButton';
+import { ProfileConnections } from './ProfileConnections';
 
 // CA3: la elección manual. `auto` = en línea / ausente según la actividad.
 const STATUS_OPTIONS: { value: PresenceChoice; label: string; dot: Presence }[] = [
@@ -209,16 +210,10 @@ export function ProfileView({
               </span>
             </div>
           )}
-          <div className="mt-4 border-t border-white/5 pt-4">
-            <p className="text-xs text-fg-subtle">Conexiones</p>
-            {/* TODO(backend): vincular cuentas externas no existe todavía. */}
-            <p className="mt-2 text-xs text-fg-faint">
-              Vincular cuentas todavía no está disponible.
-            </p>
-          </div>
+          <ProfileConnections onNavigate={onClose} />
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
+        <div className="mt-6 flex items-center gap-2">
           <Link
             className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
             onClick={onClose}
@@ -227,9 +222,9 @@ export function ProfileView({
             <Icon name="shield" size={16} />
             Seguridad
           </Link>
-          <PushNotificationsToggle />
           <LogoutButton className="ml-auto rounded-xl p-2.5 text-fg-muted hover:bg-white/5 hover:text-danger-400" />
         </div>
+        <PushNotificationsToggle />
       </div>
     </>
   );

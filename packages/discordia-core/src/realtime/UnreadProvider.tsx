@@ -56,6 +56,8 @@ import type {
   ChannelNotificationEvent,
   NotificationSettingsUpdatedEvent,
 } from '../types/notificationSettings';
+import { refreshMyMemberTimeout } from '../servers/useMyMemberTimeout';
+import type { MemberTimeoutChangedEvent } from '../types/memberTimeout';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
 const REJECTED_RETRY_MS = 5_000;
@@ -105,6 +107,9 @@ const isServerUpdated = (event: unknown): event is ServerUpdatedEvent =>
 const isReportCreated = (event: unknown): event is ReportCreatedEvent =>
   hasStrings(event, ['serverId', 'reportId', 'createdAt']) &&
   ['MESSAGE', 'USER'].includes((event as { targetType?: unknown }).targetType as string);
+
+const isMemberTimeoutChanged = (event: unknown): event is MemberTimeoutChangedEvent =>
+  hasStrings(event, ['serverId', 'userId']);
 
 const isReportResolved = (event: unknown): event is ReportResolvedEvent =>
   hasStrings(event, ['serverId', 'reportId', 'resolvedBy', 'resolvedAt']) &&
@@ -317,6 +322,16 @@ export function UnreadProvider({
       if (!isReportResolved(event)) return;
       notifyMembership((listeners) => listeners.onReportResolved?.(event));
     };
+    // Aislamiento temporal (rooms server:{id} y user:{id}). Solo un aviso: si es el
+    // propio usuario, se vuelve a pedir su estado y sus permisos de canales; el resto
+    // (lista de miembros) lo decide cada pantalla.
+    const onMemberTimeoutChanged = (event: unknown) => {
+      if (!isMemberTimeoutChanged(event)) return;
+      if (event.userId.toLowerCase() === userIdRef.current?.toLowerCase()) {
+        void refreshMyMemberTimeout(event.serverId);
+      }
+      notifyMembership((listeners) => listeners.onMemberTimeoutChanged?.(event));
+    };
     const onConnectError = (error: Error) => {
       logError('notifications socket connection failed', error);
       // Rechazo del servidor (token vencido, membresías no disponibles): Socket.IO
@@ -343,6 +358,7 @@ export function UnreadProvider({
       socket.off('server.reactivated', onServerReactivated);
       socket.off('server.deleted', onServerDeleted);
       socket.off('server.updated', onServerUpdated);
+      socket.off('member.timeout.changed', onMemberTimeoutChanged);
       socket.off('report.created', onReportCreated);
       socket.off('report.resolved', onReportResolved);
       socket.off('notification_settings.updated', onSettingsUpdated);
@@ -374,6 +390,7 @@ export function UnreadProvider({
       socket.on('server.reactivated', onServerReactivated);
       socket.on('server.deleted', onServerDeleted);
       socket.on('server.updated', onServerUpdated);
+      socket.on('member.timeout.changed', onMemberTimeoutChanged);
       socket.on('report.created', onReportCreated);
       socket.on('report.resolved', onReportResolved);
       socket.on('notification_settings.updated', onSettingsUpdated);

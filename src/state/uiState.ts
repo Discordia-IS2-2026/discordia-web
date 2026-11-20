@@ -13,9 +13,12 @@ export type ModalState =
   | { type: 'createCategory' }
   | { type: 'createChannel'; channelType: ChannelType; categoryId: string | null }
   | { type: 'invite'; serverId: string; serverName: string }
+  | { type: 'inviteBot'; serverId: string; serverName: string }
   | { type: 'transferOwnership'; recipient: ServerMember }
   | { type: 'banMember'; member: ServerMember }
   | { type: 'kickMember'; member: ServerMember }
+  | { type: 'timeoutMember'; member: ServerMember }
+  | { type: 'liftMemberTimeout'; member: ServerMember }
   | { type: 'reportMember'; member: ServerMember }
   | { type: 'ownershipTransfers'; serverId?: string }
   | { type: 'profile'; member: ServerMember }

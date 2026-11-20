@@ -63,6 +63,11 @@ export interface ServerMember {
   membershipId: string;
   userId: string;
   joinedAt: string;
+  /**
+   * Fin del aislamiento temporal vigente (ISO 8601), o null si no está aislado o ya
+   * venció. Solo lo trae GET /servers/{id}/members (no la lista de miembros de un rol).
+   */
+  timedOutUntil?: string | null;
 }
 
 export interface ServerMembersPage {

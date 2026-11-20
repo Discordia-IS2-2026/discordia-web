@@ -11,6 +11,7 @@ import {
 import {
   applyServerUpdate,
   invitesApi,
+  musicApi,
   NotificationSettingsProvider,
   serversApi,
   serverUpdateFrom,
@@ -40,6 +41,8 @@ import { ServerDirectoryContext } from '../state/ServerDirectoryContext';
 import {
   BanMemberDialog,
   KickMemberDialog,
+  LiftMemberTimeoutDialog,
+  TimeoutMemberDialog,
   TransferOwnershipDialog,
 } from '../features/admin/MemberModerationDialogs';
 import { SearchPanelSlot } from '../features/search/SearchPanelSlot';
@@ -60,6 +63,7 @@ import { CreateServerModal } from './CreateServerModal';
 import { DeleteChannelModal } from './DeleteChannelModal';
 import { DeleteServerModal } from './DeleteServerModal';
 import { EditChannelModal } from './EditChannelModal';
+import { InviteBotModal } from './InviteBotModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
 import { MentionToaster } from './MentionToaster';
@@ -274,6 +278,13 @@ function AppShellContent() {
       if (event.userId === user?.id || event.serverId !== serverId) return;
       forceMembersRefresh();
     },
+    // Aislaron, levantaron o venció el aislamiento de alguien: la marca de la lista
+    // sale de GET /members (el evento es solo un aviso). El estado propio y los
+    // permisos de canales ya los recarga UnreadProvider.
+    onMemberTimeoutChanged: (event) => {
+      if (event.serverId !== serverId) return;
+      forceMembersRefresh();
+    },
   });
 
   const leaveCurrentServer = (id: string) => {
@@ -318,6 +329,8 @@ function AppShellContent() {
   const transfer = findModal(ui, 'transferOwnership');
   const banMember = findModal(ui, 'banMember');
   const kickMember = findModal(ui, 'kickMember');
+  const timeoutMember = findModal(ui, 'timeoutMember');
+  const liftMemberTimeout = findModal(ui, 'liftMemberTimeout');
   const ownershipTransfers = findModal(ui, 'ownershipTransfers');
   const leaveServer = findModal(ui, 'leaveServer');
   const deleteServer = findModal(ui, 'deleteServer');
@@ -325,6 +338,7 @@ function AppShellContent() {
   const editChannel = findModal(ui, 'editChannel');
   const deleteChannel = findModal(ui, 'deleteChannel');
   const invite = findModal(ui, 'invite');
+  const inviteBot = findModal(ui, 'inviteBot');
   const joinServer = findModal(ui, 'joinServer');
   const createCategory = findModal(ui, 'createCategory');
   const createChannel = findModal(ui, 'createChannel');
@@ -417,6 +431,19 @@ function AppShellContent() {
                       type: 'open',
                       modal: {
                         type: 'invite',
+                        serverId,
+                        serverName: displayedServer?.name ?? 'Servidor de Discordia',
+                      },
+                    })
+                : undefined
+            }
+            onInviteBot={
+              serverId
+                ? () =>
+                    dispatch({
+                      type: 'open',
+                      modal: {
+                        type: 'inviteBot',
                         serverId,
                         serverName: displayedServer?.name ?? 'Servidor de Discordia',
                       },
@@ -529,6 +556,17 @@ function AppShellContent() {
                   ? (member) => dispatch({ type: 'open', modal: { type: 'kickMember', member } })
                   : undefined
               }
+              onTimeoutMember={
+                canModerateMembers
+                  ? (member) => dispatch({ type: 'open', modal: { type: 'timeoutMember', member } })
+                  : undefined
+              }
+              onLiftMemberTimeout={
+                canModerateMembers
+                  ? (member) =>
+                      dispatch({ type: 'open', modal: { type: 'liftMemberTimeout', member } })
+                  : undefined
+              }
               onReportMember={(member) =>
                 dispatch({ type: 'open', modal: { type: 'reportMember', member } })
               }
@@ -629,6 +667,30 @@ function AppShellContent() {
               dispatch({ type: 'closeType', modal: 'kickMember' });
               forceMembersRefresh();
             }}
+          />
+        )}
+
+        {timeoutMember && currentServer && canModerateMembers && (
+          <TimeoutMemberDialog
+            member={timeoutMember.member}
+            onClose={() => dispatch({ type: 'closeType', modal: 'timeoutMember' })}
+            onDone={() => {
+              dispatch({ type: 'closeType', modal: 'timeoutMember' });
+              forceMembersRefresh();
+            }}
+            server={currentServer}
+          />
+        )}
+
+        {liftMemberTimeout && currentServer && canModerateMembers && (
+          <LiftMemberTimeoutDialog
+            member={liftMemberTimeout.member}
+            onClose={() => dispatch({ type: 'closeType', modal: 'liftMemberTimeout' })}
+            onDone={() => {
+              dispatch({ type: 'closeType', modal: 'liftMemberTimeout' });
+              forceMembersRefresh();
+            }}
+            server={currentServer}
           />
         )}
 
@@ -780,6 +842,15 @@ function AppShellContent() {
             onClose={() => dispatch({ type: 'closeType', modal: 'invite' })}
             onCreate={() => invitesApi.create(invite.serverId)}
             serverName={invite.serverName}
+          />
+        )}
+
+        {inviteBot && inviteBot.serverId === serverId && (
+          <InviteBotModal
+            createInvite={() => invitesApi.create(inviteBot.serverId)}
+            joinBot={(code) => musicApi.join(code)}
+            onClose={() => dispatch({ type: 'closeType', modal: 'inviteBot' })}
+            serverName={inviteBot.serverName}
           />
         )}
 

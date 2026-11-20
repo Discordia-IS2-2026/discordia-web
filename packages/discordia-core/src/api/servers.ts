@@ -3,6 +3,7 @@ import { getAuthHeaders } from './authHeaders';
 import { withChannelAccessRefresh } from '../servers/channelAccessChanges';
 import type { ServerActivityMetrics, ServerActivityPeriod } from '../types/serverActivity';
 import type { MemberGrowth } from '../types/memberGrowth';
+import type { MemberTimeout, MyMemberTimeout, SetMemberTimeoutInput } from '../types/memberTimeout';
 import type {
   Category,
   CreateCategoryInput,
@@ -49,6 +50,26 @@ export const serversApi = {
         { headers: getAuthHeaders() },
       ),
     ),
+  /** Aísla temporalmente a un miembro (o reemplaza su aislamiento). */
+  timeoutMember: (serverId: string, membershipId: string, input: SetMemberTimeoutInput) =>
+    apiClient.put<MemberTimeout>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/timeout`,
+      input,
+      { headers: getAuthHeaders() },
+    ),
+  /** Levanta el aislamiento. Idempotente: 204 aunque ya no estuviera aislado. */
+  liftMemberTimeout: (serverId: string, membershipId: string) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/timeout`,
+      { headers: getAuthHeaders() },
+    ),
+  /** El aislamiento propio vigente en ese servidor (sin paginar miembros). */
+  getMyMemberTimeout: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<MyMemberTimeout>(`/servers/${encodeURIComponent(serverId)}/members/me/timeout`, {
+      headers: getAuthHeaders(),
+      signal,
+      cache: 'no-store',
+    }),
   getActivityMetrics: async (
     serverId: string,
     period: ServerActivityPeriod,

@@ -12,6 +12,10 @@ export const apiModerationService: ModerationService = {
   ban: (serverId, userId, reason) => serversApi.banMember(serverId, userId, reason),
   unban: (serverId, userId) => serversApi.revokeBan(serverId, userId),
   kick: (serverId, membershipId) => serversApi.kickMember(serverId, membershipId),
+  timeoutMember: (serverId, membershipId, input) =>
+    serversApi.timeoutMember(serverId, membershipId, input),
+  liftMemberTimeout: (serverId, membershipId) =>
+    serversApi.liftMemberTimeout(serverId, membershipId),
   requestOwnershipTransfer: (serverId, recipientId) =>
     ownershipTransfersApi.create(serverId, recipientId),
   cancelOwnershipTransfer: (serverId, transferId) =>

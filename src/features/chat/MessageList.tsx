@@ -23,6 +23,8 @@ interface MessageListProps {
   variant?: 'channel' | 'bubble';
   /** Encabezado del comienzo de la conversación (se ve al llegar al principio). */
   welcome?: ReactNode;
+  /** Aislado temporalmente: sin editar ni sumar reacciones (ver MessageItem). */
+  restrictedNotice?: string | null;
 }
 
 /**
@@ -39,6 +41,7 @@ export function MessageList({
   onReport,
   variant = 'channel',
   welcome,
+  restrictedNotice = null,
 }: MessageListProps) {
   const {
     messages,
@@ -200,6 +203,7 @@ export function MessageList({
                 onReport={onReport}
                 onToggleReaction={toggleReaction}
                 reactionDetail={reactionDetails[message.messageId] ?? {}}
+                restrictedNotice={restrictedNotice}
                 roleNames={roleNames}
                 variant={variant}
               />

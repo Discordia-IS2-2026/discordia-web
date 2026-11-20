@@ -18,6 +18,14 @@ export function subscribeChannelAccessChanges(
   };
 }
 
+/**
+ * Pide recargar los permisos de canales del usuario actual en ese servidor (por
+ * ejemplo, porque lo aislaron o se le levantó el aislamiento).
+ */
+export function notifyChannelAccessChanged(serverId: string): void {
+  listeners.get(`${serverCacheScope()}:${serverId}`)?.forEach((listener) => listener());
+}
+
 export async function withChannelAccessRefresh<T>(
   serverId: string,
   operation: Promise<T>,

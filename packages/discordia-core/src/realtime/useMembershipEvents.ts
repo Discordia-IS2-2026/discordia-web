@@ -25,6 +25,7 @@ export function useMembershipEvents(listeners: MembershipEventListeners): void {
         onServerUpdated: (event) => listenersRef.current.onServerUpdated?.(event),
         onReportCreated: (event) => listenersRef.current.onReportCreated?.(event),
         onReportResolved: (event) => listenersRef.current.onReportResolved?.(event),
+        onMemberTimeoutChanged: (event) => listenersRef.current.onMemberTimeoutChanged?.(event),
       }),
     [subscribe],
   );

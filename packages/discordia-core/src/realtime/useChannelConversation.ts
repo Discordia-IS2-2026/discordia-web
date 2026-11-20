@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
 import { messagesApi } from '../api/messages';
 import { ApiError } from '../api/client';
+import { memberTimedOutUntil } from '../servers/memberTimeout';
 import { useAuth } from '../auth/useAuth';
 import { blockedWordsFromError, blockedWordsMessage } from '../moderation/blockedWords';
 import { conversationReducer, initialConversationState } from './conversationReducer';
@@ -22,6 +23,11 @@ export interface ChannelConversationOptions {
   /** Optional UI feedback; a history 403 denies viewing, a send 403 only denies publishing. */
   onReadForbidden?: () => void;
   onSendForbidden?: (content: string) => void;
+  /**
+   * 403 member_timed_out al enviar, editar o reaccionar: el usuario está aislado hasta
+   * `until`. Se llama antes de onSendForbidden (que igual corre al enviar).
+   */
+  onMemberTimedOut?: (until: string) => void;
   canSend?: boolean;
   /** Monotonic client snapshot revision; only post-denial reads can release a 403 latch. */
   permissionsRevision?: number;
@@ -159,6 +165,8 @@ export function useChannelConversation(
       dispatch({ type: 'send/success', message });
     } catch (error) {
       if (activeChannelRef.current !== targetChannel) return;
+      const timedOutUntil = memberTimedOutUntil(error);
+      if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
       if (error instanceof ApiError && error.status === 403 && optionsRef.current.onSendForbidden) {
         deniedSendRef.current = {
           channelId: targetChannel,
@@ -216,6 +224,8 @@ export function useChannelConversation(
     try {
       message = await messagesApi.edit(targetChannel, messageId, trimmed);
     } catch (error) {
+      const timedOutUntil = memberTimedOutUntil(error);
+      if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
       // La edición también pasa por el filtro: se informa el motivo en castellano.
       const blockedWords = blockedWordsFromError(error);
       if (blockedWords) throw new Error(blockedWordsMessage(blockedWords), { cause: error });
@@ -280,6 +290,8 @@ export function useChannelConversation(
             event: makeEvent(alreadyReacted ? 'reaction.added' : 'reaction.removed'),
           });
         }
+        const timedOutUntil = memberTimedOutUntil(error);
+        if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
         throw error;
       }
     },

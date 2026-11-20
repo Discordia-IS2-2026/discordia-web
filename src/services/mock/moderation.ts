@@ -122,6 +122,20 @@ export function createMockModerationService(
           throw notFound('membership not found');
         state.members = state.members.filter((member) => member.membershipId !== membershipId);
       }),
+    timeoutMember: (_serverId, membershipId, { durationSeconds }) =>
+      run('timeoutMember', () => {
+        const member = state.members.find((item) => item.membershipId === membershipId);
+        if (!member) throw notFound('membership not found');
+        const until = new Date(Date.now() + durationSeconds * 1000).toISOString();
+        member.timedOutUntil = until;
+        return { userId: member.userId, until };
+      }),
+    liftMemberTimeout: (_serverId, membershipId) =>
+      run('liftMemberTimeout', () => {
+        const member = state.members.find((item) => item.membershipId === membershipId);
+        if (!member) throw notFound('membership not found');
+        member.timedOutUntil = null;
+      }),
     requestOwnershipTransfer: (serverId, recipientId) =>
       run('requestOwnershipTransfer', () => {
         if (state.transfers.some((item) => item.serverId === serverId && item.status === 'PENDING'))

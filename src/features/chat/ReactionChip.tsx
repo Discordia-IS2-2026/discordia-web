@@ -6,10 +6,20 @@ interface ReactionChipProps {
   /** El usuario actual ya reaccionó con este emoji. */
   mine: boolean;
   onToggle: () => void;
+  /** Sin poder sumar reacciones (aislado): se deshabilita salvo para quitar la propia. */
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 /** Reacción con su contador; el número hace "pop" cada vez que cambia. */
-export function ReactionChip({ emoji, count, mine, onToggle }: ReactionChipProps) {
+export function ReactionChip({
+  emoji,
+  count,
+  mine,
+  onToggle,
+  disabled = false,
+  disabledReason,
+}: ReactionChipProps) {
   return (
     <button
       aria-pressed={mine}
@@ -18,9 +28,11 @@ export function ReactionChip({ emoji, count, mine, onToggle }: ReactionChipProps
         mine
           ? 'border-primary-400/30 bg-primary-500/10 text-primary-200 hover:bg-primary-500/20'
           : 'border-white/10 bg-white/5 text-fg-muted hover:bg-white/10',
+        disabled && 'cursor-not-allowed opacity-50 hover:bg-white/5',
       )}
+      disabled={disabled}
       onClick={onToggle}
-      title={mine ? 'Quitar mi reacción' : 'Reaccionar'}
+      title={disabled ? disabledReason : mine ? 'Quitar mi reacción' : 'Reaccionar'}
       type="button"
     >
       <span aria-hidden="true">{emoji}</span>

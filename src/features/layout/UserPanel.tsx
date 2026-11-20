@@ -61,7 +61,8 @@ export function UserPanel({ onOpenProfile }: { onOpenProfile: () => void }) {
       </button>
       <IconButton
         aria-pressed={inCall ? voice?.isMuted : undefined}
-        disabled={!inCall}
+        // Aislado temporalmente: no puede publicar audio (ver VoiceStatusBar).
+        disabled={!inCall || voice?.canPublish === false}
         icon={inCall && voice?.isMuted ? 'micOff' : 'mic'}
         iconSize={18}
         label={

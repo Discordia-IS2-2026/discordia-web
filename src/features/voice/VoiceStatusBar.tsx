@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import { memberTimeoutLabel, myTimeoutNotice, useMyMemberTimeout } from '@discordia/core';
+
 import {
   CameraIcon,
   HangUpIcon,
@@ -23,8 +25,25 @@ const control =
 export function VoiceStatusBar() {
   const voice = useVoice();
   const serverName = useServerName(voice.activeChannel?.serverId ?? null);
+  // Aislamiento temporal: el "hasta" sale de servers (el evento de LiveKit no lo trae).
+  const timeout = useMyMemberTimeout(
+    voice.activeChannel && !voice.activeCall
+      ? (voice.activeChannel.serverId ?? undefined)
+      : undefined,
+  );
   if (voice.status === 'idle' && !voice.error && !voice.callNotice) return null;
   const connected = voice.status === 'connected';
+  const publishBlocked = connected && !voice.canPublish;
+  const blockedTitle = publishBlocked
+    ? timeout.timedOutUntil
+      ? memberTimeoutLabel(timeout.timedOutUntil)
+      : 'Aislado temporalmente'
+    : undefined;
+  const blockedNotice = publishBlocked
+    ? timeout.timedOutUntil
+      ? myTimeoutNotice(timeout.timedOutUntil)
+      : 'Estás aislado temporalmente. No podés hablar por voz.'
+    : null;
   const call = voice.activeCall;
   // Llamada privada: "Llamando…" mientras suena, "Llamada en curso" cuando atendieron.
   const heading = call
@@ -112,6 +131,11 @@ export function VoiceStatusBar() {
               </button>
             </span>
           </div>
+          {blockedNotice && (
+            <p className="mb-2 text-[11px] text-warning-300" data-voice-timeout="" role="status">
+              {blockedNotice}
+            </p>
+          )}
           {warnings.map((warning) => (
             <p className="mb-2 text-[11px] text-warning-300" key={warning} role="status">
               {warning}
@@ -120,16 +144,18 @@ export function VoiceStatusBar() {
           <div className={cx('grid gap-2', voice.canShareScreen ? 'grid-cols-4' : 'grid-cols-3')}>
             <VoiceControl
               active={voice.isMuted}
-              disabled={!connected}
+              disabled={!connected || publishBlocked}
               label={voice.isMuted ? 'Activar micrófono' : 'Silenciar micrófono'}
+              title={blockedTitle}
               onClick={() => void voice.toggleMute()}
               pressed={voice.isMuted}
             >
               <MicIcon size={18} slashed={voice.isMuted} />
             </VoiceControl>
             <VoiceControl
-              disabled={!connected}
+              disabled={!connected || publishBlocked}
               label={cameraLabel}
+              title={blockedTitle}
               onClick={() => void voice.toggleCamera()}
               pressed={voice.isCameraOn}
               sharing={voice.isCameraOn}
@@ -139,8 +165,9 @@ export function VoiceStatusBar() {
             {/* Sin getDisplayMedia (navegadores móviles) no se ofrece: no funcionaría. */}
             {voice.canShareScreen && (
               <VoiceControl
-                disabled={!connected}
+                disabled={!connected || publishBlocked}
                 label={shareLabel}
+                title={blockedTitle}
                 onClick={() => void voice.toggleScreenShare()}
                 pressed={voice.isSharingScreen}
                 sharing={voice.isSharingScreen}
@@ -177,10 +204,13 @@ interface VoiceControlProps {
   sharing?: boolean;
   onClick: () => void;
   children: ReactNode;
+  /** Tooltip; por defecto, el label (p. ej. "Aislado hasta las 18:30" si está deshabilitado). */
+  title?: string;
 }
 
 function VoiceControl({
   label,
+  title,
   pressed,
   disabled,
   active,
@@ -203,7 +233,7 @@ function VoiceControl({
       data-active={active || sharing || undefined}
       disabled={disabled}
       onClick={onClick}
-      title={label}
+      title={title ?? label}
       type="button"
     >
       {children}

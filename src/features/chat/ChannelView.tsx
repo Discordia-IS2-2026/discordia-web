@@ -2,8 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import {
+  myTimeoutNotice,
+  reportMemberTimedOut,
   useAuth,
   useChannelRealtime,
+  useMyMemberTimeout,
   useServerMembers,
   useServerPermissions,
   useServerRoles,
@@ -61,6 +64,14 @@ export function ChannelView({
     onAccessDenied?.();
   };
   const readRefresh = useChannelReadRefresh(channelId, handleReadForbidden, reloadPermissions);
+  // Aislamiento temporal propio: lo decide servers; se recarga solo al vencer, con el
+  // evento del socket y con el 403 member_timed_out de messaging.
+  const timeoutServerId = serverId ?? channel?.serverId;
+  const myTimeout = useMyMemberTimeout(timeoutServerId);
+  const timeoutNotice =
+    myTimeout.isTimedOut && myTimeout.timedOutUntil
+      ? myTimeoutNotice(myTimeout.timedOutUntil)
+      : null;
   const isReadOnly = channel?.type === 'VOICE';
   const hasSendPermission =
     !isReadOnly &&
@@ -78,6 +89,9 @@ export function ChannelView({
       !readRefresh.error,
     permissionsRevision,
     onReadForbidden: handleReadForbidden,
+    onMemberTimedOut: (until) => {
+      if (timeoutServerId) reportMemberTimedOut(timeoutServerId, until);
+    },
     onSendForbidden: (content) => {
       setDenial({ revision: permissionsRevision });
       setRestoredDraft({ content });
@@ -192,6 +206,7 @@ export function ChannelView({
         focusMessageId={initialMessageId}
         key={channelId}
         onReport={serverId ? setReportingMessage : undefined}
+        restrictedNotice={timeoutNotice}
         roleNames={roleNames}
         welcome={channel && <ChannelWelcome channel={channel} />}
       />
@@ -224,20 +239,24 @@ export function ChannelView({
 
       <MessageInput
         channelName={channel?.name}
-        disabled={sendingUnavailable}
+        disabled={sendingUnavailable || (!isReadOnly && timeoutNotice !== null)}
         disabledPlaceholder={
-          !isReadOnly && (sendDenied || !hasSendPermission)
-            ? channel?.name
-              ? `No podés enviar mensajes en #${channel.name}`
-              : 'No podés enviar mensajes en este canal'
-            : undefined
+          !isReadOnly && timeoutNotice
+            ? 'Estás aislado temporalmente'
+            : !isReadOnly && (sendDenied || !hasSendPermission)
+              ? channel?.name
+                ? `No podés enviar mensajes en #${channel.name}`
+                : 'No podés enviar mensajes en este canal'
+              : undefined
         }
         disabledReason={
-          !isReadOnly && (sendDenied || !hasSendPermission)
-            ? 'No tenés permiso para enviar mensajes en este canal'
-            : sendingUnavailable
-              ? 'El envío está deshabilitado hasta comprobar el acceso al canal.'
-              : undefined
+          !isReadOnly && timeoutNotice
+            ? timeoutNotice
+            : !isReadOnly && (sendDenied || !hasSendPermission)
+              ? 'No tenés permiso para enviar mensajes en este canal'
+              : sendingUnavailable
+                ? 'El envío está deshabilitado hasta comprobar el acceso al canal.'
+                : undefined
         }
         restoredDraft={restoredDraft}
         canMentionEveryone={canMentionEveryone}

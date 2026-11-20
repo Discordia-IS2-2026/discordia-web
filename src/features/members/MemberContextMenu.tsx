@@ -1,16 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 
+import { memberTimeoutMenuLabel } from '@discordia/core';
 import type { ServerMember, ServerSummary } from '@discordia/core';
 
 import { DirectBlockControl } from '../../components/DirectBlockControl';
 import { MemberRoleMenu } from '../../components/roles/MemberRoleMenu';
 import { cx } from '../../ui/cx';
 import { memberActions } from './memberActions';
-import type { MemberActionHandlers } from './memberActions';
+import type { MemberActionHandlers, MemberRoleContext } from './memberActions';
 
 interface MemberContextMenuProps extends MemberActionHandlers {
   member: ServerMember;
+  /** Roles más altos de quien mira y del miembro, para mostrar u ocultar el aislamiento. */
+  roles?: MemberRoleContext;
   memberName?: string;
   server: ServerSummary;
   currentUserId?: string;
@@ -35,10 +38,11 @@ export function MemberContextMenu({
   y,
   origin,
   onClose,
+  roles,
   ...handlers
 }: MemberContextMenuProps) {
   const menuRef = useRef<HTMLDivElement>(null);
-  const actions = memberActions(member, server, currentUserId, handlers);
+  const actions = memberActions(member, server, currentUserId, handlers, roles);
   const [left, setLeft] = useState(x);
 
   // No dejar que el menú se salga por la derecha cuando se abre cerca del borde.
@@ -153,6 +157,14 @@ export function MemberContextMenu({
         />
       )}
       {actions.canReport && item('Reportar miembro', () => handlers.onReportMember?.(member), true)}
+      {actions.canTimeout &&
+        item(
+          memberTimeoutMenuLabel(actions.isTimedOut),
+          () => handlers.onTimeoutMember?.(member),
+          true,
+        )}
+      {actions.canLiftTimeout &&
+        item('Quitar aislamiento', () => handlers.onLiftMemberTimeout?.(member))}
       {actions.canKick &&
         item('Expulsar del servidor', () => handlers.onKickMember?.(member), true)}
       {actions.canBan && item('Banear miembro', () => handlers.onBanMember?.(member), true)}

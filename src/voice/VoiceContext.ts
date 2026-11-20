@@ -88,6 +88,12 @@ export interface VoiceContextValue {
   error: string | null;
   /** El navegador no dejo usar el microfono: se entra como oyente. */
   micError: string | null;
+  /**
+   * El SFU me deja publicar (microfono, camara, pantalla). false = aislado
+   * temporalmente: entre como oyente o me lo revocaron en vivo
+   * (ParticipantPermissionsChanged). Al volver a true no se prende nada solo.
+   */
+  canPublish: boolean;
   /** El navegador permite compartir pantalla (getDisplayMedia; los moviles no lo tienen). */
   canShareScreen: boolean;
   /** Estoy compartiendo mi pantalla. */

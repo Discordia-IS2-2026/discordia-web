@@ -22,6 +22,10 @@ const toolButton =
 
 interface MessageToolbarProps {
   canEdit: boolean;
+  /** Eliminar el propio mensaje; por defecto, lo mismo que canEdit. */
+  canDelete?: boolean;
+  /** Reacciones rápidas y selector de emojis (false: aislado temporalmente). */
+  canReact?: boolean;
   canReport: boolean;
   onReact: (emoji: string) => void;
   onEdit: () => void;
@@ -35,6 +39,8 @@ interface MessageToolbarProps {
  */
 export function MessageToolbar({
   canEdit,
+  canDelete = canEdit,
+  canReact = true,
   canReport,
   onReact,
   onEdit,
@@ -99,33 +105,37 @@ export function MessageToolbar({
       data-message-toolbar=""
       ref={toolbarRef}
     >
-      <span aria-label="Reacciones rápidas" className="flex" role="group">
-        {quickSuggestions(recent).map((emoji) => (
-          <button
-            aria-label={`Reaccionar con ${emoji}`}
-            className={toolButton}
-            key={emoji}
-            onClick={() => react(emoji)}
-            title={`Reaccionar con ${emoji}`}
-            type="button"
-          >
-            <span aria-hidden="true">{emoji}</span>
-          </button>
-        ))}
-      </span>
-      <button
-        aria-expanded={open === 'picker'}
-        aria-haspopup="dialog"
-        aria-label="Agregar reacción"
-        className={toolButton}
-        onClick={() => setOpen((current) => (current === 'picker' ? null : 'picker'))}
-        ref={pickerButtonRef}
-        title="Agregar reacción"
-        type="button"
-      >
-        <Icon name="smile" size={18} />
-      </button>
-      {(canEdit || canReport) && (
+      {canReact && (
+        <span aria-label="Reacciones rápidas" className="flex" role="group">
+          {quickSuggestions(recent).map((emoji) => (
+            <button
+              aria-label={`Reaccionar con ${emoji}`}
+              className={toolButton}
+              key={emoji}
+              onClick={() => react(emoji)}
+              title={`Reaccionar con ${emoji}`}
+              type="button"
+            >
+              <span aria-hidden="true">{emoji}</span>
+            </button>
+          ))}
+        </span>
+      )}
+      {canReact && (
+        <button
+          aria-expanded={open === 'picker'}
+          aria-haspopup="dialog"
+          aria-label="Agregar reacción"
+          className={toolButton}
+          onClick={() => setOpen((current) => (current === 'picker' ? null : 'picker'))}
+          ref={pickerButtonRef}
+          title="Agregar reacción"
+          type="button"
+        >
+          <Icon name="smile" size={18} />
+        </button>
+      )}
+      {(canEdit || canDelete || canReport) && (
         <button
           aria-expanded={open === 'menu'}
           aria-haspopup="menu"
@@ -149,7 +159,7 @@ export function MessageToolbar({
             style={menuPosition}
           >
             {canEdit && menuItem('Editar', onEdit)}
-            {canEdit && menuItem('Eliminar', onDelete, true)}
+            {canDelete && menuItem('Eliminar', onDelete, true)}
             {canReport && menuItem('Reportar mensaje', onReport, true)}
           </div>,
           document.body,

@@ -117,7 +117,9 @@ export function MessageItem({
   const body = (
     <>
       {message.deleted ? (
-        <p className="text-sm text-fg-faint italic">Este mensaje fue eliminado.</p>
+        <p className={cx('text-fg-faint italic', bubble ? 'text-sm' : 'text-[16px]')}>
+          Este mensaje fue eliminado.
+        </p>
       ) : isEditing ? (
         <MessageEditor
           initial={message.content}
@@ -135,7 +137,9 @@ export function MessageItem({
       ) : (
         <MessageContent
           authorId={message.authorId}
-          className={cx('text-[14px] leading-5', !bubble && 'mt-1 text-fg-secondary')}
+          className={cx(
+            bubble ? 'text-[14px] leading-5' : 'mt-0.5 text-[16px] leading-6 text-fg-secondary',
+          )}
           content={message.content}
           currentUserId={currentUserId}
           mentionedRoles={message.mentionedRoles}
@@ -236,8 +240,8 @@ export function MessageItem({
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
-              <span className="text-sm font-bold">{name}</span>
-              <span className="text-[10px] text-fg-faint">{formatTime(message.createdAt)}</span>
+              <span className="text-base font-bold">{name}</span>
+              <span className="text-xs text-fg-faint">{formatTime(message.createdAt)}</span>
               {message.edited && !message.deleted && (
                 <span className="text-[10px] text-fg-faint">(editado)</span>
               )}

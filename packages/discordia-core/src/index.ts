@@ -64,6 +64,14 @@ export {
   splitMessageContent,
 } from './mentions/mentions';
 export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './mentions/mentions';
+export {
+  BOT_COMMAND_PREFIX,
+  filterBotCommands,
+  findBotMember,
+  MUSIC_BOT_COMMANDS,
+  readCommandQuery,
+} from './commands/botCommands';
+export type { BotCommand } from './commands/botCommands';
 
 // Tipos compartidos.
 export * from './types/api';

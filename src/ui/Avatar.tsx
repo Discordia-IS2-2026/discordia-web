@@ -7,6 +7,8 @@ import type { AvatarTone } from './avatarTone';
 export type Presence = 'online' | 'away' | 'dnd' | 'offline';
 
 const sizes = {
+  // Citas y encabezados chicos (p. ej. la cita de una respuesta).
+  xs: 'h-4 w-4 text-[8px] rounded-full',
   sm: 'h-9 w-9 text-xs rounded-xl',
   md: 'h-10 w-10 text-sm rounded-xl',
   lg: 'h-16 w-16 text-xl rounded-avatar-xl',
@@ -14,6 +16,7 @@ const sizes = {
 } as const;
 
 const dots = {
+  xs: '-bottom-0.5 -right-0.5 h-2 w-2 border',
   sm: '-bottom-0.5 -right-0.5 h-3 w-3 border-2',
   md: '-bottom-0.5 -right-0.5 h-3.5 w-3.5 border-[3px]',
   lg: 'bottom-0 right-0 h-4 w-4 border-[3px]',

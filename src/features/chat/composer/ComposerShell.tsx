@@ -33,6 +33,8 @@ interface ComposerShellProps {
   /** Encima del campo (autocompletado de menciones). */
   overlay?: ReactNode;
   footer?: ReactNode;
+  /** Canales: ocupa todo el ancho, alineada con los mensajes. */
+  fullWidth?: boolean;
 }
 
 /** Barra de escritura del prototipo, compartida por canales y mensajes directos. */
@@ -46,6 +48,7 @@ export function ComposerShell({
   onInsertEmoji,
   overlay,
   footer,
+  fullWidth = false,
 }: ComposerShellProps) {
   const toast = useToast();
   const { isPremium, openPremium } = usePremium();
@@ -97,11 +100,17 @@ export function ComposerShell({
   };
 
   return (
-    <div className="relative shrink-0 bg-surface-header px-3 pt-3 pb-[max(14px,env(safe-area-inset-bottom))] md:px-6">
+    <div
+      className={cx(
+        'relative shrink-0 bg-surface-header pt-3 pb-[max(14px,env(safe-area-inset-bottom))]',
+        fullWidth ? 'px-4' : 'px-3 md:px-6',
+      )}
+    >
       {overlay}
       <form
         className={cx(
-          'field-compact mx-auto flex max-w-[920px] items-end gap-2 rounded-composer bg-field p-2 shadow-inner',
+          'field-compact flex items-end gap-2 rounded-composer bg-field p-2 shadow-inner',
+          !fullWidth && 'mx-auto max-w-[920px]',
           disabled && 'opacity-70',
         )}
         data-composer=""
@@ -180,7 +189,10 @@ export function ComposerShell({
       </form>
       {footer && (
         <div
-          className="mx-auto mt-1 flex max-w-[920px] items-center justify-end gap-3 px-2 text-[11px] text-fg-faint empty:hidden"
+          className={cx(
+            'mt-1 flex items-center justify-end gap-3 px-2 text-[11px] text-fg-faint empty:hidden',
+            !fullWidth && 'mx-auto max-w-[920px]',
+          )}
           data-composer-footer=""
         >
           {footer}

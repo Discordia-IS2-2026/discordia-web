@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import {
+  findBotMember,
   myTimeoutNotice,
   reportMemberTimedOut,
   useAuth,
@@ -160,6 +161,8 @@ export function ChannelView({
       })),
     [members, profiles],
   );
+  // Si el bot de música es miembro, el composer sugiere sus comandos al escribir `!`.
+  const commandBot = useMemo(() => findBotMember(memberIds, profiles), [memberIds, profiles]);
 
   // Roles del servidor para mencionar (`@rol`, CA2) y para mostrar el nombre del
   // chip en los mensajes. Misma caché por servidor que los miembros.
@@ -270,6 +273,7 @@ export function ChannelView({
         }
         restoredDraft={restoredDraft}
         canMentionEveryone={canMentionEveryone}
+        commandBot={commandBot}
         mentionCandidates={mentionCandidates}
         onSend={conversation.send}
         roleCandidates={roleCandidates}

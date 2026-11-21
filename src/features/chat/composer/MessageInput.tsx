@@ -20,6 +20,7 @@ import type {
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { CommandAutocomplete } from './CommandAutocomplete';
 import { ComposerShell } from './ComposerShell';
+import { TypingIndicator } from './TypingIndicator';
 import {
   buildChip,
   buildRoleChip,
@@ -55,6 +56,10 @@ interface MessageInputProps {
   replyingTo?: ReplyingTo | null;
   onToggleMentionReplied?: () => void;
   onCancelReply?: () => void;
+  /** Se llama en cada cambio con texto: el hook decide cada cuánto avisar al canal. */
+  onTyping?: () => void;
+  /** Quiénes están escribiendo en el canal (sin el usuario actual). */
+  typingNames?: string[];
 }
 
 /** A quién se está respondiendo desde el composer. */
@@ -81,6 +86,8 @@ export function MessageInput({
   replyingTo = null,
   onToggleMentionReplied,
   onCancelReply,
+  onTyping,
+  typingNames,
 }: MessageInputProps) {
   const reasonId = useId();
   const placeholder =
@@ -149,7 +156,9 @@ export function MessageInput({
   const sync = () => {
     const editor = editorRef.current;
     const active = readActiveMention(editor);
-    setText(serializeEditor(editor));
+    const serialized = serializeEditor(editor);
+    setText(serialized);
+    if (!disabled && serialized.trim().length > 0) onTyping?.();
     setMention(active ? { query: active.query } : null);
     setActiveIndex(0);
     setCommandsDismissed(false);
@@ -313,6 +322,7 @@ export function MessageInput({
       }
       hasText={trimmed.length > 0}
       locked={disabled && Boolean(disabledPlaceholder)}
+      typing={typingNames && <TypingIndicator names={typingNames} />}
       onInsertEmoji={(emoji) => {
         insertTextAtCaret(emoji, editorRef.current);
         sync();

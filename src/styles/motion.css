@@ -58,6 +58,8 @@
   /* Premium: tarjetas de beneficios (con stagger) y diamante de éxito flotando. */
   --animate-rise-in: rise-in 360ms var(--ease-standard) both;
   --animate-float: float 2.4s ease-in-out infinite;
+  /* "Está escribiendo…": los tres puntos, desfasados con animation-delay. */
+  --animate-typing-dot: typing-dot 1.2s ease-in-out infinite;
 
   @keyframes enter-up {
     from {
@@ -183,6 +185,18 @@
   @keyframes float {
     50% {
       transform: translateY(-5px);
+    }
+  }
+  @keyframes typing-dot {
+    0%,
+    60%,
+    100% {
+      opacity: 0.35;
+      transform: translateY(0);
+    }
+    30% {
+      opacity: 1;
+      transform: translateY(-2px);
     }
   }
   @keyframes spinner {

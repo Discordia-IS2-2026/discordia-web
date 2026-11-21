@@ -19,6 +19,8 @@ vi.mock('@discordia/core', async (importOriginal) => {
       ...actual.useChannelConversation(...args),
       isConnected: true,
       connectionError: null,
+      typingUserIds: [],
+      notifyTyping: () => {},
     }),
     useMyMemberTimeout: () => ({
       ...timeout.state,

@@ -4,6 +4,7 @@ import {
   formatCustomStatus,
   useAuth,
   useDirectConversation,
+  useDirectTyping,
   useUnread,
   useUserPresence,
   useUserProfiles,
@@ -66,6 +67,21 @@ export function DMConversation({
     onCreated,
     realtime,
     sendBlocked,
+  );
+  const typing = useDirectTyping(realtime, conversationId);
+  const { resetTyping } = typing;
+  const { send: sendDirect } = conversation;
+  const send = useCallback(
+    (content: string) => {
+      resetTyping();
+      return sendDirect(content);
+    },
+    [resetTyping, sendDirect],
+  );
+  // En un MD solo puede escribir el otro: siempre es `name`.
+  const typingNames = useMemo(
+    () => (typing.typingUserIds.includes(recipientId) ? [name] : []),
+    [typing.typingUserIds, recipientId, name],
   );
   useEffect(() => {
     if (realtime.syncVersion) reloadBlock();
@@ -239,8 +255,10 @@ export function DMConversation({
           block.busy
         }
         disabledPlaceholder={sendingUnavailable ? 'No podés enviar mensajes' : undefined}
-        onSend={conversation.send}
+        onSend={send}
+        onTyping={typing.notifyTyping}
         recipientName={name}
+        typingNames={typingNames}
         restoredDraft={restoredDraft}
       />
     </section>

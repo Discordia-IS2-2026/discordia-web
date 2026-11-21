@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { ComposerShell } from './ComposerShell';
+import { TypingIndicator } from './TypingIndicator';
 
 const MAX_HEIGHT = 112;
 
@@ -12,6 +13,10 @@ interface DirectMessageInputProps {
   disabledPlaceholder?: string;
   restoredDraft?: { content: string } | null;
   onSend: (content: string) => Promise<void>;
+  /** Se llama en cada cambio con texto: el hook decide cada cuánto avisar. */
+  onTyping?: () => void;
+  /** Quién está escribiendo en la conversación (el otro participante). */
+  typingNames?: string[];
 }
 
 /** Composer de mensajes directos: un textarea que crece con el contenido. */
@@ -21,6 +26,8 @@ export function DirectMessageInput({
   disabledPlaceholder,
   restoredDraft,
   onSend,
+  onTyping,
+  typingNames,
 }: DirectMessageInputProps) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -75,6 +82,7 @@ export function DirectMessageInput({
       canSend={canSend}
       disabled={disabled}
       footer={error && <span className="mr-auto text-danger-300">{error}</span>}
+      typing={typingNames && <TypingIndicator names={typingNames} />}
       hasText={trimmed.length > 0}
       locked={disabled && Boolean(disabledPlaceholder)}
       onInsertEmoji={insertEmoji}
@@ -88,6 +96,7 @@ export function DirectMessageInput({
         onChange={(event) => {
           setValue(event.target.value);
           resize();
+          if (!disabled && event.target.value.trim().length > 0) onTyping?.();
         }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey) {

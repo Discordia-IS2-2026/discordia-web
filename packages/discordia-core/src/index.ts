@@ -72,6 +72,7 @@ export {
   readCommandQuery,
 } from './commands/botCommands';
 export type { BotCommand } from './commands/botCommands';
+export { replyExcerpt } from './replies/replyExcerpt';
 
 // Tipos compartidos.
 export * from './types/api';
@@ -221,6 +222,7 @@ export type { DirectMessagesRealtime } from './realtime/useDirectMessagesRealtim
 export type { ConversationView } from './realtime/useDirectConversation';
 export type {
   ChannelConversationOptions,
+  SendOptions,
   UseChannelConversationResult,
 } from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
@@ -263,6 +265,7 @@ export type {
   ConversationAction,
   ConversationState,
   PendingMessage,
+  PendingReply,
 } from './realtime/conversationReducer';
 
 // Voz: presencia en tiempo real (SCRUM-24). La conexion de AUDIO es especifica de cada

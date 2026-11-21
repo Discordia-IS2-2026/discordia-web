@@ -14,7 +14,13 @@ import {
   useUnread,
   useUserProfiles,
 } from '@discordia/core';
-import type { Channel, MentionCandidate, Message, RoleMentionCandidate } from '@discordia/core';
+import type {
+  Channel,
+  MentionCandidate,
+  Message,
+  MessageReply,
+  RoleMentionCandidate,
+} from '@discordia/core';
 
 import { ReportModal } from '../../components/ReportModal';
 import { useChannelReadRefresh } from '../../hooks/useChannelReadRefresh';
@@ -34,6 +40,8 @@ export const CONNECTION_BANNER_DELAY_MS = 1500;
 interface ChannelViewProps {
   channelId: string;
   initialMessageId?: string;
+  /** Abrir el canal alrededor de un mensaje que no está cargado (cita de una respuesta). */
+  onOpenMessage?: (messageId: string) => void;
   channel?: Channel;
   serverId?: string;
   /** Para el modal de reporte: "los moderadores de {serverName}". */
@@ -47,6 +55,7 @@ interface ChannelViewProps {
 export function ChannelView({
   channelId,
   initialMessageId,
+  onOpenMessage,
   channel,
   serverId,
   serverName,
@@ -145,6 +154,7 @@ export function ChannelView({
     Boolean(conversation.error) ||
     readRefresh.checking ||
     Boolean(readRefresh.error);
+  const composerDisabled = sendingUnavailable || (!isReadOnly && timeoutNotice !== null);
 
   // Miembros del servidor para el autocompletado de menciones (`@`). La caché del
   // hook evita repetir el fetch al cambiar de canal dentro del mismo servidor.
@@ -161,6 +171,41 @@ export function ChannelView({
       })),
     [members, profiles],
   );
+  // Responder (como Discord): el mensaje elegido y si se menciona a su autor.
+  const [replying, setReplying] = useState<{ message: Message; mentionReplied: boolean } | null>(
+    null,
+  );
+  // Cambiar de canal descarta la respuesta en curso.
+  useEffect(() => setReplying(null), [channelId]);
+  // Si el original se borra mientras se escribe, ya no se puede responder.
+  const replyTarget = replying
+    ? conversation.messages.find((message) => message.messageId === replying.message.messageId)
+    : undefined;
+  const replyingTo =
+    replying && replyTarget && !replyTarget.deleted
+      ? {
+          messageId: replyTarget.messageId,
+          authorName: profiles[replyTarget.authorId]?.name ?? replyTarget.authorId.slice(0, 8),
+          canMention: replyTarget.authorId !== currentUserId,
+          mentionReplied: replying.mentionReplied,
+        }
+      : null;
+  const sendWithReply = (content: string) => {
+    if (!replyingTo || !replyTarget) return conversation.send(content);
+    const replyTo: MessageReply = {
+      messageId: replyTarget.messageId,
+      authorId: replyTarget.authorId,
+      content: replyTarget.content,
+      mentions: replyTarget.mentions,
+      deleted: false,
+    };
+    setReplying(null);
+    return conversation.send(content, {
+      replyTo,
+      mentionReplied: replyingTo.canMention && replyingTo.mentionReplied,
+    });
+  };
+
   // Si el bot de música es miembro, el composer sugiere sus comandos al escribir `!`.
   const commandBot = useMemo(() => findBotMember(memberIds, profiles), [memberIds, profiles]);
 
@@ -218,7 +263,14 @@ export function ChannelView({
         disableRetries={sendingUnavailable}
         focusMessageId={initialMessageId}
         key={channelId}
+        onJumpToMessage={onOpenMessage}
+        onReply={
+          composerDisabled
+            ? undefined
+            : (message) => setReplying({ message, mentionReplied: true })
+        }
         onReport={serverId ? setReportingMessage : undefined}
+        replyingToId={replyingTo?.messageId ?? null}
         restrictedNotice={timeoutNotice}
         roleNames={roleNames}
         welcome={channel && <ChannelWelcome channel={channel} />}
@@ -252,7 +304,7 @@ export function ChannelView({
 
       <MessageInput
         channelName={channel?.name}
-        disabled={sendingUnavailable || (!isReadOnly && timeoutNotice !== null)}
+        disabled={composerDisabled}
         disabledPlaceholder={
           !isReadOnly && timeoutNotice
             ? 'Estás aislado temporalmente'
@@ -275,7 +327,14 @@ export function ChannelView({
         canMentionEveryone={canMentionEveryone}
         commandBot={commandBot}
         mentionCandidates={mentionCandidates}
-        onSend={conversation.send}
+        onCancelReply={() => setReplying(null)}
+        onSend={sendWithReply}
+        onToggleMentionReplied={() =>
+          setReplying((current) =>
+            current ? { ...current, mentionReplied: !current.mentionReplied } : current,
+          )
+        }
+        replyingTo={replyingTo}
         roleCandidates={roleCandidates}
       />
     </div>

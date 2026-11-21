@@ -31,11 +31,13 @@ interface MessageToolbarProps {
   onEdit: () => void;
   onDelete: () => void;
   onReport: () => void;
+  /** Responder el mensaje (solo canales, con permiso de enviar). Sin esto no hay botón. */
+  onReply?: () => void;
 }
 
 /**
  * Acciones que aparecen al pasar el mouse (o con foco) sobre un mensaje:
- * reacciones rápidas, selector de emojis y el menú con editar, eliminar y reportar.
+ * reacciones rápidas, selector de emojis, responder y el menú con editar, eliminar y reportar.
  */
 export function MessageToolbar({
   canEdit,
@@ -46,6 +48,7 @@ export function MessageToolbar({
   onEdit,
   onDelete,
   onReport,
+  onReply,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
   const customEmojis = useCustomEmojiPicker();
@@ -133,6 +136,20 @@ export function MessageToolbar({
           type="button"
         >
           <Icon name="smile" size={18} />
+        </button>
+      )}
+      {onReply && (
+        <button
+          aria-label="Responder"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onReply();
+          }}
+          title="Responder"
+          type="button"
+        >
+          <Icon name="reply" size={18} />
         </button>
       )}
       {(canEdit || canDelete || canReport) && (

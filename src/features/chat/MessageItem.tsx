@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { memberTimedOutMessage, mentionsUser } from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
@@ -42,6 +43,12 @@ export interface MessageItemProps {
    * sí borrar sus mensajes y quitar sus reacciones.
    */
   restrictedNotice?: string | null;
+  /** Solo canales: botón "Responder" en la barra del mensaje. */
+  onReply?: (message: Message) => void;
+  /** Cita del mensaje al que responde (ReplyPreview), arriba del nombre. */
+  replyPreview?: ReactNode;
+  /** Es el mensaje que se está respondiendo en el composer: queda resaltado. */
+  replying?: boolean;
 }
 
 export function MessageItem({
@@ -60,6 +67,9 @@ export function MessageItem({
   isNew = false,
   focused = false,
   restrictedNotice = null,
+  onReply,
+  replyPreview,
+  replying = false,
 }: MessageItemProps) {
   const restricted = Boolean(restrictedNotice);
   const [isEditing, setIsEditing] = useState(false);
@@ -188,6 +198,7 @@ export function MessageItem({
       }}
       onEdit={() => setIsEditing(true)}
       onReact={toggleReaction}
+      onReply={onReply ? () => onReply(message) : undefined}
       onReport={() => onReport?.(message)}
     />
   );
@@ -198,6 +209,7 @@ export function MessageItem({
         'group relative',
         isNew && 'animate-message-in',
         focused && 'bg-primary-500/10 ring-1 ring-primary-400/50',
+        replying && 'bg-primary-500/[0.07] shadow-[inset_2px_0_0_var(--color-primary-400)]',
         bubble
           ? cx('flex px-1 py-1', isOwn ? 'justify-end' : 'justify-start')
           : cx(
@@ -233,12 +245,14 @@ export function MessageItem({
       ) : (
         <>
           <Avatar
-            className="rounded-avatar-lg shadow-lg"
+            // Con cita, el avatar baja a la altura del nombre (la cita va arriba).
+            className={cx('rounded-avatar-lg shadow-lg', Boolean(replyPreview) && 'mt-5')}
             id={message.authorId}
             name={author?.name ?? message.authorId}
             src={author?.avatar_url}
           />
           <div className="min-w-0 flex-1">
+            {replyPreview}
             <div className="flex items-baseline gap-2">
               <span className="text-base font-bold">{name}</span>
               <span className="text-xs text-fg-faint">{formatTime(message.createdAt)}</span>

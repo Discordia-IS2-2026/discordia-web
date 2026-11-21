@@ -768,7 +768,8 @@ describe('first Web version of direct messages', () => {
       release = resolve;
     });
     open();
-    expect(await screen.findByRole('textbox', { name: 'Mensaje para Juan' })).toBeDisabled();
+    // Mientras carga el historial ya se puede escribir (fix/escribir_mientras_carga).
+    expect(await screen.findByRole('textbox', { name: 'Mensaje para Juan' })).toBeEnabled();
     socketEvent('dm.updated', {
       eventId: 'edit-during-load',
       type: 'dm.updated',

@@ -248,11 +248,13 @@ export function DMConversation({
       )}
 
       <DirectMessageInput
+        // Se puede escribir y enviar mientras cargan el historial y el estado de
+        // bloqueo: el servidor rechaza un MD bloqueado y el texto vuelve al campo.
         disabled={
-          conversation.isLoading ||
           Boolean(conversation.error) ||
-          block.canSend !== true ||
-          block.busy
+          block.canSend === false ||
+          block.blocked === true ||
+          (block.error !== null && block.canSend !== true)
         }
         disabledPlaceholder={sendingUnavailable ? 'No podés enviar mensajes' : undefined}
         onSend={send}

@@ -16,6 +16,7 @@ import { ResetPasswordPage } from '../pages/ResetPasswordPage';
 import { ServerPage } from '../pages/ServerPage';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { PremiumReturnPage } from '../pages/PremiumReturnPage';
+import { PointsPage } from '../pages/PointsPage';
 import { ACCOUNT_SECURITY_PATH, PREMIUM_RETURN_PATHS } from './paths';
 import type { PremiumReturnKind } from './paths';
 
@@ -32,6 +33,8 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppShell />}>
           <Route path="app" element={<AppPage />} />
+          <Route path="points" element={<PointsPage />} />
+          <Route path="points/return" element={<PointsPage returning />} />
           <Route path="status" element={<PlatformStatusPage />} />
           <Route path="messages" element={<DirectMessagesPage />} />
           <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />

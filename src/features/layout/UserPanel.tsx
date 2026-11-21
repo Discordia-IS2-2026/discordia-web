@@ -89,6 +89,13 @@ export function UserPanel({ onOpenProfile }: { onOpenProfile: () => void }) {
         <Icon name="diamond" size={18} />
       </button>
       <IconButton
+        icon="gift"
+        iconSize={18}
+        label="Tienda de puntos"
+        onClick={() => navigate('/points')}
+        variant="soft"
+      />
+      <IconButton
         icon="settings"
         iconSize={18}
         label="Ajustes de la cuenta"

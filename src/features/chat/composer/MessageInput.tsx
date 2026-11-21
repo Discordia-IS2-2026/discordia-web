@@ -2,13 +2,23 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 
 import {
+  BOT_COMMAND_PREFIX,
+  filterBotCommands,
   filterMentionCandidates,
   filterRoleCandidates,
   isEveryoneMentionQuery,
+  MUSIC_BOT_COMMANDS,
+  readCommandQuery,
 } from '@discordia/core';
-import type { MentionCandidate, RoleMentionCandidate } from '@discordia/core';
+import type {
+  BotCommand,
+  MentionCandidate,
+  PublicUser,
+  RoleMentionCandidate,
+} from '@discordia/core';
 
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
+import { CommandAutocomplete } from './CommandAutocomplete';
 import { ComposerShell } from './ComposerShell';
 import {
   buildChip,
@@ -35,6 +45,11 @@ interface MessageInputProps {
   roleCandidates?: RoleMentionCandidate[];
   /** `true` si el usuario tiene MENTION_EVERYONE (CA3). */
   canMentionEveryone?: boolean;
+  /**
+   * El bot de música si es miembro del servidor: al escribir `!` al principio se
+   * sugieren sus comandos. `null`/ausente = no se sugiere nada.
+   */
+  commandBot?: PublicUser | null;
 }
 
 /** Composer de canal: menciones como chips, Enter envía y Shift+Enter agrega una línea. */
@@ -48,6 +63,7 @@ export function MessageInput({
   mentionCandidates = [],
   roleCandidates = [],
   canMentionEveryone = false,
+  commandBot = null,
 }: MessageInputProps) {
   const reasonId = useId();
   const placeholder =
@@ -60,6 +76,8 @@ export function MessageInput({
   const [error, setError] = useState<string | null>(null);
   const [mention, setMention] = useState<{ query: string } | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  // Escape cierra las sugerencias de comandos hasta que se vuelva a escribir.
+  const [commandsDismissed, setCommandsDismissed] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const lastSentRef = useRef<{ content: string; nodes: Node[] } | null>(null);
   const lastRestoredRef = useRef<typeof restoredDraft>(null);
@@ -95,14 +113,35 @@ export function MessageInput({
           : []),
       ]
     : [];
-  const isMentionOpen = !disabled && mention !== null && suggestions.length > 0;
-  const highlighted = Math.min(activeIndex, Math.max(0, suggestions.length - 1));
+  const commandQuery = commandBot && !disabled ? readCommandQuery(text) : null;
+  const commandSuggestions =
+    commandQuery === null ? [] : filterBotCommands(MUSIC_BOT_COMMANDS, commandQuery);
+  const isCommandOpen = !commandsDismissed && commandSuggestions.length > 0;
+  // Los comandos van solo al principio del mensaje; mientras están abiertos
+  // tienen prioridad sobre las menciones (`!@…` no es un comando válido igual).
+  const isMentionOpen = !disabled && !isCommandOpen && mention !== null && suggestions.length > 0;
+  const listLength = isCommandOpen ? commandSuggestions.length : suggestions.length;
+  const highlighted = Math.min(activeIndex, Math.max(0, listLength - 1));
 
   const sync = () => {
     const editor = editorRef.current;
     const active = readActiveMention(editor);
     setText(serializeEditor(editor));
     setMention(active ? { query: active.query } : null);
+    setActiveIndex(0);
+    setCommandsDismissed(false);
+  };
+
+  /** Reemplaza el `!pl` escrito por `!play ` y deja el cursor para los argumentos. */
+  const insertCommand = (command: BotCommand) => {
+    const editor = editorRef.current;
+    if (disabled || !editor) return;
+    const node = document.createTextNode(`${BOT_COMMAND_PREFIX}${command.name} `);
+    editor.replaceChildren(node);
+    editor.focus();
+    placeCaretAfter(node);
+    setText(serializeEditor(editor));
+    setMention(null);
     setActiveIndex(0);
   };
 
@@ -158,6 +197,33 @@ export function MessageInput({
     if (disabled) {
       event.preventDefault();
       return;
+    }
+    if (isCommandOpen) {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setActiveIndex(
+          (current) => (current + step + commandSuggestions.length) % commandSuggestions.length,
+        );
+        return;
+      }
+      const picked = commandSuggestions[highlighted];
+      // Con un comando sin argumentos ya escrito entero (`!skip`), Enter lo envía
+      // en vez de completarlo; `!play` sí se completa para escribir la búsqueda.
+      const isComplete =
+        !picked.usage &&
+        commandQuery !== null &&
+        [picked.name, ...picked.aliases].includes(commandQuery);
+      if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey && !isComplete)) {
+        event.preventDefault();
+        insertCommand(picked);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setCommandsDismissed(true);
+        return;
+      }
     }
     if (isMentionOpen) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -224,12 +290,22 @@ export function MessageInput({
       }}
       onSubmit={() => void send()}
       overlay={
-        isMentionOpen && (
-          <MentionAutocomplete
+        isCommandOpen && commandBot ? (
+          <CommandAutocomplete
+            bot={commandBot}
+            commands={commandSuggestions}
             highlighted={highlighted}
-            onPick={insertMention}
-            suggestions={suggestions}
+            onPick={insertCommand}
+            prefix={BOT_COMMAND_PREFIX}
           />
+        ) : (
+          isMentionOpen && (
+            <MentionAutocomplete
+              highlighted={highlighted}
+              onPick={insertMention}
+              suggestions={suggestions}
+            />
+          )
         )
       }
     >

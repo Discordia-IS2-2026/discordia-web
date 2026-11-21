@@ -10,6 +10,11 @@ export interface PublicUser {
   custom_status?: string | null;
   /** Emoji opcional que acompana al estado (hasta 32 caracteres). */
   custom_status_emoji?: string | null;
+  /**
+   * Cuenta de servicio (bot de musica). El composer ofrece los comandos del bot
+   * cuando esta entre los miembros. Ausente contra un discordia-users viejo.
+   */
+  is_bot?: boolean;
 }
 
 /** Perfil publico individual (GET /users/{userId}). No incluye email ni rol. */

@@ -198,6 +198,7 @@ export function MessageInput({
 
   return (
     <ComposerShell
+      fullWidth
       canSend={canSend}
       disabled={disabled}
       footer={

@@ -107,8 +107,9 @@ export function MessageList({
 
   useLayoutEffect(() => {
     if (!focusMessageId || isLoading || focusedRef.current === focusMessageId) return;
-    const row = Array.from(containerRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])
-      .find((element) => element.dataset.messageId === focusMessageId);
+    const row = Array.from(
+      containerRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [],
+    ).find((element) => element.dataset.messageId === focusMessageId);
     if (!row) return;
     row.scrollIntoView?.({ block: 'center' });
     focusedRef.current = focusMessageId;
@@ -157,14 +158,15 @@ export function MessageList({
       aria-live="polite"
       aria-relevant="additions"
       className={cx(
-        'min-h-0 flex-1 overflow-y-auto px-4 md:px-8',
+        'min-h-0 flex-1 overflow-y-auto',
+        bubble ? 'px-4 md:px-8' : 'px-4',
         bubble ? 'py-6' : 'py-3',
       )}
       onScroll={handleScroll}
       ref={containerRef}
       role="log"
     >
-      <div className={cx('mx-auto', bubble ? 'max-w-[760px]' : 'max-w-[880px]')}>
+      <div className={cx(bubble && 'mx-auto max-w-[760px]')}>
         {hasMore ? (
           <div className={cx('flex flex-col items-center gap-1', bubble ? 'mb-4' : 'mb-2')}>
             <Button
@@ -217,7 +219,11 @@ export function MessageList({
               );
               const content = (
                 <MessageContent
-                  className={cx('text-[14px] leading-5', !bubble && 'mt-1 text-fg-secondary')}
+                  className={cx(
+                    bubble
+                      ? 'text-[14px] leading-5'
+                      : 'mt-0.5 text-[16px] leading-6 text-fg-secondary',
+                  )}
                   content={item.content}
                   currentUserId={currentUserId}
                   mentions={mentions}
@@ -284,7 +290,7 @@ export function MessageList({
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">
-                          <span className="text-sm font-bold">Tú</span>
+                          <span className="text-base font-bold">Tú</span>
                           {status}
                         </div>
                         {content}

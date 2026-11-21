@@ -35,6 +35,8 @@ interface ComposerShellProps {
   /** Barra pegada arriba del campo (p. ej. "Respondiendo a …"). */
   banner?: ReactNode;
   footer?: ReactNode;
+  /** "Está escribiendo…": va en el margen de abajo, sin mover el layout. */
+  typing?: ReactNode;
   /** Canales: ocupa todo el ancho, alineada con los mensajes. */
   fullWidth?: boolean;
 }
@@ -51,6 +53,7 @@ export function ComposerShell({
   overlay,
   banner,
   footer,
+  typing,
   fullWidth = false,
 }: ComposerShellProps) {
   const toast = useToast();
@@ -200,6 +203,16 @@ export function ComposerShell({
           data-composer-footer=""
         >
           {footer}
+        </div>
+      )}
+      {typing && (
+        <div
+          className={cx(
+            'pointer-events-none absolute inset-x-0 bottom-0 px-6',
+            !fullWidth && 'md:px-8',
+          )}
+        >
+          <div className={cx(!fullWidth && 'mx-auto max-w-[920px]')}>{typing}</div>
         </div>
       )}
       {isPickerOpen &&

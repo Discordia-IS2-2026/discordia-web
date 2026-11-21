@@ -171,6 +171,11 @@ export function ChannelView({
       })),
     [members, profiles],
   );
+  // "Está escribiendo…": nombres de los que avisaron (los miembros ya están cargados).
+  const typingNames = useMemo(
+    () => conversation.typingUserIds.map((id) => profiles[id]?.name ?? 'Alguien'),
+    [conversation.typingUserIds, profiles],
+  );
   // Responder (como Discord): el mensaje elegido y si se menciona a su autor.
   const [replying, setReplying] = useState<{ message: Message; mentionReplied: boolean } | null>(
     null,
@@ -329,6 +334,8 @@ export function ChannelView({
         mentionCandidates={mentionCandidates}
         onCancelReply={() => setReplying(null)}
         onSend={sendWithReply}
+        onTyping={conversation.notifyTyping}
+        typingNames={typingNames}
         onToggleMentionReplied={() =>
           setReplying((current) =>
             current ? { ...current, mentionReplied: !current.mentionReplied } : current,

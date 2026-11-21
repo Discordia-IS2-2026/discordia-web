@@ -29,6 +29,7 @@ import {
   serializeEditor,
 } from './editorDom';
 import { MentionAutocomplete } from './MentionAutocomplete';
+import { ReplyBanner } from './ReplyBanner';
 import type { MentionSuggestion } from './MentionAutocomplete';
 
 interface MessageInputProps {
@@ -50,6 +51,19 @@ interface MessageInputProps {
    * sugieren sus comandos. `null`/ausente = no se sugiere nada.
    */
   commandBot?: PublicUser | null;
+  /** Respuesta en curso: muestra "Respondiendo a …" arriba del campo. */
+  replyingTo?: ReplyingTo | null;
+  onToggleMentionReplied?: () => void;
+  onCancelReply?: () => void;
+}
+
+/** A quién se está respondiendo desde el composer. */
+export interface ReplyingTo {
+  messageId: string;
+  authorName: string;
+  /** false si es un mensaje propio: no hay a quién mencionar. */
+  canMention: boolean;
+  mentionReplied: boolean;
 }
 
 /** Composer de canal: menciones como chips, Enter envía y Shift+Enter agrega una línea. */
@@ -64,6 +78,9 @@ export function MessageInput({
   roleCandidates = [],
   canMentionEveryone = false,
   commandBot = null,
+  replyingTo = null,
+  onToggleMentionReplied,
+  onCancelReply,
 }: MessageInputProps) {
   const reasonId = useId();
   const placeholder =
@@ -97,6 +114,12 @@ export function MessageInput({
     setMention(null);
     setError(null);
   }, [restoredDraft]);
+
+  // Al elegir "Responder", el foco va al campo para escribir directo.
+  const replyingToId = replyingTo?.messageId ?? null;
+  useEffect(() => {
+    if (replyingToId && !disabled) editorRef.current?.focus();
+  }, [replyingToId, disabled]);
 
   const trimmed = text.trim();
   const canSend = !disabled && trimmed.length > 0 && trimmed.length <= MESSAGE_MAX_LENGTH;
@@ -243,6 +266,12 @@ export function MessageInput({
         return;
       }
     }
+    // Sin sugerencias abiertas, Escape cancela la respuesta (como Discord).
+    if (event.key === 'Escape' && replyingTo && onCancelReply) {
+      event.preventDefault();
+      onCancelReply();
+      return;
+    }
     if (event.key === 'Enter') {
       event.preventDefault();
       if (event.shiftKey) {
@@ -289,6 +318,18 @@ export function MessageInput({
         sync();
       }}
       onSubmit={() => void send()}
+      banner={
+        replyingTo &&
+        onCancelReply && (
+          <ReplyBanner
+            authorName={replyingTo.authorName}
+            canMention={replyingTo.canMention}
+            mentionReplied={replyingTo.mentionReplied}
+            onCancel={onCancelReply}
+            onToggleMention={() => onToggleMentionReplied?.()}
+          />
+        )
+      }
       overlay={
         isCommandOpen && commandBot ? (
           <CommandAutocomplete

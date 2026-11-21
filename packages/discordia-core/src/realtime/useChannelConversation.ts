@@ -7,8 +7,8 @@ import { useAuth } from '../auth/useAuth';
 import { blockedWordsFromError, blockedWordsMessage } from '../moderation/blockedWords';
 import { conversationReducer, initialConversationState } from './conversationReducer';
 import { newUUID } from '../uuid';
-import type { PendingMessage } from './conversationReducer';
-import type { Message, MessageEvent, ReactionEvent } from '../types/message';
+import type { PendingMessage, PendingReply } from './conversationReducer';
+import type { Message, MessageEvent, MessageReply, ReactionEvent } from '../types/message';
 
 const MAX_CONTENT_LENGTH = 2000;
 const HISTORY_PAGE_SIZE = 50;
@@ -16,6 +16,26 @@ const MAX_CATCH_UP_PAGES = 10;
 
 const toMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Ocurrió un error inesperado.';
+
+/** messaging rechazó la respuesta: el original se borró o ya no está en el canal. */
+const isReplyTargetGone = (error: unknown): boolean => {
+  if (!(error instanceof ApiError) || error.status !== 400) return false;
+  const nested = error.body?.error;
+  return (
+    typeof nested === 'object' &&
+    nested !== null &&
+    (nested as { code?: unknown }).code === 'invalid_reply_to'
+  );
+};
+
+export const REPLY_TARGET_GONE_MESSAGE = 'El mensaje al que respondías ya no está disponible.';
+
+/** Opciones de `send`: responder a un mensaje del canal. */
+export interface SendOptions {
+  replyTo?: MessageReply | null;
+  /** Mencionar al autor del original (default true, como Discord). */
+  mentionReplied?: boolean;
+}
 
 export interface ChannelConversationOptions {
   /** Load a bounded history window containing this search result. */
@@ -45,7 +65,7 @@ export interface UseChannelConversationResult {
   lastMessageId: string | null;
   /** Desglose observado por mensaje/emoji (eventos + `loadReactions`). */
   reactionDetails: Record<string, Record<string, string[]>>;
-  send: (content: string) => Promise<void>;
+  send: (content: string, options?: SendOptions) => Promise<void>;
   retry: (clientMsgId: string) => Promise<void>;
   /** Quita de la lista un envío fallido (p. ej. bloqueado por palabras prohibidas). */
   discard: (clientMsgId: string) => void;
@@ -145,7 +165,7 @@ export function useChannelConversation(
     }
   }, [reportReadFailure]);
 
-  const submit = useCallback(async (clientMsgId: string, content: string) => {
+  const submit = useCallback(async (clientMsgId: string, content: string, reply?: PendingReply) => {
     const targetChannel = activeChannelRef.current;
     if (
       !targetChannel ||
@@ -158,9 +178,19 @@ export function useChannelConversation(
     )
       return;
 
-    dispatch({ type: 'send/start', clientMsgId, content });
+    dispatch({ type: 'send/start', clientMsgId, content, replyTo: reply });
     try {
-      const message = await messagesApi.send(targetChannel, { clientMsgId, content });
+      const message = await messagesApi.send(
+        targetChannel,
+        reply
+          ? {
+              clientMsgId,
+              content,
+              replyToMessageId: reply.reply.messageId,
+              mentionReplied: reply.mentionReplied,
+            }
+          : { clientMsgId, content },
+      );
       if (activeChannelRef.current !== targetChannel) return;
       dispatch({ type: 'send/success', message });
     } catch (error) {
@@ -186,15 +216,28 @@ export function useChannelConversation(
         });
         return;
       }
+      if (reply && isReplyTargetGone(error)) {
+        // Reintentar la misma respuesta volvería a fallar: se ofrece descartarla.
+        dispatch({
+          type: 'send/error',
+          clientMsgId,
+          error: REPLY_TARGET_GONE_MESSAGE,
+          blocked: true,
+        });
+        return;
+      }
       dispatch({ type: 'send/error', clientMsgId, error: toMessage(error) });
     }
   }, []);
 
   const send = useCallback(
-    async (content: string) => {
+    async (content: string, options?: SendOptions) => {
       const trimmed = content.trim();
       if (trimmed.length === 0 || trimmed.length > MAX_CONTENT_LENGTH) return;
-      await submit(newUUID(), trimmed);
+      const reply = options?.replyTo
+        ? { reply: options.replyTo, mentionReplied: options.mentionReplied ?? true }
+        : undefined;
+      await submit(newUUID(), trimmed, reply);
     },
     [submit],
   );
@@ -204,7 +247,7 @@ export function useChannelConversation(
       const pending = stateRef.current.pending.find((item) => item.clientMsgId === clientMsgId);
       // Un mensaje bloqueado por palabras prohibidas no se reenvía tal cual.
       if (!pending || pending.blocked) return;
-      await submit(pending.clientMsgId, pending.content);
+      await submit(pending.clientMsgId, pending.content, pending.replyTo ?? undefined);
     },
     [submit],
   );

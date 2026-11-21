@@ -1,5 +1,21 @@
 export type HistoryDirection = 'before' | 'after';
 
+/**
+ * Cita del mensaje al que responde otro (solo canales). La resuelve messaging al
+ * leer, así que refleja ediciones y borrados del original.
+ */
+export interface MessageReply {
+  messageId: string;
+  /** null solo si el original ya no existe. */
+  authorId: string | null;
+  /** Extracto del original (hasta 200 caracteres); '' si está borrado. */
+  content: string;
+  /** Menciones del original, para mostrar `@Nombre` en el extracto. */
+  mentions: string[];
+  /** El original se borró: se muestra "Mensaje original eliminado". */
+  deleted: boolean;
+}
+
 export interface Message {
   messageId: string;
   channelId: string;
@@ -19,6 +35,8 @@ export interface Message {
    * Puede faltar en mensajes directos o contra un backend viejo.
    */
   mentionsEveryone?: boolean;
+  /** Mensaje al que responde, o null/ausente si no es una respuesta. */
+  replyTo?: MessageReply | null;
   edited: boolean;
   deleted: boolean;
   createdAt: string;
@@ -53,6 +71,10 @@ export interface GetHistoryParams {
 export interface SendMessageInput {
   clientMsgId: string;
   content: string;
+  /** Responder a ese mensaje del mismo canal. */
+  replyToMessageId?: string | null;
+  /** Mencionar al autor del mensaje respondido (default del backend: true). */
+  mentionReplied?: boolean;
 }
 
 export type MessageEventType = 'message.created' | 'message.updated' | 'message.deleted';
@@ -80,6 +102,8 @@ export interface MessageEvent {
    * en updated/deleted se omite y se conserva (o se limpia al borrar).
    */
   mentionsEveryone?: boolean;
+  /** Cita del mensaje respondido. Solo viaja en `message.created`. */
+  replyTo?: MessageReply | null;
   edited: boolean;
   deleted: boolean;
   createdAt: string;

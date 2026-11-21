@@ -1,8 +1,22 @@
-import type { Message, MessageEvent, Reaction, ReactionEvent } from '../types/message';
+import type {
+  Message,
+  MessageEvent,
+  MessageReply,
+  Reaction,
+  ReactionEvent,
+} from '../types/message';
+
+/** A qué se responde (para el envío optimista y para reintentar igual). */
+export interface PendingReply {
+  reply: MessageReply;
+  mentionReplied: boolean;
+}
 
 export interface PendingMessage {
   clientMsgId: string;
   content: string;
+  /** Respuesta en curso: el pendiente muestra la cita y el reintento la conserva. */
+  replyTo?: PendingReply | null;
   status: 'pending' | 'failed';
   error: string | null;
   /**
@@ -46,7 +60,7 @@ export type ConversationAction =
   | { type: 'older/start' }
   | { type: 'older/success'; items: Message[]; nextCursor: string | null }
   | { type: 'older/error'; error: string }
-  | { type: 'send/start'; clientMsgId: string; content: string }
+  | { type: 'send/start'; clientMsgId: string; content: string; replyTo?: PendingReply | null }
   | { type: 'send/success'; message: Message }
   | { type: 'send/error'; clientMsgId: string; error: string; blocked?: boolean }
   | { type: 'send/cancel'; clientMsgId: string }
@@ -113,6 +127,8 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
   mentionsEveryone: event.deleted
     ? false
     : (event.mentionsEveryone ?? existing?.mentionsEveryone ?? false),
+  // updated/deleted no traen la cita: se conserva la que ya había.
+  replyTo: event.deleted ? null : (event.replyTo ?? existing?.replyTo ?? null),
   edited: event.edited,
   deleted: event.deleted,
   createdAt: event.createdAt,
@@ -193,6 +209,7 @@ export const conversationReducer = (
           {
             clientMsgId: action.clientMsgId,
             content: action.content,
+            replyTo: action.replyTo ?? null,
             status: 'pending',
             error: null,
           },

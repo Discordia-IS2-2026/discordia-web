@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { extractMentionedUserIds, useUserProfiles } from '@discordia/core';
@@ -10,6 +10,7 @@ import { cx } from '../../ui/cx';
 import { Spinner } from '../../ui/Spinner';
 import { MessageContent } from './MessageContent';
 import { MessageItem } from './MessageItem';
+import { ReplyPreview } from './ReplyPreview';
 
 interface MessageListProps {
   conversation: ConversationView;
@@ -25,6 +26,15 @@ interface MessageListProps {
   welcome?: ReactNode;
   /** Aislado temporalmente: sin editar ni sumar reacciones (ver MessageItem). */
   restrictedNotice?: string | null;
+  /** Solo canales: "Responder" en cada mensaje. */
+  onReply?: (message: Message) => void;
+  /** Mensaje que se está respondiendo en el composer (queda resaltado). */
+  replyingToId?: string | null;
+  /**
+   * Ir a un mensaje citado que no está cargado (p. ej. abrir el canal alrededor de
+   * él). Si está cargado, la lista hace scroll sola.
+   */
+  onJumpToMessage?: (messageId: string) => void;
 }
 
 /**
@@ -42,6 +52,9 @@ export function MessageList({
   variant = 'channel',
   welcome,
   restrictedNotice = null,
+  onReply,
+  replyingToId = null,
+  onJumpToMessage,
 }: MessageListProps) {
   const {
     messages,
@@ -116,9 +129,56 @@ export function MessageList({
     isAtBottomRef.current = false;
   }, [focusMessageId, isLoading, messages]);
 
+  // Resaltado breve del original al que se saltó desde una cita.
+  const [flashId, setFlashId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flashId) return;
+    const timer = window.setTimeout(() => setFlashId(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [flashId]);
+
+  const messagesById = useMemo(
+    () => new Map(messages.map((message) => [message.messageId, message] as const)),
+    [messages],
+  );
+
+  const jumpTo = (messageId: string) => {
+    const row = Array.from(
+      containerRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [],
+    ).find((element) => element.dataset.messageId === messageId);
+    if (!row) {
+      onJumpToMessage?.(messageId);
+      return;
+    }
+    row.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    isAtBottomRef.current = false;
+    setFlashId(messageId);
+  };
+
+  const replyPreviewFor = (reply: Message['replyTo']) =>
+    reply ? (
+      <ReplyPreview
+        currentUserId={currentUserId}
+        onJump={jumpTo}
+        original={messagesById.get(reply.messageId)}
+        profiles={profiles}
+        reply={reply}
+        roleNames={roleNames}
+      />
+    ) : undefined;
+
   const userIds = useMemo(() => {
     const ids = messages.map((message) => message.authorId).filter(Boolean);
     for (const message of messages) for (const userId of message.mentions ?? []) ids.push(userId);
+    // Autor y menciones de los mensajes citados (para la cita de cada respuesta).
+    const replies = [
+      ...messages.map((message) => message.replyTo),
+      ...pending.map((item) => item.replyTo?.reply),
+    ];
+    for (const reply of replies) {
+      if (reply?.authorId) ids.push(reply.authorId);
+      for (const userId of reply?.mentions ?? []) ids.push(userId);
+    }
     for (const item of pending) ids.push(...extractMentionedUserIds(item.content));
     if (currentUserId) ids.push(currentUserId);
     return ids;
@@ -194,7 +254,7 @@ export function MessageList({
               <MessageItem
                 author={profiles[message.authorId]}
                 currentUserId={currentUserId}
-                focused={message.messageId === focusMessageId}
+                focused={message.messageId === focusMessageId || message.messageId === flashId}
                 isNew={!initialIds.current?.has(message.messageId)}
                 key={message.messageId}
                 mentionedUsers={profiles}
@@ -202,9 +262,12 @@ export function MessageList({
                 onEdit={edit}
                 onLoadReactions={loadReactions}
                 onRemove={remove}
+                onReply={onReply}
                 onReport={onReport}
                 onToggleReaction={toggleReaction}
                 reactionDetail={reactionDetails[message.messageId] ?? {}}
+                replying={message.messageId === replyingToId}
+                replyPreview={bubble ? undefined : replyPreviewFor(message.replyTo)}
                 restrictedNotice={restrictedNotice}
                 roleNames={roleNames}
                 variant={variant}
@@ -283,12 +346,13 @@ export function MessageList({
                   ) : (
                     <>
                       <Avatar
-                        className="rounded-avatar-lg"
+                        className={cx('rounded-avatar-lg', item.replyTo && 'mt-5')}
                         id={currentUserId ?? 'me'}
                         name={currentUserId ? (profiles[currentUserId]?.name ?? '·') : '·'}
                         src={currentUserId ? profiles[currentUserId]?.avatar_url : null}
                       />
                       <div className="min-w-0 flex-1">
+                        {replyPreviewFor(item.replyTo?.reply)}
                         <div className="flex items-baseline gap-2">
                           <span className="text-base font-bold">Tú</span>
                           {status}

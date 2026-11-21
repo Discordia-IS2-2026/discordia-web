@@ -8,7 +8,7 @@ import { Spinner } from '../ui/Spinner';
 
 export function ServerPage() {
   const { serverId, channelId } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const messageId = searchParams.get('messageId') ?? undefined;
   const {
     channels,
@@ -63,6 +63,8 @@ export function ServerPage() {
         onAccessDenied={() => {
           if (serverId) onChannelAccessDenied?.(serverId, channelId);
         }}
+        // Cita de un mensaje que no está cargado: se abre el canal alrededor de él.
+        onOpenMessage={(id) => setSearchParams({ messageId: id })}
       />
     );
   }

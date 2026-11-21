@@ -32,6 +32,8 @@ interface ComposerShellProps {
   onInsertEmoji: (emoji: string) => void;
   /** Encima del campo (autocompletado de menciones). */
   overlay?: ReactNode;
+  /** Barra pegada arriba del campo (p. ej. "Respondiendo a …"). */
+  banner?: ReactNode;
   footer?: ReactNode;
   /** Canales: ocupa todo el ancho, alineada con los mensajes. */
   fullWidth?: boolean;
@@ -47,6 +49,7 @@ export function ComposerShell({
   locked,
   onInsertEmoji,
   overlay,
+  banner,
   footer,
   fullWidth = false,
 }: ComposerShellProps) {
@@ -107,6 +110,7 @@ export function ComposerShell({
       )}
     >
       {overlay}
+      {banner && <div className={cx(!fullWidth && 'mx-auto max-w-[920px]')}>{banner}</div>}
       <form
         className={cx(
           'field-compact flex items-end gap-2 rounded-composer bg-field p-2 shadow-inner',

@@ -185,7 +185,9 @@ export function MessageList({
   }, [messages, pending, currentUserId]);
   const profiles = useUserProfiles(userIds);
 
-  if (isLoading) {
+  // Si se mandó algo mientras carga (queda en cola), se muestra la lista con lo
+  // encolado y el aviso de carga arriba; si no, solo el aviso.
+  if (isLoading && pending.length === 0) {
     return (
       <div
         className="flex flex-1 items-center justify-center gap-2 text-sm text-fg-subtle"
@@ -238,6 +240,10 @@ export function MessageList({
               {isLoadingOlder ? 'Cargando…' : 'Cargar mensajes anteriores'}
             </Button>
             {olderError && <span className="text-xs text-danger-300">{olderError}</span>}
+          </div>
+        ) : isLoading ? (
+          <div className="flex items-center justify-center gap-2 py-6 text-sm text-fg-subtle">
+            <Spinner /> Cargando mensajes…
           </div>
         ) : (
           welcome

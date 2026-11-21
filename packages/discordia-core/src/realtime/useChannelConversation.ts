@@ -237,10 +237,76 @@ export function useChannelConversation(
       const reply = options?.replyTo
         ? { reply: options.replyTo, mentionReplied: options.mentionReplied ?? true }
         : undefined;
+      // Todavía carga el historial: en vez de perder el envío, queda en cola y sale
+      // solo al terminar (efecto de abajo), con los mismos chequeos de submit().
+      if (
+        activeChannelRef.current &&
+        optionsRef.current.canSend === true &&
+        stateRef.current.status === 'loading'
+      ) {
+        dispatch({ type: 'send/queue', clientMsgId: newUUID(), content: trimmed, replyTo: reply });
+        return;
+      }
       await submit(newUUID(), trimmed, reply);
     },
     [submit],
   );
+
+  // Envía lo encolado durante la carga, de a uno y en el orden en que se escribió
+  // (en paralelo el servidor podría guardarlos desordenados). Mismo clientMsgId que
+  // el encolado: si algo se repite (StrictMode, reintento) el servidor no duplica.
+  const flushingRef = useRef(false);
+  const canSendNow = options.canSend;
+  useEffect(() => {
+    if (state.status === 'loading' || flushingRef.current) return;
+    if (!state.pending.some((item) => item.status === 'queued')) return;
+
+    if (state.status === 'error' || canSendNow === false) {
+      // Sin historial o sin permiso: quedan como fallidos (reintentar o descartar).
+      for (const item of state.pending) {
+        if (item.status !== 'queued') continue;
+        dispatch({
+          type: 'send/error',
+          clientMsgId: item.clientMsgId,
+          error:
+            state.status === 'error'
+              ? 'No se pudo cargar el canal para enviarlo.'
+              : 'No se pudo enviar el mensaje.',
+        });
+      }
+      return;
+    }
+
+    flushingRef.current = true;
+    void (async () => {
+      try {
+        for (;;) {
+          const next = stateRef.current.pending.find((item) => item.status === 'queued');
+          if (!next) break;
+          await submit(next.clientMsgId, next.content, next.replyTo ?? undefined);
+          // submit() no lo arrancó (p. ej. un 403 previo): no dejarlo en cola para siempre.
+          const still = stateRef.current.pending.find(
+            (item) => item.clientMsgId === next.clientMsgId,
+          );
+          if (still?.status === 'queued') {
+            dispatch({
+              type: 'send/error',
+              clientMsgId: next.clientMsgId,
+              error: 'No se pudo enviar el mensaje.',
+            });
+            stateRef.current = {
+              ...stateRef.current,
+              pending: stateRef.current.pending.map((item) =>
+                item.clientMsgId === next.clientMsgId ? { ...item, status: 'failed' } : item,
+              ),
+            };
+          }
+        }
+      } finally {
+        flushingRef.current = false;
+      }
+    })();
+  }, [state.pending, state.status, canSendNow, submit]);
 
   const retry = useCallback(
     async (clientMsgId: string) => {

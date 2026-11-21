@@ -17,7 +17,11 @@ export interface PendingMessage {
   content: string;
   /** Respuesta en curso: el pendiente muestra la cita y el reintento la conserva. */
   replyTo?: PendingReply | null;
-  status: 'pending' | 'failed';
+  /**
+   * `queued`: se mandó antes de que terminara de cargar el historial y sale solo
+   * cuando termina (useChannelConversation). Se muestra igual que `pending`.
+   */
+  status: 'queued' | 'pending' | 'failed';
   error: string | null;
   /**
    * El servidor lo rechazó por palabras prohibidas: reintentar el mismo texto
@@ -61,6 +65,7 @@ export type ConversationAction =
   | { type: 'older/success'; items: Message[]; nextCursor: string | null }
   | { type: 'older/error'; error: string }
   | { type: 'send/start'; clientMsgId: string; content: string; replyTo?: PendingReply | null }
+  | { type: 'send/queue'; clientMsgId: string; content: string; replyTo?: PendingReply | null }
   | { type: 'send/success'; message: Message }
   | { type: 'send/error'; clientMsgId: string; error: string; blocked?: boolean }
   | { type: 'send/cancel'; clientMsgId: string }
@@ -216,6 +221,21 @@ export const conversationReducer = (
         ],
       };
     }
+
+    case 'send/queue':
+      return {
+        ...state,
+        pending: [
+          ...removePending(state.pending, action.clientMsgId),
+          {
+            clientMsgId: action.clientMsgId,
+            content: action.content,
+            replyTo: action.replyTo ?? null,
+            status: 'queued',
+            error: null,
+          },
+        ],
+      };
 
     case 'send/success':
       return {

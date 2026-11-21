@@ -145,16 +145,18 @@ export function ChannelView({
     return () => clearTimeout(timer);
   }, [channelId, readMessageId, isVisible, markChannelRead, readDenied]);
 
-  const sendingUnavailable =
+  // Lo que sí impide enviar. Mientras carga el historial se puede escribir y
+  // enviar: useChannelConversation encola el envío y lo manda al terminar.
+  const sendingBlocked =
     isReadOnly ||
     !hasSendPermission ||
     permissionsUnavailable ||
     sendDenied ||
-    conversation.isLoading ||
     Boolean(conversation.error) ||
     readRefresh.checking ||
     Boolean(readRefresh.error);
-  const composerDisabled = sendingUnavailable || (!isReadOnly && timeoutNotice !== null);
+  const sendingUnavailable = sendingBlocked || conversation.isLoading;
+  const composerDisabled = sendingBlocked || (!isReadOnly && timeoutNotice !== null);
 
   // Miembros del servidor para el autocompletado de menciones (`@`). La caché del
   // hook evita repetir el fetch al cambiar de canal dentro del mismo servidor.
@@ -324,7 +326,7 @@ export function ChannelView({
             ? timeoutNotice
             : !isReadOnly && (sendDenied || !hasSendPermission)
               ? 'No tenés permiso para enviar mensajes en este canal'
-              : sendingUnavailable
+              : sendingBlocked
                 ? 'El envío está deshabilitado hasta comprobar el acceso al canal.'
                 : undefined
         }

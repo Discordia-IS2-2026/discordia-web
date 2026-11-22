@@ -219,7 +219,20 @@ export { useChannelConversation } from './realtime/useChannelConversation';
 export { useDirectConversation } from './realtime/useDirectConversation';
 export { useDirectBlock } from './realtime/useDirectBlock';
 export { useDirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
-export type { DirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
+export type {
+  DirectMessagesRealtime,
+  DirectTypingEvent,
+} from './realtime/useDirectMessagesRealtime';
+export { useDirectTyping } from './realtime/useDirectTyping';
+export type { DirectTyping } from './realtime/useDirectTyping';
+export {
+  TYPING_NOTIFY_INTERVAL_MS,
+  TYPING_TTL_MS,
+  createTypingNotifier,
+  formatTypingText,
+  useTypingUsers,
+} from './realtime/typing';
+export type { TypingUsers } from './realtime/typing';
 export type { ConversationView } from './realtime/useDirectConversation';
 export type {
   ChannelConversationOptions,

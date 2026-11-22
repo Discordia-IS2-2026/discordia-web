@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
 import { getMessagingSocketUrl } from '../api/messagingClient';
 import { getDiscordiaConfig } from '../config';
 import { useAuth } from '../auth/useAuth';
 import { keepSocketTokenFresh, latestAccessToken } from './socketToken';
+import { createTypingNotifier, useTypingUsers } from './typing';
+import type { MessageEvent } from '../types/message';
 import { useChannelConversation } from './useChannelConversation';
 import type {
   ChannelConversationOptions,
@@ -14,6 +16,15 @@ import type {
 export interface UseChannelRealtimeResult extends UseChannelConversationResult {
   isConnected: boolean;
   connectionError: string | null;
+  /** Otros usuarios escribiendo en este canal ahora ("está escribiendo…"). */
+  typingUserIds: string[];
+  /** Llamar mientras el usuario escribe: avisa al canal como mucho cada ~3 s. */
+  notifyTyping: () => void;
+}
+
+interface TypingEvent {
+  channelId: string;
+  userId: string;
 }
 
 const MESSAGE_EVENTS = ['message.created', 'message.updated', 'message.deleted'] as const;
@@ -47,6 +58,9 @@ export function useChannelRealtime(
 
   const [isConnected, setIsConnected] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  const typing = useTypingUsers();
+  const { started: typingStarted, stopped: typingStopped, clear: clearTyping } = typing;
+  const notifierRef = useRef<ReturnType<typeof createTypingNotifier> | null>(null);
 
   useEffect(() => {
     if (!channelId || !userId || !hasSession) {
@@ -70,7 +84,20 @@ export function useChannelRealtime(
       setIsConnected(true);
       setConnectionError(null);
     };
-    const handleDisconnect = () => setIsConnected(false);
+    const handleDisconnect = () => {
+      setIsConnected(false);
+      // Sin socket no llegan avisos nuevos: no dejar a nadie "escribiendo".
+      clearTyping();
+    };
+    const handleTyping = (event: TypingEvent) => {
+      if (event?.channelId !== channelId || !event.userId || event.userId === userId) return;
+      typingStarted(event.userId);
+    };
+    // Llegó su mensaje: deja de "escribir" sin esperar a que venza el aviso.
+    const handleCreated = (event: MessageEvent) => typingStopped(event.authorId);
+    notifierRef.current = createTypingNotifier(() => {
+      if (socket.connected) socket.emit('typing.start');
+    });
     const handleConnectError = (error: Error) => {
       setIsConnected(false);
       setConnectionError(error.message);
@@ -81,6 +108,8 @@ export function useChannelRealtime(
     socket.on('connect_error', handleConnectError);
     MESSAGE_EVENTS.forEach((event) => socket.on(event, applyMessageEvent));
     REACTION_EVENTS.forEach((event) => socket.on(event, applyReactionEvent));
+    socket.on('typing', handleTyping);
+    socket.on('message.created', handleCreated);
     // Defer the upgrade so StrictMode can discard its initial effect cleanly.
     const connectTimer = setTimeout(() => socket.connect(), 0);
 
@@ -91,11 +120,24 @@ export function useChannelRealtime(
       socket.off('connect_error', handleConnectError);
       MESSAGE_EVENTS.forEach((event) => socket.off(event, applyMessageEvent));
       REACTION_EVENTS.forEach((event) => socket.off(event, applyReactionEvent));
+      socket.off('typing', handleTyping);
+      socket.off('message.created', handleCreated);
+      notifierRef.current = null;
       stopTokenRefresh();
       socket.disconnect();
       setIsConnected(false);
+      clearTyping();
     };
-  }, [channelId, userId, hasSession, applyMessageEvent, applyReactionEvent]);
+  }, [
+    channelId,
+    userId,
+    hasSession,
+    applyMessageEvent,
+    applyReactionEvent,
+    typingStarted,
+    typingStopped,
+    clearTyping,
+  ]);
 
   useEffect(() => {
     if (isConnected && !isLoading) {
@@ -103,5 +145,25 @@ export function useChannelRealtime(
     }
   }, [isConnected, isLoading, catchUp]);
 
-  return { ...conversation, isConnected, connectionError };
+  const notifyTyping = useCallback(() => {
+    if (channelId) notifierRef.current?.notify(channelId);
+  }, [channelId]);
+  const { send: sendMessage } = conversation;
+  // Al enviar se reinicia el throttle: si sigue escribiendo, vuelve a avisar enseguida.
+  const send = useCallback<UseChannelConversationResult['send']>(
+    (content, sendOptions) => {
+      if (channelId) notifierRef.current?.reset(channelId);
+      return sendMessage(content, sendOptions);
+    },
+    [channelId, sendMessage],
+  );
+
+  return {
+    ...conversation,
+    send,
+    isConnected,
+    connectionError,
+    typingUserIds: typing.userIds,
+    notifyTyping,
+  };
 }

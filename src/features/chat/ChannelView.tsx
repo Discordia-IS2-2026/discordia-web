@@ -161,16 +161,18 @@ export function ChannelView({
     return () => clearTimeout(timer);
   }, [channelId, readMessageId, isVisible, markChannelRead, readDenied]);
 
-  const sendingUnavailable =
+  // Lo que sí impide enviar. Mientras carga el historial se puede escribir y
+  // enviar: useChannelConversation encola el envío y lo manda al terminar.
+  const sendingBlocked =
     isReadOnly ||
     !hasSendPermission ||
     permissionsUnavailable ||
     sendDenied ||
-    conversation.isLoading ||
     Boolean(conversation.error) ||
     readRefresh.checking ||
     Boolean(readRefresh.error);
-  const composerDisabled = sendingUnavailable || (!isReadOnly && timeoutNotice !== null);
+  const sendingUnavailable = sendingBlocked || conversation.isLoading;
+  const composerDisabled = sendingBlocked || (!isReadOnly && timeoutNotice !== null);
 
   // Miembros del servidor para el autocompletado de menciones (`@`). La caché del
   // hook evita repetir el fetch al cambiar de canal dentro del mismo servidor.
@@ -186,6 +188,11 @@ export function ChannelView({
         avatarUrl: profiles[member.userId]?.avatar_url ?? null,
       })),
     [members, profiles],
+  );
+  // "Está escribiendo…": nombres de los que avisaron (los miembros ya están cargados).
+  const typingNames = useMemo(
+    () => conversation.typingUserIds.map((id) => profiles[id]?.name ?? 'Alguien'),
+    [conversation.typingUserIds, profiles],
   );
   // Responder (como Discord): el mensaje elegido y si se menciona a su autor.
   const [replying, setReplying] = useState<{ message: Message; mentionReplied: boolean } | null>(
@@ -351,7 +358,7 @@ export function ChannelView({
             ? timeoutNotice
             : !isReadOnly && (sendDenied || !hasSendPermission)
               ? 'No tenés permiso para enviar mensajes en este canal'
-              : sendingUnavailable
+              : sendingBlocked
                 ? 'El envío está deshabilitado hasta comprobar el acceso al canal.'
                 : undefined
         }
@@ -361,6 +368,8 @@ export function ChannelView({
         mentionCandidates={mentionCandidates}
         onCancelReply={() => setReplying(null)}
         onSend={sendWithReply}
+        onTyping={conversation.notifyTyping}
+        typingNames={typingNames}
         onToggleMentionReplied={() =>
           setReplying((current) =>
             current ? { ...current, mentionReplied: !current.mentionReplied } : current,

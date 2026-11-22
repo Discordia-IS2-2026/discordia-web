@@ -15,6 +15,8 @@ vi.mock('@discordia/core', async (importOriginal) => {
       ...actual.useChannelConversation(...args),
       isConnected: true,
       connectionError: null,
+      typingUserIds: [],
+      notifyTyping: () => {},
     }),
     useServerMembers: () => ({ members: [] }),
     useServerRoles: () => ({ roles: [] }),
@@ -85,6 +87,27 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('channel delivery restrictions', () => {
+  it('lets you type and send while the history loads, and sends it when it finishes', async () => {
+    let release!: (value: typeof page) => void;
+    vi.mocked(messagesApi.getHistory).mockImplementation(
+      () => new Promise((resolve) => (release = resolve)),
+    );
+    mount();
+    expect(editor()).not.toHaveAttribute('aria-disabled', 'true');
+    typeText('Escrito antes de cargar');
+    fireEvent.keyDown(editor(), { key: 'Enter' });
+    await screen.findByText('Escrito antes de cargar');
+    expect(messagesApi.send).not.toHaveBeenCalled();
+
+    await act(async () => release(page));
+    await waitFor(() =>
+      expect(messagesApi.send).toHaveBeenCalledWith(
+        'channel-1',
+        expect.objectContaining({ content: 'Escrito antes de cargar' }),
+      ),
+    );
+  });
+
   it('opens and highlights the message selected in search', async () => {
     const scrollIntoView = vi.fn();
     const previous = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');

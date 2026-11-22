@@ -1,10 +1,12 @@
 import { useOutletContext } from 'react-router-dom';
 
-import type { Channel, ServerSummary } from '@discordia/core';
+import type { Category, Channel, ServerSummary } from '@discordia/core';
 
 export interface AppShellContextValue {
   servers: ServerSummary[];
   channels: Channel[];
+  /** Categorías del servidor abierto, en el mismo snapshot que `channels`. */
+  categories?: Category[];
   hasChannelsSnapshot?: boolean;
   channelsRevision?: number;
   channelsError?: string | null;

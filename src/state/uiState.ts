@@ -1,4 +1,4 @@
-import type { Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
+import type { Channel, CreatableChannelType, ServerMember, ServerSummary } from '@discordia/core';
 
 import type { ChannelSettingsSection } from '../components/ChannelContextMenu';
 
@@ -11,7 +11,7 @@ export type ModalState =
   | { type: 'editChannel'; channel: Channel; section: ChannelSettingsSection }
   | { type: 'deleteChannel'; channel: Channel }
   | { type: 'createCategory' }
-  | { type: 'createChannel'; channelType: ChannelType; categoryId: string | null }
+  | { type: 'createChannel'; channelType: CreatableChannelType; categoryId: string | null }
   | { type: 'invite'; serverId: string; serverName: string }
   | { type: 'inviteBot'; serverId: string; serverName: string }
   | { type: 'transferOwnership'; recipient: ServerMember }

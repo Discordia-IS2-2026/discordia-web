@@ -28,6 +28,8 @@ interface MessageListProps {
   restrictedNotice?: string | null;
   /** Solo canales: "Responder" en cada mensaje. */
   onReply?: (message: Message) => void;
+  /** Solo canales: crear un hilo a partir de un mensaje. */
+  onCreateThread?: (message: Message) => void;
   /** Mensaje que se está respondiendo en el composer (queda resaltado). */
   replyingToId?: string | null;
   /**
@@ -53,6 +55,7 @@ export function MessageList({
   welcome,
   restrictedNotice = null,
   onReply,
+  onCreateThread,
   replyingToId = null,
   onJumpToMessage,
 }: MessageListProps) {
@@ -263,6 +266,7 @@ export function MessageList({
                 onLoadReactions={loadReactions}
                 onRemove={remove}
                 onReply={onReply}
+                onCreateThread={onCreateThread}
                 onReport={onReport}
                 onToggleReaction={toggleReaction}
                 reactionDetail={reactionDetails[message.messageId] ?? {}}

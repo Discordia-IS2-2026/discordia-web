@@ -11,6 +11,7 @@ import type {
   VisibleChannel,
   CreateChannelInput,
   CreateServerInput,
+  CreateThreadInput,
   UpdateServerInput,
   DefaultPermissions,
   WordFilter,
@@ -20,7 +21,9 @@ import type {
   ServerMembersPage,
   ServerRolesResponse,
   ServerSummary,
+  ThreadChannel,
   UpdateChannelInput,
+  UpdateThreadInput,
   ServerBansPage,
   ServerBan,
   RoleManagementContext,
@@ -303,7 +306,7 @@ export const serversApi = {
           !channel ||
           channel.serverId !== serverId ||
           typeof channel.id !== 'string' ||
-          (channel.type !== 'TEXT' && channel.type !== 'VOICE'),
+          (channel.type !== 'TEXT' && channel.type !== 'VOICE' && channel.type !== 'THREAD'),
       )
     ) {
       throw new Error('La respuesta de canales no es válida.');
@@ -331,6 +334,38 @@ export const serversApi = {
     apiClient.delete<void>(
       `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
       { headers: getAuthHeaders(), body: { confirm: true } },
+    ),
+  listThreads: (
+    serverId: string,
+    parentChannelId: string,
+    includeArchived = false,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.get<ThreadChannel[]>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(parentChannelId)}/threads?includeArchived=${includeArchived}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
+  createThread: (serverId: string, parentChannelId: string, input: CreateThreadInput) =>
+    apiClient.post<ThreadChannel>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(parentChannelId)}/threads`,
+      input,
+      { headers: getAuthHeaders() },
+    ),
+  getThread: (serverId: string, threadId: string, signal?: AbortSignal) =>
+    apiClient.get<ThreadChannel>(
+      `/servers/${encodeURIComponent(serverId)}/threads/${encodeURIComponent(threadId)}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
+  updateThread: (serverId: string, threadId: string, input: UpdateThreadInput) =>
+    apiClient.patch<ThreadChannel>(
+      `/servers/${encodeURIComponent(serverId)}/threads/${encodeURIComponent(threadId)}`,
+      input,
+      { headers: getAuthHeaders() },
+    ),
+  deleteThread: (serverId: string, threadId: string) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/threads/${encodeURIComponent(threadId)}`,
+      { headers: getAuthHeaders() },
     ),
 
   banMember: (serverId: string, userId: string, reason?: string) =>

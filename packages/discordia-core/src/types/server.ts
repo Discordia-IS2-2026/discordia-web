@@ -191,11 +191,12 @@ export interface CreateServerInput {
   name: string;
 }
 
-export type ChannelType = 'TEXT' | 'VOICE';
+export type ChannelType = 'TEXT' | 'VOICE' | 'THREAD';
+export type CreatableChannelType = Exclude<ChannelType, 'THREAD'>;
 
 export interface CreateChannelInput {
   name: string;
-  type: ChannelType;
+  type: CreatableChannelType;
   categoryId: string | null;
 }
 
@@ -210,6 +211,32 @@ export interface Channel {
   createdAt: string;
   /** Actor-specific, supplied by GET channels; create/update responses may omit it. */
   effectivePermissions?: string[];
+  /** Presente solo en hilos. */
+  parentChannelId?: string | null;
+  ownerId?: string | null;
+  archived?: boolean;
+  archivedAt?: string | null;
+  sourceMessageId?: string | null;
+}
+
+export interface ThreadChannel extends Channel {
+  type: 'THREAD';
+  parentChannelId: string;
+  ownerId: string;
+  archived: boolean;
+  archivedAt: string | null;
+  sourceMessageId: string | null;
+  effectivePermissions: string[];
+}
+
+export interface CreateThreadInput {
+  name: string;
+  sourceMessageId?: string | null;
+}
+
+export interface UpdateThreadInput {
+  name?: string;
+  archived?: boolean;
 }
 
 export interface VisibleChannel extends Channel {

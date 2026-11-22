@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { getUserErrorMessage, useNotificationSettings, useVoicePresence } from '@discordia/core';
-import type { Category, Channel, ChannelType, ServerSummary } from '@discordia/core';
+import type { Category, Channel, CreatableChannelType, ServerSummary } from '@discordia/core';
 
 import { ChannelContextMenu } from '../../../components/ChannelContextMenu';
 import type { ChannelSettingsSection } from '../../../components/ChannelContextMenu';
@@ -33,7 +33,7 @@ export interface ChannelSidebarProps {
   isLoading: boolean;
   error: string | null;
   onRetry: () => void;
-  onCreateChannel: (type: ChannelType, categoryId: string | null) => void;
+  onCreateChannel: (type: CreatableChannelType, categoryId: string | null) => void;
   onCreateCategory?: () => void;
   onEditChannel?: (channel: Channel, section?: ChannelSettingsSection) => void;
   canEditChannels?: boolean;

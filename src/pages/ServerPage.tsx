@@ -1,6 +1,13 @@
+import { useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { getUserErrorMessage, serversApi } from '@discordia/core';
+import type { Message, ThreadChannel } from '@discordia/core';
+
 import { ChannelView } from '../features/chat/ChannelView';
+import { ThreadListModal } from '../features/threads/ThreadListModal';
+import { ThreadPanel } from '../features/threads/ThreadPanel';
+import { useChannelThreads } from '../features/threads/useChannelThreads';
 import { useAppShell } from '../hooks/useAppShell';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
@@ -10,6 +17,7 @@ export function ServerPage() {
   const { serverId, channelId } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const messageId = searchParams.get('messageId') ?? undefined;
+  const threadId = searchParams.get('thread') ?? undefined;
   const {
     channels,
     servers,
@@ -22,6 +30,53 @@ export function ServerPage() {
     reloadChannels,
   } = useAppShell();
   const channel = channelId ? channels.find((item) => item.id === channelId) : undefined;
+  const {
+    threads,
+    isLoading: threadsLoading,
+    error: threadsError,
+    reload: reloadThreads,
+    upsert: upsertThread,
+  } = useChannelThreads(serverId, channel?.type === 'TEXT' ? channelId : undefined);
+  const [isThreadListOpen, setIsThreadListOpen] = useState(false);
+  const [threadActionError, setThreadActionError] = useState<string | null>(null);
+  const [isCreatingThread, setIsCreatingThread] = useState(false);
+  const thread = threadId ? threads.find((item) => item.id === threadId) : undefined;
+  const activeThreadCount = threads.filter((item) => !item.archived).length;
+
+  const openThread = (id: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('thread', id);
+    setSearchParams(next);
+  };
+  const closeThread = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('thread');
+    setSearchParams(next);
+  };
+
+  const createThreadFromMessage = async (message: Message) => {
+    if (!serverId || !channelId) return;
+    setIsCreatingThread(true);
+    setThreadActionError(null);
+    try {
+      const name = message.content.trim().split('\n')[0]?.slice(0, 100) || 'Nuevo hilo';
+      const created = await serversApi.createThread(serverId, channelId, {
+        name,
+        sourceMessageId: message.messageId,
+      });
+      upsertThread(created);
+      openThread(created.id);
+    } catch (caught) {
+      setThreadActionError(getUserErrorMessage(caught, 'No se pudo crear el hilo.'));
+    } finally {
+      setIsCreatingThread(false);
+    }
+  };
+
+  const handleThreadUpdated = (updated: ThreadChannel) => {
+    upsertThread(updated);
+    if (updated.archived) closeThread();
+  };
 
   if (serverId && channelId && deniedChannelIds?.includes(channelId)) {
     return <Navigate to={`/servers/${encodeURIComponent(serverId)}`} replace />;
@@ -50,22 +105,97 @@ export function ServerPage() {
 
   if (channelId) {
     return (
-      <ChannelView
-        channel={channel}
-        channelId={channelId}
-        initialMessageId={messageId}
-        key={`${serverId}:${channelId}:${messageId ?? ''}`}
-        serverId={serverId}
-        serverName={servers.find((server) => server.id === serverId)?.name}
-        permissionsRevision={channelsRevision}
-        permissionsUnavailable={Boolean(channelsError) || isChannelsRefreshing}
-        reloadPermissions={reloadChannels}
-        onAccessDenied={() => {
-          if (serverId) onChannelAccessDenied?.(serverId, channelId);
-        }}
-        // Cita de un mensaje que no está cargado: se abre el canal alrededor de él.
-        onOpenMessage={(id) => setSearchParams({ messageId: id })}
-      />
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          {threadActionError && (
+            <div
+              className="flex shrink-0 items-center justify-between gap-3 border-b border-danger-400/15 bg-danger-500/5 px-4 py-2 text-xs text-danger-300"
+              role="alert"
+            >
+              <span>{threadActionError}</span>
+              <button
+                className="font-semibold underline"
+                onClick={() => setThreadActionError(null)}
+                type="button"
+              >
+                Descartar
+              </button>
+            </div>
+          )}
+          <ChannelView
+            channel={channel}
+            channelId={channelId}
+            initialMessageId={messageId}
+            key={`${serverId}:${channelId}:${messageId ?? ''}`}
+            serverId={serverId}
+            serverName={servers.find((server) => server.id === serverId)?.name}
+            permissionsRevision={channelsRevision}
+            permissionsUnavailable={Boolean(channelsError) || isChannelsRefreshing}
+            reloadPermissions={reloadChannels}
+            onCreateThread={
+              channel?.type === 'TEXT' && !isCreatingThread ? createThreadFromMessage : undefined
+            }
+            threadCount={activeThreadCount}
+            onOpenThreads={channel?.type === 'TEXT' ? () => setIsThreadListOpen(true) : undefined}
+            onAccessDenied={() => {
+              if (serverId) onChannelAccessDenied?.(serverId, channelId);
+            }}
+            // Cita de un mensaje que no está cargado: se abre el canal alrededor de él.
+            onOpenMessage={(id) => {
+              const next = new URLSearchParams(searchParams);
+              next.set('messageId', id);
+              setSearchParams(next);
+            }}
+          />
+        </div>
+
+        {threadId && thread && serverId && channel && (
+          <ThreadPanel
+            onClose={closeThread}
+            onUpdated={handleThreadUpdated}
+            parentChannel={channel}
+            serverId={serverId}
+            serverName={servers.find((server) => server.id === serverId)?.name}
+            thread={thread}
+          />
+        )}
+        {threadId && !thread && (
+          <aside className="fixed inset-0 z-40 flex flex-col items-center justify-center gap-3 border-white/10 bg-surface p-6 text-center text-sm text-fg-subtle md:static md:z-auto md:w-[380px] md:shrink-0 md:border-l">
+            {threadsLoading ? (
+              <p className="flex items-center gap-2">
+                <Spinner /> Cargando el hilo…
+              </p>
+            ) : (
+              <>
+                <p>{threadsError ?? 'Ese hilo ya no existe o no tenés acceso.'}</p>
+                <div className="flex gap-2">
+                  <Button onClick={() => void reloadThreads()} size="sm" variant="secondary">
+                    Reintentar
+                  </Button>
+                  <Button onClick={closeThread} size="sm" variant="secondary">
+                    Cerrar
+                  </Button>
+                </div>
+              </>
+            )}
+          </aside>
+        )}
+
+        {isThreadListOpen && channel && (
+          <ThreadListModal
+            channelName={channel.name}
+            error={threadsError}
+            isLoading={threadsLoading}
+            onClose={() => setIsThreadListOpen(false)}
+            onRetry={() => void reloadThreads()}
+            onSelect={(selected) => {
+              setIsThreadListOpen(false);
+              openThread(selected.id);
+            }}
+            threads={threads}
+          />
+        )}
+      </div>
     );
   }
 

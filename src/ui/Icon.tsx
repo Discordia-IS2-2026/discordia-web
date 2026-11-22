@@ -94,6 +94,13 @@ const glyphs = {
     </>
   ),
   reply: <path d="m9 17-5-5 5-5M4 12h9a7 7 0 0 1 7 7" />,
+  thread: <path d="M4 4h16v11a2 2 0 0 1-2 2H9l-5 4V4Z" />,
+  archive: (
+    <>
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
+    </>
+  ),
   flag: <path d="M4 22V4s1.5-1 5-1 5 2 8 2 3-1 3-1v11s-1 1-3 1-5-2-8-2-5 1-5 1" />,
   check: <path d="m5 12 5 5L20 7" />,
   diamond: <path d="m12 21-9-9 4-7h10l4 7-9 9ZM3 12h18M7 5l5 7 5-7M12 12v9" />,

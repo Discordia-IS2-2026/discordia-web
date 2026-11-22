@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getUserErrorMessage } from '@discordia/core';
 
-import type { Channel, ChannelType, CreateChannelInput } from '@discordia/core';
+import type { Channel, CreatableChannelType, CreateChannelInput } from '@discordia/core';
 import { Modal } from '../ui/Modal';
 
 interface CreateChannelModalProps {
-  type: ChannelType;
+  type: CreatableChannelType;
   categoryId: string | null;
   onClose: () => void;
   onCreate: (input: CreateChannelInput) => Promise<Channel>;
@@ -21,7 +21,7 @@ export function CreateChannelModal({
   onCreated,
 }: CreateChannelModalProps) {
   const [name, setName] = useState('');
-  const [type, setType] = useState<ChannelType>(initialType);
+  const [type, setType] = useState<CreatableChannelType>(initialType);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -90,7 +90,7 @@ export function CreateChannelModal({
           id="channel-type"
           value={type}
           disabled={isLoading}
-          onChange={(event) => setType(event.target.value as ChannelType)}
+          onChange={(event) => setType(event.target.value as CreatableChannelType)}
         >
           <option value="TEXT">Canal de texto</option>
           <option value="VOICE">Canal de voz</option>

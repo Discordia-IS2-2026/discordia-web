@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { getUserErrorMessage, serversApi } from '@discordia/core';
+import { defaultServerChannel, getUserErrorMessage, serversApi } from '@discordia/core';
 import type { Message, ThreadChannel } from '@discordia/core';
 
 import { ChannelView } from '../features/chat/ChannelView';
@@ -21,6 +21,7 @@ export function ServerPage() {
   const threadId = searchParams.get('thread') ?? undefined;
   const {
     channels,
+    categories = [],
     servers,
     deniedChannelIds,
     onChannelAccessDenied,
@@ -237,7 +238,31 @@ export function ServerPage() {
     );
   }
 
-  // Servidor sin canal elegido: el sidebar (o su panel en móvil) tiene los canales.
+  // Al entrar al servidor se abre #general o, si no existe, el primer canal de
+  // texto del listado. Se conserva el query (p. ej. ?search=messages).
+  const landingChannel =
+    serverId && hasChannelsSnapshot ? defaultServerChannel(channels, categories) : undefined;
+  if (serverId && landingChannel) {
+    return (
+      <Navigate
+        replace
+        to={{
+          pathname: `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(landingChannel.id)}`,
+          search: searchParams.toString() ? `?${searchParams.toString()}` : '',
+        }}
+      />
+    );
+  }
+
+  if (serverId && !hasChannelsSnapshot && !channelsError) {
+    return (
+      <div className="flex flex-1 items-center justify-center gap-2 text-sm text-fg-subtle">
+        <Spinner /> Cargando canales…
+      </div>
+    );
+  }
+
+  // Servidor sin canales de texto: el sidebar (o su panel en móvil) tiene los canales.
   return (
     <div className="flex flex-1 items-center justify-center p-8">
       <EmptyState

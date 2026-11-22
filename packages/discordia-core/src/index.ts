@@ -152,6 +152,7 @@ export {
 export type { CustomStatusLike } from './users/customStatus';
 export { usePublicProfile } from './users/usePublicProfile';
 export type { UsePublicProfileResult } from './users/usePublicProfile';
+export { defaultServerChannel } from './servers/defaultChannel';
 export { useCommonServers } from './servers/useCommonServers';
 export type { UseCommonServersResult } from './servers/useCommonServers';
 export {

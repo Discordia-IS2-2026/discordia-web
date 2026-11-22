@@ -308,6 +308,7 @@ function AppShellContent() {
   const shellContext: AppShellContextValue = {
     servers,
     channels: visibleChannels,
+    categories: channelData.categories,
     deniedChannelIds,
     onChannelAccessDenied: channelData.onChannelAccessDenied,
     hasChannelsSnapshot,

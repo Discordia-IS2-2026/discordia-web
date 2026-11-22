@@ -9,7 +9,7 @@ import {
   useUserPresence,
   useUserProfiles,
 } from '@discordia/core';
-import type { DirectMessagesRealtime } from '@discordia/core';
+import type { AttachmentFile, DirectMessagesRealtime } from '@discordia/core';
 
 import { DirectBlockActions } from '../../components/DirectBlockControl';
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
@@ -72,9 +72,9 @@ export function DMConversation({
   const { resetTyping } = typing;
   const { send: sendDirect } = conversation;
   const send = useCallback(
-    (content: string) => {
+    (content: string, attachments: AttachmentFile[] = []) => {
       resetTyping();
-      return sendDirect(content);
+      return sendDirect(content, { attachments });
     },
     [resetTyping, sendDirect],
   );

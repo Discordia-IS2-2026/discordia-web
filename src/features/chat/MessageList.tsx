@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { Spinner } from '../../ui/Spinner';
 import { MessageThreadCard, ThreadSystemNotice } from '../threads/ThreadSystemNotice';
+import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
 import { MessageItem } from './MessageItem';
 import { ReplyPreview } from './ReplyPreview';
@@ -319,19 +320,31 @@ export function MessageList({
               const mentioned = Boolean(
                 currentUserId && mentions.includes(currentUserId.toLowerCase()),
               );
+              const files = (item.attachments ?? []).map((file) => ({
+                key: file.id,
+                name: file.name,
+                contentType: file.contentType,
+                sizeBytes: file.sizeBytes,
+                url: file.previewUrl,
+              }));
               const content = (
-                <MessageContent
-                  className={cx(
-                    bubble
-                      ? 'text-[14px] leading-5'
-                      : 'mt-0.5 text-[16px] leading-6 text-fg-secondary',
+                <>
+                  {(item.content.length > 0 || files.length === 0) && (
+                    <MessageContent
+                      className={cx(
+                        bubble
+                          ? 'text-[14px] leading-5'
+                          : 'mt-0.5 text-[16px] leading-6 text-fg-secondary',
+                      )}
+                      content={item.content}
+                      currentUserId={currentUserId}
+                      mentions={mentions}
+                      roleNames={roleNames}
+                      users={profiles}
+                    />
                   )}
-                  content={item.content}
-                  currentUserId={currentUserId}
-                  mentions={mentions}
-                  roleNames={roleNames}
-                  users={profiles}
-                />
+                  <MessageAttachments attachments={files} pending />
+                </>
               );
               const status = (
                 <span className={cx('text-[10px]', failed ? 'text-danger-300' : 'text-fg-faint')}>

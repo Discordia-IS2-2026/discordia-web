@@ -19,8 +19,11 @@ import type {
 
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { CommandAutocomplete } from './CommandAutocomplete';
+import type { AttachmentFile } from '@discordia/core';
+
 import { ComposerShell } from './ComposerShell';
 import { TypingIndicator } from './TypingIndicator';
+import { filesFromClipboard, useComposerAttachments } from './useComposerAttachments';
 import {
   buildChip,
   buildRoleChip,
@@ -40,7 +43,8 @@ interface MessageInputProps {
   disabledPlaceholder?: string;
   /** Borrador de un envío rechazado: vuelve al principio del campo. */
   restoredDraft?: { content: string } | null;
-  onSend: (content: string) => Promise<void>;
+  /** `attachments`: archivos elegidos (con al menos uno, `content` puede ir vacío). */
+  onSend: (content: string, attachments: AttachmentFile[]) => Promise<void>;
   /** A quiénes se puede mencionar con `@` en este canal (miembros del servidor). */
   mentionCandidates?: MentionCandidate[];
   /** Roles del servidor que se pueden mencionar con `@` (CA2). */
@@ -128,8 +132,10 @@ export function MessageInput({
     if (replyingToId && !disabled) editorRef.current?.focus();
   }, [replyingToId, disabled]);
 
+  const files = useComposerAttachments();
   const trimmed = text.trim();
-  const canSend = !disabled && trimmed.length > 0 && trimmed.length <= MESSAGE_MAX_LENGTH;
+  const hasContent = trimmed.length > 0 || files.attachments.length > 0;
+  const canSend = !disabled && hasContent && trimmed.length <= MESSAGE_MAX_LENGTH;
   const suggestions: MentionSuggestion[] = mention
     ? [
         ...filterMentionCandidates(mentionCandidates, mention.query).map(
@@ -218,8 +224,9 @@ export function MessageInput({
     setText('');
     setMention(null);
     setError(null);
+    const attachments = files.take();
     try {
-      await onSend(content);
+      await onSend(content, attachments);
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : 'No se pudo enviar el mensaje.');
     }
@@ -293,6 +300,12 @@ export function MessageInput({
   const handlePaste = (event: ClipboardEvent<HTMLDivElement>) => {
     event.preventDefault();
     if (disabled) return;
+    // Pegar una captura o un archivo copiado lo adjunta (como en Discord).
+    const pastedFiles = filesFromClipboard(event.clipboardData);
+    if (pastedFiles.length > 0) {
+      files.add(pastedFiles);
+      return;
+    }
     const pasted = event.clipboardData.getData('text/plain');
     if (pasted) insertTextAtCaret(pasted);
     sync();
@@ -320,9 +333,12 @@ export function MessageInput({
           )}
         </>
       }
-      hasText={trimmed.length > 0}
+      hasText={hasContent}
       locked={disabled && Boolean(disabledPlaceholder)}
       typing={typingNames && <TypingIndicator names={typingNames} />}
+      attachments={files.attachments}
+      onAddFiles={files.add}
+      onRemoveAttachment={files.remove}
       onInsertEmoji={(emoji) => {
         insertTextAtCaret(emoji, editorRef.current);
         sync();

@@ -15,6 +15,7 @@ import {
   useUserProfiles,
 } from '@discordia/core';
 import type {
+  AttachmentFile,
   Channel,
   MentionCandidate,
   Message,
@@ -213,8 +214,8 @@ export function ChannelView({
           mentionReplied: replying.mentionReplied,
         }
       : null;
-  const sendWithReply = (content: string) => {
-    if (!replyingTo || !replyTarget) return conversation.send(content);
+  const sendWithReply = (content: string, attachments: AttachmentFile[] = []) => {
+    if (!replyingTo || !replyTarget) return conversation.send(content, { attachments });
     const replyTo: MessageReply = {
       messageId: replyTarget.messageId,
       authorId: replyTarget.authorId,
@@ -224,6 +225,7 @@ export function ChannelView({
     };
     setReplying(null);
     return conversation.send(content, {
+      attachments,
       replyTo,
       mentionReplied: replyingTo.canMention && replyingTo.mentionReplied,
     });

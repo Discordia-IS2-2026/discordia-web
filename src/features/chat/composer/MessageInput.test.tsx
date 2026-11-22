@@ -175,7 +175,7 @@ describe('MessageComposer', () => {
     fireEvent.mouseDown(screen.getByRole('option', { name: '@Ana' }));
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
-    expect(onSend).toHaveBeenCalledWith(`hola <@${candidates[0].userId}>`);
+    expect(onSend).toHaveBeenCalledWith(`hola <@${candidates[0].userId}>`, []);
   });
 
   it('ofrece roles además de miembros cuando hay `roleCandidates`', () => {
@@ -226,7 +226,7 @@ describe('MessageComposer', () => {
 
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
-    expect(onSend).toHaveBeenCalledWith('hola @everyone');
+    expect(onSend).toHaveBeenCalledWith('hola @everyone', []);
   });
 
   it('inserta el rol como chip y envía el token `<@&roleId>`', async () => {
@@ -252,6 +252,6 @@ describe('MessageComposer', () => {
 
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
-    expect(onSend).toHaveBeenCalledWith(`hola <@&${roleCandidates[0].roleId}>`);
+    expect(onSend).toHaveBeenCalledWith(`hola <@&${roleCandidates[0].roleId}>`, []);
   });
 });

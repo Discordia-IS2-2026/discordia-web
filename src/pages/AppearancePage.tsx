@@ -131,141 +131,144 @@ export function AppearancePage() {
   );
 
   return (
-    <div className="servers-overview">
-      <div className="overview-heading">
-        <div>
-          <p className="section-kicker">Tu cuenta</p>
-          <h1>Apariencia</h1>
-          <p>Elegí los colores de Discordia. El tema se guarda en tu cuenta.</p>
-        </div>
-      </div>
-
-      {(error || notice) && (
-        <p
-          className={cx('mt-6 text-sm', error ? 'text-danger-300' : 'text-success-300')}
-          role={error ? 'alert' : 'status'}
-        >
-          {error ?? notice}
-        </p>
-      )}
-
-      <section aria-labelledby="theme-presets-title" className="mt-8">
-        <h2 className="text-lg font-extrabold" id="theme-presets-title">
-          Temas
-        </h2>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {THEME_PRESETS.map((preset) => {
-            const selected = current === preset.id && !isEditingCustom;
-            return (
-              <li key={preset.id}>
-                <button
-                  aria-pressed={selected}
-                  className={cx(
-                    'grid w-full gap-3 rounded-2xl border p-3 text-left transition-colors',
-                    selected
-                      ? 'border-primary-400 bg-primary-500/10'
-                      : 'border-white/10 bg-white/[0.02] hover:bg-white/5',
-                  )}
-                  disabled={saving !== null}
-                  onClick={() => void choose(preset.id)}
-                  type="button"
-                >
-                  <ThemeSwatch colors={preset.colors} />
-                  <span className="flex items-start justify-between gap-2">
-                    <span>
-                      <span className="block text-sm font-bold">{preset.name}</span>
-                      <span className="block text-xs text-fg-subtle">{preset.description}</span>
-                    </span>
-                    {selected && <Icon className="shrink-0 text-primary-300" name="check" />}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <section
-        aria-labelledby="theme-custom-title"
-        className={cx(
-          'mt-8 grid gap-4 rounded-2xl border p-5',
-          current === 'custom' || isEditingCustom
-            ? 'border-primary-400 bg-primary-500/5'
-            : 'border-white/10 bg-white/[0.02]',
-        )}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    // El <main> del shell no scrollea: la página trae su propio contenedor.
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="servers-overview">
+        <div className="overview-heading">
           <div>
-            <h2 className="text-lg font-extrabold" id="theme-custom-title">
-              Personalizado
-            </h2>
-            <p className="mt-1 text-sm text-fg-subtle">
-              Elegí un color de acento y uno de fondo; el resto de la paleta se arma sola.
-            </p>
+            <p className="section-kicker">Tu cuenta</p>
+            <h1>Apariencia</h1>
+            <p>Elegí los colores de Discordia. El tema se guarda en tu cuenta.</p>
           </div>
-          {current === 'custom' && !isEditingCustom && (
-            <span className="rounded-full bg-primary-500/15 px-3 py-1 text-xs font-bold text-primary-200">
-              En uso
-            </span>
-          )}
         </div>
 
-        <div className="flex flex-wrap items-end gap-6">
-          {colorField('Acento', accent, (value) => {
-            setIsEditingCustom(true);
-            setAccent(value);
-          })}
-          {colorField('Fondo', background, (value) => {
-            setIsEditingCustom(true);
-            setBackground(value);
-          })}
-          {validColors && (
-            <div className="w-56">
-              <ThemeSwatch colors={customThemeColors(accent, background)} />
-            </div>
-          )}
-        </div>
-
-        {!validColors ? (
-          <p className="text-xs text-danger-300" role="alert">
-            Usá colores en formato #RRGGBB.
+        {(error || notice) && (
+          <p
+            className={cx('mt-6 text-sm', error ? 'text-danger-300' : 'text-success-300')}
+            role={error ? 'alert' : 'status'}
+          >
+            {error ?? notice}
           </p>
-        ) : !readableBackground ? (
-          <p className="text-xs text-danger-300" role="alert">
-            Ese fondo es muy claro: el texto de Discordia es claro y no se leería. Elegí un fondo
-            más oscuro.
-          </p>
-        ) : (
-          !readableAccent && (
-            <p className="text-xs text-warning-300">
-              El acento es muy claro: el texto blanco de los botones puede costar leerse.
-            </p>
-          )
         )}
 
-        <div className="flex flex-wrap gap-2">
-          <Button
-            disabled={!readableBackground || saving !== null}
-            loading={saving === 'custom'}
-            onClick={() => void choose('custom')}
-          >
-            {current === 'custom' && !isEditingCustom ? 'Guardar de nuevo' : 'Usar este tema'}
-          </Button>
-          {isEditingCustom && (
-            <Button
-              disabled={saving !== null}
-              onClick={() => {
-                setIsEditingCustom(false);
-                setAccent(savedAccent ?? DEFAULT_CUSTOM.accent);
-                setBackground(savedBackground ?? DEFAULT_CUSTOM.background);
-              }}
-              variant="secondary"
-            >
-              Descartar cambios
-            </Button>
+        <section aria-labelledby="theme-presets-title" className="mt-8">
+          <h2 className="text-lg font-extrabold" id="theme-presets-title">
+            Temas
+          </h2>
+          <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {THEME_PRESETS.map((preset) => {
+              const selected = current === preset.id && !isEditingCustom;
+              return (
+                <li key={preset.id}>
+                  <button
+                    aria-pressed={selected}
+                    className={cx(
+                      'grid w-full gap-3 rounded-2xl border p-3 text-left transition-colors',
+                      selected
+                        ? 'border-primary-400 bg-primary-500/10'
+                        : 'border-white/10 bg-white/[0.02] hover:bg-white/5',
+                    )}
+                    disabled={saving !== null}
+                    onClick={() => void choose(preset.id)}
+                    type="button"
+                  >
+                    <ThemeSwatch colors={preset.colors} />
+                    <span className="flex items-start justify-between gap-2">
+                      <span>
+                        <span className="block text-sm font-bold">{preset.name}</span>
+                        <span className="block text-xs text-fg-subtle">{preset.description}</span>
+                      </span>
+                      {selected && <Icon className="shrink-0 text-primary-300" name="check" />}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section
+          aria-labelledby="theme-custom-title"
+          className={cx(
+            'mt-8 grid gap-4 rounded-2xl border p-5',
+            current === 'custom' || isEditingCustom
+              ? 'border-primary-400 bg-primary-500/5'
+              : 'border-white/10 bg-white/[0.02]',
           )}
-        </div>
-      </section>
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold" id="theme-custom-title">
+                Personalizado
+              </h2>
+              <p className="mt-1 text-sm text-fg-subtle">
+                Elegí un color de acento y uno de fondo; el resto de la paleta se arma sola.
+              </p>
+            </div>
+            {current === 'custom' && !isEditingCustom && (
+              <span className="rounded-full bg-primary-500/15 px-3 py-1 text-xs font-bold text-primary-200">
+                En uso
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-end gap-6">
+            {colorField('Acento', accent, (value) => {
+              setIsEditingCustom(true);
+              setAccent(value);
+            })}
+            {colorField('Fondo', background, (value) => {
+              setIsEditingCustom(true);
+              setBackground(value);
+            })}
+            {validColors && (
+              <div className="w-56">
+                <ThemeSwatch colors={customThemeColors(accent, background)} />
+              </div>
+            )}
+          </div>
+
+          {!validColors ? (
+            <p className="text-xs text-danger-300" role="alert">
+              Usá colores en formato #RRGGBB.
+            </p>
+          ) : !readableBackground ? (
+            <p className="text-xs text-danger-300" role="alert">
+              Ese fondo es muy claro: el texto de Discordia es claro y no se leería. Elegí un fondo
+              más oscuro.
+            </p>
+          ) : (
+            !readableAccent && (
+              <p className="text-xs text-warning-300">
+                El acento es muy claro: el texto blanco de los botones puede costar leerse.
+              </p>
+            )
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={!readableBackground || saving !== null}
+              loading={saving === 'custom'}
+              onClick={() => void choose('custom')}
+            >
+              {current === 'custom' && !isEditingCustom ? 'Guardar de nuevo' : 'Usar este tema'}
+            </Button>
+            {isEditingCustom && (
+              <Button
+                disabled={saving !== null}
+                onClick={() => {
+                  setIsEditingCustom(false);
+                  setAccent(savedAccent ?? DEFAULT_CUSTOM.accent);
+                  setBackground(savedBackground ?? DEFAULT_CUSTOM.background);
+                }}
+                variant="secondary"
+              >
+                Descartar cambios
+              </Button>
+            )}
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

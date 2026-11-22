@@ -15,6 +15,8 @@ import type {
   Message,
   MessageEvent,
   MessageReply,
+  PinEvent,
+  PinnedMessage,
   PollEvent,
   ReactionEvent,
 } from '../types/message';
@@ -89,6 +91,17 @@ export interface UseChannelConversationResult {
   votePoll: (messageId: string, answerIds: number[]) => Promise<void>;
   /** Solo el autor: termina la encuesta antes de tiempo. */
   endPoll: (messageId: string) => Promise<void>;
+  /**
+   * Fijados del canal (del más reciente al más viejo); null hasta llamar a
+   * `loadPins`. Los eventos en vivo y los cambios propios los mantienen al día.
+   */
+  pins: PinnedMessage[] | null;
+  /** Carga (o recarga) los fijados del canal. Tira el error para la UI. */
+  loadPins: () => Promise<void>;
+  /** Fija un mensaje (requiere PIN_MESSAGES). Tira el error para la UI. */
+  pin: (messageId: string) => Promise<void>;
+  /** Desfija un mensaje (requiere PIN_MESSAGES). Tira el error para la UI. */
+  unpin: (messageId: string) => Promise<void>;
   loadOlder: () => Promise<void>;
   loadReactions: (messageId: string) => Promise<void>;
   /** Reintenta la carga inicial del canal activo (p. ej. tras un error de red). */
@@ -99,6 +112,7 @@ export interface UseChannelConversationResult {
   applyMessageEvent: (event: MessageEvent) => void;
   applyReactionEvent: (event: ReactionEvent) => void;
   applyPollEvent: (event: PollEvent) => void;
+  applyPinEvent: (event: PinEvent) => void;
 }
 
 export function useChannelConversation(
@@ -517,6 +531,51 @@ export function useChannelConversation(
     dispatch({ type: 'poll/updated', messageId, poll: result.poll });
   }, []);
 
+  const loadPins = useCallback(async () => {
+    const targetChannel = activeChannelRef.current;
+    if (!targetChannel) return;
+    const result = await messagesApi.listPins(targetChannel);
+    if (activeChannelRef.current !== targetChannel) return;
+    dispatch({ type: 'pins/loaded', pins: result.items });
+  }, []);
+
+  const pin = useCallback(async (messageId: string) => {
+    const targetChannel = activeChannelRef.current;
+    if (!targetChannel) return;
+    try {
+      const result = await messagesApi.pin(targetChannel, messageId);
+      if (activeChannelRef.current !== targetChannel) return;
+      dispatch({
+        type: 'pin/added',
+        pin: {
+          messageId: result.messageId,
+          pinnedBy: result.pinnedBy,
+          pinnedAt: result.pinnedAt,
+          message: result.message,
+        },
+        systemMessage: result.systemMessage ?? null,
+      });
+    } catch (error) {
+      const timedOutUntil = memberTimedOutUntil(error);
+      if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
+      throw error;
+    }
+  }, []);
+
+  const unpin = useCallback(async (messageId: string) => {
+    const targetChannel = activeChannelRef.current;
+    if (!targetChannel) return;
+    try {
+      await messagesApi.unpin(targetChannel, messageId);
+      if (activeChannelRef.current !== targetChannel) return;
+      dispatch({ type: 'pin/removed', messageId });
+    } catch (error) {
+      const timedOutUntil = memberTimedOutUntil(error);
+      if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
+      throw error;
+    }
+  }, []);
+
   const loadOlder = useCallback(async () => {
     const { nextCursor, hasMore, isLoadingOlder, status } = stateRef.current;
     const targetChannel = activeChannelRef.current;
@@ -587,6 +646,24 @@ export function useChannelConversation(
     dispatch({ type: 'poll/updated', messageId: event.messageId, poll: event.poll });
   }, []);
 
+  const applyPinEvent = useCallback((event: PinEvent) => {
+    if (event.channelId !== activeChannelRef.current) return;
+    if (event.type === 'message.pinned') {
+      dispatch({
+        type: 'pin/added',
+        pin: {
+          messageId: event.messageId,
+          pinnedBy: event.userId,
+          pinnedAt: event.pinnedAt,
+          message: event.message,
+        },
+        systemMessage: event.systemMessage ?? null,
+      });
+    } else {
+      dispatch({ type: 'pin/removed', messageId: event.messageId });
+    }
+  }, []);
+
   const lastMessageId = useMemo(
     () => (state.messages.length > 0 ? state.messages[state.messages.length - 1].messageId : null),
     [state.messages],
@@ -611,6 +688,10 @@ export function useChannelConversation(
     createPoll,
     votePoll,
     endPoll,
+    pins: state.pins,
+    loadPins,
+    pin,
+    unpin,
     loadOlder,
     loadReactions,
     reload,
@@ -618,5 +699,6 @@ export function useChannelConversation(
     applyMessageEvent,
     applyReactionEvent,
     applyPollEvent,
+    applyPinEvent,
   };
 }

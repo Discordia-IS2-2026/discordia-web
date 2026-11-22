@@ -107,10 +107,70 @@ export interface Message {
   attachments?: MessageAttachment[];
   edited: boolean;
   deleted: boolean;
+  /** Fijado en el canal. Lo trae el historial; ausente equivale a `false`. */
+  pinned?: boolean;
+  /**
+   * Aviso del sistema ("X fijó un mensaje"): no tiene texto propio; `authorId` es
+   * quien hizo la acción. Ausente en los mensajes comunes.
+   */
+  system?: SystemMessageInfo;
   createdAt: string;
   reactionsCount: number;
   clientMsgId?: string;
 }
+
+export interface SystemMessageInfo {
+  type: 'pin';
+  /** El mensaje que se fijó. */
+  pinnedMessageId: string;
+}
+
+/** Tope de mensajes fijados por canal (como en Discord). */
+export const MAX_PINNED_MESSAGES = 50;
+
+/** Mensaje fijado de un canal (`GET /channels/{channelId}/pins`). */
+export interface PinnedMessage {
+  messageId: string;
+  /** Quién lo fijó. */
+  pinnedBy: string;
+  pinnedAt: string;
+  message: Message;
+}
+
+export interface PinnedMessagesResponse {
+  channelId: string;
+  /** Del fijado más reciente al más viejo. */
+  items: PinnedMessage[];
+}
+
+/** Respuesta de fijar: el fijado (el original si ya estaba). */
+export interface PinResponse extends PinnedMessage {
+  channelId: string;
+  /** Aviso "X fijó un mensaje" que quedó en el canal; null si ya estaba fijado o no se pudo crear. */
+  systemMessage?: Message | null;
+}
+
+export type PinEvent =
+  | {
+      eventId: string;
+      type: 'message.pinned';
+      channelId: string;
+      messageId: string;
+      /** Quién lo fijó. */
+      userId: string;
+      pinnedAt: string;
+      message: Message;
+      /** Aviso "X fijó un mensaje" que quedó en el canal (null si no se pudo crear). */
+      systemMessage?: Message | null;
+    }
+  | {
+      eventId: string;
+      type: 'message.unpinned';
+      channelId: string;
+      messageId: string;
+      /** Quién lo desfijó (o borró el mensaje). */
+      userId: string;
+    };
 
 export interface MessagePage {
   items: Message[];

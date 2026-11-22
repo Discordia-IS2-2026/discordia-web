@@ -33,9 +33,9 @@ export function ThreadPanel({
   const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Igual que el backend: el autor del hilo o quien administra el servidor.
-  const canManage =
-    thread.ownerId === user?.id || thread.effectivePermissions.includes('ADMINISTRATOR');
+  // Igual que el backend: renombrar y archivar es solo de quien inició el hilo
+  // (ni el owner del servidor ni un administrador pueden hacerlo por él).
+  const canManage = Boolean(user?.id) && thread.ownerId === user?.id;
   const [isRenaming, setIsRenaming] = useState(false);
   const [draftName, setDraftName] = useState(thread.name);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -182,7 +182,7 @@ export function ThreadPanel({
 
       {thread.archived && (
         <div className="shrink-0 border-b border-warning-400/15 bg-warning-500/5 px-4 py-2 text-xs text-warning-300">
-          Este hilo está archivado. Solo el autor o un administrador pueden desarchivarlo.
+          Este hilo está archivado. Solo quien lo inició puede desarchivarlo.
         </div>
       )}
 

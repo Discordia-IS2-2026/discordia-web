@@ -8,6 +8,7 @@ import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { Spinner } from '../../ui/Spinner';
+import { PinSystemNotice } from '../pins/PinSystemNotice';
 import { MessageThreadCard, ThreadSystemNotice } from '../threads/ThreadSystemNotice';
 import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
@@ -20,6 +21,8 @@ interface MessageListProps {
   conversation: ConversationView;
   currentUserId: string | null;
   focusMessageId?: string;
+  /** Pedido de saltar a un mensaje (p. ej. desde los fijados); `key` permite repetirlo. */
+  jumpRequest?: { messageId: string; key: number } | null;
   roleNames?: Record<string, string>;
   emptyDescription?: string;
   disableRetries?: boolean;
@@ -34,6 +37,12 @@ interface MessageListProps {
   onReply?: (message: Message) => void;
   /** Solo canales: crear un hilo a partir de un mensaje. */
   onCreateThread?: (message: Message) => void;
+  /** Con PIN_MESSAGES: fijar o desfijar un mensaje. */
+  onTogglePin?: (message: Message) => Promise<void>;
+  /** Abrir la lista de fijados desde el aviso "X fijó un mensaje". */
+  onOpenPins?: () => void;
+  /** Cómo nombra el aviso de fijado al lugar: "este canal" o "este chat". */
+  pinScope?: string;
   /** Mensaje que se está respondiendo en el composer (queda resaltado). */
   replyingToId?: string | null;
   /**
@@ -60,6 +69,7 @@ export function MessageList({
   conversation,
   currentUserId,
   focusMessageId,
+  jumpRequest,
   roleNames = {},
   emptyDescription = 'Sé el primero en escribir en este canal.',
   disableRetries = false,
@@ -69,6 +79,9 @@ export function MessageList({
   restrictedNotice = null,
   onReply,
   onCreateThread,
+  onTogglePin,
+  onOpenPins,
+  pinScope = 'este canal',
   replyingToId = null,
   onJumpToMessage,
   systemEvents = NO_EVENTS,
@@ -174,6 +187,12 @@ export function MessageList({
     isAtBottomRef.current = false;
     setFlashId(messageId);
   };
+
+  const jumpToRef = useRef(jumpTo);
+  jumpToRef.current = jumpTo;
+  useEffect(() => {
+    if (jumpRequest) jumpToRef.current(jumpRequest.messageId);
+  }, [jumpRequest]);
 
   const replyPreviewFor = (reply: Message['replyTo']) =>
     reply ? (
@@ -291,6 +310,22 @@ export function MessageList({
                   />
                 );
               const { message } = item;
+              // Aviso del sistema ("X fijó un mensaje"); uno borrado no se muestra.
+              if (message.system) {
+                if (message.deleted) return null;
+                return (
+                  <PinSystemNotice
+                    actor={profiles[message.authorId]}
+                    currentUserId={currentUserId}
+                    key={message.messageId}
+                    message={message}
+                    onJump={jumpTo}
+                    onOpenPins={onOpenPins}
+                    onRemove={remove}
+                    scope={pinScope}
+                  />
+                );
+              }
               const thread = messageThreads?.[message.messageId];
               return (
                 <MessageItem
@@ -306,6 +341,7 @@ export function MessageList({
                   onRemove={remove}
                   onReply={onReply}
                   onCreateThread={onCreateThread}
+                  onTogglePin={onTogglePin}
                   onEndPoll={onEndPoll}
                   onReport={onReport}
                   onVotePoll={onVotePoll}

@@ -4,7 +4,7 @@ import { attachmentSendFailure, createAttachmentUploader } from '../attachments/
 import type { AttachmentFile } from '../attachments/attachments';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/useAuth';
-import type { DirectMessage, DirectEvent } from '../types/direct';
+import type { DirectMessage, DirectEvent, DirectPinnedMessage } from '../types/direct';
 import type { DirectMessagesRealtime } from './useDirectMessagesRealtime';
 import type { Message } from '../types/message';
 import { newUUID } from '../uuid';
@@ -29,16 +29,22 @@ export type ConversationView = Pick<
   | 'loadOlder'
   | 'loadReactions'
   | 'reload'
-> & {
-  /** Solo los canales de servidor pueden tener envíos bloqueados por palabras prohibidas. */
-  discard?: UseChannelConversationResult['discard'];
-};
+> &
+  // Fijados: canales y chats privados los tienen; una vista sin ellos no ofrece fijar.
+  Partial<Pick<UseChannelConversationResult, 'pins' | 'loadPins' | 'pin' | 'unpin'>> & {
+    /** Solo los canales de servidor pueden tener envíos bloqueados por palabras prohibidas. */
+    discard?: UseChannelConversationResult['discard'];
+  };
 
 // The existing presentation reducer uses channelId as its stream identifier.
 // This mapping is local only; all network calls below use private endpoints.
 const displayMessage = ({ conversationId, ...message }: DirectMessage): Message => ({
   ...message,
   channelId: conversationId,
+});
+const displayPin = ({ message, ...pin }: DirectPinnedMessage) => ({
+  ...pin,
+  message: displayMessage(message),
 });
 const isBlockedSend = (error: unknown) => {
   if (error instanceof ApiError && error.status === 403) {
@@ -76,7 +82,20 @@ export function useDirectConversation(
   const inFlightLoads = useRef(new Set<DirectEvent[]>());
   const uploaderRef = useRef(createAttachmentUploader());
   const applyEvent = useCallback((event: DirectEvent) => {
-    if ('message' in event) {
+    if (event.type === 'dm.pinned') {
+      dispatch({
+        type: 'pin/added',
+        pin: displayPin({
+          messageId: event.messageId,
+          pinnedBy: event.userId,
+          pinnedAt: event.pinnedAt,
+          message: event.message,
+        }),
+        systemMessage: event.systemMessage ? displayMessage(event.systemMessage) : null,
+      });
+    } else if (event.type === 'dm.unpinned') {
+      dispatch({ type: 'pin/removed', messageId: event.messageId });
+    } else if ('message' in event) {
       dispatch({ type: 'send/success', message: displayMessage(event.message) });
     } else {
       dispatch({
@@ -98,7 +117,8 @@ export function useDirectConversation(
         return;
       for (const queue of inFlightLoads.current) queue.push(event);
       applyEvent(event);
-      if (!conversationId && 'message' in event) onCreated(event.conversation.conversationId);
+      if (!conversationId && 'message' in event && event.type !== 'dm.pinned')
+        onCreated(event.conversation.conversationId);
     });
   }, [subscribe, conversationId, recipientId, onCreated, applyEvent]);
 
@@ -314,6 +334,38 @@ export function useDirectConversation(
     [conversationId, user, loadReactions],
   );
 
+  // Fijados (como en Discord): cualquiera de los dos participantes los maneja.
+  const loadPins = useCallback(async () => {
+    if (!conversationId) {
+      dispatch({ type: 'pins/loaded', pins: [] });
+      return;
+    }
+    const result = await directMessagesApi.listPins(conversationId);
+    if (activeRef.current === scope)
+      dispatch({ type: 'pins/loaded', pins: result.items.map(displayPin) });
+  }, [conversationId, scope]);
+  const pin = useCallback(
+    async (messageId: string) => {
+      if (!conversationId) return;
+      const result = await directMessagesApi.pin(conversationId, messageId);
+      if (activeRef.current !== scope) return;
+      dispatch({
+        type: 'pin/added',
+        pin: displayPin(result),
+        systemMessage: result.systemMessage ? displayMessage(result.systemMessage) : null,
+      });
+    },
+    [conversationId, scope],
+  );
+  const unpin = useCallback(
+    async (messageId: string) => {
+      if (!conversationId) return;
+      await directMessagesApi.unpin(conversationId, messageId);
+      if (activeRef.current === scope) dispatch({ type: 'pin/removed', messageId });
+    },
+    [conversationId, scope],
+  );
+
   // A rejected attachment cannot be retried as is: the UI offers to discard it.
   const discard = useCallback((clientMsgId: string) => {
     const pending = stateRef.current.pending.find((item) => item.clientMsgId === clientMsgId);
@@ -341,5 +393,9 @@ export function useDirectConversation(
     loadReactions,
     toggleReaction,
     reload,
+    pins: state.pins,
+    loadPins,
+    pin,
+    unpin,
   };
 }

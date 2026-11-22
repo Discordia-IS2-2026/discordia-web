@@ -86,6 +86,7 @@ export {
   pollVotesLabel,
   pollWinners,
 } from './polls/pollState';
+export { pinErrorMessage } from './pins/pinErrors';
 
 // Tipos compartidos.
 export * from './types/api';

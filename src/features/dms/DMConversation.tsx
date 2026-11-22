@@ -24,6 +24,7 @@ import { IconButton } from '../../ui/IconButton';
 import { DirectMessageInput } from '../chat/composer/DirectMessageInput';
 import { DMCallPanel } from '../voice/DMCallPanel';
 import { MessageList } from '../chat/MessageList';
+import { PinnedMessagesModal } from '../pins/PinnedMessagesModal';
 
 const NO_CONVERSATION_HINT = 'Enviá un mensaje para poder llamar.';
 
@@ -104,6 +105,17 @@ export function DMConversation({
   }, [conversationId, lastMessageId, isVisible, markDirectRead]);
 
   const sendingUnavailable = block.canSend === false || block.blocked === true;
+  // Fijados (como en Discord): cualquiera de los dos fija y desfija. Fijar deja un
+  // aviso en el chat, así que con un bloqueo no se ofrece; desfijar, sí.
+  const [isPinsOpen, setIsPinsOpen] = useState(false);
+  const [jumpRequest, setJumpRequest] = useState<{ messageId: string; key: number } | null>(null);
+  useEffect(() => setIsPinsOpen(false), [conversationId]);
+  const participantIds = useMemo(
+    () => (user?.id ? [recipientId, user.id] : [recipientId]),
+    [recipientId, user?.id],
+  );
+  const participantProfiles = useUserProfiles(participantIds);
+  const canPin = Boolean(conversationId) && !sendingUnavailable;
   // TODO(estilos): el control de bloqueo todavía usa global.css.
   const blockActions = (
     <DirectBlockActions
@@ -177,6 +189,15 @@ export function DMConversation({
           variant="soft"
         />
         <IconButton
+          aria-disabled={noConversation || undefined}
+          className={noConversation ? 'opacity-50' : undefined}
+          disabled={noConversation}
+          icon="pin"
+          label="Mensajes fijados"
+          onClick={() => setIsPinsOpen(true)}
+          variant="soft"
+        />
+        <IconButton
           icon="video"
           label="Videollamada"
           onClick={() => notAvailable('Las videollamadas')}
@@ -210,6 +231,17 @@ export function DMConversation({
         disableRetries={block.canSend !== true || block.busy}
         emptyDescription="Enviá el primer mensaje para comenzar esta conversación privada."
         key={conversationId ?? recipientId}
+        jumpRequest={jumpRequest}
+        onOpenPins={conversationId ? () => setIsPinsOpen(true) : undefined}
+        onTogglePin={
+          canPin
+            ? (message) =>
+                message.pinned
+                  ? conversation.unpin!(message.messageId)
+                  : conversation.pin!(message.messageId)
+            : undefined
+        }
+        pinScope="este chat"
         variant="bubble"
         welcome={
           <div className="mb-10">
@@ -263,6 +295,20 @@ export function DMConversation({
         typingNames={typingNames}
         restoredDraft={restoredDraft}
       />
+
+      {isPinsOpen && conversation.loadPins && (
+        <PinnedMessagesModal
+          currentUserId={user?.id ?? null}
+          loadPins={conversation.loadPins}
+          onClose={() => setIsPinsOpen(false)}
+          onJump={(messageId) => setJumpRequest({ messageId, key: Date.now() })}
+          onUnpin={conversationId ? conversation.unpin : undefined}
+          pins={conversation.pins ?? null}
+          profiles={participantProfiles}
+          roleNames={{}}
+          scopeLabel="este chat"
+        />
+      )}
     </section>
   );
 }

@@ -14,7 +14,7 @@ const EmojiPicker = lazy(() =>
   })),
 );
 
-const MENU_SIZE = { width: 168, height: 112 };
+const MENU_SIZE = { width: 168, height: 152 };
 const PICKER_SIZE = { width: 340, height: 420 };
 
 const toolButton =
@@ -33,8 +33,15 @@ interface MessageToolbarProps {
   onReport: () => void;
   /** Responder el mensaje (solo canales, con permiso de enviar). Sin esto no hay botón. */
   onReply?: () => void;
-  /** Crear un hilo a partir de este mensaje (solo canales de texto con permiso de enviar). */
+  /**
+   * Crear un hilo a partir de este mensaje, sea de quien sea (solo canales de
+   * texto con permiso de enviar). Sin esto no hay botón.
+   */
   onCreateThread?: () => void;
+  /** Fijar o desfijar el mensaje (requiere PIN_MESSAGES). Sin esto no hay opción. */
+  onTogglePin?: () => void;
+  /** El mensaje está fijado: la opción dice "Desfijar mensaje". */
+  pinned?: boolean;
 }
 
 /**
@@ -52,6 +59,8 @@ export function MessageToolbar({
   onReport,
   onReply,
   onCreateThread,
+  onTogglePin,
+  pinned = false,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
   const customEmojis = useCustomEmojiPicker();
@@ -155,7 +164,21 @@ export function MessageToolbar({
           <Icon name="reply" size={18} />
         </button>
       )}
-      {(canEdit || canDelete || canReport || onCreateThread) && (
+      {onCreateThread && (
+        <button
+          aria-label="Crear hilo"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onCreateThread();
+          }}
+          title="Crear hilo"
+          type="button"
+        >
+          <Icon name="thread" size={18} />
+        </button>
+      )}
+      {(canEdit || canDelete || canReport || onCreateThread || onTogglePin) && (
         <button
           aria-expanded={open === 'menu'}
           aria-haspopup="menu"
@@ -180,6 +203,7 @@ export function MessageToolbar({
           >
             {canEdit && menuItem('Editar', onEdit)}
             {onCreateThread && menuItem('Crear hilo', onCreateThread)}
+            {onTogglePin && menuItem(pinned ? 'Desfijar mensaje' : 'Fijar mensaje', onTogglePin)}
             {canDelete && menuItem('Eliminar', onDelete, true)}
             {canReport && menuItem('Reportar mensaje', onReport, true)}
           </div>,

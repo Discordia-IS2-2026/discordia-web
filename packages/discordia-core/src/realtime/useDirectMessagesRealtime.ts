@@ -32,6 +32,8 @@ const EVENTS = [
   'dm.deleted',
   'dm.reaction.added',
   'dm.reaction.removed',
+  'dm.pinned',
+  'dm.unpinned',
 ] as const;
 
 /** One authenticated inbox socket, shared by all private conversations on screen. */

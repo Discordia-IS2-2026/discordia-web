@@ -205,6 +205,7 @@ export {
   createAttachmentUploader,
   formatFileSize,
   isImageAttachment,
+  isVideoAttachment,
   normalizeAttachmentType,
   tooManyAttachmentsMessage,
   uploadAttachment,

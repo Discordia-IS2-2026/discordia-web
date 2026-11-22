@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { DragEvent, FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-import { ATTACHMENT_ACCEPT, formatFileSize } from '@discordia/core';
+import { ATTACHMENT_ACCEPT, formatFileSize, isVideoAttachment } from '@discordia/core';
 import type { AttachmentFile } from '@discordia/core';
 
 import { cx } from '../../../ui/cx';
@@ -74,7 +74,7 @@ function AttachmentTray({
             />
           ) : (
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-surface-header text-fg-subtle">
-              <Icon name="file" />
+              <Icon name={isVideoAttachment(item.contentType) ? 'video' : 'file'} />
             </span>
           )}
           <span className="min-w-0 flex-1">

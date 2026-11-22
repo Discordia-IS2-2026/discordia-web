@@ -171,6 +171,12 @@ export function MessageItem({
           )}
           <MessageAttachments
             attachments={(message.attachments ?? []).map((item) => ({ ...item, key: item.url }))}
+            sender={{
+              id: message.authorId,
+              name: author?.name ?? name,
+              avatarUrl: author?.avatar_url,
+              sentAt: message.createdAt,
+            }}
           />
         </>
       )}

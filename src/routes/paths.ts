@@ -1,5 +1,7 @@
 /** Seguridad de la cuenta (2FA, códigos de recuperación). */
 export const ACCOUNT_SECURITY_PATH = '/settings/security';
+/** Tema de la interfaz (temas predefinidos y personalizado). */
+export const APPEARANCE_PATH = '/settings/appearance';
 
 export const LOGIN_PATH = '/login';
 export const REGISTER_PATH = '/register';

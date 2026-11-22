@@ -15,6 +15,35 @@ export interface UserProfile extends RegisteredUser {
    * Discordia). Opcional: un backend sin el campo se trata como `true`.
    */
   has_password?: boolean;
+  /** Solo en el perfil propio: tema del cliente guardado en la cuenta. */
+  appearance?: Appearance;
+}
+
+/** Temas predefinidos del cliente, más `custom` (acento y fondo elegidos). */
+export type ThemeId =
+  | 'default'
+  | 'crimson'
+  | 'pastel-pink'
+  | 'synthwave'
+  | 'fire'
+  | 'neon'
+  | 'frutiger-aero'
+  | 'spooky'
+  | 'christmas'
+  | 'custom';
+
+export interface Appearance {
+  theme: ThemeId;
+  /** Colores del tema personalizado (`#rrggbb`); se conservan al elegir otro tema. */
+  custom_accent: string | null;
+  custom_background: string | null;
+}
+
+export interface UpdateAppearanceInput {
+  theme: ThemeId;
+  /** Obligatorios con `theme: 'custom'`. */
+  custom_accent?: string;
+  custom_background?: string;
 }
 
 export interface UpdateProfileInput {

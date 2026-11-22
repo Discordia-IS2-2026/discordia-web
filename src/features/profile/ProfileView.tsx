@@ -5,7 +5,7 @@ import type { PresenceChoice, RegisteredUser, UserProfile } from '@discordia/cor
 
 import { LogoutButton } from '../../components/LogoutButton';
 import { PushNotificationsToggle } from '../../components/PushNotificationsToggle';
-import { ACCOUNT_SECURITY_PATH } from '../../routes/paths';
+import { ACCOUNT_SECURITY_PATH, APPEARANCE_PATH } from '../../routes/paths';
 import { Avatar } from '../../ui/Avatar';
 import type { Presence } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -221,6 +221,14 @@ export function ProfileView({
           >
             <Icon name="shield" size={16} />
             Seguridad
+          </Link>
+          <Link
+            className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
+            onClick={onClose}
+            to={APPEARANCE_PATH}
+          >
+            <Icon name="sparkles" size={16} />
+            Apariencia
           </Link>
           <LogoutButton className="ml-auto rounded-xl p-2.5 text-fg-muted hover:bg-white/5 hover:text-danger-400" />
         </div>

@@ -8,9 +8,12 @@ import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { Spinner } from '../../ui/Spinner';
+import { MessageThreadCard, ThreadSystemNotice } from '../threads/ThreadSystemNotice';
 import { MessageContent } from './MessageContent';
 import { MessageItem } from './MessageItem';
 import { ReplyPreview } from './ReplyPreview';
+import { buildTimeline } from './systemEvents';
+import type { ChannelSystemEvent, MessageThreadLink } from './systemEvents';
 
 interface MessageListProps {
   conversation: ConversationView;
@@ -28,6 +31,8 @@ interface MessageListProps {
   restrictedNotice?: string | null;
   /** Solo canales: "Responder" en cada mensaje. */
   onReply?: (message: Message) => void;
+  /** Solo canales: crear un hilo a partir de un mensaje. */
+  onCreateThread?: (message: Message) => void;
   /** Mensaje que se está respondiendo en el composer (queda resaltado). */
   replyingToId?: string | null;
   /**
@@ -35,7 +40,13 @@ interface MessageListProps {
    * él). Si está cargado, la lista hace scroll sola.
    */
   onJumpToMessage?: (messageId: string) => void;
+  /** Avisos del sistema ("X inició un hilo") intercalados por fecha. */
+  systemEvents?: readonly ChannelSystemEvent[];
+  /** Hilos creados a partir de un mensaje, por id del mensaje original. */
+  messageThreads?: Readonly<Record<string, MessageThreadLink>>;
 }
+
+const NO_EVENTS: readonly ChannelSystemEvent[] = [];
 
 /**
  * Historial con scroll anclado: se queda abajo si estabas abajo, carga los
@@ -53,8 +64,11 @@ export function MessageList({
   welcome,
   restrictedNotice = null,
   onReply,
+  onCreateThread,
   replyingToId = null,
   onJumpToMessage,
+  systemEvents = NO_EVENTS,
+  messageThreads,
 }: MessageListProps) {
   const {
     messages,
@@ -112,7 +126,7 @@ export function MessageList({
     }
     lastRenderedIdRef.current =
       messages.length > 0 ? messages[messages.length - 1].messageId : null;
-  }, [messages, pending.length]);
+  }, [messages, pending.length, systemEvents.length]);
 
   useLayoutEffect(() => {
     if (!isLoadingOlder) anchorRef.current = null;
@@ -180,9 +194,14 @@ export function MessageList({
       for (const userId of reply?.mentions ?? []) ids.push(userId);
     }
     for (const item of pending) ids.push(...extractMentionedUserIds(item.content));
+    for (const event of systemEvents) ids.push(event.actorId);
     if (currentUserId) ids.push(currentUserId);
     return ids;
-  }, [messages, pending, currentUserId]);
+  }, [messages, pending, currentUserId, systemEvents]);
+  const timeline = useMemo(
+    () => buildTimeline(messages, systemEvents, hasMore),
+    [messages, systemEvents, hasMore],
+  );
   const profiles = useUserProfiles(userIds);
 
   // Si se mandó algo mientras carga (queda en cola), se muestra la lista con lo
@@ -212,7 +231,7 @@ export function MessageList({
     );
   }
 
-  const isEmpty = messages.length === 0 && pending.length === 0;
+  const isEmpty = timeline.length === 0 && pending.length === 0;
   const bubble = variant === 'bubble';
 
   return (
@@ -256,29 +275,43 @@ export function MessageList({
           </div>
         ) : (
           <div className="space-y-1">
-            {messages.map((message) => (
-              <MessageItem
-                author={profiles[message.authorId]}
-                currentUserId={currentUserId}
-                focused={message.messageId === focusMessageId || message.messageId === flashId}
-                isNew={!initialIds.current?.has(message.messageId)}
-                key={message.messageId}
-                mentionedUsers={profiles}
-                message={message}
-                onEdit={edit}
-                onLoadReactions={loadReactions}
-                onRemove={remove}
-                onReply={onReply}
-                onReport={onReport}
-                onToggleReaction={toggleReaction}
-                reactionDetail={reactionDetails[message.messageId] ?? {}}
-                replying={message.messageId === replyingToId}
-                replyPreview={bubble ? undefined : replyPreviewFor(message.replyTo)}
-                restrictedNotice={restrictedNotice}
-                roleNames={roleNames}
-                variant={variant}
-              />
-            ))}
+            {timeline.map((item) => {
+              if (item.type === 'system')
+                return (
+                  <ThreadSystemNotice
+                    actor={profiles[item.event.actorId]}
+                    event={item.event}
+                    key={item.event.id}
+                  />
+                );
+              const { message } = item;
+              const thread = messageThreads?.[message.messageId];
+              return (
+                <MessageItem
+                  author={profiles[message.authorId]}
+                  currentUserId={currentUserId}
+                  focused={message.messageId === focusMessageId || message.messageId === flashId}
+                  isNew={!initialIds.current?.has(message.messageId)}
+                  key={message.messageId}
+                  mentionedUsers={profiles}
+                  message={message}
+                  onEdit={edit}
+                  onLoadReactions={loadReactions}
+                  onRemove={remove}
+                  onReply={onReply}
+                  onCreateThread={onCreateThread}
+                  onReport={onReport}
+                  onToggleReaction={toggleReaction}
+                  reactionDetail={reactionDetails[message.messageId] ?? {}}
+                  replying={message.messageId === replyingToId}
+                  replyPreview={bubble ? undefined : replyPreviewFor(message.replyTo)}
+                  restrictedNotice={restrictedNotice}
+                  roleNames={roleNames}
+                  threadCard={thread ? <MessageThreadCard thread={thread} /> : undefined}
+                  variant={variant}
+                />
+              );
+            })}
 
             {pending.map((item) => {
               const failed = item.status === 'failed';

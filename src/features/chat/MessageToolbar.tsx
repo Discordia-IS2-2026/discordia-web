@@ -33,6 +33,8 @@ interface MessageToolbarProps {
   onReport: () => void;
   /** Responder el mensaje (solo canales, con permiso de enviar). Sin esto no hay botón. */
   onReply?: () => void;
+  /** Crear un hilo a partir de este mensaje (solo canales de texto con permiso de enviar). */
+  onCreateThread?: () => void;
 }
 
 /**
@@ -49,6 +51,7 @@ export function MessageToolbar({
   onDelete,
   onReport,
   onReply,
+  onCreateThread,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
   const customEmojis = useCustomEmojiPicker();
@@ -152,7 +155,7 @@ export function MessageToolbar({
           <Icon name="reply" size={18} />
         </button>
       )}
-      {(canEdit || canDelete || canReport) && (
+      {(canEdit || canDelete || canReport || onCreateThread) && (
         <button
           aria-expanded={open === 'menu'}
           aria-haspopup="menu"
@@ -176,6 +179,7 @@ export function MessageToolbar({
             style={menuPosition}
           >
             {canEdit && menuItem('Editar', onEdit)}
+            {onCreateThread && menuItem('Crear hilo', onCreateThread)}
             {canDelete && menuItem('Eliminar', onDelete, true)}
             {canReport && menuItem('Reportar mensaje', onReport, true)}
           </div>,

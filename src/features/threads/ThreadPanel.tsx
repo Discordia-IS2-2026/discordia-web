@@ -1,0 +1,201 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+
+import { getUserErrorMessage, serversApi, useAuth } from '@discordia/core';
+import type { Channel, ThreadChannel } from '@discordia/core';
+
+import { ChannelView } from '../chat/ChannelView';
+import type { ChannelSystemEvent } from '../chat/systemEvents';
+import { Icon } from '../../ui/Icon';
+import { IconButton } from '../../ui/IconButton';
+
+interface ThreadPanelProps {
+  serverId: string;
+  serverName?: string;
+  parentChannel: Channel;
+  thread: ThreadChannel;
+  onClose: () => void;
+  onUpdated: (thread: ThreadChannel) => void;
+}
+
+/**
+ * Panel lateral de un hilo. Reutiliza ChannelView: los mensajes del hilo viven
+ * en messaging bajo el UUID del hilo, igual que cualquier otro canal.
+ */
+export function ThreadPanel({
+  serverId,
+  serverName,
+  parentChannel,
+  thread,
+  onClose,
+  onUpdated,
+}: ThreadPanelProps) {
+  const { user } = useAuth();
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Igual que el backend: el autor del hilo o quien administra el servidor.
+  const canManage =
+    thread.ownerId === user?.id || thread.effectivePermissions.includes('ADMINISTRATOR');
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [draftName, setDraftName] = useState(thread.name);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  // Enter y el blur posterior no deben mandar dos PATCH.
+  const renameInFlight = useRef(false);
+  // Escape cancela: el blur que dispara al desmontar el input no debe guardar.
+  const renameCancelled = useRef(false);
+
+  useEffect(() => {
+    if (isRenaming) nameInputRef.current?.select();
+  }, [isRenaming]);
+
+  // Cada renombre queda como aviso dentro del hilo, como en Discord.
+  const renameEvents = useMemo<ChannelSystemEvent[]>(
+    () =>
+      (thread.renames ?? []).map((rename) => ({
+        id: `thread-rename:${rename.id}`,
+        kind: 'thread-renamed',
+        createdAt: rename.createdAt,
+        actorId: rename.actorId,
+        threadName: rename.name,
+      })),
+    [thread.renames],
+  );
+
+  const startRenaming = () => {
+    renameCancelled.current = false;
+    setDraftName(thread.name);
+    setError(null);
+    setIsRenaming(true);
+  };
+
+  const rename = async (event: FormEvent) => {
+    event.preventDefault();
+    if (renameInFlight.current || renameCancelled.current) return;
+    const name = draftName.trim();
+    if (!name || name === thread.name) {
+      setIsRenaming(false);
+      return;
+    }
+    renameInFlight.current = true;
+    setIsSaving(true);
+    setError(null);
+    try {
+      onUpdated(await serversApi.updateThread(serverId, thread.id, { name }));
+      setIsRenaming(false);
+    } catch (caught) {
+      setError(getUserErrorMessage(caught, 'No se pudo renombrar el hilo.'));
+    } finally {
+      renameInFlight.current = false;
+      setIsSaving(false);
+    }
+  };
+
+  const toggleArchived = async () => {
+    setIsSaving(true);
+    setError(null);
+    try {
+      const updated = await serversApi.updateThread(serverId, thread.id, {
+        archived: !thread.archived,
+      });
+      onUpdated(updated);
+      if (updated.archived) onClose();
+    } catch (caught) {
+      setError(getUserErrorMessage(caught, 'No se pudo archivar el hilo.'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <aside className="fixed inset-0 z-40 flex min-h-0 flex-col border-white/10 bg-surface md:static md:z-auto md:w-[380px] md:shrink-0 md:border-l">
+      <header className="flex shrink-0 items-center gap-3 border-b border-white/5 bg-surface-header/95 px-4 py-3 backdrop-blur-xl">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-500/15 text-primary-300">
+          <Icon name="thread" />
+        </span>
+        <div className="min-w-0 flex-1">
+          {isRenaming ? (
+            <form onSubmit={(event) => void rename(event)}>
+              <input
+                aria-label="Nombre del hilo"
+                className="w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[15px] font-bold text-fg outline-none focus:border-primary-400"
+                disabled={isSaving}
+                maxLength={100}
+                onBlur={(event) => void rename(event)}
+                onChange={(event) => setDraftName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    renameCancelled.current = true;
+                    setIsRenaming(false);
+                  }
+                }}
+                ref={nameInputRef}
+                value={draftName}
+              />
+            </form>
+          ) : canManage ? (
+            <button
+              className="block max-w-full truncate text-left text-[15px] font-bold hover:underline"
+              onClick={startRenaming}
+              title="Renombrar hilo"
+              type="button"
+            >
+              {thread.name}
+            </button>
+          ) : (
+            <h2 className="truncate text-[15px] font-bold">{thread.name}</h2>
+          )}
+          <p className="truncate text-[11px] text-fg-subtle">
+            Hilo en #{parentChannel.name}
+            {thread.archived ? ' · Archivado' : ''}
+          </p>
+        </div>
+        {canManage && !isRenaming && (
+          <IconButton
+            disabled={isSaving}
+            icon="pencil"
+            label="Renombrar hilo"
+            onClick={startRenaming}
+            variant="soft"
+          />
+        )}
+        {canManage && (
+          <IconButton
+            disabled={isSaving}
+            icon={thread.archived ? 'thread' : 'archive'}
+            label={thread.archived ? 'Desarchivar hilo' : 'Archivar hilo'}
+            onClick={() => void toggleArchived()}
+            variant="soft"
+          />
+        )}
+        <IconButton icon="x" label="Cerrar hilo" onClick={onClose} variant="soft" />
+      </header>
+
+      {error && (
+        <div
+          className="shrink-0 border-b border-danger-400/15 bg-danger-500/5 px-4 py-2 text-xs text-danger-300"
+          role="alert"
+        >
+          {error}
+        </div>
+      )}
+
+      {thread.archived && (
+        <div className="shrink-0 border-b border-warning-400/15 bg-warning-500/5 px-4 py-2 text-xs text-warning-300">
+          Este hilo está archivado. Solo el autor o un administrador pueden desarchivarlo.
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ChannelView
+          channel={thread}
+          channelId={thread.id}
+          key={`${serverId}:${thread.id}`}
+          serverId={serverId}
+          serverName={serverName}
+          systemEvents={renameEvents}
+        />
+      </div>
+    </aside>
+  );
+}

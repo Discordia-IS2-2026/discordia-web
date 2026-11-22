@@ -27,9 +27,11 @@ import { useChannelReadRefresh } from '../../hooks/useChannelReadRefresh';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag';
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
 import { Button } from '../../ui/Button';
+import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Spinner';
 import { ChannelWelcome } from './ChannelWelcome';
 import { MessageInput } from './composer/MessageInput';
+import type { ChannelSystemEvent, MessageThreadLink } from './systemEvents';
 import { MessageList } from './MessageList';
 
 export { ACK_DEBOUNCE_MS };
@@ -50,6 +52,15 @@ interface ChannelViewProps {
   permissionsRevision?: number;
   permissionsUnavailable?: boolean;
   reloadPermissions?: (afterDenial?: boolean) => Promise<boolean>;
+  /** Crear un hilo a partir de un mensaje (solo canales de texto). */
+  onCreateThread?: (message: Message) => void;
+  /** Hilos del canal, para el acceso rápido del encabezado. */
+  threadCount?: number;
+  onOpenThreads?: () => void;
+  /** Avisos del sistema de hilos, intercalados con los mensajes. */
+  systemEvents?: readonly ChannelSystemEvent[];
+  /** Hilos creados a partir de un mensaje, por id del mensaje original. */
+  messageThreads?: Readonly<Record<string, MessageThreadLink>>;
 }
 
 export function ChannelView({
@@ -63,6 +74,11 @@ export function ChannelView({
   permissionsRevision,
   permissionsUnavailable = false,
   reloadPermissions,
+  onCreateThread,
+  threadCount = 0,
+  onOpenThreads,
+  systemEvents,
+  messageThreads,
 }: ChannelViewProps) {
   const { user } = useAuth();
   const [denial, setDenial] = useState<{ revision: number | undefined } | null>(null);
@@ -125,9 +141,9 @@ export function ChannelView({
   const isVisible = useDocumentVisible();
   const { lastMessageId } = conversation;
   const readMessageId = initialMessageId
-    ? (conversation.messages.some((message) => message.messageId === initialMessageId)
-        ? initialMessageId
-        : null)
+    ? conversation.messages.some((message) => message.messageId === initialMessageId)
+      ? initialMessageId
+      : null
     : lastMessageId;
 
   // Mientras está abierto, el canal no se muestra como sin leer y su actividad
@@ -246,7 +262,10 @@ export function ChannelView({
       {initialMessageId && serverId && (
         <div className="flex items-center justify-between border-b border-white/5 px-4 py-2 text-xs text-fg-muted">
           <span>Viendo un mensaje encontrado</span>
-          <Link className="font-semibold text-primary-300" to={`/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`}>
+          <Link
+            className="font-semibold text-primary-300"
+            to={`/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`}
+          >
             Volver al presente
           </Link>
         </div>
@@ -264,17 +283,30 @@ export function ChannelView({
         </div>
       )}
 
+      {onOpenThreads && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/5 bg-white/[0.015] px-4 py-1.5">
+          <span className="flex items-center gap-2 text-xs text-fg-subtle">
+            <Icon name="thread" size={14} />
+            Conversaciones del canal
+          </span>
+          <Button onClick={onOpenThreads} size="sm" variant="secondary">
+            Hilos{threadCount > 0 ? ` (${threadCount})` : ''}
+          </Button>
+        </div>
+      )}
+
       <MessageList
         conversation={conversation}
         currentUserId={currentUserId}
         disableRetries={sendingUnavailable}
         focusMessageId={initialMessageId}
         key={channelId}
+        onCreateThread={composerDisabled ? undefined : onCreateThread}
+        messageThreads={messageThreads}
+        systemEvents={systemEvents}
         onJumpToMessage={onOpenMessage}
         onReply={
-          composerDisabled
-            ? undefined
-            : (message) => setReplying({ message, mentionReplied: true })
+          composerDisabled ? undefined : (message) => setReplying({ message, mentionReplied: true })
         }
         onReport={serverId ? setReportingMessage : undefined}
         replyingToId={replyingTo?.messageId ?? null}

@@ -45,10 +45,14 @@ export interface MessageItemProps {
   restrictedNotice?: string | null;
   /** Solo canales: botón "Responder" en la barra del mensaje. */
   onReply?: (message: Message) => void;
+  /** Solo canales: crear un hilo a partir de este mensaje. */
+  onCreateThread?: (message: Message) => void;
   /** Cita del mensaje al que responde (ReplyPreview), arriba del nombre. */
   replyPreview?: ReactNode;
   /** Es el mensaje que se está respondiendo en el composer: queda resaltado. */
   replying?: boolean;
+  /** Tarjeta del hilo que nació de este mensaje, debajo del contenido. */
+  threadCard?: ReactNode;
 }
 
 export function MessageItem({
@@ -68,8 +72,10 @@ export function MessageItem({
   focused = false,
   restrictedNotice = null,
   onReply,
+  onCreateThread,
   replyPreview,
   replying = false,
+  threadCard,
 }: MessageItemProps) {
   const restricted = Boolean(restrictedNotice);
   const [isEditing, setIsEditing] = useState(false);
@@ -174,6 +180,7 @@ export function MessageItem({
           ))}
         </div>
       )}
+      {threadCard}
       {reactionsError && (
         <p className="mt-1 text-xs text-danger-300">
           {reactionsError}{' '}
@@ -199,6 +206,7 @@ export function MessageItem({
       onEdit={() => setIsEditing(true)}
       onReact={toggleReaction}
       onReply={onReply ? () => onReply(message) : undefined}
+      onCreateThread={onCreateThread ? () => onCreateThread(message) : undefined}
       onReport={() => onReport?.(message)}
     />
   );

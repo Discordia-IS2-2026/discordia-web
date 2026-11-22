@@ -295,7 +295,7 @@ describe('server leave flow', () => {
     expect(messagesApi.send).not.toHaveBeenCalled();
   });
 
-  it('does not open history while initial navigation is unknown and redirects an absent URL after a valid snapshot', async () => {
+  it('does not open history while initial navigation is unknown and redirects an absent URL to the default channel after a valid snapshot', async () => {
     prepareConversation();
     let resolve!: (channels: typeof listedChannels) => void;
     vi.spyOn(serversApi, 'listChannels').mockReturnValue(
@@ -307,10 +307,15 @@ describe('server leave flow', () => {
     expect(messagesApi.getHistory).not.toHaveBeenCalled();
     expect(screen.queryByRole('textbox', { name: /Mensaje para/ })).not.toBeInTheDocument();
     await act(async () => resolve([channel]));
+    // Sale del canal ausente al servidor, que abre su canal predeterminado (#general).
     await waitFor(() =>
-      expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`),
+      expect(screen.getByTestId('location').textContent).toBe(
+        `/servers/${server.id}/channels/${channel.id}`,
+      ),
     );
-    expect(messagesApi.getHistory).not.toHaveBeenCalled();
+    expect(
+      vi.mocked(messagesApi.getHistory).mock.calls.some((call) => call.includes('private-channel')),
+    ).toBe(false);
     expect(screen.queryByRole('link', { name: 'private-channel' })).not.toBeInTheDocument();
   });
 

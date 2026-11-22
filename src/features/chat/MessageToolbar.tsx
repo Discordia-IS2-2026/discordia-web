@@ -33,7 +33,10 @@ interface MessageToolbarProps {
   onReport: () => void;
   /** Responder el mensaje (solo canales, con permiso de enviar). Sin esto no hay botón. */
   onReply?: () => void;
-  /** Crear un hilo a partir de este mensaje (solo canales de texto con permiso de enviar). */
+  /**
+   * Crear un hilo a partir de este mensaje, sea de quien sea (solo canales de
+   * texto con permiso de enviar). Sin esto no hay botón.
+   */
   onCreateThread?: () => void;
 }
 
@@ -153,6 +156,20 @@ export function MessageToolbar({
           type="button"
         >
           <Icon name="reply" size={18} />
+        </button>
+      )}
+      {onCreateThread && (
+        <button
+          aria-label="Crear hilo"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onCreateThread();
+          }}
+          title="Crear hilo"
+          type="button"
+        >
+          <Icon name="thread" size={18} />
         </button>
       )}
       {(canEdit || canDelete || canReport || onCreateThread) && (

@@ -109,6 +109,7 @@ const glyphs = {
   poll: <path d="M3 21h18M6 17V11M11 17V5M16 17v-8M21 17v-3" />,
   pencil: <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4" />,
   thread: <path d="M4 4h16v11a2 2 0 0 1-2 2H9l-5 4V4Z" />,
+  pin: <path d="M12 17v5M9 3h6M10 3v6.5L6 14v3h12v-3l-4-4.5V3" />,
   archive: (
     <>
       <rect x="3" y="4" width="18" height="4" rx="1" />

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { memberTimedOutMessage, mentionsUser } from '@discordia/core';
+import { memberTimedOutMessage, mentionsUser, pinErrorMessage } from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
 
 import { rememberReaction } from '../../components/messaging/recentEmojis';
 import { Avatar } from '../../ui/Avatar';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { cx } from '../../ui/cx';
+import { Icon } from '../../ui/Icon';
 import { PollCard } from '../polls/PollCard';
 import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
@@ -49,6 +50,8 @@ export interface MessageItemProps {
   onReply?: (message: Message) => void;
   /** Solo canales: crear un hilo a partir de este mensaje. */
   onCreateThread?: (message: Message) => void;
+  /** Solo canales, con PIN_MESSAGES: fijar o desfijar el mensaje. */
+  onTogglePin?: (message: Message) => Promise<void>;
   /** Cita del mensaje al que responde (ReplyPreview), arriba del nombre. */
   replyPreview?: ReactNode;
   /** Es el mensaje que se está respondiendo en el composer: queda resaltado. */
@@ -79,6 +82,7 @@ export function MessageItem({
   restrictedNotice = null,
   onReply,
   onCreateThread,
+  onTogglePin,
   replyPreview,
   replying = false,
   threadCard,
@@ -239,6 +243,22 @@ export function MessageItem({
       onReact={toggleReaction}
       onReply={onReply ? () => onReply(message) : undefined}
       onCreateThread={onCreateThread ? () => onCreateThread(message) : undefined}
+      onTogglePin={
+        onTogglePin
+          ? () =>
+              void onTogglePin(message).then(
+                () => setActionError(null),
+                (error: unknown) =>
+                  setActionError(
+                    pinErrorMessage(
+                      error,
+                      message.pinned ? 'No se pudo desfijar.' : 'No se pudo fijar el mensaje.',
+                    ),
+                  ),
+              )
+          : undefined
+      }
+      pinned={Boolean(message.pinned)}
       onReport={() => onReport?.(message)}
     />
   );
@@ -298,6 +318,15 @@ export function MessageItem({
               <span className="text-xs text-fg-faint">{formatTime(message.createdAt)}</span>
               {message.edited && !message.deleted && (
                 <span className="text-[10px] text-fg-faint">(editado)</span>
+              )}
+              {message.pinned && !message.deleted && (
+                <span
+                  className="flex items-center gap-0.5 self-center text-[10px] text-fg-faint"
+                  title="Mensaje fijado"
+                >
+                  <Icon name="pin" size={11} />
+                  Fijado
+                </span>
               )}
             </div>
             {body}

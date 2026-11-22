@@ -30,6 +30,7 @@ import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisi
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Spinner';
+import { PinnedMessagesModal } from '../pins/PinnedMessagesModal';
 import { CreatePollModal } from '../polls/CreatePollModal';
 import { ChannelWelcome } from './ChannelWelcome';
 import { MessageInput } from './composer/MessageInput';
@@ -140,8 +141,13 @@ export function ChannelView({
   const currentUserId = user?.id ?? null;
   const [reportingMessage, setReportingMessage] = useState<Message | null>(null);
   const [isCreatingPoll, setIsCreatingPoll] = useState(false);
+  const [isPinsOpen, setIsPinsOpen] = useState(false);
+  const [jumpRequest, setJumpRequest] = useState<{ messageId: string; key: number } | null>(null);
   // Cambiar de canal cierra el formulario: la encuesta es del canal donde se abrió.
-  useEffect(() => setIsCreatingPoll(false), [channelId]);
+  useEffect(() => {
+    setIsCreatingPoll(false);
+    setIsPinsOpen(false);
+  }, [channelId]);
   const { markChannelRead, setActiveChannel } = useUnread();
   const isVisible = useDocumentVisible();
   const { lastMessageId } = conversation;
@@ -178,6 +184,16 @@ export function ChannelView({
     Boolean(readRefresh.error);
   const sendingUnavailable = sendingBlocked || conversation.isLoading;
   const composerDisabled = sendingBlocked || (!isReadOnly && timeoutNotice !== null);
+  // Fijados (como en Discord): los ve cualquiera que lee el canal; fijar y desfijar
+  // requiere PIN_MESSAGES (servers lo calcula por canal; un aislado no lo tiene).
+  const supportsPins = channel?.type === 'TEXT' || channel?.type === 'THREAD';
+  const canPin =
+    supportsPins &&
+    channel?.id === channelId &&
+    channel.effectivePermissions?.includes('PIN_MESSAGES') === true &&
+    !permissionsUnavailable &&
+    timeoutNotice === null;
+  const pinnedCount = conversation.pins?.length ?? null;
 
   // Miembros del servidor para el autocompletado de menciones (`@`). La caché del
   // hook evita repetir el fetch al cambiar de canal dentro del mismo servidor.
@@ -289,15 +305,29 @@ export function ChannelView({
         </div>
       )}
 
-      {onOpenThreads && (
+      {(onOpenThreads || supportsPins) && (
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/5 bg-white/[0.015] px-4 py-1.5">
           <span className="flex items-center gap-2 text-xs text-fg-subtle">
-            <Icon name="thread" size={14} />
-            Conversaciones del canal
+            {onOpenThreads && (
+              <>
+                <Icon name="thread" size={14} />
+                Conversaciones del canal
+              </>
+            )}
           </span>
-          <Button onClick={onOpenThreads} size="sm" variant="secondary">
-            Hilos{threadCount > 0 ? ` (${threadCount})` : ''}
-          </Button>
+          <span className="flex items-center gap-2">
+            {supportsPins && (
+              <Button onClick={() => setIsPinsOpen(true)} size="sm" variant="secondary">
+                <Icon name="pin" size={14} />
+                Fijados{pinnedCount ? ` (${pinnedCount})` : ''}
+              </Button>
+            )}
+            {onOpenThreads && (
+              <Button onClick={onOpenThreads} size="sm" variant="secondary">
+                Hilos{threadCount > 0 ? ` (${threadCount})` : ''}
+              </Button>
+            )}
+          </span>
         </div>
       )}
 
@@ -308,6 +338,15 @@ export function ChannelView({
         focusMessageId={initialMessageId}
         key={channelId}
         onCreateThread={composerDisabled ? undefined : onCreateThread}
+        onTogglePin={
+          canPin
+            ? (message) =>
+                message.pinned
+                  ? conversation.unpin(message.messageId)
+                  : conversation.pin(message.messageId)
+            : undefined
+        }
+        jumpRequest={jumpRequest}
         messageThreads={messageThreads}
         systemEvents={systemEvents}
         onJumpToMessage={onOpenMessage}
@@ -327,6 +366,20 @@ export function ChannelView({
         <CreatePollModal
           onClose={() => setIsCreatingPoll(false)}
           onCreate={conversation.createPoll}
+        />
+      )}
+
+      {isPinsOpen && (
+        <PinnedMessagesModal
+          channelName={channel?.name}
+          currentUserId={currentUserId}
+          loadPins={conversation.loadPins}
+          onClose={() => setIsPinsOpen(false)}
+          onJump={(messageId) => setJumpRequest({ messageId, key: Date.now() })}
+          onUnpin={canPin ? conversation.unpin : undefined}
+          pins={conversation.pins}
+          profiles={profiles}
+          roleNames={roleNames}
         />
       )}
 

@@ -5,6 +5,8 @@ import type {
   Message,
   MessagePage,
   MessageReactions,
+  PinnedMessagesResponse,
+  PinResponse,
   PollResponse,
   SendMessageInput,
   MessageSearchFilters,
@@ -104,6 +106,26 @@ export const messagesApi = {
     apiClient.post<PollResponse>(`${messagePath(channelId, messageId)}/poll/end`, undefined, {
       headers: getAuthHeaders(),
     }),
+
+  listPins: (channelId: string, signal?: AbortSignal) =>
+    apiClient.get<PinnedMessagesResponse>(`/channels/${encodeURIComponent(channelId)}/pins`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+
+  /** Requiere PIN_MESSAGES. Si ya estaba fijado devuelve el fijado original. */
+  pin: (channelId: string, messageId: string) =>
+    apiClient.put<PinResponse>(
+      `/channels/${encodeURIComponent(channelId)}/pins/${encodeURIComponent(messageId)}`,
+      undefined,
+      { headers: getAuthHeaders() },
+    ),
+
+  unpin: (channelId: string, messageId: string) =>
+    apiClient.delete<void>(
+      `/channels/${encodeURIComponent(channelId)}/pins/${encodeURIComponent(messageId)}`,
+      { headers: getAuthHeaders() },
+    ),
 
   getReactions: (messageId: string, signal?: AbortSignal) =>
     apiClient.get<MessageReactions>(`/messages/${encodeURIComponent(messageId)}/reactions`, {

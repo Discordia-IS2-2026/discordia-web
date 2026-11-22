@@ -190,3 +190,76 @@ describe('conversationReducer con encuestas', () => {
     expect(state.messages[0]).not.toHaveProperty('poll');
   });
 });
+
+describe('conversationReducer con mensajes fijados', () => {
+  const PINNER = 'beto';
+  const pinAdded = (
+    pinnedAt = '2026-10-08T13:00:00.000Z',
+    messageId = MESSAGE_ID,
+  ): ConversationAction => ({
+    type: 'pin/added',
+    pin: {
+      messageId,
+      pinnedBy: PINNER,
+      pinnedAt,
+      message: { ...editResponse, messageId, content: 'Hola mundo', edited: false },
+    },
+  });
+  const pinRemoved: ConversationAction = { type: 'pin/removed', messageId: MESSAGE_ID };
+
+  it('fijar marca el mensaje cargado y desfijar lo desmarca', () => {
+    const pinned = apply([...asEvents(created()), pinAdded()]);
+    expect(pinned.messages[0]?.pinned).toBe(true);
+    // Sin cargar la lista, no se inventa una.
+    expect(pinned.pins).toBeNull();
+
+    expect(apply([pinRemoved], pinned).messages[0]?.pinned).toBe(false);
+  });
+
+  it('editar un mensaje fijado conserva pinned y actualiza la lista', () => {
+    const state = apply([
+      ...asEvents(created()),
+      { type: 'pins/loaded', pins: [] },
+      pinAdded(),
+      { type: 'message/upsert', message: editResponse },
+    ]);
+
+    expect(state.messages[0]?.pinned).toBe(true);
+    expect(state.pins?.map((pin) => pin.message.content)).toEqual(['Hola a todos']);
+
+    const viaEvent = apply([...asEvents(updated({ content: 'otra vez' }))], state);
+    expect(viaEvent.messages[0]?.pinned).toBe(true);
+    expect(viaEvent.pins?.[0]?.message.content).toBe('otra vez');
+  });
+
+  it('borrar un mensaje fijado lo saca de la lista', () => {
+    const state = apply([
+      ...asEvents(created()),
+      { type: 'pins/loaded', pins: [] },
+      pinAdded(),
+      ...asEvents(deleted()),
+    ]);
+
+    expect(state.messages[0]?.pinned).toBeUndefined();
+    expect(state.pins).toEqual([]);
+  });
+
+  it('la lista queda del fijado más reciente al más viejo y sin repetidos', () => {
+    const state = apply([
+      { type: 'pins/loaded', pins: [] },
+      pinAdded('2026-10-08T13:00:00.000Z', 'viejo'),
+      pinAdded('2026-10-08T15:00:00.000Z', 'nuevo'),
+      pinAdded('2026-10-08T14:00:00.000Z', 'medio'),
+      pinAdded('2026-10-08T14:00:00.000Z', 'medio'),
+    ]);
+
+    expect(state.pins?.map((pin) => pin.messageId)).toEqual(['nuevo', 'medio', 'viejo']);
+  });
+
+  it('una acción ajena a los fijados no regenera la lista', () => {
+    const state = apply([...asEvents(created()), { type: 'pins/loaded', pins: [] }, pinAdded()]);
+    const next = apply([{ type: 'older/start' }], state);
+
+    expect(next.pins).toBe(state.pins);
+  });
+});

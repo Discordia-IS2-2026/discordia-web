@@ -80,7 +80,7 @@ describe('attachmentProblem (validación al elegir el archivo)', () => {
     expect(
       attachmentProblem({ name: 'datos.zip', contentType: 'application/zip', sizeBytes: 1 }),
     ).toBe(
-      'No se puede adjuntar "datos.zip": solo se permiten imágenes JPG, PNG o WebP y archivos PDF.',
+      'No se puede adjuntar "datos.zip": solo se permiten imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF.',
     );
   });
 
@@ -108,7 +108,8 @@ describe('errores del servidor', () => {
       error: { code: 'unsupported_attachment_type', message: '...' },
     });
     expect(attachmentErrorFromApi(error)).toEqual({
-      message: 'Formato no soportado: solo se permiten imágenes JPG, PNG o WebP y archivos PDF.',
+      message:
+        'Formato no soportado: solo se permiten imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF.',
       rejected: true,
     });
     expect(
@@ -221,7 +222,8 @@ describe('useChannelConversation con adjuntos', () => {
     expect(result.current.pending[0]).toMatchObject({
       status: 'failed',
       blocked: true,
-      error: 'Formato no soportado: solo se permiten imágenes JPG, PNG o WebP y archivos PDF.',
+      error:
+        'Formato no soportado: solo se permiten imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF.',
     });
   });
 

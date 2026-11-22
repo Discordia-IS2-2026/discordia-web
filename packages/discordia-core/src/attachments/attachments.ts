@@ -21,9 +21,17 @@ export interface AttachmentFile {
 
 const MB = 1024 * 1024;
 
-/** Mismas reglas que discordia-media y messaging para el purpose "attachment". */
+/** Mismas reglas que discordia-media y messaging para el purpose "attachment" (videos: 10 MB por ahora). */
 export const ATTACHMENT_RULES = {
-  types: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as readonly string[],
+  types: [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'application/pdf',
+    'video/mp4',
+    'video/webm',
+    'video/quicktime',
+  ] as readonly string[],
   maxBytes: 10 * MB,
   maxCount: 10,
 } as const;
@@ -31,9 +39,11 @@ export const ATTACHMENT_RULES = {
 /** Lo que va en el `accept` de un input de archivos. */
 export const ATTACHMENT_ACCEPT = ATTACHMENT_RULES.types.join(',');
 
-const ALLOWED_LABEL = 'imágenes JPG, PNG o WebP y archivos PDF';
+const ALLOWED_LABEL = 'imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF';
 
 export const isImageAttachment = (contentType: string): boolean => contentType.startsWith('image/');
+
+export const isVideoAttachment = (contentType: string): boolean => contentType.startsWith('video/');
 
 /** "2,4 MB", "830 KB", "120 B". */
 export const formatFileSize = (bytes: number): string => {

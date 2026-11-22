@@ -85,7 +85,7 @@ describe('adjuntos en el composer', () => {
     pick(fakeFile('datos.zip', 100, 'application/zip'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se puede adjuntar "datos.zip": solo se permiten imágenes JPG, PNG o WebP y archivos PDF.',
+      'No se puede adjuntar "datos.zip": solo se permiten imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF.',
     );
     expect(screen.queryByRole('list', { name: 'Archivos adjuntos' })).not.toBeInTheDocument();
   });
@@ -131,6 +131,14 @@ describe('adjuntos en el composer', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
 
     expect(onSend).toHaveBeenCalledWith('', [expect.objectContaining({ name: 'foto.png' })]);
+  });
+
+  it('acepta videos MP4 de hasta 10 MB y rechaza otros formatos de video', async () => {
+    const { pick } = setup();
+    pick(fakeFile('clip.mp4', 9 * MB, 'video/mp4'), fakeFile('peli.avi', 10, 'video/x-msvideo'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('No se puede adjuntar "peli.avi"');
+    expect(screen.getByRole('list', { name: 'Archivos adjuntos' })).toHaveTextContent('clip.mp4');
   });
 
   it('el botón Regalo abre el modal premium', async () => {

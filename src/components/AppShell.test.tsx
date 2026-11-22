@@ -177,7 +177,12 @@ function renderApp(
               />
               <Route
                 path="servers/:serverId/settings/:tab"
-                element={<LocationProbe accessProbe={accessProbe} />}
+                element={
+                  <>
+                    <LocationProbe accessProbe={accessProbe} />
+                    {channelPage && <ServerPage />}
+                  </>
+                }
               />
               <Route path="app" element={<LocationProbe />} />
               <Route path="home" element={<AppPage />} />
@@ -293,6 +298,20 @@ describe('server leave flow', () => {
     fireEvent.keyDown(editor, { key: 'Enter' });
     fireEvent.submit(editor.closest('form')!);
     expect(messagesApi.send).not.toHaveBeenCalled();
+  });
+
+  it('los ajustes del servidor no redirigen al canal predeterminado', async () => {
+    prepareConversation();
+    auth.user.id = server.ownerId;
+    vi.spyOn(serversApi, 'listChannels').mockResolvedValue([channel]);
+    renderApp(`/servers/${server.id}/settings/general`, false, true);
+
+    await screen.findByRole('link', { name: 'general' });
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(screen.getByTestId('location').textContent).toBe(
+      `/servers/${server.id}/settings/general`,
+    );
   });
 
   it('does not open history while initial navigation is unknown and redirects an absent URL to the default channel after a valid snapshot', async () => {

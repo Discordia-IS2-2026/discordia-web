@@ -64,6 +64,22 @@ export interface PollEvent extends PollResponse {
   userId: string;
 }
 
+/** Archivo adjunto a un mensaje (lo guarda discordia-media; tipo y tamaño reales). */
+export interface MessageAttachment {
+  /** URL pública de lectura. */
+  url: string;
+  /** Nombre original, para mostrarlo y descargarlo. */
+  name: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+/** Lo que manda el cliente al enviar: la URL que devolvió media y el nombre del archivo. */
+export interface AttachmentRef {
+  url: string;
+  name: string;
+}
+
 export interface Message {
   messageId: string;
   channelId: string;
@@ -87,6 +103,8 @@ export interface Message {
   replyTo?: MessageReply | null;
   /** Encuesta del mensaje; ausente si no es una encuesta, null si se borró. */
   poll?: Poll | null;
+  /** Archivos adjuntos; [] o ausente si no tiene (o contra un backend viejo). */
+  attachments?: MessageAttachment[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;
@@ -127,6 +145,8 @@ export interface SendMessageInput {
   mentionReplied?: boolean;
   /** Crear una encuesta: el backend usa la pregunta como `content`. */
   poll?: CreatePollInput;
+  /** Adjuntos ya subidos a media. Con al menos uno, `content` puede ser ''. */
+  attachments?: AttachmentRef[];
 }
 
 export type MessageEventType = 'message.created' | 'message.updated' | 'message.deleted';
@@ -158,6 +178,8 @@ export interface MessageEvent {
   replyTo?: MessageReply | null;
   /** Encuesta del mensaje. Solo viaja en `message.created` (null si no es una encuesta). */
   poll?: Poll | null;
+  /** Adjuntos del mensaje. Solo viaja en `message.created`. */
+  attachments?: MessageAttachment[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
 import { messagesApi } from '../api/messages';
+import { attachmentSendFailure, createAttachmentUploader } from '../attachments/attachments';
+import type { AttachmentFile } from '../attachments/attachments';
 import { ApiError } from '../api/client';
 import { memberTimedOutUntil } from '../servers/memberTimeout';
 import { useAuth } from '../auth/useAuth';
@@ -42,6 +44,8 @@ export interface SendOptions {
   replyTo?: MessageReply | null;
   /** Mencionar al autor del original (default true, como Discord). */
   mentionReplied?: boolean;
+  /** Archivos a adjuntar: se suben al enviar (con ellos el texto puede ir vacío). */
+  attachments?: AttachmentFile[];
 }
 
 export interface ChannelConversationOptions {
@@ -114,6 +118,7 @@ export function useChannelConversation(
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const deniedSendRef = useRef<{ channelId: string; revision: number | undefined } | null>(null);
+  const uploaderRef = useRef(createAttachmentUploader());
 
   const reportReadFailure = useCallback((error: unknown) => {
     if (error instanceof ApiError && error.status === 403) {
@@ -179,75 +184,103 @@ export function useChannelConversation(
     }
   }, [reportReadFailure]);
 
-  const submit = useCallback(async (clientMsgId: string, content: string, reply?: PendingReply) => {
-    const targetChannel = activeChannelRef.current;
-    if (
-      !targetChannel ||
-      optionsRef.current.canSend === false ||
-      (optionsRef.current.canSend !== undefined && stateRef.current.status !== 'ready') ||
-      (deniedSendRef.current?.channelId === targetChannel &&
-        (optionsRef.current.permissionsRevision === undefined ||
-          deniedSendRef.current.revision === undefined ||
-          optionsRef.current.permissionsRevision <= deniedSendRef.current.revision))
-    )
-      return;
+  const submit = useCallback(
+    async (
+      clientMsgId: string,
+      content: string,
+      reply?: PendingReply,
+      files: AttachmentFile[] = [],
+    ) => {
+      const targetChannel = activeChannelRef.current;
+      if (
+        !targetChannel ||
+        optionsRef.current.canSend === false ||
+        (optionsRef.current.canSend !== undefined && stateRef.current.status !== 'ready') ||
+        (deniedSendRef.current?.channelId === targetChannel &&
+          (optionsRef.current.permissionsRevision === undefined ||
+            deniedSendRef.current.revision === undefined ||
+            optionsRef.current.permissionsRevision <= deniedSendRef.current.revision))
+      )
+        return;
 
-    dispatch({ type: 'send/start', clientMsgId, content, replyTo: reply });
-    try {
-      const message = await messagesApi.send(
-        targetChannel,
-        reply
-          ? {
-              clientMsgId,
-              content,
-              replyToMessageId: reply.reply.messageId,
-              mentionReplied: reply.mentionReplied,
-            }
-          : { clientMsgId, content },
-      );
-      if (activeChannelRef.current !== targetChannel) return;
-      dispatch({ type: 'send/success', message });
-    } catch (error) {
-      if (activeChannelRef.current !== targetChannel) return;
-      const timedOutUntil = memberTimedOutUntil(error);
-      if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
-      if (error instanceof ApiError && error.status === 403 && optionsRef.current.onSendForbidden) {
-        deniedSendRef.current = {
-          channelId: targetChannel,
-          revision: optionsRef.current.permissionsRevision,
-        };
-        dispatch({ type: 'send/cancel', clientMsgId });
-        optionsRef.current.onSendForbidden(content);
-        return;
-      }
-      const blockedWords = blockedWordsFromError(error);
-      if (blockedWords) {
-        dispatch({
-          type: 'send/error',
+      dispatch({ type: 'send/start', clientMsgId, content, replyTo: reply, attachments: files });
+      try {
+        // Primero se suben los archivos (una sola vez por clientMsgId: un reintento
+        // reusa las URLs); después va el mensaje con las referencias.
+        const attachments =
+          files.length > 0 ? await uploaderRef.current.upload(clientMsgId, files) : [];
+        const message = await messagesApi.send(targetChannel, {
           clientMsgId,
-          error: blockedWordsMessage(blockedWords),
-          blocked: true,
+          content,
+          ...(reply
+            ? { replyToMessageId: reply.reply.messageId, mentionReplied: reply.mentionReplied }
+            : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
         });
-        return;
+        uploaderRef.current.forget(clientMsgId);
+        if (activeChannelRef.current !== targetChannel) return;
+        dispatch({ type: 'send/success', message });
+      } catch (error) {
+        if (activeChannelRef.current !== targetChannel) return;
+        const timedOutUntil = memberTimedOutUntil(error);
+        if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
+        if (
+          error instanceof ApiError &&
+          error.status === 403 &&
+          optionsRef.current.onSendForbidden
+        ) {
+          deniedSendRef.current = {
+            channelId: targetChannel,
+            revision: optionsRef.current.permissionsRevision,
+          };
+          dispatch({ type: 'send/cancel', clientMsgId });
+          optionsRef.current.onSendForbidden(content);
+          return;
+        }
+        const blockedWords = blockedWordsFromError(error);
+        if (blockedWords) {
+          dispatch({
+            type: 'send/error',
+            clientMsgId,
+            error: blockedWordsMessage(blockedWords),
+            blocked: true,
+          });
+          return;
+        }
+        if (reply && isReplyTargetGone(error)) {
+          // Reintentar la misma respuesta volvería a fallar: se ofrece descartarla.
+          dispatch({
+            type: 'send/error',
+            clientMsgId,
+            error: REPLY_TARGET_GONE_MESSAGE,
+            blocked: true,
+          });
+          return;
+        }
+        // CA2/CA3: formato o tamaño no permitido. Reintentar igual volvería a fallar.
+        const attachmentFailure = files.length > 0 ? attachmentSendFailure(error) : null;
+        if (attachmentFailure) {
+          dispatch({
+            type: 'send/error',
+            clientMsgId,
+            error: attachmentFailure.message,
+            ...(attachmentFailure.rejected ? { blocked: true } : {}),
+          });
+          return;
+        }
+        dispatch({ type: 'send/error', clientMsgId, error: toMessage(error) });
       }
-      if (reply && isReplyTargetGone(error)) {
-        // Reintentar la misma respuesta volvería a fallar: se ofrece descartarla.
-        dispatch({
-          type: 'send/error',
-          clientMsgId,
-          error: REPLY_TARGET_GONE_MESSAGE,
-          blocked: true,
-        });
-        return;
-      }
-      dispatch({ type: 'send/error', clientMsgId, error: toMessage(error) });
-    }
-  }, []);
+    },
+    [],
+  );
 
   const send = useCallback(
     async (content: string, options?: SendOptions) => {
       const trimmed = content.trim();
-      if (trimmed.length === 0 || trimmed.length > MAX_CONTENT_LENGTH) return;
+      const files = options?.attachments ?? [];
+      // Con adjuntos el texto puede ir vacío (messaging lo acepta).
+      if ((trimmed.length === 0 && files.length === 0) || trimmed.length > MAX_CONTENT_LENGTH)
+        return;
       const reply = options?.replyTo
         ? { reply: options.replyTo, mentionReplied: options.mentionReplied ?? true }
         : undefined;
@@ -258,10 +291,16 @@ export function useChannelConversation(
         optionsRef.current.canSend === true &&
         stateRef.current.status === 'loading'
       ) {
-        dispatch({ type: 'send/queue', clientMsgId: newUUID(), content: trimmed, replyTo: reply });
+        dispatch({
+          type: 'send/queue',
+          clientMsgId: newUUID(),
+          content: trimmed,
+          replyTo: reply,
+          attachments: files,
+        });
         return;
       }
-      await submit(newUUID(), trimmed, reply);
+      await submit(newUUID(), trimmed, reply, files);
     },
     [submit],
   );
@@ -297,7 +336,12 @@ export function useChannelConversation(
         for (;;) {
           const next = stateRef.current.pending.find((item) => item.status === 'queued');
           if (!next) break;
-          await submit(next.clientMsgId, next.content, next.replyTo ?? undefined);
+          await submit(
+            next.clientMsgId,
+            next.content,
+            next.replyTo ?? undefined,
+            next.attachments ?? [],
+          );
           // submit() no lo arrancó (p. ej. un 403 previo): no dejarlo en cola para siempre.
           const still = stateRef.current.pending.find(
             (item) => item.clientMsgId === next.clientMsgId,
@@ -327,7 +371,12 @@ export function useChannelConversation(
       const pending = stateRef.current.pending.find((item) => item.clientMsgId === clientMsgId);
       // Un mensaje bloqueado por palabras prohibidas no se reenvía tal cual.
       if (!pending || pending.blocked) return;
-      await submit(pending.clientMsgId, pending.content, pending.replyTo ?? undefined);
+      await submit(
+        pending.clientMsgId,
+        pending.content,
+        pending.replyTo ?? undefined,
+        pending.attachments ?? [],
+      );
     },
     [submit],
   );
@@ -335,6 +384,7 @@ export function useChannelConversation(
   const discard = useCallback((clientMsgId: string) => {
     const pending = stateRef.current.pending.find((item) => item.clientMsgId === clientMsgId);
     if (pending?.status !== 'failed') return;
+    uploaderRef.current.forget(clientMsgId);
     dispatch({ type: 'send/cancel', clientMsgId });
   }, []);
 

@@ -208,6 +208,21 @@ export {
   mediaUploadProblem,
 } from './api/media';
 export type { ImagePurpose, RemoteFileInput } from './api/media';
+export {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_RULES,
+  AttachmentRejectedError,
+  attachmentErrorFromApi,
+  attachmentProblem,
+  attachmentSendFailure,
+  createAttachmentUploader,
+  formatFileSize,
+  isImageAttachment,
+  normalizeAttachmentType,
+  tooManyAttachmentsMessage,
+  uploadAttachment,
+} from './attachments/attachments';
+export type { AttachmentFile } from './attachments/attachments';
 export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';

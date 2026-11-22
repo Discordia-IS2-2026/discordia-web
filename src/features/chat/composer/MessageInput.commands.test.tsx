@@ -90,7 +90,7 @@ describe('MessageInput: comandos del bot', () => {
     renderInput(onSend);
     typeText('!skip');
     fireEvent.keyDown(editor(), { key: 'Enter' });
-    expect(onSend).toHaveBeenCalledWith('!skip');
+    expect(onSend).toHaveBeenCalledWith('!skip', []);
   });
 
   it('!play entero se completa (necesita la búsqueda) en vez de enviarse', () => {

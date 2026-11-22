@@ -1,13 +1,14 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import type { FormEvent, ReactNode } from 'react';
+import type { DragEvent, FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
-import { useToast } from '../../../state/ToastContext';
+import { ATTACHMENT_ACCEPT, formatFileSize } from '@discordia/core';
+import type { AttachmentFile } from '@discordia/core';
+
 import { cx } from '../../../ui/cx';
 import { Icon } from '../../../ui/Icon';
 import { IconButton } from '../../../ui/IconButton';
 import { useRecentReactions } from '../../../components/messaging/recentEmojis';
-import { checkAttachments, formatMegabytes } from '../../premium/attachmentLimits';
 import { useCustomEmojiPicker } from '../../premium/customEmojis';
 import { usePremium } from '../../premium/PremiumContext';
 import { useAnchoredPosition } from '../useAnchoredPosition';
@@ -41,6 +42,65 @@ interface ComposerShellProps {
   fullWidth?: boolean;
   /** Canales: el "+" abre un menú con "Subir un archivo" y "Crear encuesta". */
   onCreatePoll?: () => void;
+  /** Archivos elegidos para el próximo envío (se muestran arriba del campo). */
+  attachments?: AttachmentFile[];
+  /** Archivos elegidos, pegados o soltados: el composer los valida (useComposerAttachments). */
+  onAddFiles?: (files: File[]) => void;
+  onRemoveAttachment?: (id: string) => void;
+}
+
+/** Bandeja de adjuntos pendientes de envío: miniatura o ícono, nombre, tamaño y quitar. */
+function AttachmentTray({
+  attachments,
+  onRemove,
+}: {
+  attachments: AttachmentFile[];
+  onRemove?: (id: string) => void;
+}) {
+  return (
+    <ul
+      aria-label="Archivos adjuntos"
+      className="mb-2 flex flex-wrap gap-2"
+      data-composer-attachments=""
+    >
+      {attachments.map((item) => (
+        <li
+          className="relative flex w-44 items-center gap-2 rounded-xl bg-field p-2 shadow-inner"
+          key={item.id}
+        >
+          {item.previewUrl ? (
+            <img
+              alt=""
+              className="h-10 w-10 shrink-0 rounded-lg object-cover"
+              src={item.previewUrl}
+            />
+          ) : (
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-surface-header text-fg-subtle">
+              <Icon name="file" />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-xs text-fg" title={item.name}>
+              {item.name}
+            </span>
+            <span className="block text-[11px] text-fg-faint">
+              {formatFileSize(item.sizeBytes)}
+            </span>
+          </span>
+          {onRemove && (
+            <button
+              aria-label={`Quitar ${item.name}`}
+              className="absolute -top-1.5 -right-1.5 grid h-5 w-5 place-items-center rounded-full bg-danger-500 text-fg shadow focus-visible:outline-2 focus-visible:outline-primary-300"
+              onClick={() => onRemove(item.id)}
+              type="button"
+            >
+              <Icon name="x" size={12} />
+            </button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** Barra de escritura del prototipo, compartida por canales y mensajes directos. */
@@ -58,9 +118,11 @@ export function ComposerShell({
   typing,
   fullWidth = false,
   onCreatePoll,
+  attachments = [],
+  onAddFiles,
+  onRemoveAttachment,
 }: ComposerShellProps) {
-  const toast = useToast();
-  const { isPremium, openPremium } = usePremium();
+  const { openPremium } = usePremium();
   const customEmojis = useCustomEmojiPicker();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recent = useRecentReactions();
@@ -98,32 +160,10 @@ export function ComposerShell({
     return () => document.removeEventListener('mousedown', close);
   }, [isPickerOpen]);
 
-  // Validación de UX antes de subir: discordia-media tiene que rechazar igual
-  // los archivos que superen el límite del plan (10 MB estándar, 50 MB Premium).
-  const onFilesPicked = (files: FileList | null) => {
-    if (!files?.length) return;
-    const check = checkAttachments(files, isPremium);
-    if (!check.ok && check.reason === 'needs-premium') {
-      toast.show(
-        `"${check.file.name}" supera los ${formatMegabytes(check.limitBytes)}. Con Premium podés subir archivos de hasta 50 MB.`,
-        {
-          tone: 'error',
-          key: 'attachment-limit',
-          duration: 6000,
-          action: { label: 'Hacete Premium', onClick: openPremium },
-        },
-      );
-      return;
-    }
-    if (!check.ok) {
-      toast.show(`"${check.file.name}" supera el máximo de ${formatMegabytes(check.limitBytes)}.`, {
-        tone: 'error',
-        key: 'attachment-limit',
-      });
-      return;
-    }
-    // TODO(backend): messaging todavía no acepta adjuntos en los mensajes.
-    toast.show('Adjuntar archivos todavía no está disponible.', { key: 'composer-mock' });
+  const onDrop = (event: DragEvent) => {
+    if (!onAddFiles || disabled || !event.dataTransfer.files.length) return;
+    event.preventDefault();
+    onAddFiles(Array.from(event.dataTransfer.files));
   };
 
   return (
@@ -135,6 +175,11 @@ export function ComposerShell({
     >
       {overlay}
       {banner && <div className={cx(!fullWidth && 'mx-auto max-w-[920px]')}>{banner}</div>}
+      {attachments.length > 0 && (
+        <div className={cx(!fullWidth && 'mx-auto max-w-[920px]')}>
+          <AttachmentTray attachments={attachments} onRemove={onRemoveAttachment} />
+        </div>
+      )}
       <form
         className={cx(
           'field-compact flex items-end gap-2 rounded-composer bg-field p-2 shadow-inner',
@@ -143,6 +188,10 @@ export function ComposerShell({
         )}
         data-composer=""
         data-disabled={disabled || undefined}
+        onDragOver={(event) => {
+          if (onAddFiles && !disabled) event.preventDefault();
+        }}
+        onDrop={onDrop}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           onSubmit();
@@ -173,7 +222,8 @@ export function ComposerShell({
                 role="menu"
               >
                 <button
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-fg-secondary transition hover:bg-white/5 hover:text-fg"
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-fg-secondary transition hover:bg-white/5 hover:text-fg disabled:opacity-50"
+                  disabled={!onAddFiles}
                   onClick={() => {
                     setIsPlusMenuOpen(false);
                     fileInputRef.current?.click();
@@ -201,7 +251,7 @@ export function ComposerShell({
           </div>
         ) : (
           <IconButton
-            disabled={disabled}
+            disabled={disabled || !onAddFiles}
             icon="plus"
             label="Adjuntar archivo"
             onClick={() => fileInputRef.current?.click()}
@@ -210,12 +260,13 @@ export function ComposerShell({
         )}
         <input
           // Los tipos que acepta discordia-media para "attachment".
-          accept="image/jpeg,image/png,image/webp,application/pdf"
+          accept={ATTACHMENT_ACCEPT}
           className="hidden"
           data-testid="composer-file-input"
           multiple
           onChange={(event) => {
-            onFilesPicked(event.target.files);
+            const files = Array.from(event.target.files ?? []);
+            if (files.length > 0) onAddFiles?.(files);
             event.target.value = '';
           }}
           ref={fileInputRef}

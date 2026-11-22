@@ -9,6 +9,7 @@ import { Avatar } from '../../ui/Avatar';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { cx } from '../../ui/cx';
 import { PollCard } from '../polls/PollCard';
+import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
 import { MessageEditor } from './MessageEditor';
 import { formatTime } from './messageFormat';
@@ -167,19 +168,27 @@ export function MessageItem({
           poll={message.poll}
         />
       ) : (
-        <MessageContent
-          authorId={message.authorId}
-          className={cx(
-            bubble ? 'text-[14px] leading-5' : 'mt-0.5 text-[16px] leading-6 text-fg-secondary',
+        <>
+          {/* Un mensaje solo con adjuntos no muestra un párrafo vacío. */}
+          {(message.content.length > 0 || !message.attachments?.length) && (
+            <MessageContent
+              authorId={message.authorId}
+              className={cx(
+                bubble ? 'text-[14px] leading-5' : 'mt-0.5 text-[16px] leading-6 text-fg-secondary',
+              )}
+              content={message.content}
+              currentUserId={currentUserId}
+              mentionedRoles={message.mentionedRoles}
+              mentions={message.mentions}
+              mentionsEveryone={message.mentionsEveryone}
+              roleNames={roleNames}
+              users={mentionedUsers}
+            />
           )}
-          content={message.content}
-          currentUserId={currentUserId}
-          mentionedRoles={message.mentionedRoles}
-          mentions={message.mentions}
-          mentionsEveryone={message.mentionsEveryone}
-          roleNames={roleNames}
-          users={mentionedUsers}
-        />
+          <MessageAttachments
+            attachments={(message.attachments ?? []).map((item) => ({ ...item, key: item.url }))}
+          />
+        </>
       )}
       {reactions.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">

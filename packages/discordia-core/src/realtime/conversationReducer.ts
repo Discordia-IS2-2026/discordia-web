@@ -1,3 +1,4 @@
+import type { AttachmentFile } from '../attachments/attachments';
 import type {
   Message,
   MessageEvent,
@@ -18,6 +19,8 @@ export interface PendingMessage {
   content: string;
   /** Respuesta en curso: el pendiente muestra la cita y el reintento la conserva. */
   replyTo?: PendingReply | null;
+  /** Archivos del envío: el pendiente los muestra y el reintento los conserva. */
+  attachments?: AttachmentFile[];
   /**
    * `queued`: se mandó antes de que terminara de cargar el historial y sale solo
    * cuando termina (useChannelConversation). Se muestra igual que `pending`.
@@ -65,8 +68,20 @@ export type ConversationAction =
   | { type: 'older/start' }
   | { type: 'older/success'; items: Message[]; nextCursor: string | null }
   | { type: 'older/error'; error: string }
-  | { type: 'send/start'; clientMsgId: string; content: string; replyTo?: PendingReply | null }
-  | { type: 'send/queue'; clientMsgId: string; content: string; replyTo?: PendingReply | null }
+  | {
+      type: 'send/start';
+      clientMsgId: string;
+      content: string;
+      replyTo?: PendingReply | null;
+      attachments?: AttachmentFile[];
+    }
+  | {
+      type: 'send/queue';
+      clientMsgId: string;
+      content: string;
+      replyTo?: PendingReply | null;
+      attachments?: AttachmentFile[];
+    }
   | { type: 'send/success'; message: Message }
   | { type: 'send/error'; clientMsgId: string; error: string; blocked?: boolean }
   | { type: 'send/cancel'; clientMsgId: string }
@@ -146,6 +161,8 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
       : existing?.poll !== undefined
         ? { poll: existing.poll }
         : {}),
+  // Ídem: los adjuntos solo vienen en message.created.
+  attachments: event.deleted ? [] : (event.attachments ?? existing?.attachments ?? []),
   edited: event.edited,
   deleted: event.deleted,
   createdAt: event.createdAt,
@@ -227,6 +244,7 @@ export const conversationReducer = (
             clientMsgId: action.clientMsgId,
             content: action.content,
             replyTo: action.replyTo ?? null,
+            ...(action.attachments?.length ? { attachments: action.attachments } : {}),
             status: 'pending',
             error: null,
           },
@@ -243,6 +261,7 @@ export const conversationReducer = (
             clientMsgId: action.clientMsgId,
             content: action.content,
             replyTo: action.replyTo ?? null,
+            ...(action.attachments?.length ? { attachments: action.attachments } : {}),
             status: 'queued',
             error: null,
           },
@@ -291,6 +310,7 @@ export const conversationReducer = (
         mentionedRoles: [],
         mentionsEveryone: false,
         ...(existing?.poll !== undefined ? { poll: null } : {}),
+        attachments: [],
         edited: action.edited,
         deleted: true,
         createdAt: action.createdAt,

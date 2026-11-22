@@ -73,6 +73,19 @@ export {
 } from './commands/botCommands';
 export type { BotCommand } from './commands/botCommands';
 export { replyExcerpt } from './replies/replyExcerpt';
+export {
+  buildPollInput,
+  DEFAULT_POLL_DURATION,
+  isPollEnded,
+  myPollVotes,
+  pollDurationLabel,
+  pollErrorMessage,
+  pollPercentages,
+  pollTimeLeftLabel,
+  pollVoterCount,
+  pollVotesLabel,
+  pollWinners,
+} from './polls/pollState';
 
 // Tipos compartidos.
 export * from './types/api';

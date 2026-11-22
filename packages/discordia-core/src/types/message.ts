@@ -16,6 +16,54 @@ export interface MessageReply {
   deleted: boolean;
 }
 
+/** Respuesta de una encuesta, con quién la votó. */
+export interface PollAnswer {
+  /** 1..10, en el orden en que se crearon. */
+  answerId: number;
+  text: string;
+  emoji: string | null;
+  voterIds: string[];
+}
+
+/** Encuesta de un mensaje de canal (como en Discord). */
+export interface Poll {
+  question: string;
+  answers: PollAnswer[];
+  allowMultiselect: boolean;
+  expiresAt: string;
+  /** Cuándo terminó (la terminó el autor o venció); null si seguía abierta al leerla. */
+  endedAt: string | null;
+}
+
+/** Duraciones que ofrece Discord, en horas. */
+export const POLL_DURATIONS_HOURS = [1, 4, 8, 24, 72, 168, 336] as const;
+export type PollDurationHours = (typeof POLL_DURATIONS_HOURS)[number];
+export const POLL_QUESTION_MAX = 300;
+export const POLL_ANSWER_MAX = 55;
+export const POLL_MIN_ANSWERS = 2;
+export const POLL_MAX_ANSWERS = 10;
+
+export interface CreatePollInput {
+  question: string;
+  answers: { text: string; emoji?: string | null }[];
+  allowMultiselect?: boolean;
+  durationHours?: PollDurationHours;
+}
+
+/** Respuesta de votar, quitar el voto o terminar una encuesta. */
+export interface PollResponse {
+  channelId: string;
+  messageId: string;
+  poll: Poll;
+}
+
+export interface PollEvent extends PollResponse {
+  eventId: string;
+  type: 'poll.updated';
+  /** Quién votó, quitó su voto o la terminó. */
+  userId: string;
+}
+
 /** Archivo adjunto a un mensaje (lo guarda discordia-media; tipo y tamaño reales). */
 export interface MessageAttachment {
   /** URL pública de lectura. */
@@ -53,6 +101,8 @@ export interface Message {
   mentionsEveryone?: boolean;
   /** Mensaje al que responde, o null/ausente si no es una respuesta. */
   replyTo?: MessageReply | null;
+  /** Encuesta del mensaje; ausente si no es una encuesta, null si se borró. */
+  poll?: Poll | null;
   /** Archivos adjuntos; [] o ausente si no tiene (o contra un backend viejo). */
   attachments?: MessageAttachment[];
   edited: boolean;
@@ -93,6 +143,8 @@ export interface SendMessageInput {
   replyToMessageId?: string | null;
   /** Mencionar al autor del mensaje respondido (default del backend: true). */
   mentionReplied?: boolean;
+  /** Crear una encuesta: el backend usa la pregunta como `content`. */
+  poll?: CreatePollInput;
   /** Adjuntos ya subidos a media. Con al menos uno, `content` puede ser ''. */
   attachments?: AttachmentRef[];
 }
@@ -124,6 +176,8 @@ export interface MessageEvent {
   mentionsEveryone?: boolean;
   /** Cita del mensaje respondido. Solo viaja en `message.created`. */
   replyTo?: MessageReply | null;
+  /** Encuesta del mensaje. Solo viaja en `message.created` (null si no es una encuesta). */
+  poll?: Poll | null;
   /** Adjuntos del mensaje. Solo viaja en `message.created`. */
   attachments?: MessageAttachment[];
   edited: boolean;

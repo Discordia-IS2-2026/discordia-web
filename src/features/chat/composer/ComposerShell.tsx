@@ -40,6 +40,8 @@ interface ComposerShellProps {
   typing?: ReactNode;
   /** Canales: ocupa todo el ancho, alineada con los mensajes. */
   fullWidth?: boolean;
+  /** Canales: el "+" abre un menú con "Subir un archivo" y "Crear encuesta". */
+  onCreatePoll?: () => void;
   /** Archivos elegidos para el próximo envío (se muestran arriba del campo). */
   attachments?: AttachmentFile[];
   /** Archivos elegidos, pegados o soltados: el composer los valida (useComposerAttachments). */
@@ -115,6 +117,7 @@ export function ComposerShell({
   footer,
   typing,
   fullWidth = false,
+  onCreatePoll,
   attachments = [],
   onAddFiles,
   onRemoveAttachment,
@@ -127,6 +130,24 @@ export function ComposerShell({
   const emojiRef = useRef<HTMLButtonElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const pickerPosition = useAnchoredPosition(emojiRef, isPickerOpen, PICKER_SIZE);
+  const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
+  const plusMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isPlusMenuOpen) return;
+    const close = (event: MouseEvent) => {
+      if (!plusMenuRef.current?.contains(event.target as Node)) setIsPlusMenuOpen(false);
+    };
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setIsPlusMenuOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [isPlusMenuOpen]);
 
   useEffect(() => {
     if (!isPickerOpen) return;
@@ -184,6 +205,50 @@ export function ComposerShell({
           >
             <Icon name="ban" />
           </span>
+        ) : onCreatePoll ? (
+          <div className="relative shrink-0" ref={plusMenuRef}>
+            <IconButton
+              aria-expanded={isPlusMenuOpen}
+              aria-haspopup="menu"
+              disabled={disabled}
+              icon="plus"
+              label="Más opciones"
+              onClick={() => setIsPlusMenuOpen((open) => !open)}
+              variant="tile"
+            />
+            {isPlusMenuOpen && (
+              <div
+                className="absolute bottom-full left-0 z-30 mb-2 w-56 animate-enter rounded-xl border border-white/10 bg-surface-raised p-1.5 shadow-2xl"
+                role="menu"
+              >
+                <button
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-fg-secondary transition hover:bg-white/5 hover:text-fg disabled:opacity-50"
+                  disabled={!onAddFiles}
+                  onClick={() => {
+                    setIsPlusMenuOpen(false);
+                    fileInputRef.current?.click();
+                  }}
+                  role="menuitem"
+                  type="button"
+                >
+                  <Icon name="plus" size={18} />
+                  Subir un archivo
+                </button>
+                <button
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-semibold text-fg-secondary transition hover:bg-white/5 hover:text-fg"
+                  onClick={() => {
+                    setIsPlusMenuOpen(false);
+                    onCreatePoll();
+                  }}
+                  role="menuitem"
+                  type="button"
+                >
+                  <Icon name="poll" size={18} />
+                  Crear encuesta
+                </button>
+              </div>
+            )}
+          </div>
         ) : (
           <IconButton
             disabled={disabled || !onAddFiles}

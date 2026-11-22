@@ -3,6 +3,7 @@ import type {
   Message,
   MessageEvent,
   MessageReply,
+  Poll,
   Reaction,
   ReactionEvent,
 } from '../types/message';
@@ -94,7 +95,8 @@ export type ConversationAction =
     }
   | { type: 'message/event'; event: MessageEvent }
   | { type: 'reaction/event'; event: ReactionEvent }
-  | { type: 'reactions/loaded'; messageId: string; reactions: Reaction[] };
+  | { type: 'reactions/loaded'; messageId: string; reactions: Reaction[] }
+  | { type: 'poll/updated'; messageId: string; poll: Poll };
 
 const compareMessages = (first: Message, second: Message): number => {
   if (first.createdAt !== second.createdAt) {
@@ -149,6 +151,16 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
     : (event.mentionsEveryone ?? existing?.mentionsEveryone ?? false),
   // updated/deleted no traen la cita: se conserva la que ya había.
   replyTo: event.deleted ? null : (event.replyTo ?? existing?.replyTo ?? null),
+  // Solo message.created trae la encuesta: updated/deleted conservan la que había.
+  ...(event.deleted
+    ? existing?.poll !== undefined
+      ? { poll: null }
+      : {}
+    : event.poll
+      ? { poll: event.poll }
+      : existing?.poll !== undefined
+        ? { poll: existing.poll }
+        : {}),
   // Ídem: los adjuntos solo vienen en message.created.
   attachments: event.deleted ? [] : (event.attachments ?? existing?.attachments ?? []),
   edited: event.edited,
@@ -297,6 +309,7 @@ export const conversationReducer = (
         mentions: [],
         mentionedRoles: [],
         mentionsEveryone: false,
+        ...(existing?.poll !== undefined ? { poll: null } : {}),
         attachments: [],
         edited: action.edited,
         deleted: true,
@@ -371,6 +384,20 @@ export const conversationReducer = (
           [action.messageId]: reactionsToDetail(action.reactions),
         },
       };
+
+    case 'poll/updated': {
+      // Votos y fin llegan con la encuesta completa: gana la última. Un mensaje
+      // borrado no la recupera.
+      let changed = false;
+      const messages = state.messages.map((message) => {
+        if (message.messageId !== action.messageId || message.deleted || !message.poll) {
+          return message;
+        }
+        changed = true;
+        return { ...message, poll: action.poll };
+      });
+      return changed ? { ...state, messages } : state;
+    }
 
     default:
       return state;

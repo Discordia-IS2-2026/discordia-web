@@ -15,7 +15,9 @@ import { EmptyState } from '../ui/EmptyState';
 import { Spinner } from '../ui/Spinner';
 
 export function ServerPage() {
-  const { serverId, channelId } = useParams();
+  // `tab`: administración del servidor (/servers/:id/settings/:tab), que se dibuja
+  // sobre esta página sin canal: ahí no se abre el canal predeterminado.
+  const { serverId, channelId, tab: settingsTab } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const messageId = searchParams.get('messageId') ?? undefined;
   const threadId = searchParams.get('thread') ?? undefined;
@@ -241,7 +243,9 @@ export function ServerPage() {
   // Al entrar al servidor se abre #general o, si no existe, el primer canal de
   // texto del listado. Se conserva el query (p. ej. ?search=messages).
   const landingChannel =
-    serverId && hasChannelsSnapshot ? defaultServerChannel(channels, categories) : undefined;
+    serverId && !settingsTab && hasChannelsSnapshot
+      ? defaultServerChannel(channels, categories)
+      : undefined;
   if (serverId && landingChannel) {
     return (
       <Navigate

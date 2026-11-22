@@ -8,6 +8,7 @@ import { rememberReaction } from '../../components/messaging/recentEmojis';
 import { Avatar } from '../../ui/Avatar';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { cx } from '../../ui/cx';
+import { PollCard } from '../polls/PollCard';
 import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
 import { MessageEditor } from './MessageEditor';
@@ -54,6 +55,10 @@ export interface MessageItemProps {
   replying?: boolean;
   /** Tarjeta del hilo que nació de este mensaje, debajo del contenido. */
   threadCard?: ReactNode;
+  /** Solo canales: votar en una encuesta (answerIds [] quita el voto). */
+  onVotePoll?: (messageId: string, answerIds: number[]) => Promise<void>;
+  /** Solo canales: el autor termina su encuesta. */
+  onEndPoll?: (messageId: string) => Promise<void>;
 }
 
 export function MessageItem({
@@ -77,6 +82,8 @@ export function MessageItem({
   replyPreview,
   replying = false,
   threadCard,
+  onVotePoll,
+  onEndPoll,
 }: MessageItemProps) {
   const restricted = Boolean(restrictedNotice);
   const [isEditing, setIsEditing] = useState(false);
@@ -151,6 +158,15 @@ export function MessageItem({
             }
           }}
         />
+      ) : message.poll ? (
+        <PollCard
+          currentUserId={currentUserId}
+          disabledReason={restrictedNotice}
+          isAuthor={isOwn}
+          onEnd={onEndPoll ? () => onEndPoll(message.messageId) : undefined}
+          onVote={onVotePoll ? (answerIds) => onVotePoll(message.messageId, answerIds) : undefined}
+          poll={message.poll}
+        />
       ) : (
         <>
           {/* Un mensaje solo con adjuntos no muestra un párrafo vacío. */}
@@ -205,7 +221,8 @@ export function MessageItem({
   const toolbar = !message.deleted && (
     <MessageToolbar
       canDelete={isOwn}
-      canEdit={isOwn && !restricted}
+      // Las encuestas no se editan (como en Discord).
+      canEdit={isOwn && !restricted && !message.poll}
       canReact={!restricted}
       canReport={Boolean(onReport && currentUserId && !isOwn)}
       onDelete={() => {

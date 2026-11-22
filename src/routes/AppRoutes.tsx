@@ -4,6 +4,7 @@ import { AppShell } from '../components/AppShell';
 import { ProtectedRoute } from '../components/ProtectedRoute';
 import { AccountSecurityPage } from '../pages/AccountSecurityPage';
 import { AppearancePage } from '../pages/AppearancePage';
+import { SoundsPage } from '../pages/SoundsPage';
 import { AppPage } from '../pages/AppPage';
 import { PlatformStatusPage } from '../pages/PlatformStatusPage';
 import { ChooseUsernamePage } from '../pages/ChooseUsernamePage';
@@ -17,7 +18,7 @@ import { ResetPasswordPage } from '../pages/ResetPasswordPage';
 import { ServerPage } from '../pages/ServerPage';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { PremiumReturnPage } from '../pages/PremiumReturnPage';
-import { ACCOUNT_SECURITY_PATH, APPEARANCE_PATH, PREMIUM_RETURN_PATHS } from './paths';
+import { ACCOUNT_SECURITY_PATH, APPEARANCE_PATH, PREMIUM_RETURN_PATHS, SOUNDS_PATH } from './paths';
 import type { PremiumReturnKind } from './paths';
 
 export function AppRoutes() {
@@ -44,6 +45,7 @@ export function AppRoutes() {
           <Route path="servers/:serverId/settings/:tab" element={<ServerPage />} />
           <Route path={ACCOUNT_SECURITY_PATH.slice(1)} element={<AccountSecurityPage />} />
           <Route path={APPEARANCE_PATH.slice(1)} element={<AppearancePage />} />
+          <Route path={SOUNDS_PATH.slice(1)} element={<SoundsPage />} />
           {(Object.keys(PREMIUM_RETURN_PATHS) as PremiumReturnKind[]).map((kind) => (
             <Route
               element={<PremiumReturnPage key={kind} kind={kind} />}

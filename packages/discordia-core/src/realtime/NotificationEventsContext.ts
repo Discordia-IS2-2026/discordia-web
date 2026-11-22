@@ -12,6 +12,20 @@ export interface NotificationEventListeners {
   onPlatformStatusUpdated?: () => void;
   onSettingsUpdated?: (event: NotificationSettingsUpdatedEvent) => void;
   onChannelNotification?: (event: ChannelNotificationEvent) => void;
+  /**
+   * Llegó un mensaje que merece sonar (ver useMessageAlerts): una mención con aviso,
+   * un mensaje de un canal con nivel `all` o un DM. Nunca los propios ni los de la
+   * conversación que el usuario está mirando.
+   */
+  onMessageAlert?: (alert: MessageAlert) => void;
+}
+
+export interface MessageAlert {
+  kind: 'mention' | 'channel' | 'direct';
+  messageId: string;
+  /** Canal (mención o canal) o conversación (DM). */
+  targetId: string;
+  authorId: string;
 }
 
 export interface NotificationEventsContextValue {

@@ -2,6 +2,7 @@
 export const ACCOUNT_SECURITY_PATH = '/settings/security';
 /** Tema de la interfaz (temas predefinidos y personalizado). */
 export const APPEARANCE_PATH = '/settings/appearance';
+export const SOUNDS_PATH = '/settings/sounds';
 
 export const LOGIN_PATH = '/login';
 export const REGISTER_PATH = '/register';

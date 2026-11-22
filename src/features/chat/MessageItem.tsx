@@ -51,6 +51,8 @@ export interface MessageItemProps {
   replyPreview?: ReactNode;
   /** Es el mensaje que se está respondiendo en el composer: queda resaltado. */
   replying?: boolean;
+  /** Tarjeta del hilo que nació de este mensaje, debajo del contenido. */
+  threadCard?: ReactNode;
 }
 
 export function MessageItem({
@@ -73,6 +75,7 @@ export function MessageItem({
   onCreateThread,
   replyPreview,
   replying = false,
+  threadCard,
 }: MessageItemProps) {
   const restricted = Boolean(restrictedNotice);
   const [isEditing, setIsEditing] = useState(false);
@@ -177,6 +180,7 @@ export function MessageItem({
           ))}
         </div>
       )}
+      {threadCard}
       {reactionsError && (
         <p className="mt-1 text-xs text-danger-300">
           {reactionsError}{' '}

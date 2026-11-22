@@ -31,6 +31,7 @@ import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Spinner';
 import { ChannelWelcome } from './ChannelWelcome';
 import { MessageInput } from './composer/MessageInput';
+import type { ChannelSystemEvent, MessageThreadLink } from './systemEvents';
 import { MessageList } from './MessageList';
 
 export { ACK_DEBOUNCE_MS };
@@ -56,6 +57,10 @@ interface ChannelViewProps {
   /** Hilos del canal, para el acceso rápido del encabezado. */
   threadCount?: number;
   onOpenThreads?: () => void;
+  /** Avisos del sistema de hilos, intercalados con los mensajes. */
+  systemEvents?: readonly ChannelSystemEvent[];
+  /** Hilos creados a partir de un mensaje, por id del mensaje original. */
+  messageThreads?: Readonly<Record<string, MessageThreadLink>>;
 }
 
 export function ChannelView({
@@ -72,6 +77,8 @@ export function ChannelView({
   onCreateThread,
   threadCount = 0,
   onOpenThreads,
+  systemEvents,
+  messageThreads,
 }: ChannelViewProps) {
   const { user } = useAuth();
   const [denial, setDenial] = useState<{ revision: number | undefined } | null>(null);
@@ -288,6 +295,8 @@ export function ChannelView({
         focusMessageId={initialMessageId}
         key={channelId}
         onCreateThread={composerDisabled ? undefined : onCreateThread}
+        messageThreads={messageThreads}
+        systemEvents={systemEvents}
         onJumpToMessage={onOpenMessage}
         onReply={
           composerDisabled ? undefined : (message) => setReplying({ message, mentionReplied: true })

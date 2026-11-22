@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getUserErrorMessage, serversApi } from '@discordia/core';
 import type { Message, ThreadChannel } from '@discordia/core';
 
 import { ChannelView } from '../features/chat/ChannelView';
+import type { ChannelSystemEvent, MessageThreadLink } from '../features/chat/systemEvents';
 import { ThreadListModal } from '../features/threads/ThreadListModal';
 import { ThreadPanel } from '../features/threads/ThreadPanel';
 import { useChannelThreads } from '../features/threads/useChannelThreads';
@@ -36,18 +37,53 @@ export function ServerPage() {
     error: threadsError,
     reload: reloadThreads,
     upsert: upsertThread,
-  } = useChannelThreads(serverId, channel?.type === 'TEXT' ? channelId : undefined);
+  } = useChannelThreads(
+    serverId,
+    channel?.type === 'TEXT' ? channelId : undefined,
+    channelsRevision,
+  );
   const [isThreadListOpen, setIsThreadListOpen] = useState(false);
   const [threadActionError, setThreadActionError] = useState<string | null>(null);
   const [isCreatingThread, setIsCreatingThread] = useState(false);
   const thread = threadId ? threads.find((item) => item.id === threadId) : undefined;
   const activeThreadCount = threads.filter((item) => !item.archived).length;
 
-  const openThread = (id: string) => {
-    const next = new URLSearchParams(searchParams);
-    next.set('thread', id);
-    setSearchParams(next);
-  };
+  const openThread = useCallback(
+    (id: string) => {
+      const next = new URLSearchParams(searchParams);
+      next.set('thread', id);
+      setSearchParams(next);
+    },
+    [searchParams, setSearchParams],
+  );
+
+  // "X inició un hilo: nombre. Ver todos los hilos." en el canal padre, y la
+  // tarjeta del hilo debajo del mensaje del que nació.
+  const threadEvents = useMemo<ChannelSystemEvent[]>(
+    () =>
+      threads.map((item) => ({
+        id: `thread-created:${item.id}`,
+        kind: 'thread-created',
+        createdAt: item.createdAt,
+        actorId: item.ownerId,
+        threadName: item.name,
+        onOpenThread: () => openThread(item.id),
+        onOpenThreads: () => setIsThreadListOpen(true),
+      })),
+    [openThread, threads],
+  );
+  const messageThreads = useMemo(() => {
+    const links: Record<string, MessageThreadLink> = {};
+    for (const item of threads)
+      if (item.sourceMessageId)
+        links[item.sourceMessageId] = {
+          name: item.name,
+          archived: item.archived,
+          onOpen: () => openThread(item.id),
+        };
+    return links;
+  }, [openThread, threads]);
+
   const closeThread = () => {
     const next = new URLSearchParams(searchParams);
     next.delete('thread');
@@ -136,6 +172,8 @@ export function ServerPage() {
               channel?.type === 'TEXT' && !isCreatingThread ? createThreadFromMessage : undefined
             }
             threadCount={activeThreadCount}
+            systemEvents={channel?.type === 'TEXT' ? threadEvents : undefined}
+            messageThreads={channel?.type === 'TEXT' ? messageThreads : undefined}
             onOpenThreads={channel?.type === 'TEXT' ? () => setIsThreadListOpen(true) : undefined}
             onAccessDenied={() => {
               if (serverId) onChannelAccessDenied?.(serverId, channelId);

@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
 
 import { getUserErrorMessage, serversApi, useAuth } from '@discordia/core';
 import type { Channel, ThreadChannel } from '@discordia/core';
 
 import { ChannelView } from '../chat/ChannelView';
+import type { ChannelSystemEvent } from '../chat/systemEvents';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
 
@@ -31,7 +33,62 @@ export function ThreadPanel({
   const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const canManage = thread.ownerId === user?.id;
+  // Igual que el backend: el autor del hilo o quien administra el servidor.
+  const canManage =
+    thread.ownerId === user?.id || thread.effectivePermissions.includes('ADMINISTRATOR');
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [draftName, setDraftName] = useState(thread.name);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  // Enter y el blur posterior no deben mandar dos PATCH.
+  const renameInFlight = useRef(false);
+  // Escape cancela: el blur que dispara al desmontar el input no debe guardar.
+  const renameCancelled = useRef(false);
+
+  useEffect(() => {
+    if (isRenaming) nameInputRef.current?.select();
+  }, [isRenaming]);
+
+  // Cada renombre queda como aviso dentro del hilo, como en Discord.
+  const renameEvents = useMemo<ChannelSystemEvent[]>(
+    () =>
+      (thread.renames ?? []).map((rename) => ({
+        id: `thread-rename:${rename.id}`,
+        kind: 'thread-renamed',
+        createdAt: rename.createdAt,
+        actorId: rename.actorId,
+        threadName: rename.name,
+      })),
+    [thread.renames],
+  );
+
+  const startRenaming = () => {
+    renameCancelled.current = false;
+    setDraftName(thread.name);
+    setError(null);
+    setIsRenaming(true);
+  };
+
+  const rename = async (event: FormEvent) => {
+    event.preventDefault();
+    if (renameInFlight.current || renameCancelled.current) return;
+    const name = draftName.trim();
+    if (!name || name === thread.name) {
+      setIsRenaming(false);
+      return;
+    }
+    renameInFlight.current = true;
+    setIsSaving(true);
+    setError(null);
+    try {
+      onUpdated(await serversApi.updateThread(serverId, thread.id, { name }));
+      setIsRenaming(false);
+    } catch (caught) {
+      setError(getUserErrorMessage(caught, 'No se pudo renombrar el hilo.'));
+    } finally {
+      renameInFlight.current = false;
+      setIsSaving(false);
+    }
+  };
 
   const toggleArchived = async () => {
     setIsSaving(true);
@@ -56,12 +113,52 @@ export function ThreadPanel({
           <Icon name="thread" />
         </span>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-bold">{thread.name}</h2>
+          {isRenaming ? (
+            <form onSubmit={(event) => void rename(event)}>
+              <input
+                aria-label="Nombre del hilo"
+                className="w-full rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-[15px] font-bold text-fg outline-none focus:border-primary-400"
+                disabled={isSaving}
+                maxLength={100}
+                onBlur={(event) => void rename(event)}
+                onChange={(event) => setDraftName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.stopPropagation();
+                    renameCancelled.current = true;
+                    setIsRenaming(false);
+                  }
+                }}
+                ref={nameInputRef}
+                value={draftName}
+              />
+            </form>
+          ) : canManage ? (
+            <button
+              className="block max-w-full truncate text-left text-[15px] font-bold hover:underline"
+              onClick={startRenaming}
+              title="Renombrar hilo"
+              type="button"
+            >
+              {thread.name}
+            </button>
+          ) : (
+            <h2 className="truncate text-[15px] font-bold">{thread.name}</h2>
+          )}
           <p className="truncate text-[11px] text-fg-subtle">
             Hilo en #{parentChannel.name}
             {thread.archived ? ' · Archivado' : ''}
           </p>
         </div>
+        {canManage && !isRenaming && (
+          <IconButton
+            disabled={isSaving}
+            icon="pencil"
+            label="Renombrar hilo"
+            onClick={startRenaming}
+            variant="soft"
+          />
+        )}
         {canManage && (
           <IconButton
             disabled={isSaving}
@@ -96,6 +193,7 @@ export function ThreadPanel({
           key={`${serverId}:${thread.id}`}
           serverId={serverId}
           serverName={serverName}
+          systemEvents={renameEvents}
         />
       </div>
     </aside>

@@ -227,6 +227,15 @@ export interface ThreadChannel extends Channel {
   archivedAt: string | null;
   sourceMessageId: string | null;
   effectivePermissions: string[];
+  /** Cambios de nombre en orden cronológico (avisos del sistema dentro del hilo). */
+  renames: ThreadRename[];
+}
+
+export interface ThreadRename {
+  id: string;
+  actorId: string;
+  name: string;
+  createdAt: string;
 }
 
 export interface CreateThreadInput {

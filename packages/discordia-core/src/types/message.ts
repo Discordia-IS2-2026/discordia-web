@@ -16,6 +16,22 @@ export interface MessageReply {
   deleted: boolean;
 }
 
+/** Archivo adjunto a un mensaje (lo guarda discordia-media; tipo y tamaño reales). */
+export interface MessageAttachment {
+  /** URL pública de lectura. */
+  url: string;
+  /** Nombre original, para mostrarlo y descargarlo. */
+  name: string;
+  contentType: string;
+  sizeBytes: number;
+}
+
+/** Lo que manda el cliente al enviar: la URL que devolvió media y el nombre del archivo. */
+export interface AttachmentRef {
+  url: string;
+  name: string;
+}
+
 export interface Message {
   messageId: string;
   channelId: string;
@@ -37,6 +53,8 @@ export interface Message {
   mentionsEveryone?: boolean;
   /** Mensaje al que responde, o null/ausente si no es una respuesta. */
   replyTo?: MessageReply | null;
+  /** Archivos adjuntos; [] o ausente si no tiene (o contra un backend viejo). */
+  attachments?: MessageAttachment[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;
@@ -75,6 +93,8 @@ export interface SendMessageInput {
   replyToMessageId?: string | null;
   /** Mencionar al autor del mensaje respondido (default del backend: true). */
   mentionReplied?: boolean;
+  /** Adjuntos ya subidos a media. Con al menos uno, `content` puede ser ''. */
+  attachments?: AttachmentRef[];
 }
 
 export type MessageEventType = 'message.created' | 'message.updated' | 'message.deleted';
@@ -104,6 +124,8 @@ export interface MessageEvent {
   mentionsEveryone?: boolean;
   /** Cita del mensaje respondido. Solo viaja en `message.created`. */
   replyTo?: MessageReply | null;
+  /** Adjuntos del mensaje. Solo viaja en `message.created`. */
+  attachments?: MessageAttachment[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;

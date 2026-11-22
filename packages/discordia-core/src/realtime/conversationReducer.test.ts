@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { conversationReducer, initialConversationState } from './conversationReducer';
 import type { ConversationAction, ConversationState } from './conversationReducer';
-import type { Message, MessageEvent, MessageEventType } from '../types/message';
+import type { Message, MessageEvent, MessageEventType, Poll } from '../types/message';
 
 const CHANNEL = 'channel-1';
 const MESSAGE_ID = 'message-1';
@@ -146,5 +146,47 @@ describe('conversationReducer con eventos de mensajes desordenados', () => {
       mentionsEveryone: false,
       deleted: true,
     });
+  });
+});
+
+describe('conversationReducer con encuestas', () => {
+  const poll: Poll = {
+    question: '¿Qué comemos?',
+    answers: [
+      { answerId: 1, text: 'Pizza', emoji: null, voterIds: [] },
+      { answerId: 2, text: 'Empanadas', emoji: null, voterIds: [] },
+    ],
+    allowMultiselect: false,
+    expiresAt: '2026-10-09T12:00:00.000Z',
+    endedAt: null,
+  };
+  const voted: Poll = {
+    ...poll,
+    answers: [{ ...poll.answers[0]!, voterIds: [AUTHOR] }, poll.answers[1]!],
+  };
+  const pollUpdated = (next: Poll): ConversationAction => ({
+    type: 'poll/updated',
+    messageId: MESSAGE_ID,
+    poll: next,
+  });
+
+  it('message.created trae la encuesta y poll.updated la reemplaza', () => {
+    const state = apply([...asEvents(created({ poll })), pollUpdated(voted)]);
+
+    expect(state.messages[0]?.poll).toEqual(voted);
+  });
+
+  it('updated y deleted no traen la encuesta: se conserva, y al borrar queda null', () => {
+    const kept = apply(asEvents(created({ poll }), updated()));
+    expect(kept.messages[0]?.poll).toEqual(poll);
+
+    const gone = apply([...asEvents(created({ poll }), deleted()), pollUpdated(voted)]);
+    expect(gone.messages[0]?.poll).toBeNull();
+  });
+
+  it('un mensaje sin encuesta no recibe una', () => {
+    const state = apply([...asEvents(created()), pollUpdated(voted)]);
+
+    expect(state.messages[0]).not.toHaveProperty('poll');
   });
 });

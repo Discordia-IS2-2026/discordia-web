@@ -60,6 +60,8 @@ interface MessageInputProps {
   onTyping?: () => void;
   /** Quiénes están escribiendo en el canal (sin el usuario actual). */
   typingNames?: string[];
+  /** Abre "Crear encuesta" desde el "+" del composer. */
+  onCreatePoll?: () => void;
 }
 
 /** A quién se está respondiendo desde el composer. */
@@ -88,6 +90,7 @@ export function MessageInput({
   onCancelReply,
   onTyping,
   typingNames,
+  onCreatePoll,
 }: MessageInputProps) {
   const reasonId = useId();
   const placeholder =
@@ -303,6 +306,7 @@ export function MessageInput({
   return (
     <ComposerShell
       fullWidth
+      onCreatePoll={onCreatePoll}
       canSend={canSend}
       disabled={disabled}
       footer={

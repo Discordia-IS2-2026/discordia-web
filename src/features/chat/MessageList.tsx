@@ -44,6 +44,9 @@ interface MessageListProps {
   systemEvents?: readonly ChannelSystemEvent[];
   /** Hilos creados a partir de un mensaje, por id del mensaje original. */
   messageThreads?: Readonly<Record<string, MessageThreadLink>>;
+  /** Solo canales: votar y terminar encuestas. */
+  onVotePoll?: (messageId: string, answerIds: number[]) => Promise<void>;
+  onEndPoll?: (messageId: string) => Promise<void>;
 }
 
 const NO_EVENTS: readonly ChannelSystemEvent[] = [];
@@ -69,6 +72,8 @@ export function MessageList({
   onJumpToMessage,
   systemEvents = NO_EVENTS,
   messageThreads,
+  onVotePoll,
+  onEndPoll,
 }: MessageListProps) {
   const {
     messages,
@@ -300,7 +305,9 @@ export function MessageList({
                   onRemove={remove}
                   onReply={onReply}
                   onCreateThread={onCreateThread}
+                  onEndPoll={onEndPoll}
                   onReport={onReport}
+                  onVotePoll={onVotePoll}
                   onToggleReaction={toggleReaction}
                   reactionDetail={reactionDetails[message.messageId] ?? {}}
                   replying={message.messageId === replyingToId}

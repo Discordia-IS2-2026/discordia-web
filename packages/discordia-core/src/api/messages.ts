@@ -5,6 +5,7 @@ import type {
   Message,
   MessagePage,
   MessageReactions,
+  PollResponse,
   SendMessageInput,
   MessageSearchFilters,
   MessageSearchPage,
@@ -86,6 +87,23 @@ export const messagesApi = {
       `${messagePath(channelId, messageId)}/reactions/${encodeURIComponent(emoji)}`,
       { headers: getAuthHeaders() },
     ),
+
+  votePoll: (channelId: string, messageId: string, answerIds: number[]) =>
+    apiClient.put<PollResponse>(
+      `${messagePath(channelId, messageId)}/poll/votes`,
+      { answerIds },
+      { headers: getAuthHeaders() },
+    ),
+
+  removePollVote: (channelId: string, messageId: string) =>
+    apiClient.delete<PollResponse>(`${messagePath(channelId, messageId)}/poll/votes`, {
+      headers: getAuthHeaders(),
+    }),
+
+  endPoll: (channelId: string, messageId: string) =>
+    apiClient.post<PollResponse>(`${messagePath(channelId, messageId)}/poll/end`, undefined, {
+      headers: getAuthHeaders(),
+    }),
 
   getReactions: (messageId: string, signal?: AbortSignal) =>
     apiClient.get<MessageReactions>(`/messages/${encodeURIComponent(messageId)}/reactions`, {

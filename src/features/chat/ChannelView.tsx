@@ -29,6 +29,7 @@ import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisi
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Spinner';
+import { CreatePollModal } from '../polls/CreatePollModal';
 import { ChannelWelcome } from './ChannelWelcome';
 import { MessageInput } from './composer/MessageInput';
 import type { ChannelSystemEvent, MessageThreadLink } from './systemEvents';
@@ -137,6 +138,9 @@ export function ChannelView({
   );
   const currentUserId = user?.id ?? null;
   const [reportingMessage, setReportingMessage] = useState<Message | null>(null);
+  const [isCreatingPoll, setIsCreatingPoll] = useState(false);
+  // Cambiar de canal cierra el formulario: la encuesta es del canal donde se abrió.
+  useEffect(() => setIsCreatingPoll(false), [channelId]);
   const { markChannelRead, setActiveChannel } = useUnread();
   const isVisible = useDocumentVisible();
   const { lastMessageId } = conversation;
@@ -309,11 +313,20 @@ export function ChannelView({
           composerDisabled ? undefined : (message) => setReplying({ message, mentionReplied: true })
         }
         onReport={serverId ? setReportingMessage : undefined}
+        onVotePoll={conversation.votePoll}
+        onEndPoll={conversation.endPoll}
         replyingToId={replyingTo?.messageId ?? null}
         restrictedNotice={timeoutNotice}
         roleNames={roleNames}
         welcome={channel && <ChannelWelcome channel={channel} />}
       />
+
+      {isCreatingPoll && (
+        <CreatePollModal
+          onClose={() => setIsCreatingPoll(false)}
+          onCreate={conversation.createPoll}
+        />
+      )}
 
       {reportingMessage && serverId && (
         <ReportModal
@@ -367,6 +380,7 @@ export function ChannelView({
         commandBot={commandBot}
         mentionCandidates={mentionCandidates}
         onCancelReply={() => setReplying(null)}
+        onCreatePoll={composerDisabled || isReadOnly ? undefined : () => setIsCreatingPoll(true)}
         onSend={sendWithReply}
         onTyping={conversation.notifyTyping}
         typingNames={typingNames}

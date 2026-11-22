@@ -34,6 +34,19 @@ const typeText = (value: string) => {
 };
 
 describe('MessageComposer', () => {
+  it('con encuestas, el "+" abre un menú con "Crear encuesta" y "Subir un archivo"', async () => {
+    const onCreatePoll = vi.fn();
+    render(<MessageComposer channelName="general" onCreatePoll={onCreatePoll} onSend={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'Adjuntar archivo' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+    expect(screen.getByRole('menuitem', { name: 'Subir un archivo' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Crear encuesta' }));
+
+    expect(onCreatePoll).toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('preserves an existing draft when disabled and rejects Enter, paste and form submission', () => {
     const onSend = vi.fn();
     const { rerender } = render(<MessageComposer channelName="general" onSend={onSend} />);

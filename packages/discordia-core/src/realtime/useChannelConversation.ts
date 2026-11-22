@@ -8,7 +8,14 @@ import { blockedWordsFromError, blockedWordsMessage } from '../moderation/blocke
 import { conversationReducer, initialConversationState } from './conversationReducer';
 import { newUUID } from '../uuid';
 import type { PendingMessage, PendingReply } from './conversationReducer';
-import type { Message, MessageEvent, MessageReply, ReactionEvent } from '../types/message';
+import type {
+  CreatePollInput,
+  Message,
+  MessageEvent,
+  MessageReply,
+  PollEvent,
+  ReactionEvent,
+} from '../types/message';
 
 const MAX_CONTENT_LENGTH = 2000;
 const HISTORY_PAGE_SIZE = 50;
@@ -72,6 +79,12 @@ export interface UseChannelConversationResult {
   edit: (messageId: string, content: string) => Promise<void>;
   remove: (messageId: string) => Promise<void>;
   toggleReaction: (messageId: string, emoji: string) => Promise<void>;
+  /** Crea una encuesta en el canal. Tira el error (p. ej. palabras prohibidas) para el formulario. */
+  createPoll: (input: CreatePollInput) => Promise<void>;
+  /** Reemplaza el voto propio; [] lo quita. */
+  votePoll: (messageId: string, answerIds: number[]) => Promise<void>;
+  /** Solo el autor: termina la encuesta antes de tiempo. */
+  endPoll: (messageId: string) => Promise<void>;
   loadOlder: () => Promise<void>;
   loadReactions: (messageId: string) => Promise<void>;
   /** Reintenta la carga inicial del canal activo (p. ej. tras un error de red). */
@@ -81,6 +94,7 @@ export interface UseChannelConversationResult {
   /** Estado de tiempo real (Fase 3): alimenta eventos del WebSocket. */
   applyMessageEvent: (event: MessageEvent) => void;
   applyReactionEvent: (event: ReactionEvent) => void;
+  applyPollEvent: (event: PollEvent) => void;
 }
 
 export function useChannelConversation(
@@ -407,6 +421,52 @@ export function useChannelConversation(
     [currentUserId],
   );
 
+  const createPoll = useCallback(async (input: CreatePollInput) => {
+    const targetChannel = activeChannelRef.current;
+    if (!targetChannel) return;
+    let message: Message;
+    try {
+      message = await messagesApi.send(targetChannel, {
+        clientMsgId: newUUID(),
+        content: input.question.trim(),
+        poll: input,
+      });
+    } catch (error) {
+      const timedOutUntil = memberTimedOutUntil(error);
+      if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
+      const blockedWords = blockedWordsFromError(error);
+      if (blockedWords) throw new Error(blockedWordsMessage(blockedWords), { cause: error });
+      throw error;
+    }
+    if (activeChannelRef.current !== targetChannel) return;
+    dispatch({ type: 'send/success', message });
+  }, []);
+
+  const votePoll = useCallback(async (messageId: string, answerIds: number[]) => {
+    const targetChannel = activeChannelRef.current;
+    if (!targetChannel) return;
+    try {
+      const result =
+        answerIds.length === 0
+          ? await messagesApi.removePollVote(targetChannel, messageId)
+          : await messagesApi.votePoll(targetChannel, messageId, answerIds);
+      if (activeChannelRef.current !== targetChannel) return;
+      dispatch({ type: 'poll/updated', messageId, poll: result.poll });
+    } catch (error) {
+      const timedOutUntil = memberTimedOutUntil(error);
+      if (timedOutUntil) optionsRef.current.onMemberTimedOut?.(timedOutUntil);
+      throw error;
+    }
+  }, []);
+
+  const endPoll = useCallback(async (messageId: string) => {
+    const targetChannel = activeChannelRef.current;
+    if (!targetChannel) return;
+    const result = await messagesApi.endPoll(targetChannel, messageId);
+    if (activeChannelRef.current !== targetChannel) return;
+    dispatch({ type: 'poll/updated', messageId, poll: result.poll });
+  }, []);
+
   const loadOlder = useCallback(async () => {
     const { nextCursor, hasMore, isLoadingOlder, status } = stateRef.current;
     const targetChannel = activeChannelRef.current;
@@ -472,6 +532,11 @@ export function useChannelConversation(
     dispatch({ type: 'reaction/event', event });
   }, []);
 
+  const applyPollEvent = useCallback((event: PollEvent) => {
+    if (event.channelId !== activeChannelRef.current) return;
+    dispatch({ type: 'poll/updated', messageId: event.messageId, poll: event.poll });
+  }, []);
+
   const lastMessageId = useMemo(
     () => (state.messages.length > 0 ? state.messages[state.messages.length - 1].messageId : null),
     [state.messages],
@@ -493,11 +558,15 @@ export function useChannelConversation(
     edit,
     remove,
     toggleReaction,
+    createPoll,
+    votePoll,
+    endPoll,
     loadOlder,
     loadReactions,
     reload,
     catchUp,
     applyMessageEvent,
     applyReactionEvent,
+    applyPollEvent,
   };
 }

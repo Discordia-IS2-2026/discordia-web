@@ -54,7 +54,8 @@ export function useChannelRealtime(
     accessTokenRef.current = accessToken;
   });
   const conversation = useChannelConversation(channelId, options);
-  const { applyMessageEvent, applyReactionEvent, catchUp, isLoading } = conversation;
+  const { applyMessageEvent, applyReactionEvent, applyPollEvent, catchUp, isLoading } =
+    conversation;
 
   const [isConnected, setIsConnected] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
@@ -108,6 +109,7 @@ export function useChannelRealtime(
     socket.on('connect_error', handleConnectError);
     MESSAGE_EVENTS.forEach((event) => socket.on(event, applyMessageEvent));
     REACTION_EVENTS.forEach((event) => socket.on(event, applyReactionEvent));
+    socket.on('poll.updated', applyPollEvent);
     socket.on('typing', handleTyping);
     socket.on('message.created', handleCreated);
     // Defer the upgrade so StrictMode can discard its initial effect cleanly.
@@ -120,6 +122,7 @@ export function useChannelRealtime(
       socket.off('connect_error', handleConnectError);
       MESSAGE_EVENTS.forEach((event) => socket.off(event, applyMessageEvent));
       REACTION_EVENTS.forEach((event) => socket.off(event, applyReactionEvent));
+      socket.off('poll.updated', applyPollEvent);
       socket.off('typing', handleTyping);
       socket.off('message.created', handleCreated);
       notifierRef.current = null;
@@ -134,6 +137,7 @@ export function useChannelRealtime(
     hasSession,
     applyMessageEvent,
     applyReactionEvent,
+    applyPollEvent,
     typingStarted,
     typingStopped,
     clearTyping,

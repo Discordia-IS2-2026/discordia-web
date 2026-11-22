@@ -95,9 +95,9 @@ export function ServerPage() {
     setIsCreatingThread(true);
     setThreadActionError(null);
     try {
-      const name = message.content.trim().split('\n')[0]?.slice(0, 100) || 'Nuevo hilo';
+      // Como en Discord, arranca con un nombre genérico que después se renombra.
       const created = await serversApi.createThread(serverId, channelId, {
-        name,
+        name: 'Nuevo hilo',
         sourceMessageId: message.messageId,
       });
       upsertThread(created);

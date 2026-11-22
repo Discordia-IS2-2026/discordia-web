@@ -35,6 +35,7 @@ export function AppRoutes() {
           <Route path="app" element={<AppPage />} />
           <Route path="status" element={<PlatformStatusPage />} />
           <Route path="messages" element={<DirectMessagesPage />} />
+          <Route path="friends" element={<DirectMessagesPage view="friends" />} />
           <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />
           <Route path="messages/:conversationId" element={<DirectMessagesPage />} />
           <Route path="invite/:code" element={<InvitePage />} />

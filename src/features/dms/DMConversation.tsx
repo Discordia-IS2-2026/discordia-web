@@ -12,6 +12,7 @@ import {
 import type { AttachmentFile, DirectMessagesRealtime } from '@discordia/core';
 
 import { DirectBlockActions } from '../../components/DirectBlockControl';
+import { FriendActions } from '../friends/FriendActions';
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
 import { useDirectBlock } from '../../hooks/useDirectBlock';
 import { directPeerName } from '../../hooks/useDirectPeers';
@@ -203,6 +204,14 @@ export function DMConversation({
           onClick={() => notAvailable('Las videollamadas')}
           variant="soft"
         />
+        {block.canSend && (
+          <FriendActions
+            isBot={profile?.is_bot}
+            userId={recipientId}
+            userName={name}
+            variant="icon"
+          />
+        )}
         {!block.blocked && blockActions}
       </header>
 

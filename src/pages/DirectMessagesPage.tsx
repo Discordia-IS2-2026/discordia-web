@@ -1,17 +1,27 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 
 import { useAuth } from '@discordia/core';
 
 import { DMChat } from '../features/dms/DMChat';
 import { DMList } from '../features/dms/DMList';
+import { FriendsPanel } from '../features/friends/FriendsPanel';
 import { useDirectInbox } from '../features/dms/useDirectInbox';
 import { useOpenMyProfile } from '../state/UiContext';
-import { EmptyState } from '../ui/EmptyState';
 import { DESKTOP_QUERY, useMediaQuery } from '../ui/useMediaQuery';
 
-/** Mensajes directos: bandeja y conversación (en móvil, una a la vez). */
-export function DirectMessagesPage() {
+interface DirectMessagesPageProps {
+  /** /friends: la vista de Amigos en lugar de una conversación. */
+  view?: 'friends';
+}
+
+/**
+ * Mensajes directos: bandeja y conversación (en móvil, una a la vez). Sin
+ * conversación abierta, en escritorio se ven los Amigos (como la home de Discord);
+ * en móvil, la vista de Amigos está en /friends.
+ */
+export function DirectMessagesPage({ view }: DirectMessagesPageProps = {}) {
+  const navigate = useNavigate();
   const { user } = useAuth();
   const { conversationId, recipientId } = useParams();
   const inbox = useDirectInbox();
@@ -19,27 +29,30 @@ export function DirectMessagesPage() {
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [isListOpen, setIsListOpen] = useState(false);
   const hasChat = Boolean(conversationId || recipientId);
+  const showFriends = view === 'friends' || (isDesktop && !hasChat);
+  // En móvil la vista de Amigos ocupa la pantalla, como una conversación.
+  const hasMain = hasChat || view === 'friends';
 
   return (
     <div className="relative flex min-h-0 flex-1">
-      {(isDesktop || !hasChat || isListOpen) && (
+      {(isDesktop || !hasMain || isListOpen) && (
         <DMList
           connectionError={inbox.realtime.connectionError}
           conversations={inbox.conversations}
-          drawer={!isDesktop && hasChat}
+          drawer={!isDesktop && hasMain}
           error={inbox.error}
-          fullWidth={!isDesktop && !hasChat}
+          fullWidth={!isDesktop && !hasMain}
           hasMore={inbox.hasMore}
           isConnected={inbox.realtime.isConnected}
           loading={inbox.loading}
-          onClose={!isDesktop && hasChat ? () => setIsListOpen(false) : undefined}
+          onClose={!isDesktop && hasMain ? () => setIsListOpen(false) : undefined}
           onLoadMore={inbox.loadMore}
           onNavigate={() => setIsListOpen(false)}
           onOpenProfile={openProfile}
           onRetry={inbox.reload}
         />
       )}
-      {!isDesktop && hasChat && isListOpen && (
+      {!isDesktop && hasMain && isListOpen && (
         <div
           aria-hidden="true"
           className="absolute inset-0 z-20 animate-scrim-in bg-black/50 backdrop-blur-[2px]"
@@ -63,16 +76,7 @@ export function DirectMessagesPage() {
           recipientId={recipientId}
         />
       ) : (
-        isDesktop && (
-          <section className="flex flex-1 items-center justify-center p-8">
-            <EmptyState
-              description="Seleccioná una conversación o hacé clic derecho sobre un miembro de un servidor y elegí «Mandar MD»."
-              icon="message"
-              title="Tus conversaciones privadas"
-              titleAs="h2"
-            />
-          </section>
-        )
+        showFriends && <FriendsPanel onBack={isDesktop ? undefined : () => navigate('/messages')} />
       )}
     </div>
   );

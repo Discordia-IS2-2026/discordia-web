@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 
+import type { FriendUpdatedEvent } from '../types/friends';
 import type {
   ChannelNotificationEvent,
   NotificationSettingsUpdatedEvent,
@@ -12,6 +13,8 @@ export interface NotificationEventListeners {
   onPlatformStatusUpdated?: () => void;
   onSettingsUpdated?: (event: NotificationSettingsUpdatedEvent) => void;
   onChannelNotification?: (event: ChannelNotificationEvent) => void;
+  /** Cambio de amistad (US Amigos): un aviso, FriendsProvider vuelve a pedir la lista. */
+  onFriendUpdated?: (event: FriendUpdatedEvent) => void;
 }
 
 export interface NotificationEventsContextValue {

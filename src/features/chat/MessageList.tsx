@@ -8,6 +8,7 @@ import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { Spinner } from '../../ui/Spinner';
+import { PinSystemNotice } from '../pins/PinSystemNotice';
 import { MessageThreadCard, ThreadSystemNotice } from '../threads/ThreadSystemNotice';
 import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
@@ -38,6 +39,10 @@ interface MessageListProps {
   onCreateThread?: (message: Message) => void;
   /** Con PIN_MESSAGES: fijar o desfijar un mensaje. */
   onTogglePin?: (message: Message) => Promise<void>;
+  /** Abrir la lista de fijados desde el aviso "X fijó un mensaje". */
+  onOpenPins?: () => void;
+  /** Cómo nombra el aviso de fijado al lugar: "este canal" o "este chat". */
+  pinScope?: string;
   /** Mensaje que se está respondiendo en el composer (queda resaltado). */
   replyingToId?: string | null;
   /**
@@ -75,6 +80,8 @@ export function MessageList({
   onReply,
   onCreateThread,
   onTogglePin,
+  onOpenPins,
+  pinScope = 'este canal',
   replyingToId = null,
   onJumpToMessage,
   systemEvents = NO_EVENTS,
@@ -303,6 +310,22 @@ export function MessageList({
                   />
                 );
               const { message } = item;
+              // Aviso del sistema ("X fijó un mensaje"); uno borrado no se muestra.
+              if (message.system) {
+                if (message.deleted) return null;
+                return (
+                  <PinSystemNotice
+                    actor={profiles[message.authorId]}
+                    currentUserId={currentUserId}
+                    key={message.messageId}
+                    message={message}
+                    onJump={jumpTo}
+                    onOpenPins={onOpenPins}
+                    onRemove={remove}
+                    scope={pinScope}
+                  />
+                );
+              }
               const thread = messageThreads?.[message.messageId];
               return (
                 <MessageItem

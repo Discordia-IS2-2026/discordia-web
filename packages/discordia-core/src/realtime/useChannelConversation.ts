@@ -553,6 +553,7 @@ export function useChannelConversation(
           pinnedAt: result.pinnedAt,
           message: result.message,
         },
+        systemMessage: result.systemMessage ?? null,
       });
     } catch (error) {
       const timedOutUntil = memberTimedOutUntil(error);
@@ -656,6 +657,7 @@ export function useChannelConversation(
           pinnedAt: event.pinnedAt,
           message: event.message,
         },
+        systemMessage: event.systemMessage ?? null,
       });
     } else {
       dispatch({ type: 'pin/removed', messageId: event.messageId });

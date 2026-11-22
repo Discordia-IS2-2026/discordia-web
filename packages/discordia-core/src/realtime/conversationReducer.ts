@@ -102,7 +102,7 @@ export type ConversationAction =
   | { type: 'reactions/loaded'; messageId: string; reactions: Reaction[] }
   | { type: 'poll/updated'; messageId: string; poll: Poll }
   | { type: 'pins/loaded'; pins: PinnedMessage[] }
-  | { type: 'pin/added'; pin: PinnedMessage }
+  | { type: 'pin/added'; pin: PinnedMessage; systemMessage?: Message | null }
   | { type: 'pin/removed'; messageId: string };
 
 const compareMessages = (first: Message, second: Message): number => {
@@ -200,6 +200,17 @@ const reactionsToDetail = (reactions: Reaction[]): Record<string, string[]> => {
   }
   return byEmoji;
 };
+
+/**
+ * Respuestas y eventos que no traen `pinned` (editar, dm.updated): se conserva
+ * el que ya se conocía, salvo que el mensaje se haya borrado.
+ */
+const keepKnownPin = (messages: Message[], incoming: Message): Message =>
+  incoming.pinned === undefined &&
+  !incoming.deleted &&
+  findMessage(messages, incoming.messageId)?.pinned
+    ? { ...incoming, pinned: true }
+    : incoming;
 
 const setPinned = (messages: Message[], messageId: string, pinned: boolean): Message[] => {
   let changed = false;
@@ -322,7 +333,7 @@ const reduceConversation = (
     case 'send/success':
       return {
         ...state,
-        messages: mergeMessages(state.messages, [action.message]),
+        messages: mergeMessages(state.messages, [keepKnownPin(state.messages, action.message)]),
         pending: removePending(state.pending, action.message.clientMsgId),
       };
 
@@ -350,11 +361,10 @@ const reduceConversation = (
         return state;
       }
       // La respuesta de editar no trae `pinned`: se conserva el que había.
-      const message =
-        action.message.pinned === undefined && existing?.pinned && !action.message.deleted
-          ? { ...action.message, pinned: true }
-          : action.message;
-      return { ...state, messages: mergeMessages(state.messages, [message]) };
+      return {
+        ...state,
+        messages: mergeMessages(state.messages, [keepKnownPin(state.messages, action.message)]),
+      };
     }
 
     case 'message/deleted': {
@@ -461,7 +471,12 @@ const reduceConversation = (
       return { ...state, pins: action.pins };
 
     case 'pin/added': {
-      const messages = setPinned(state.messages, action.pin.messageId, true);
+      // El aviso "X fijó un mensaje" entra al historial como un mensaje más.
+      const withNotice =
+        action.systemMessage && !findMessage(state.messages, action.systemMessage.messageId)
+          ? mergeMessages(state.messages, [action.systemMessage])
+          : state.messages;
+      const messages = setPinned(withNotice, action.pin.messageId, true);
       if (!state.pins) return messages === state.messages ? state : { ...state, messages };
       const pins = [
         { ...action.pin, message: { ...action.pin.message, pinned: true } },

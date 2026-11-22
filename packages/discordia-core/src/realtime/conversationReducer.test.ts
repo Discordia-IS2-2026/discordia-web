@@ -263,3 +263,47 @@ describe('conversationReducer con mensajes fijados', () => {
     expect(next.pins).toBe(state.pins);
   });
 });
+
+describe('conversationReducer con el aviso del sistema de un fijado', () => {
+  const notice: Message = {
+    ...editResponse,
+    messageId: 'notice-1',
+    authorId: 'beto',
+    content: '',
+    edited: false,
+    createdAt: '2026-10-08T13:00:00.000Z',
+    system: { type: 'pin', pinnedMessageId: MESSAGE_ID },
+  };
+  const added = (systemMessage: Message | null): ConversationAction => ({
+    type: 'pin/added',
+    pin: {
+      messageId: MESSAGE_ID,
+      pinnedBy: 'beto',
+      pinnedAt: '2026-10-08T13:00:00.000Z',
+      message: { ...editResponse, content: 'Hola mundo', edited: false },
+    },
+    systemMessage,
+  });
+
+  it('el aviso entra al historial una sola vez (respuesta propia y evento en vivo)', () => {
+    const state = apply([...asEvents(created()), added(notice), added(notice)]);
+
+    expect(state.messages.map((message) => message.messageId)).toEqual([MESSAGE_ID, 'notice-1']);
+    expect(state.messages[1]?.system).toEqual(notice.system);
+  });
+
+  it('sin aviso (no se pudo crear) solo marca el mensaje', () => {
+    const state = apply([...asEvents(created()), added(null)]);
+    expect(state.messages).toHaveLength(1);
+    expect(state.messages[0]?.pinned).toBe(true);
+  });
+
+  it('un evento de chat privado sin pinned (dm.updated) conserva la marca', () => {
+    const state = apply([
+      ...asEvents(created()),
+      added(null),
+      { type: 'send/success', message: editResponse },
+    ]);
+    expect(state.messages[0]).toMatchObject({ content: 'Hola a todos', pinned: true });
+  });
+});

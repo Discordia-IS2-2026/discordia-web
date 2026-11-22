@@ -347,6 +347,7 @@ export function ChannelView({
             : undefined
         }
         jumpRequest={jumpRequest}
+        onOpenPins={supportsPins ? () => setIsPinsOpen(true) : undefined}
         messageThreads={messageThreads}
         systemEvents={systemEvents}
         onJumpToMessage={onOpenMessage}

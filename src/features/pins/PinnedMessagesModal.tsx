@@ -14,6 +14,8 @@ import { formatTime } from '../chat/messageFormat';
 
 interface PinnedMessagesModalProps {
   channelName?: string;
+  /** Cómo se nombra el lugar en los textos: "este canal" o "este chat". */
+  scopeLabel?: string;
   /** Fijados del canal; null mientras no se cargaron. */
   pins: PinnedMessage[] | null;
   loadPins: () => Promise<void>;
@@ -33,6 +35,7 @@ const pinnedDate = (iso: string) =>
 /** Mensajes fijados del canal, del más reciente al más viejo (como en Discord). */
 export function PinnedMessagesModal({
   channelName,
+  scopeLabel = 'este canal',
   pins,
   loadPins,
   onUnpin,
@@ -120,7 +123,7 @@ export function PinnedMessagesModal({
                 : 'Cuando alguien fije un mensaje, va a aparecer acá.'
             }
             icon="pin"
-            title="Este canal no tiene mensajes fijados"
+            title={`${scopeLabel[0]!.toUpperCase()}${scopeLabel.slice(1)} no tiene mensajes fijados`}
           />
         ) : (
           <ul className="space-y-2">

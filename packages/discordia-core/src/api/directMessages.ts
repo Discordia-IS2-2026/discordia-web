@@ -6,6 +6,8 @@ import type {
   DirectMessage,
   DirectMessagePage,
   DirectMessageReactions,
+  DirectPinnedMessagesResponse,
+  DirectPinResponse,
 } from '../types/direct';
 import type { GetHistoryParams, SendMessageInput } from '../types/message';
 
@@ -68,6 +70,23 @@ export const directMessagesApi = {
     apiClient.put<void>(
       `${messagePath(conversationId, messageId)}/reactions/${encodeURIComponent(emoji)}`,
       undefined,
+      { headers: getAuthHeaders() },
+    ),
+  listPins: (conversationId: string, signal?: AbortSignal) =>
+    apiClient.get<DirectPinnedMessagesResponse>(`${conversationPath(conversationId)}/pins`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+  /** Cualquiera de los dos participantes. Si ya estaba fijado devuelve el fijado original. */
+  pin: (conversationId: string, messageId: string) =>
+    apiClient.put<DirectPinResponse>(
+      `${conversationPath(conversationId)}/pins/${encodeURIComponent(messageId)}`,
+      undefined,
+      { headers: getAuthHeaders() },
+    ),
+  unpin: (conversationId: string, messageId: string) =>
+    apiClient.delete<void>(
+      `${conversationPath(conversationId)}/pins/${encodeURIComponent(messageId)}`,
       { headers: getAuthHeaders() },
     ),
   removeReaction: (conversationId: string, messageId: string, emoji: string) =>

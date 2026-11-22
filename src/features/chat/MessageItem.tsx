@@ -300,6 +300,7 @@ export function MessageItem({
           >
             {formatTime(message.createdAt)}
             {message.edited && !message.deleted && ' · editado'}
+            {message.pinned && !message.deleted && <span title="Mensaje fijado"> · fijado</span>}
           </p>
         </div>
       ) : (

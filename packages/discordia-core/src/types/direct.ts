@@ -36,4 +36,37 @@ export type DirectEvent = { eventId: string; conversation: DirectConversation } 
       emoji: string;
       reactions: Reaction[];
     }
+  | {
+      type: 'dm.pinned';
+      messageId: string;
+      /** Quién lo fijó. */
+      userId: string;
+      pinnedAt: string;
+      message: DirectMessage;
+      /** Aviso "X fijó un mensaje" que quedó en el chat (null si no se pudo crear). */
+      systemMessage: DirectMessage | null;
+    }
+  | {
+      type: 'dm.unpinned';
+      messageId: string;
+      userId: string;
+    }
 );
+
+/** Mensaje fijado de un chat privado (`GET /direct-conversations/{id}/pins`). */
+export interface DirectPinnedMessage {
+  messageId: string;
+  pinnedBy: string;
+  pinnedAt: string;
+  message: DirectMessage;
+}
+
+export interface DirectPinnedMessagesResponse {
+  conversationId: string;
+  items: DirectPinnedMessage[];
+}
+
+export interface DirectPinResponse extends DirectPinnedMessage {
+  conversationId: string;
+  systemMessage: DirectMessage | null;
+}

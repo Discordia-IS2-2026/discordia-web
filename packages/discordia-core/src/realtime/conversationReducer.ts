@@ -175,6 +175,10 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
         : {}),
   // Ídem: los adjuntos solo vienen en message.created.
   attachments: event.deleted ? [] : (event.attachments ?? existing?.attachments ?? []),
+  // Ídem la marca de reenvío (un borrado no la trae).
+  ...(!event.deleted && (event.forwarded ?? existing?.forwarded)
+    ? { forwarded: event.forwarded ?? existing?.forwarded }
+    : {}),
   edited: event.edited,
   deleted: event.deleted,
   // Los eventos de mensajes no traen `pinned`: se conserva (un borrado deja de estarlo).

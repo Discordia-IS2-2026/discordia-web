@@ -89,6 +89,19 @@ export {
   pollWinners,
 } from './polls/pollState';
 export { pinErrorMessage } from './pins/pinErrors';
+export {
+  FORWARDED_LABEL,
+  buildForwardInput,
+  canForwardMessage,
+  canShowForwardSource,
+  filterForwardTargets,
+  forwardErrorMessage,
+  forwardMessage,
+  forwardTargetKey,
+  forwardedSourceLabel,
+} from './forward/forward';
+export type { ForwardOrigin, ForwardTarget } from './forward/forward';
+export { useForwardTargets, writableChannels } from './forward/useForwardTargets';
 
 // Tonos de llamada y sonidos de mensaje.
 export * from './sounds';

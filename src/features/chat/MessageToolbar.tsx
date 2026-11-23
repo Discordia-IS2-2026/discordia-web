@@ -14,7 +14,7 @@ const EmojiPicker = lazy(() =>
   })),
 );
 
-const MENU_SIZE = { width: 168, height: 152 };
+const MENU_SIZE = { width: 168, height: 188 };
 const PICKER_SIZE = { width: 340, height: 420 };
 
 const toolButton =
@@ -42,6 +42,8 @@ interface MessageToolbarProps {
   onTogglePin?: () => void;
   /** El mensaje está fijado: la opción dice "Desfijar mensaje". */
   pinned?: boolean;
+  /** Reenviar el mensaje a otro canal o chat privado. Sin esto no hay opción. */
+  onForward?: () => void;
 }
 
 /**
@@ -61,6 +63,7 @@ export function MessageToolbar({
   onCreateThread,
   onTogglePin,
   pinned = false,
+  onForward,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
   const customEmojis = useCustomEmojiPicker();
@@ -164,6 +167,20 @@ export function MessageToolbar({
           <Icon name="reply" size={18} />
         </button>
       )}
+      {onForward && (
+        <button
+          aria-label="Reenviar"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onForward();
+          }}
+          title="Reenviar"
+          type="button"
+        >
+          <Icon name="forward" size={18} />
+        </button>
+      )}
       {onCreateThread && (
         <button
           aria-label="Crear hilo"
@@ -178,7 +195,7 @@ export function MessageToolbar({
           <Icon name="thread" size={18} />
         </button>
       )}
-      {(canEdit || canDelete || canReport || onCreateThread || onTogglePin) && (
+      {(canEdit || canDelete || canReport || onCreateThread || onTogglePin || onForward) && (
         <button
           aria-expanded={open === 'menu'}
           aria-haspopup="menu"
@@ -202,6 +219,7 @@ export function MessageToolbar({
             style={menuPosition}
           >
             {canEdit && menuItem('Editar', onEdit)}
+            {onForward && menuItem('Reenviar', onForward)}
             {onCreateThread && menuItem('Crear hilo', onCreateThread)}
             {onTogglePin && menuItem(pinned ? 'Desfijar mensaje' : 'Fijar mensaje', onTogglePin)}
             {canDelete && menuItem('Eliminar', onDelete, true)}

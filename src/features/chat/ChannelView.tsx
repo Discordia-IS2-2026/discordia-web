@@ -27,6 +27,7 @@ import type {
 } from '@discordia/core';
 
 import { ReportModal } from '../../components/ReportModal';
+import { ForwardMessageModal } from '../forward/ForwardMessageModal';
 import { useChannelReadRefresh } from '../../hooks/useChannelReadRefresh';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag';
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
@@ -160,6 +161,7 @@ export function ChannelView({
   );
   const currentUserId = user?.id ?? null;
   const [reportingMessage, setReportingMessage] = useState<Message | null>(null);
+  const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
   const [isCreatingPoll, setIsCreatingPoll] = useState(false);
   const [isPinsOpen, setIsPinsOpen] = useState(false);
   const [jumpRequest, setJumpRequest] = useState<{ messageId: string; key: number } | null>(null);
@@ -376,6 +378,7 @@ export function ChannelView({
           composerDisabled ? undefined : (message) => setReplying({ message, mentionReplied: true })
         }
         onReport={serverId ? setReportingMessage : undefined}
+        onForward={setForwardingMessage}
         onVotePoll={conversation.votePoll}
         onEndPoll={conversation.endPoll}
         replyingToId={replyingTo?.messageId ?? null}
@@ -402,6 +405,14 @@ export function ChannelView({
           pins={conversation.pins}
           profiles={profiles}
           roleNames={roleNames}
+        />
+      )}
+
+      {forwardingMessage && (
+        <ForwardMessageModal
+          message={forwardingMessage}
+          onClose={() => setForwardingMessage(null)}
+          origin={{ kind: 'channel', channelId }}
         />
       )}
 

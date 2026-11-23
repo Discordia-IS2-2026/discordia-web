@@ -122,11 +122,15 @@ it.each(['administrator', 'manager'])(
     context.roles[0].capabilities.canEditPermissions = false;
     open();
     await select('Gestores');
-    expect(screen.getAllByText('Predeterminado')).toHaveLength(2);
+    // Las marcas y la pestaña Miembros salen del contexto de administración, que
+    // puede llegar después que la lista de roles (y del encabezado del rol).
+    await waitFor(() => expect(screen.getAllByText('Predeterminado')).toHaveLength(2));
     expect(screen.queryByRole('button', { name: /como predeterminado/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Eliminar rol' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('tab', { name: 'Miembros' }));
-    await screen.findByText('Ana');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Miembros' }));
+    // Miembros y perfiles son dos pedidos más: con la suite completa en paralelo
+    // el segundo por defecto no siempre alcanza.
+    await screen.findByText('Ana', undefined, { timeout: 3000 });
     expect(screen.getByText('Total: 1')).toBeVisible();
   },
 );

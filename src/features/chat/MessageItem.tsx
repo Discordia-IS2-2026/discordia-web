@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { memberTimedOutMessage, mentionsUser, pinErrorMessage } from '@discordia/core';
+import {
+  emojiErrorMessage,
+  memberTimedOutMessage,
+  mentionsUser,
+  parseCustomEmojiToken,
+  pinErrorMessage,
+} from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
 
 import { rememberReaction } from '../../components/messaging/recentEmojis';
@@ -125,7 +131,12 @@ export function MessageItem({
   const toggleReaction = (emoji: string) =>
     void onToggleReaction(message.messageId, emoji).then(
       () => rememberReaction(emoji),
-      (error: unknown) => setActionError(errorMessage(error, 'No se pudo reaccionar.')),
+      (error: unknown) =>
+        setActionError(
+          parseCustomEmojiToken(emoji)
+            ? emojiErrorMessage(error)
+            : errorMessage(error, 'No se pudo reaccionar.'),
+        ),
     );
 
   const confirmDelete = async () => {

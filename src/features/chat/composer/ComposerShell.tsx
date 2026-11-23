@@ -18,6 +18,11 @@ const EmojiPicker = lazy(() =>
     default: module.EmojiPicker,
   })),
 );
+const ServerEmojiPanel = lazy(() =>
+  import('../../../components/messaging/ServerEmojiPanel').then((module) => ({
+    default: module.ServerEmojiPanel,
+  })),
+);
 const GifPicker = lazy(() =>
   import('../../../components/messaging/GifPicker').then((module) => ({
     default: module.GifPicker,
@@ -25,6 +30,7 @@ const GifPicker = lazy(() =>
 );
 const PICKER_SIZE = { width: 340, height: 420 };
 const GIF_PICKER_SIZE = { width: 340, height: 440 };
+const SERVER_EMOJI_SIZE = { width: 340, height: 420 };
 
 interface ComposerShellProps {
   /** El campo de texto (editable con menciones o textarea). */
@@ -152,6 +158,29 @@ export function ComposerShell({
   const gifRef = useRef<HTMLButtonElement>(null);
   const gifPickerRef = useRef<HTMLDivElement>(null);
   const gifPickerPosition = useAnchoredPosition(gifRef, isGifPickerOpen, GIF_PICKER_SIZE);
+  // Emojis del servidor (cargar/eliminar con permiso): solo en canales de un servidor.
+  const [isServerEmojiOpen, setIsServerEmojiOpen] = useState(false);
+  const serverEmojiRef = useRef<HTMLButtonElement>(null);
+  const serverEmojiPanelRef = useRef<HTMLDivElement>(null);
+  const serverEmojiPosition = useAnchoredPosition(
+    serverEmojiRef,
+    isServerEmojiOpen,
+    SERVER_EMOJI_SIZE,
+  );
+
+  useEffect(() => {
+    if (!isServerEmojiOpen) return;
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (
+        !serverEmojiPanelRef.current?.contains(target) &&
+        !serverEmojiRef.current?.contains(target)
+      )
+        setIsServerEmojiOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [isServerEmojiOpen]);
 
   useEffect(() => {
     if (!isGifPickerOpen) return;
@@ -341,6 +370,7 @@ export function ComposerShell({
               onBlockedAttempt ??
               (() => {
                 setIsPickerOpen(false);
+                setIsServerEmojiOpen(false);
                 setIsGifPickerOpen((open) => !open);
               })
             }
@@ -348,6 +378,32 @@ export function ComposerShell({
             type="button"
           >
             GIF
+          </button>
+        )}
+        {customEmojis.currentServerId && (
+          <button
+            aria-disabled={onBlockedAttempt ? true : undefined}
+            aria-expanded={isServerEmojiOpen}
+            aria-haspopup="dialog"
+            aria-label="Emojis del servidor"
+            className={cx(
+              'p-2 text-fg-subtle transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300 disabled:opacity-50',
+              onBlockedAttempt && 'opacity-50',
+            )}
+            disabled={disabled && !onBlockedAttempt}
+            onClick={
+              onBlockedAttempt ??
+              (() => {
+                setIsPickerOpen(false);
+                setIsGifPickerOpen(false);
+                setIsServerEmojiOpen((open) => !open);
+              })
+            }
+            ref={serverEmojiRef}
+            title="Emojis del servidor"
+            type="button"
+          >
+            <Icon name="sparkles" />
           </button>
         )}
         <button
@@ -364,6 +420,7 @@ export function ComposerShell({
             onBlockedAttempt ??
             (() => {
               setIsGifPickerOpen(false);
+              setIsServerEmojiOpen(false);
               setIsPickerOpen((open) => !open);
             })
           }
@@ -420,6 +477,26 @@ export function ComposerShell({
                   onInsertEmoji(emoji);
                 }}
                 recentEmojis={recent}
+              />
+            </Suspense>
+          </div>,
+          document.body,
+        )}
+      {isServerEmojiOpen &&
+        serverEmojiPosition &&
+        createPortal(
+          <div className="fixed z-50" ref={serverEmojiPanelRef} style={serverEmojiPosition}>
+            <Suspense fallback={null}>
+              <ServerEmojiPanel
+                custom={customEmojis}
+                onClose={() => {
+                  setIsServerEmojiOpen(false);
+                  serverEmojiRef.current?.focus();
+                }}
+                onSelect={(token) => {
+                  setIsServerEmojiOpen(false);
+                  onInsertEmoji(token);
+                }}
               />
             </Suspense>
           </div>,

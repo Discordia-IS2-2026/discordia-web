@@ -15,6 +15,9 @@ import type {
   UpdateServerInput,
   DefaultPermissions,
   WordFilter,
+  ResolvedEmoji,
+  ServerEmoji,
+  ServerEmojiList,
   LeaveServerResponse,
   Server,
   ServerListResponse,
@@ -257,6 +260,31 @@ export const serversApi = {
       `/servers/${encodeURIComponent(serverId)}/word-filter`,
       { words },
       { headers: getAuthHeaders() },
+    ),
+  /** Emojis personalizados activos del servidor (cualquier miembro). */
+  listEmojis: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<ServerEmojiList>(`/servers/${encodeURIComponent(serverId)}/emojis`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+  /** Registra un emoji ya subido a media (purpose `emoji`). Ver `uploadServerEmoji`. */
+  createEmoji: (serverId: string, name: string, objectKey: string) =>
+    apiClient.post<ServerEmoji>(
+      `/servers/${encodeURIComponent(serverId)}/emojis`,
+      { name, objectKey },
+      { headers: getAuthHeaders() },
+    ),
+  /** Baja lógica: lo ya enviado se sigue viendo. */
+  deleteEmoji: (serverId: string, emojiId: string) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/emojis/${encodeURIComponent(emojiId)}`,
+      { headers: getAuthHeaders() },
+    ),
+  /** Nombre e imagen de hasta 100 emojis (de cualquier servidor, incluidos eliminados). */
+  resolveEmojis: (ids: readonly string[], signal?: AbortSignal) =>
+    apiClient.get<{ emojis: ResolvedEmoji[] }>(
+      `/servers/emojis?ids=${ids.map(encodeURIComponent).join(',')}`,
+      { headers: getAuthHeaders(), signal },
     ),
   delete: (serverId: string, confirmationName: string) =>
     apiClient.delete<void>(`/servers/${encodeURIComponent(serverId)}`, {

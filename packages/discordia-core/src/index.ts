@@ -89,6 +89,33 @@ export {
   pollWinners,
 } from './polls/pollState';
 export { pinErrorMessage } from './pins/pinErrors';
+export {
+  EMOJI_RULES,
+  customEmojisAsText,
+  emojiCapacityProblem,
+  emojiErrorMessage,
+  emojiFileProblem,
+  emojiNameProblem,
+  extractCustomEmojiIds,
+  formatCustomEmojiToken,
+  parseCustomEmojiToken,
+  splitCustomEmojiText,
+  suggestEmojiName,
+  uploadServerEmoji,
+} from './emojis/customEmojis';
+export type { CustomEmojiToken, EmojiTextSegment } from './emojis/customEmojis';
+export {
+  forgetDeletedEmoji,
+  getCachedEmoji,
+  getCachedServerEmojis,
+  loadServerEmojis,
+  rememberCreatedEmoji,
+  requestEmojis,
+  resetEmojiCache,
+  subscribeEmojiCache,
+  useResolvedEmojis,
+  useServerEmojiLists,
+} from './emojis/emojiCache';
 
 // Tonos de llamada y sonidos de mensaje.
 export * from './sounds';

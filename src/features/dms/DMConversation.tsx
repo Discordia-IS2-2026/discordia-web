@@ -9,7 +9,7 @@ import {
   useUserPresence,
   useUserProfiles,
 } from '@discordia/core';
-import type { AttachmentFile, DirectMessagesRealtime, Gif } from '@discordia/core';
+import type { AttachmentFile, DirectMessagesRealtime, Gif, Message } from '@discordia/core';
 
 import { DirectBlockActions } from '../../components/DirectBlockControl';
 import { FriendActions } from '../friends/FriendActions';
@@ -26,6 +26,7 @@ import { DirectMessageInput } from '../chat/composer/DirectMessageInput';
 import { DMCallPanel } from '../voice/DMCallPanel';
 import { MessageList } from '../chat/MessageList';
 import { PinnedMessagesModal } from '../pins/PinnedMessagesModal';
+import { ForwardMessageModal } from '../forward/ForwardMessageModal';
 
 const NO_CONVERSATION_HINT = 'Enviá un mensaje para poder llamar.';
 
@@ -118,6 +119,8 @@ export function DMConversation({
   const [isPinsOpen, setIsPinsOpen] = useState(false);
   const [jumpRequest, setJumpRequest] = useState<{ messageId: string; key: number } | null>(null);
   useEffect(() => setIsPinsOpen(false), [conversationId]);
+  const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
+  useEffect(() => setForwardingMessage(null), [conversationId]);
   const participantIds = useMemo(
     () => (user?.id ? [recipientId, user.id] : [recipientId]),
     [recipientId, user?.id],
@@ -258,6 +261,7 @@ export function DMConversation({
             : undefined
         }
         pinScope="este chat"
+        onForward={conversationId ? setForwardingMessage : undefined}
         variant="bubble"
         welcome={
           <div className="mb-10">
@@ -312,6 +316,14 @@ export function DMConversation({
         typingNames={typingNames}
         restoredDraft={restoredDraft}
       />
+
+      {forwardingMessage && conversationId && (
+        <ForwardMessageModal
+          message={forwardingMessage}
+          onClose={() => setForwardingMessage(null)}
+          origin={{ kind: 'dm', conversationId }}
+        />
+      )}
 
       {isPinsOpen && conversation.loadPins && (
         <PinnedMessagesModal

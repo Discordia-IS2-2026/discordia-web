@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
+  FORWARDED_LABEL,
+  canForwardMessage,
   emojiErrorMessage,
+  forwardedSourceLabel,
   memberTimedOutMessage,
   mentionsUser,
   parseCustomEmojiToken,
@@ -22,6 +25,46 @@ import { MessageEditor } from './MessageEditor';
 import { formatTime } from './messageFormat';
 import { MessageToolbar } from './MessageToolbar';
 import { ReactionChip } from './ReactionChip';
+
+/**
+ * Mensaje reenviado (como en Discord): el contenido va con una línea al costado,
+ * la etiqueta "Reenviado" arriba y, si quien reenvió lo eligió, de dónde viene.
+ */
+function ForwardedFrame({
+  forwarded,
+  bubble,
+  isOwn,
+  children,
+}: {
+  forwarded: Message['forwarded'];
+  bubble: boolean;
+  isOwn: boolean;
+  children: ReactNode;
+}) {
+  if (!forwarded) return <>{children}</>;
+  const source = forwardedSourceLabel(forwarded.source);
+  const muted = bubble && isOwn ? 'text-primary-100' : 'text-fg-subtle';
+  return (
+    <div
+      className={cx(
+        'mt-0.5 border-l-2 pl-3',
+        bubble && isOwn ? 'border-white/40' : 'border-white/15',
+      )}
+      data-forwarded=""
+    >
+      <p className={cx('flex items-center gap-1 text-xs italic', muted)}>
+        <Icon name="forward" size={12} />
+        {FORWARDED_LABEL}
+      </p>
+      {children}
+      {source && (
+        <p className={cx('mt-1 truncate text-[11px]', muted)} title={`Reenviado desde ${source}`}>
+          {source}
+        </p>
+      )}
+    </div>
+  );
+}
 
 const errorMessage = (error: unknown, fallback: string) =>
   memberTimedOutMessage(error) ?? (error instanceof Error ? error.message : fallback);
@@ -68,6 +111,8 @@ export interface MessageItemProps {
   onVotePoll?: (messageId: string, answerIds: number[]) => Promise<void>;
   /** Solo canales: el autor termina su encuesta. */
   onEndPoll?: (messageId: string) => Promise<void>;
+  /** Reenviar el mensaje a otro canal o chat privado (abre el selector de destino). */
+  onForward?: (message: Message) => void;
 }
 
 export function MessageItem({
@@ -94,6 +139,7 @@ export function MessageItem({
   threadCard,
   onVotePoll,
   onEndPoll,
+  onForward,
 }: MessageItemProps) {
   const restricted = Boolean(restrictedNotice);
   const [isEditing, setIsEditing] = useState(false);
@@ -183,7 +229,7 @@ export function MessageItem({
           poll={message.poll}
         />
       ) : (
-        <>
+        <ForwardedFrame bubble={bubble} forwarded={message.forwarded} isOwn={isOwn}>
           {/* Un mensaje solo con adjuntos no muestra un párrafo vacío. */}
           {(message.content.length > 0 || !message.attachments?.length) && (
             <MessageContent
@@ -209,7 +255,7 @@ export function MessageItem({
               sentAt: message.createdAt,
             }}
           />
-        </>
+        </ForwardedFrame>
       )}
       {reactions.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -242,8 +288,8 @@ export function MessageItem({
   const toolbar = !message.deleted && (
     <MessageToolbar
       canDelete={isOwn}
-      // Las encuestas no se editan (como en Discord).
-      canEdit={isOwn && !restricted && !message.poll}
+      // Las encuestas y los reenviados no se editan (como en Discord).
+      canEdit={isOwn && !restricted && !message.poll && !message.forwarded}
       canReact={!restricted}
       canReport={Boolean(onReport && currentUserId && !isOwn)}
       onDelete={() => {
@@ -270,6 +316,7 @@ export function MessageItem({
           : undefined
       }
       pinned={Boolean(message.pinned)}
+      onForward={onForward && canForwardMessage(message) ? () => onForward(message) : undefined}
       onReport={() => onReport?.(message)}
     />
   );

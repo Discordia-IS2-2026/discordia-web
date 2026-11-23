@@ -9,7 +9,7 @@ import {
   useUserPresence,
   useUserProfiles,
 } from '@discordia/core';
-import type { AttachmentFile, DirectMessagesRealtime } from '@discordia/core';
+import type { AttachmentFile, DirectMessagesRealtime, Gif } from '@discordia/core';
 
 import { DirectBlockActions } from '../../components/DirectBlockControl';
 import { FriendActions } from '../friends/FriendActions';
@@ -77,6 +77,13 @@ export function DMConversation({
     (content: string, attachments: AttachmentFile[] = []) => {
       resetTyping();
       return sendDirect(content, { attachments });
+    },
+    [resetTyping, sendDirect],
+  );
+  const sendGif = useCallback(
+    (gif: Gif) => {
+      resetTyping();
+      return sendDirect('', { gif });
     },
     [resetTyping, sendDirect],
   );
@@ -299,6 +306,7 @@ export function DMConversation({
         }
         disabledPlaceholder={sendingUnavailable ? 'No podés enviar mensajes' : undefined}
         onSend={send}
+        onSendGif={sendGif}
         onTyping={typing.notifyTyping}
         recipientName={name}
         typingNames={typingNames}

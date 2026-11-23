@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { extractMentionedUserIds, useUserProfiles } from '@discordia/core';
+import { extractMentionedUserIds, gifAsAttachment, useUserProfiles } from '@discordia/core';
 import type { ConversationView, Message } from '@discordia/core';
 
 import { Avatar } from '../../ui/Avatar';
@@ -363,13 +363,15 @@ export function MessageList({
               const mentioned = Boolean(
                 currentUserId && mentions.includes(currentUserId.toLowerCase()),
               );
-              const files = (item.attachments ?? []).map((file) => ({
-                key: file.id,
-                name: file.name,
-                contentType: file.contentType,
-                sizeBytes: file.sizeBytes,
-                url: file.previewUrl,
-              }));
+              const files = item.gif
+                ? [{ ...gifAsAttachment(item.gif), key: `gif-${item.clientMsgId}` }]
+                : (item.attachments ?? []).map((file) => ({
+                    key: file.id,
+                    name: file.name,
+                    contentType: file.contentType,
+                    sizeBytes: file.sizeBytes,
+                    url: file.previewUrl,
+                  }));
               const content = (
                 <>
                   {(item.content.length > 0 || files.length === 0) && (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { AttachmentFile } from '@discordia/core';
+import type { AttachmentFile, Gif } from '@discordia/core';
 
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { ComposerShell } from './ComposerShell';
@@ -17,6 +17,8 @@ interface DirectMessageInputProps {
   restoredDraft?: { content: string } | null;
   /** `attachments`: archivos elegidos (con al menos uno, `content` puede ir vacío). */
   onSend: (content: string, attachments: AttachmentFile[]) => Promise<void>;
+  /** Manda un GIF de GIPHY. Sin esto no hay botón GIF. */
+  onSendGif?: (gif: Gif) => Promise<void>;
   /** Se llama en cada cambio con texto: el hook decide cada cuánto avisar. */
   onTyping?: () => void;
   /** Quién está escribiendo en la conversación (el otro participante). */
@@ -30,6 +32,7 @@ export function DirectMessageInput({
   disabledPlaceholder,
   restoredDraft,
   onSend,
+  onSendGif,
   onTyping,
   typingNames,
 }: DirectMessageInputProps) {
@@ -94,6 +97,15 @@ export function DirectMessageInput({
       attachments={files.attachments}
       onAddFiles={files.add}
       onRemoveAttachment={files.remove}
+      onSendGif={
+        onSendGif &&
+        ((gif) => {
+          setError(null);
+          onSendGif(gif).catch((sendError: unknown) =>
+            setError(sendError instanceof Error ? sendError.message : 'No se pudo enviar el GIF.'),
+          );
+        })
+      }
       locked={disabled && Boolean(disabledPlaceholder)}
       onInsertEmoji={insertEmoji}
       onSubmit={() => void send()}

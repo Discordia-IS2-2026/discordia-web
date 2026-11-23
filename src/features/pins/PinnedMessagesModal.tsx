@@ -136,6 +136,7 @@ export function PinnedMessagesModal({
               const pinnerName =
                 pinnedBy === currentUserId ? 'vos' : (profiles[pinnedBy]?.name ?? 'alguien');
               const attachments = message.attachments?.length ?? 0;
+              const isGif = message.attachments?.some((item) => item.kind === 'gif') ?? false;
               return (
                 <li
                   className="rounded-xl border border-white/5 bg-white/[0.02] p-3"
@@ -179,9 +180,11 @@ export function PinnedMessagesModal({
                       {attachments > 0 && (
                         <p className="mt-0.5 flex items-center gap-1 text-xs text-fg-subtle">
                           <Icon name="file" size={12} />
-                          {attachments === 1
-                            ? '1 archivo adjunto'
-                            : `${attachments} archivos adjuntos`}
+                          {isGif
+                            ? 'GIF'
+                            : attachments === 1
+                              ? '1 archivo adjunto'
+                              : `${attachments} archivos adjuntos`}
                         </p>
                       )}
                       <p className="mt-1 text-[11px] text-fg-faint">

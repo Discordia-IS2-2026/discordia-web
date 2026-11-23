@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { directMessagesApi } from '../api/directMessages';
 import { attachmentSendFailure, createAttachmentUploader } from '../attachments/attachments';
+import { gifErrorFromApi } from '../gifs/gifs';
 import type { AttachmentFile } from '../attachments/attachments';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/useAuth';
 import type { DirectMessage, DirectEvent, DirectPinnedMessage } from '../types/direct';
 import type { DirectMessagesRealtime } from './useDirectMessagesRealtime';
-import type { Message } from '../types/message';
+import type { Gif, Message } from '../types/message';
 import { newUUID } from '../uuid';
 import { conversationReducer, initialConversationState } from './conversationReducer';
 import type { SendOptions, UseChannelConversationResult } from './useChannelConversation';
@@ -218,8 +219,8 @@ export function useDirectConversation(
   }, [syncVersion, conversationId, isLoading, reload]);
 
   const submit = useCallback(
-    async (clientMsgId: string, content: string, files: AttachmentFile[] = []) => {
-      dispatch({ type: 'send/start', clientMsgId, content, attachments: files });
+    async (clientMsgId: string, content: string, files: AttachmentFile[] = [], gif?: Gif) => {
+      dispatch({ type: 'send/start', clientMsgId, content, attachments: files, gif });
       try {
         // Same as channels: upload once per clientMsgId, then send the references.
         const attachments =
@@ -228,6 +229,7 @@ export function useDirectConversation(
           clientMsgId,
           content,
           ...(attachments.length > 0 ? { attachments } : {}),
+          ...(gif ? { gif: { id: gif.id } } : {}),
         });
         uploaderRef.current.forget(clientMsgId);
         if (activeRef.current !== scope) return;
@@ -242,7 +244,8 @@ export function useDirectConversation(
             onSendBlocked(content);
             return;
           }
-          const attachmentFailure = files.length > 0 ? attachmentSendFailure(error) : null;
+          const attachmentFailure =
+            files.length > 0 ? attachmentSendFailure(error) : gif ? gifErrorFromApi(error) : null;
           dispatch({
             type: 'send/error',
             clientMsgId,
@@ -258,9 +261,11 @@ export function useDirectConversation(
   const send = useCallback(
     async (content: string, options?: SendOptions) => {
       const trimmed = content.trim();
-      const files = options?.attachments ?? [];
-      if ((trimmed || files.length > 0) && trimmed.length <= 2000)
-        await submit(newUUID(), trimmed, files);
+      const gif = options?.gif;
+      // Un GIF va solo, sin archivos (messaging lo exige).
+      const files = gif ? [] : (options?.attachments ?? []);
+      if ((trimmed || files.length > 0 || gif) && trimmed.length <= 2000)
+        await submit(newUUID(), trimmed, files, gif);
     },
     [submit],
   );
@@ -268,7 +273,7 @@ export function useDirectConversation(
     async (clientMsgId: string) => {
       const pending = stateRef.current.pending.find((item) => item.clientMsgId === clientMsgId);
       if (pending?.status === 'failed' && !pending.blocked)
-        await submit(pending.clientMsgId, pending.content, pending.attachments ?? []);
+        await submit(pending.clientMsgId, pending.content, pending.attachments ?? [], pending.gif);
     },
     [submit],
   );

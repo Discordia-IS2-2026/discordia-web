@@ -10,7 +10,7 @@ interface ImportMetaEnv {
   readonly VITE_GOOGLE_CLIENT_ID?: string;
   /** Premium contra discordia-billing vía Gateway por defecto; mock explícito solo en dev. */
   readonly VITE_PREMIUM_SOURCE?: 'api' | 'mock';
-  /** Comprador MP de prueba opcional; solo se usa en desarrollo. No es un secreto. */
+  /** Comprador MP de prueba; definirlo solo si billing usa cuentas de prueba. No es un secreto. */
   readonly VITE_PREMIUM_TEST_PAYER_EMAIL?: string;
   /** Solo con el mock: resultado simulado del pago (approve | pending | reject). */
   readonly VITE_PREMIUM_MOCK_OUTCOME?: string;

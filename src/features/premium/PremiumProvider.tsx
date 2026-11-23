@@ -114,10 +114,11 @@ function PremiumSessionProvider({ children, pollDelaysMs }: PremiumProviderProps
   const startCheckout = useCallback(
     (planId: string, idempotencyKey: string) => {
       if (!user) return Promise.reject(new Error('Sin sesión'));
-      // Optional local test buyer, independently of Discordia login.
-      // Ownership still comes exclusively from the authenticated Gateway identity.
+      // Comprador de prueba de MP (dev o deploy con cuentas de prueba): MP rechaza un
+      // pagador real con un vendedor de prueba. Definirla solo mientras billing use
+      // cuentas de prueba. La identidad sigue saliendo del Gateway, no de este email.
       const testPayerEmail = import.meta.env.VITE_PREMIUM_TEST_PAYER_EMAIL?.trim();
-      const payerEmail = import.meta.env.DEV && testPayerEmail ? testPayerEmail : user.email;
+      const payerEmail = testPayerEmail || user.email;
       return premium.startCheckout({ planId, payerEmail }, idempotencyKey);
     },
     [premium, user],

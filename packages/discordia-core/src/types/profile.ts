@@ -17,6 +17,18 @@ export interface UserProfile extends RegisteredUser {
   has_password?: boolean;
   /** Solo en el perfil propio: tema del cliente guardado en la cuenta. */
   appearance?: Appearance;
+  /** Solo en el perfil propio: tono de llamada y sonido de mensaje (ver sounds/catalog.ts). */
+  sounds?: SoundPreferences;
+}
+
+/** Sonidos elegidos, guardados en la cuenta (PUT /users/me/sounds). */
+export interface SoundPreferences {
+  /** Id de CALL_RINGTONES. */
+  call_ringtone: string;
+  /** Segundo de la canción desde el que suena el tono. */
+  call_ringtone_start: number;
+  /** Id de MESSAGE_SOUNDS. */
+  message_sound: string;
 }
 
 /** Temas predefinidos del cliente, más `custom` (acento y fondo elegidos). */

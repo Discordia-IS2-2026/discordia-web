@@ -12,9 +12,9 @@ const voice = vi.hoisted(() => ({ value: {} as Partial<VoiceContextValue> }));
 vi.mock('../../voice/useVoice', () => ({ useVoice: () => voice.value }));
 vi.mock('../../state/ServerDirectoryContext', () => ({ useServerName: () => null }));
 const ringtone = vi.hoisted(() => ({ stop: vi.fn(), start: vi.fn() }));
-vi.mock('../../voice/ringtone', () => ({
-  startRingtone: () => {
-    ringtone.start();
+vi.mock('../../sounds/soundPlayer', () => ({
+  playRingtone: (sound: { id: string }, startSeconds: number) => {
+    ringtone.start(sound.id, startSeconds);
     return ringtone.stop;
   },
 }));
@@ -52,6 +52,8 @@ describe('IncomingCallDialog (CA1)', () => {
       screen.getByRole('alertdialog', { name: /Llamada entrante de Beto/ }),
     ).toBeInTheDocument();
     expect(ringtone.start).toHaveBeenCalledTimes(1);
+    // Sin preferencias guardadas suena el predeterminado desde el principio.
+    expect(ringtone.start).toHaveBeenCalledWith('thunderstruck', 0);
   });
 
   it('Atender y Rechazar llaman a las acciones del contexto', async () => {

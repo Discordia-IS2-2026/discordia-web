@@ -88,6 +88,9 @@ export {
 } from './polls/pollState';
 export { pinErrorMessage } from './pins/pinErrors';
 
+// Tonos de llamada y sonidos de mensaje.
+export * from './sounds';
+
 // Tipos compartidos.
 export * from './types/api';
 export * from './types/auth';
@@ -291,6 +294,7 @@ export type {
 } from './realtime/useChannelNotifications';
 export { NotificationEventsContext } from './realtime/NotificationEventsContext';
 export type {
+  MessageAlert,
   NotificationEventListeners,
   NotificationEventsContextValue,
 } from './realtime/NotificationEventsContext';

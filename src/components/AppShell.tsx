@@ -16,6 +16,7 @@ import {
   NotificationSettingsProvider,
   serversApi,
   serverUpdateFrom,
+  SoundPreferencesProvider,
   UnreadProvider,
   useAuth,
   useChannelNotifications,
@@ -76,6 +77,7 @@ import { FriendRequestNotices } from '../features/friends/FriendRequestNotices';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { ScreenShareStage } from '../features/voice/ScreenShareStage';
 import { IncomingCallDialog } from '../features/voice/IncomingCallDialog';
+import { MessageSoundPlayer } from '../sounds/MessageSoundPlayer';
 import { VoiceRoom } from '../features/voice/VoiceRoom';
 import { VoiceProvider } from '../voice/VoiceProvider';
 
@@ -89,21 +91,23 @@ const MEMBERSHIP_NOTICE = 'membership';
 export function AppShell() {
   return (
     <UnreadProvider>
-      {/* Amigos: escucha friend.updated del socket de notificaciones (UnreadProvider). */}
-      <FriendsProvider>
-        <NotificationSettingsProvider>
-          {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
-          <VoiceProvider>
-            <UiProvider>
-              <ToastProvider>
-                <PremiumProvider>
-                  <AppShellContent />
-                </PremiumProvider>
-              </ToastProvider>
-            </UiProvider>
-          </VoiceProvider>
-        </NotificationSettingsProvider>
-      </FriendsProvider>
+      <SoundPreferencesProvider>
+        {/* Amigos: escucha friend.updated del socket de notificaciones (UnreadProvider). */}
+        <FriendsProvider>
+          <NotificationSettingsProvider>
+            {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
+            <VoiceProvider>
+              <UiProvider>
+                <ToastProvider>
+                  <PremiumProvider>
+                    <AppShellContent />
+                  </PremiumProvider>
+                </ToastProvider>
+              </UiProvider>
+            </VoiceProvider>
+          </NotificationSettingsProvider>
+        </FriendsProvider>
+      </SoundPreferencesProvider>
     </UnreadProvider>
   );
 }
@@ -514,6 +518,7 @@ function AppShellContent() {
         <VoiceRoom />
         {/* Llamada privada entrante: aviso sobre toda la app, tambien con la sala cerrada. */}
         <IncomingCallDialog />
+        <MessageSoundPlayer />
         <FriendRequestNotices />
 
         {isSearching && (

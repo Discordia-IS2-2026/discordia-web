@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { resolveCallRingtone, useSoundPreferences } from '@discordia/core';
+
 import { HangUpIcon } from '../../components/voice/VoiceIcons';
+import { playRingtone } from '../../sounds/soundPlayer';
 import { Avatar } from '../../ui/Avatar';
 import { Icon } from '../../ui/Icon';
-import { startRingtone } from '../../voice/ringtone';
 import { useVoice } from '../../voice/useVoice';
 
 /**
@@ -17,10 +19,15 @@ export function IncomingCallDialog() {
   const { incomingCall, acceptCall, rejectCall } = useVoice();
   const navigate = useNavigate();
   const callId = incomingCall?.id;
+  // El tono elegido en Ajustes > Sonidos, desde el segundo elegido.
+  const { preferences } = useSoundPreferences();
+  const { sound, startSeconds } = resolveCallRingtone(preferences);
 
   useEffect(() => {
     if (!callId) return;
-    return startRingtone();
+    return playRingtone(sound, startSeconds);
+    // Cambiar el tono en medio de una llamada no la vuelve a hacer sonar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [callId]);
 
   if (!incomingCall) return null;

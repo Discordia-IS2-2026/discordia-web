@@ -8,6 +8,7 @@ import { MembershipEventsContext } from './MembershipEventsContext';
 import { MentionEventsContext } from './MentionEventsContext';
 import { NotificationEventsContext } from './NotificationEventsContext';
 import type {
+  MessageAlert,
   NotificationEventListeners,
   NotificationEventsContextValue,
 } from './NotificationEventsContext';
@@ -238,8 +239,31 @@ export function UnreadProvider({
       notifyNotification((listeners) => listeners.onSettingsUpdated?.(event));
     const onPlatformStatusUpdated = () =>
       notifyNotification((listeners) => listeners.onPlatformStatusUpdated?.());
-    const onChannelNotification = (event: ChannelNotificationEvent) =>
+    // Sonido de mensaje: una vez por mensaje (una mención y su aviso de canal no
+    // suenan dos veces), nunca los propios ni los de la conversación a la vista.
+    const recentAlerts: string[] = [];
+    const alertMessage = (alert: MessageAlert, activeId: string | null) => {
+      const me = userIdRef.current?.toLowerCase();
+      if (alert.authorId.toLowerCase() === me) return;
+      if (alert.targetId === activeId && isVisibleRef.current()) return;
+      if (recentAlerts.includes(alert.messageId)) return;
+      recentAlerts.push(alert.messageId);
+      if (recentAlerts.length > 50) recentAlerts.shift();
+      notifyNotification((listeners) => listeners.onMessageAlert?.(alert));
+    };
+    const onChannelNotification = (event: ChannelNotificationEvent) => {
       notifyNotification((listeners) => listeners.onChannelNotification?.(event));
+      if (typeof event?.messageId === 'string' && typeof event.authorId === 'string')
+        alertMessage(
+          {
+            kind: 'channel',
+            messageId: event.messageId,
+            targetId: event.channelId,
+            authorId: event.authorId,
+          },
+          activeChannelRef.current,
+        );
+    };
     // Amigos: solo les llega a los dos usuarios de la relación (room user:{id}).
     const onFriendUpdated = (event: unknown) => {
       if (!isFriendUpdated(event)) return;
@@ -254,6 +278,15 @@ export function UnreadProvider({
       dispatch({ type: 'activity', event, context: activityContext() });
     const onDmActivity = (event: unknown) => {
       if (!isDmActivity(event)) return;
+      alertMessage(
+        {
+          kind: 'direct',
+          messageId: event.messageId,
+          targetId: event.conversationId,
+          authorId: event.senderId,
+        },
+        activeConversationRef.current,
+      );
       dispatch({
         type: 'dmActivity',
         event,
@@ -271,6 +304,16 @@ export function UnreadProvider({
     const onMention = (event: unknown) => {
       if (!isMentionReceived(event)) return;
       dispatch({ type: 'mentionReceived', event, context: activityContext() });
+      if (event.notify !== false)
+        alertMessage(
+          {
+            kind: 'mention',
+            messageId: event.messageId,
+            targetId: event.channelId,
+            authorId: event.authorId,
+          },
+          activeChannelRef.current,
+        );
       for (const listener of mentionListenersRef.current) {
         try {
           listener(event);

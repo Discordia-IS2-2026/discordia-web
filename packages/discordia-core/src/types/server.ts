@@ -78,7 +78,7 @@ export interface ServerMembersPage {
 /**
  * Rol de un servidor (`GET /servers/{serverId}/roles`). `permissions` es el
  * catálogo de servidores (ADMINISTRATOR, MANAGE_ROLES, CREATE_INVITES, VIEW_CHANNEL, SEND_MESSAGES,
- * CONNECT_VOICE, MENTION_ROLES, MENTION_EVERYONE, PIN_MESSAGES).
+ * CONNECT_VOICE, MENTION_ROLES, MENTION_EVERYONE, PIN_MESSAGES, MANAGE_EMOJIS).
  */
 export interface ServerRole {
   id: string;
@@ -100,6 +100,7 @@ export const SERVER_PERMISSIONS = [
   'MENTION_ROLES',
   'MENTION_EVERYONE',
   'PIN_MESSAGES',
+  'MANAGE_EMOJIS',
 ] as const;
 export type ServerPermission = (typeof SERVER_PERMISSIONS)[number];
 
@@ -186,6 +187,39 @@ export interface WordFilter {
   serverId: string;
   words: string[];
   canManage: boolean;
+}
+
+/** Emoji personalizado de un servidor (`GET /servers/{id}/emojis`). */
+export interface ServerEmoji {
+  id: string;
+  serverId: string;
+  /** Se escribe `:name:`; viaja como `<:name:id>` o `<a:name:id>`. */
+  name: string;
+  url: string;
+  /** GIF: se muestra animado. */
+  animated: boolean;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ServerEmojiList {
+  serverId: string;
+  emojis: ServerEmoji[];
+  /** Lugares totales del servidor (hoy 50). */
+  capacity: number;
+  /** Owner, MANAGE_EMOJIS o ADMINISTRATOR: puede cargar y eliminar. */
+  canManage: boolean;
+}
+
+/** `GET /servers/emojis?ids=`: para dibujar mensajes y reacciones (incluye eliminados). */
+export interface ResolvedEmoji {
+  id: string;
+  serverId: string;
+  name: string;
+  url: string;
+  animated: boolean;
+  /** false si se eliminó: se sigue viendo en lo ya enviado, pero no se puede usar. */
+  available: boolean;
 }
 
 export interface CreateServerInput {

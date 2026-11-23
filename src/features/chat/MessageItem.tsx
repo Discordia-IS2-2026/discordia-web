@@ -4,9 +4,11 @@ import type { ReactNode } from 'react';
 import {
   FORWARDED_LABEL,
   canForwardMessage,
+  emojiErrorMessage,
   forwardedSourceLabel,
   memberTimedOutMessage,
   mentionsUser,
+  parseCustomEmojiToken,
   pinErrorMessage,
 } from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
@@ -175,7 +177,12 @@ export function MessageItem({
   const toggleReaction = (emoji: string) =>
     void onToggleReaction(message.messageId, emoji).then(
       () => rememberReaction(emoji),
-      (error: unknown) => setActionError(errorMessage(error, 'No se pudo reaccionar.')),
+      (error: unknown) =>
+        setActionError(
+          parseCustomEmojiToken(emoji)
+            ? emojiErrorMessage(error)
+            : errorMessage(error, 'No se pudo reaccionar.'),
+        ),
     );
 
   const confirmDelete = async () => {

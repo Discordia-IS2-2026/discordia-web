@@ -3,13 +3,37 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { EmojiPicker } from '../../components/messaging/EmojiPicker';
-import { isCustomEmojiLocked, mockCustomEmojis } from './customEmojis';
+import { isCustomEmojiLocked, toCustomEmojis } from './customEmojis';
 import type { CustomEmojiPickerOptions } from './customEmojis';
 
 const servers = [
   { id: 's1', name: 'Diseño' },
   { id: 's2', name: 'Juegos' },
-] as Parameters<typeof mockCustomEmojis>[0];
+];
+const ID = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+const emoji = (n: number, serverId: string, name: string, animated = false) => ({
+  id: ID(n),
+  serverId,
+  name,
+  animated,
+  url: `http://localhost:9000/discordia-media/emoji/${n}.png`,
+  createdBy: 'u',
+  createdAt: '2026-11-23T00:00:00.000Z',
+});
+const lists = [
+  {
+    serverId: 's2',
+    capacity: 50,
+    canManage: false,
+    emojis: [emoji(3, 's2', 'rocket_go', true)],
+  },
+  {
+    serverId: 's1',
+    capacity: 50,
+    canManage: false,
+    emojis: [emoji(1, 's1', 'party_blob', true), emoji(2, 's1', 'gg')],
+  },
+];
 
 describe('isCustomEmojiLocked', () => {
   const still = { animated: false, serverId: 's1' };
@@ -32,7 +56,7 @@ describe('isCustomEmojiLocked', () => {
 describe('emojis personalizados en el selector', () => {
   function setup(isPremium: boolean) {
     const custom: CustomEmojiPickerOptions = {
-      emojis: mockCustomEmojis(servers),
+      emojis: toCustomEmojis(lists, servers, 's1'),
       currentServerId: 's1',
       isPremium,
       onLocked: vi.fn(),
@@ -55,11 +79,21 @@ describe('emojis personalizados en el selector', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it('un estático del servidor actual se inserta como :nombre:', async () => {
+  it('un estático del servidor actual se inserta como token <:nombre:id>', async () => {
     const { onSelect } = setup(false);
     await userEvent.click(screen.getByRole('tab', { name: 'Emojis de tus servidores' }));
     await userEvent.click(screen.getByRole('option', { name: ':gg:' }));
-    expect(onSelect).toHaveBeenCalledWith(':gg:');
+    expect(onSelect).toHaveBeenCalledWith(`<:gg:${ID(2)}>`);
+  });
+
+  it('muestra la imagen real y el servidor actual primero', async () => {
+    setup(false);
+    await userEvent.click(screen.getByRole('tab', { name: 'Emojis de tus servidores' }));
+    const groups = screen.getAllByRole('listbox', { name: /Emojis de / });
+    expect(groups[0]).toHaveAccessibleName('Emojis de Diseño');
+    expect(
+      screen.getByRole('option', { name: ':gg:' }).querySelector('img')?.getAttribute('src'),
+    ).toBe('http://localhost:9000/discordia-media/emoji/2.png');
   });
 
   it('con Premium no hay candados y se puede buscar por nombre', async () => {
@@ -67,7 +101,7 @@ describe('emojis personalizados en el selector', () => {
     expect(document.querySelector('[data-locked]')).toBeNull();
     await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar emoji' }), 'rocket');
     await userEvent.click(screen.getByRole('option', { name: ':rocket_go: (animado)' }));
-    expect(onSelect).toHaveBeenCalledWith(':rocket_go:');
+    expect(onSelect).toHaveBeenCalledWith(`<a:rocket_go:${ID(3)}>`);
   });
 
   it('sin la prop no aparece la pestaña', () => {

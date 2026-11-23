@@ -1,6 +1,14 @@
-import { mentionLabel, roleMentionLabel, splitMessageContent } from '@discordia/core';
+import {
+  extractCustomEmojiIds,
+  mentionLabel,
+  roleMentionLabel,
+  splitCustomEmojiText,
+  splitMessageContent,
+  useResolvedEmojis,
+} from '@discordia/core';
 import type { PublicUser } from '@discordia/core';
 
+import { CustomEmojiImage } from '../../components/messaging/CustomEmojiImage';
 import { cx } from '../../ui/cx';
 
 const chip = 'rounded px-1 font-medium';
@@ -17,7 +25,21 @@ interface MessageContentProps {
   className?: string;
 }
 
-/** Texto del mensaje con las menciones (`@usuario`, `@rol`, `@everyone`) como chips. */
+/** Un mensaje de solo emojis personalizados (hasta 27, como Discord) los muestra grandes. */
+const isOnlyCustomEmojis = (content: string): boolean => {
+  const segments = splitCustomEmojiText(content.trim());
+  const emojis = segments.filter((segment) => segment.type === 'emoji').length;
+  return (
+    emojis > 0 &&
+    emojis <= 27 &&
+    segments.every((segment) => segment.type === 'emoji' || segment.value.trim() === '')
+  );
+};
+
+/**
+ * Texto del mensaje con las menciones (`@usuario`, `@rol`, `@everyone`) como
+ * chips y los emojis personalizados (`<:nombre:id>`) como imágenes.
+ */
 export function MessageContent({
   content,
   mentions,
@@ -29,6 +51,8 @@ export function MessageContent({
   roleNames,
   className,
 }: MessageContentProps) {
+  const emojis = useResolvedEmojis(extractCustomEmojiIds(content));
+  const jumbo = isOnlyCustomEmojis(content);
   return (
     <p className={cx('break-words whitespace-pre-wrap', className)}>
       {splitMessageContent(content, mentions, authorId, mentionedRoles, mentionsEveryone).map(
@@ -70,7 +94,22 @@ export function MessageContent({
               </span>
             );
           }
-          return <span key={`text-${index}`}>{segment.value}</span>;
+          return (
+            <span key={`text-${index}`}>
+              {splitCustomEmojiText(segment.value).map((part, partIndex) =>
+                part.type === 'emoji' ? (
+                  <CustomEmojiImage
+                    emoji={emojis[part.id]}
+                    jumbo={jumbo}
+                    key={`emoji-${partIndex}`}
+                    name={part.name}
+                  />
+                ) : (
+                  part.value
+                ),
+              )}
+            </span>
+          );
         },
       )}
     </p>

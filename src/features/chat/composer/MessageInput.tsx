@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 
 import {
+  getCachedEmoji,
+  parseCustomEmojiToken,
   BOT_COMMAND_PREFIX,
   filterBotCommands,
   filterMentionCandidates,
@@ -28,7 +30,9 @@ import { filesFromClipboard, useComposerAttachments } from './useComposerAttachm
 import {
   buildChip,
   buildRoleChip,
+  insertNodeAtCaret,
   insertTextAtCaret,
+  buildEmojiChip,
   placeCaretAfter,
   readActiveMention,
   serializeEditor,
@@ -370,7 +374,13 @@ export function MessageInput({
         })
       }
       onInsertEmoji={(emoji) => {
-        insertTextAtCaret(emoji, editorRef.current);
+        const custom = parseCustomEmojiToken(emoji);
+        if (custom) {
+          const url = getCachedEmoji(custom.id)?.url ?? null;
+          insertNodeAtCaret(buildEmojiChip(emoji, custom.name, url), editorRef.current);
+        } else {
+          insertTextAtCaret(emoji, editorRef.current);
+        }
         sync();
       }}
       onSubmit={() => void send()}

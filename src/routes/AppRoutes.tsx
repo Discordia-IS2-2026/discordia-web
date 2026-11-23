@@ -9,6 +9,7 @@ import { AppPage } from '../pages/AppPage';
 import { PlatformStatusPage } from '../pages/PlatformStatusPage';
 import { ChooseUsernamePage } from '../pages/ChooseUsernamePage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
+import { FriendInvitePage } from '../pages/FriendInvitePage';
 import { InvitePage } from '../pages/InvitePage';
 import { LandingPage } from '../pages/LandingPage';
 import { LoginPage } from '../pages/LoginPage';
@@ -40,6 +41,8 @@ export function AppRoutes() {
           <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />
           <Route path="messages/:conversationId" element={<DirectMessagesPage />} />
           <Route path="invite/:code" element={<InvitePage />} />
+          {/* Link de invitación de amistad: adentro de ProtectedRoute, el login vuelve acá. */}
+          <Route path="friend-invite/:code" element={<FriendInvitePage />} />
           <Route path="servers/:serverId" element={<ServerPage />} />
           <Route path="servers/:serverId/channels/:channelId" element={<ServerPage />} />
           {/* Administración del servidor: panel a pantalla completa sobre la página del servidor. */}

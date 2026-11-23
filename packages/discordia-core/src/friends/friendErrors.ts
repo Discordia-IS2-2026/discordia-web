@@ -26,6 +26,8 @@ export function friendErrorMessage(
       return 'Esa solicitud ya no está disponible.';
     case 'too_many_pending_requests':
       return 'Tenés demasiadas solicitudes sin responder. Cancelá alguna o esperá a que respondan.';
+    case 'friend_invite_not_found':
+      return 'Este link de invitación no es válido, venció o fue revocado.';
     case 'block_check_unavailable':
       return 'No pudimos enviar la solicitud ahora. Probá de nuevo en unos segundos.';
   }

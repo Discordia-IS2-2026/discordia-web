@@ -12,6 +12,7 @@ import type { FriendEntry, UserPresenceStatus } from '@discordia/core';
 
 import { MentionBadge } from '../../components/MentionBadge';
 import { useToast } from '../../state/ToastContext';
+import { FriendInviteLink } from './FriendInviteLink';
 import { Avatar } from '../../ui/Avatar';
 import type { Presence } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -114,7 +115,10 @@ export function FriendsPanel({ onBack }: FriendsPanelProps) {
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:px-8">
         {tab === 'add' ? (
-          <AddFriendForm />
+          <>
+            <AddFriendForm />
+            <FriendInviteLink />
+          </>
         ) : (
           <>
             {friends.loadError && (

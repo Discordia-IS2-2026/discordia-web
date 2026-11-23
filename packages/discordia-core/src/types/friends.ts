@@ -40,3 +40,19 @@ export interface FriendUpdatedEvent {
   userId: string;
   at: string;
 }
+
+/** POST /users/me/friends/invites: mi link activo (vence a los 7 días). */
+export interface FriendInvite {
+  code: string;
+  expires_at: string;
+}
+
+/**
+ * GET /users/friend-invites/{code}: quién invita y mi relación con esa persona;
+ * `self` si es mi propio link.
+ */
+export interface FriendInvitePreview {
+  inviter: PublicUser;
+  expires_at: string;
+  status: FriendRelationship | 'self';
+}

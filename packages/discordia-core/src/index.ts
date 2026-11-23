@@ -160,6 +160,12 @@ export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
 // Amigos (US Amigos): API de users, provider compartido y mensajes de error.
 export { friendsApi } from './api/friends';
+export { friendInvitesApi } from './api/friendInvites';
+export {
+  FRIEND_INVITE_PATH,
+  friendInviteCodeFrom,
+  friendInviteUrl,
+} from './friends/friendInviteLink';
 export { FriendsContext, FriendsProvider, useFriends } from './friends/FriendsProvider';
 export type { FriendsContextValue, FriendsProviderProps } from './friends/FriendsProvider';
 export { friendErrorMessage } from './friends/friendErrors';

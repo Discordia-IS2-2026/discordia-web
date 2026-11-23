@@ -1,6 +1,8 @@
-import { NavLink } from 'react-router-dom';
+import { Navigate, NavLink } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 
 import { useAppShell } from '../hooks/useAppShell';
+import { forgetInviteAfterLogin, pendingInviteAfterLogin } from '../routes/returnAfterLogin';
 
 import type { ServerSummary } from '@discordia/core';
 import { initialsOf } from '../ui/avatarTone';
@@ -23,6 +25,9 @@ function ServerCardArt({ server }: { server: ServerSummary }) {
 const getInitials = (name: string) => initialsOf(name, 2);
 
 export function AppPage() {
+  // Se lee una sola vez: si el login empezó en un link de invitación, se vuelve ahí.
+  const [pendingInvite] = useState(pendingInviteAfterLogin);
+  useEffect(forgetInviteAfterLogin, []);
   const {
     servers,
     isServersLoading,
@@ -31,6 +36,8 @@ export function AppPage() {
     openJoinServer,
     reloadServers,
   } = useAppShell();
+
+  if (pendingInvite) return <Navigate replace to={pendingInvite} />;
 
   return (
     <div className="servers-overview">

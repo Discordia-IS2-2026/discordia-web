@@ -30,6 +30,12 @@ interface ComposerShellProps {
   disabled: boolean;
   /** Sin permiso de envío o bloqueado: un candado en lugar de Adjuntar. */
   locked: boolean;
+  /**
+   * Aislado temporalmente: el candado va en el amarillo de aviso y tocar la barra,
+   * Regalo o Emoji llama a esta función (muestra por qué no puede escribir) en vez de
+   * no hacer nada. Los botones quedan deshabilitados (aria-disabled).
+   */
+  onBlockedAttempt?: () => void;
   onInsertEmoji: (emoji: string) => void;
   /** Encima del campo (autocompletado de menciones). */
   overlay?: ReactNode;
@@ -111,6 +117,7 @@ export function ComposerShell({
   hasText,
   disabled,
   locked,
+  onBlockedAttempt,
   onInsertEmoji,
   overlay,
   banner,
@@ -188,6 +195,11 @@ export function ComposerShell({
         )}
         data-composer=""
         data-disabled={disabled || undefined}
+        data-timeout-blocked={onBlockedAttempt ? '' : undefined}
+        onClick={(event) => {
+          // Un toque en el fondo de la barra (no en un botón ni en el campo).
+          if (onBlockedAttempt && event.target === event.currentTarget) onBlockedAttempt();
+        }}
         onDragOver={(event) => {
           if (onAddFiles && !disabled) event.preventDefault();
         }}
@@ -200,8 +212,12 @@ export function ComposerShell({
         {locked ? (
           <span
             aria-hidden="true"
-            className="grid h-9 w-9 shrink-0 place-items-center text-fg-faint"
+            className={cx(
+              'grid h-9 w-9 shrink-0 place-items-center',
+              onBlockedAttempt ? 'text-warning-300' : 'text-fg-faint',
+            )}
             data-composer-locked=""
+            onClick={onBlockedAttempt}
           >
             <Icon name="ban" />
           </span>
@@ -276,20 +292,26 @@ export function ComposerShell({
         <div className="min-w-0 flex-1">{children}</div>
         {!hasText && (
           <IconButton
-            className="p-2"
-            disabled={disabled}
+            aria-disabled={onBlockedAttempt ? true : undefined}
+            className={cx('p-2', onBlockedAttempt && 'opacity-50')}
+            // Aislado: sin `disabled` para que el toque llegue y explique por qué.
+            disabled={disabled && !onBlockedAttempt}
             icon="gift"
             label="Regalo"
-            onClick={openPremium}
+            onClick={onBlockedAttempt ?? openPremium}
           />
         )}
         <button
+          aria-disabled={onBlockedAttempt ? true : undefined}
           aria-expanded={isPickerOpen}
           aria-haspopup="dialog"
           aria-label="Insertar emoji"
-          className="p-2 text-fg-subtle transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300 disabled:opacity-50"
-          disabled={disabled}
-          onClick={() => setIsPickerOpen((open) => !open)}
+          className={cx(
+            'p-2 text-fg-subtle transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300 disabled:opacity-50',
+            onBlockedAttempt && 'opacity-50',
+          )}
+          disabled={disabled && !onBlockedAttempt}
+          onClick={onBlockedAttempt ?? (() => setIsPickerOpen((open) => !open))}
           ref={emojiRef}
           type="button"
         >

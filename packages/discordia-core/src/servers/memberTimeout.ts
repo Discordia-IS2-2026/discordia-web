@@ -62,6 +62,22 @@ export function myTimeoutNotice(until: string, now: Date = new Date()): string {
   return `Estás aislado ${timeoutUntilPhrase(until, now)}. No podés enviar mensajes ni hablar por voz.`;
 }
 
+/**
+ * Barra de mensajes del aislado (placeholder en amarillo): solo lo de escribir, la voz
+ * tiene su propio cartel. "Estás aislado hasta las 01:11. No podés enviar mensajes."
+ */
+export function myTimeoutComposerNotice(until: string, now: Date = new Date()): string {
+  return `Estás aislado ${timeoutUntilPhrase(until, now)}. No podés enviar mensajes.`;
+}
+
+/**
+ * Aviso al intentar escribir, enviar o abrir regalo o emoji estando aislado.
+ * "No podés enviar mensajes: estás aislado hasta las 01:11."
+ */
+export function myTimeoutBlockedAttemptNotice(until: string, now: Date = new Date()): string {
+  return `No podés enviar mensajes: estás aislado ${timeoutUntilPhrase(until, now)}.`;
+}
+
 /** Tooltip de la marca en la lista de miembros. */
 export function memberTimeoutLabel(until: string, now: Date = new Date()): string {
   return `Aislado ${timeoutUntilPhrase(until, now)}`;

@@ -17,6 +17,7 @@ import type {
   RoleMentionCandidate,
 } from '@discordia/core';
 
+import { cx } from '../../../ui/cx';
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { CommandAutocomplete } from './CommandAutocomplete';
 import type { AttachmentFile, Gif } from '@discordia/core';
@@ -41,6 +42,12 @@ interface MessageInputProps {
   disabled?: boolean;
   disabledReason?: string;
   disabledPlaceholder?: string;
+  /**
+   * Aislado temporalmente: la barra muestra `text` en el amarillo de aviso (accesible
+   * con aria-describedby) y tocarla, apretar Enter o tocar Regalo o Emoji llama a
+   * `onAttempt` (el aviso de por qué no puede escribir). Implica `disabled`.
+   */
+  blockedNotice?: { text: string; onAttempt: () => void } | null;
   /** Borrador de un envío rechazado: vuelve al principio del campo. */
   restoredDraft?: { content: string } | null;
   /** `attachments`: archivos elegidos (con al menos uno, `content` puede ir vacío). */
@@ -82,9 +89,10 @@ export interface ReplyingTo {
 /** Composer de canal: menciones como chips, Enter envía y Shift+Enter agrega una línea. */
 export function MessageInput({
   channelName,
-  disabled = false,
-  disabledReason,
-  disabledPlaceholder,
+  disabled: disabledProp = false,
+  disabledReason: disabledReasonProp,
+  disabledPlaceholder: disabledPlaceholderProp,
+  blockedNotice = null,
   restoredDraft,
   onSend,
   onSendGif,
@@ -100,6 +108,9 @@ export function MessageInput({
   onCreatePoll,
 }: MessageInputProps) {
   const reasonId = useId();
+  const disabled = disabledProp || blockedNotice !== null;
+  const disabledReason = blockedNotice?.text ?? disabledReasonProp;
+  const disabledPlaceholder = blockedNotice?.text ?? disabledPlaceholderProp;
   const placeholder =
     disabled && disabledPlaceholder
       ? disabledPlaceholder
@@ -241,6 +252,8 @@ export function MessageInput({
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) {
       event.preventDefault();
+      // Aislado: Enter (intentar enviar) explica por qué no se puede.
+      if (blockedNotice && event.key === 'Enter') blockedNotice.onAttempt();
       return;
     }
     if (isCommandOpen) {
@@ -342,6 +355,7 @@ export function MessageInput({
       }
       hasText={hasContent}
       locked={disabled && Boolean(disabledPlaceholder)}
+      onBlockedAttempt={blockedNotice?.onAttempt}
       typing={typingNames && <TypingIndicator names={typingNames} />}
       attachments={files.attachments}
       onAddFiles={files.add}
@@ -398,9 +412,17 @@ export function MessageInput({
         aria-label={channelName ? `Mensaje para #${channelName}` : 'Mensaje'}
         aria-multiline="true"
         aria-placeholder={placeholder}
-        className="max-h-28 min-h-9 overflow-y-auto py-2 text-sm break-words whitespace-pre-wrap text-fg outline-none empty:before:pointer-events-none empty:before:text-fg-faint empty:before:content-[attr(data-placeholder)]"
+        className={cx(
+          'max-h-28 min-h-9 overflow-y-auto py-2 text-sm break-words whitespace-pre-wrap text-fg outline-none empty:before:pointer-events-none empty:before:content-[attr(data-placeholder)]',
+          // Aislado: el mismo amarillo de aviso que el cartel de la barra de voz.
+          blockedNotice ? 'empty:before:text-warning-300' : 'empty:before:text-fg-faint',
+        )}
         contentEditable={!disabled}
         data-placeholder={placeholder}
+        data-timeout-notice={blockedNotice ? '' : undefined}
+        onClick={blockedNotice?.onAttempt}
+        // Aislado: enfocable con teclado para que Enter explique por qué no puede escribir.
+        tabIndex={blockedNotice ? 0 : undefined}
         onInput={sync}
         onKeyDown={handleKeyDown}
         onPaste={handlePaste}

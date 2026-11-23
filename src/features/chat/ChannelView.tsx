@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 
 import {
   findBotMember,
+  myTimeoutBlockedAttemptNotice,
+  myTimeoutComposerNotice,
   myTimeoutNotice,
   reportMemberTimedOut,
   useAuth,
@@ -28,6 +30,7 @@ import { ReportModal } from '../../components/ReportModal';
 import { useChannelReadRefresh } from '../../hooks/useChannelReadRefresh';
 import { useDelayedFlag } from '../../hooks/useDelayedFlag';
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
+import { useToast } from '../../state/ToastContext';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Spinner';
@@ -39,6 +42,9 @@ import type { ChannelSystemEvent, MessageThreadLink } from './systemEvents';
 import { MessageList } from './MessageList';
 
 export { ACK_DEBOUNCE_MS };
+
+/** Un solo aviso de "estás aislado" a la vez, aunque toque varias veces seguidas. */
+export const MEMBER_TIMEOUT_TOAST_KEY = 'member-timeout-blocked';
 
 /** Cuánto tiene que durar la desconexión del socket para mostrar "Reconectando…". */
 export const CONNECTION_BANNER_DELAY_MS = 1500;
@@ -107,6 +113,19 @@ export function ChannelView({
       ? myTimeoutNotice(myTimeout.timedOutUntil)
       : null;
   const isReadOnly = channel?.type === 'VOICE';
+  // Barra de mensajes del aislado: el texto con la hora en amarillo y, al intentar
+  // escribir, un aviso (siempre el mismo toast: un `key` fijo lo reemplaza y no apila).
+  const toast = useToast();
+  const timeoutUntil = !isReadOnly && myTimeout.isTimedOut ? myTimeout.timedOutUntil : null;
+  const composerTimeoutNotice = timeoutUntil
+    ? {
+        text: myTimeoutComposerNotice(timeoutUntil),
+        onAttempt: () =>
+          toast.show(myTimeoutBlockedAttemptNotice(timeoutUntil), {
+            key: MEMBER_TIMEOUT_TOAST_KEY,
+          }),
+      }
+    : null;
   const hasSendPermission =
     !isReadOnly &&
     channel?.id === channelId &&
@@ -415,23 +434,20 @@ export function ChannelView({
       <MessageInput
         channelName={channel?.name}
         disabled={composerDisabled}
+        blockedNotice={composerTimeoutNotice}
         disabledPlaceholder={
-          !isReadOnly && timeoutNotice
-            ? 'Estás aislado temporalmente'
-            : !isReadOnly && (sendDenied || !hasSendPermission)
-              ? channel?.name
-                ? `No podés enviar mensajes en #${channel.name}`
-                : 'No podés enviar mensajes en este canal'
-              : undefined
+          !isReadOnly && (sendDenied || !hasSendPermission)
+            ? channel?.name
+              ? `No podés enviar mensajes en #${channel.name}`
+              : 'No podés enviar mensajes en este canal'
+            : undefined
         }
         disabledReason={
-          !isReadOnly && timeoutNotice
-            ? timeoutNotice
-            : !isReadOnly && (sendDenied || !hasSendPermission)
-              ? 'No tenés permiso para enviar mensajes en este canal'
-              : sendingBlocked
-                ? 'El envío está deshabilitado hasta comprobar el acceso al canal.'
-                : undefined
+          !isReadOnly && (sendDenied || !hasSendPermission)
+            ? 'No tenés permiso para enviar mensajes en este canal'
+            : sendingBlocked
+              ? 'El envío está deshabilitado hasta comprobar el acceso al canal.'
+              : undefined
         }
         restoredDraft={restoredDraft}
         canMentionEveryone={canMentionEveryone}

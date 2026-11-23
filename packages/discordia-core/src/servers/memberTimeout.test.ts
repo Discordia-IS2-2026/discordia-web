@@ -13,6 +13,8 @@ import {
   memberTimeoutDialogCopy,
   memberTimeoutMenuLabel,
   memberTimeoutLabel,
+  myTimeoutBlockedAttemptNotice,
+  myTimeoutComposerNotice,
   myTimeoutNotice,
   timeoutUntilPhrase,
 } from './memberTimeout';
@@ -247,5 +249,19 @@ describe('memberTimeoutActions (reglas compartidas web y mobile)', () => {
       isTimedOut: false,
       menuLabel: 'Aislar temporalmente',
     });
+  });
+});
+
+describe('textos de la barra de mensajes del aislado', () => {
+  it('el placeholder y el aviso al intentar escribir llevan la hora', () => {
+    expect(myTimeoutComposerNotice(todayAt, now)).toBe(
+      'Estás aislado hasta las 18:05. No podés enviar mensajes.',
+    );
+    expect(myTimeoutBlockedAttemptNotice(todayAt, now)).toBe(
+      'No podés enviar mensajes: estás aislado hasta las 18:05.',
+    );
+    expect(myTimeoutBlockedAttemptNotice(tomorrowAt, now)).toBe(
+      'No podés enviar mensajes: estás aislado hasta el 15/11 a las 09:30.',
+    );
   });
 });

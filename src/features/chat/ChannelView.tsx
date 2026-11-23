@@ -19,6 +19,7 @@ import {
 import type {
   AttachmentFile,
   Channel,
+  Gif,
   MentionCandidate,
   Message,
   MessageReply,
@@ -253,8 +254,8 @@ export function ChannelView({
           mentionReplied: replying.mentionReplied,
         }
       : null;
-  const sendWithReply = (content: string, attachments: AttachmentFile[] = []) => {
-    if (!replyingTo || !replyTarget) return conversation.send(content, { attachments });
+  const sendWithReply = (content: string, attachments: AttachmentFile[] = [], gif?: Gif) => {
+    if (!replyingTo || !replyTarget) return conversation.send(content, { attachments, gif });
     const replyTo: MessageReply = {
       messageId: replyTarget.messageId,
       authorId: replyTarget.authorId,
@@ -265,6 +266,7 @@ export function ChannelView({
     setReplying(null);
     return conversation.send(content, {
       attachments,
+      gif,
       replyTo,
       mentionReplied: replyingTo.canMention && replyingTo.mentionReplied,
     });
@@ -454,6 +456,7 @@ export function ChannelView({
         onCancelReply={() => setReplying(null)}
         onCreatePoll={composerDisabled || isReadOnly ? undefined : () => setIsCreatingPoll(true)}
         onSend={sendWithReply}
+        onSendGif={(gif) => sendWithReply('', [], gif)}
         onTyping={conversation.notifyTyping}
         typingNames={typingNames}
         onToggleMentionReplied={() =>

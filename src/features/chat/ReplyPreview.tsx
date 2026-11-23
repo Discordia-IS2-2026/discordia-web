@@ -1,4 +1,4 @@
-import { replyExcerpt } from '@discordia/core';
+import { attachmentsLabel, replyExcerpt } from '@discordia/core';
 import type { Message, MessageReply, PublicUser } from '@discordia/core';
 
 import { Avatar } from '../../ui/Avatar';
@@ -36,7 +36,13 @@ export function ReplyPreview({
     authorId && currentUserId && authorId.toLowerCase() === currentUserId.toLowerCase()
       ? 'Tú'
       : (author?.name ?? authorId?.slice(0, 8) ?? '');
-  const text = deleted ? 'Mensaje original eliminado' : replyExcerpt(content, profiles, roleNames);
+  const excerpt = deleted ? '' : replyExcerpt(content, profiles, roleNames);
+  const attachmentOnly = !deleted && excerpt.trim().length === 0;
+  const text = deleted
+    ? 'Mensaje original eliminado'
+    : attachmentOnly
+      ? attachmentsLabel(original?.attachments)
+      : excerpt;
 
   const inner = (
     <>
@@ -51,7 +57,9 @@ export function ReplyPreview({
           <span className="shrink-0 font-semibold text-fg-secondary">@{authorName}</span>
         </>
       )}
-      <span className={cx('min-w-0 truncate', deleted && 'italic')}>{text}</span>
+      <span className={cx('min-w-0 truncate', (deleted || attachmentOnly) && 'italic')}>
+        {text}
+      </span>
     </>
   );
 

@@ -3,7 +3,7 @@ import type { DragEvent, FormEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { ATTACHMENT_ACCEPT, formatFileSize, isVideoAttachment } from '@discordia/core';
-import type { AttachmentFile } from '@discordia/core';
+import type { AttachmentFile, Gif } from '@discordia/core';
 
 import { cx } from '../../../ui/cx';
 import { Icon } from '../../../ui/Icon';
@@ -18,7 +18,13 @@ const EmojiPicker = lazy(() =>
     default: module.EmojiPicker,
   })),
 );
+const GifPicker = lazy(() =>
+  import('../../../components/messaging/GifPicker').then((module) => ({
+    default: module.GifPicker,
+  })),
+);
 const PICKER_SIZE = { width: 340, height: 420 };
+const GIF_PICKER_SIZE = { width: 340, height: 440 };
 
 interface ComposerShellProps {
   /** El campo de texto (editable con menciones o textarea). */
@@ -32,7 +38,7 @@ interface ComposerShellProps {
   locked: boolean;
   /**
    * Aislado temporalmente: el candado va en el amarillo de aviso y tocar la barra,
-   * Regalo o Emoji llama a esta función (muestra por qué no puede escribir) en vez de
+   * Regalo, GIF o Emoji llama a esta función (muestra por qué no puede escribir) en vez de
    * no hacer nada. Los botones quedan deshabilitados (aria-disabled).
    */
   onBlockedAttempt?: () => void;
@@ -53,6 +59,8 @@ interface ComposerShellProps {
   /** Archivos elegidos, pegados o soltados: el composer los valida (useComposerAttachments). */
   onAddFiles?: (files: File[]) => void;
   onRemoveAttachment?: (id: string) => void;
+  /** Elegir un GIF lo manda en el acto (sin el texto escrito). Sin esto no hay botón GIF. */
+  onSendGif?: (gif: Gif) => void;
 }
 
 /** Bandeja de adjuntos pendientes de envío: miniatura o ícono, nombre, tamaño y quitar. */
@@ -128,6 +136,7 @@ export function ComposerShell({
   attachments = [],
   onAddFiles,
   onRemoveAttachment,
+  onSendGif,
 }: ComposerShellProps) {
   const { openPremium } = usePremium();
   const customEmojis = useCustomEmojiPicker();
@@ -139,6 +148,21 @@ export function ComposerShell({
   const pickerPosition = useAnchoredPosition(emojiRef, isPickerOpen, PICKER_SIZE);
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
   const plusMenuRef = useRef<HTMLDivElement>(null);
+  const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
+  const gifRef = useRef<HTMLButtonElement>(null);
+  const gifPickerRef = useRef<HTMLDivElement>(null);
+  const gifPickerPosition = useAnchoredPosition(gifRef, isGifPickerOpen, GIF_PICKER_SIZE);
+
+  useEffect(() => {
+    if (!isGifPickerOpen) return;
+    const close = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!gifPickerRef.current?.contains(target) && !gifRef.current?.contains(target))
+        setIsGifPickerOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [isGifPickerOpen]);
 
   useEffect(() => {
     if (!isPlusMenuOpen) return;
@@ -301,6 +325,31 @@ export function ComposerShell({
             onClick={onBlockedAttempt ?? openPremium}
           />
         )}
+        {onSendGif && (
+          <button
+            aria-disabled={onBlockedAttempt ? true : undefined}
+            aria-expanded={isGifPickerOpen}
+            aria-haspopup="dialog"
+            aria-label="Elegir un GIF"
+            className={cx(
+              'my-1.5 shrink-0 rounded-md border-2 border-current px-1 text-[11px] leading-4 font-extrabold tracking-wide text-fg-subtle transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300 disabled:opacity-50',
+              onBlockedAttempt && 'opacity-50',
+            )}
+            // Aislado: sin `disabled` para que el toque llegue y explique por qué.
+            disabled={(disabled || locked) && !onBlockedAttempt}
+            onClick={
+              onBlockedAttempt ??
+              (() => {
+                setIsPickerOpen(false);
+                setIsGifPickerOpen((open) => !open);
+              })
+            }
+            ref={gifRef}
+            type="button"
+          >
+            GIF
+          </button>
+        )}
         <button
           aria-disabled={onBlockedAttempt ? true : undefined}
           aria-expanded={isPickerOpen}
@@ -311,7 +360,13 @@ export function ComposerShell({
             onBlockedAttempt && 'opacity-50',
           )}
           disabled={disabled && !onBlockedAttempt}
-          onClick={onBlockedAttempt ?? (() => setIsPickerOpen((open) => !open))}
+          onClick={
+            onBlockedAttempt ??
+            (() => {
+              setIsGifPickerOpen(false);
+              setIsPickerOpen((open) => !open);
+            })
+          }
           ref={emojiRef}
           type="button"
         >
@@ -365,6 +420,26 @@ export function ComposerShell({
                   onInsertEmoji(emoji);
                 }}
                 recentEmojis={recent}
+              />
+            </Suspense>
+          </div>,
+          document.body,
+        )}
+      {isGifPickerOpen &&
+        onSendGif &&
+        gifPickerPosition &&
+        createPortal(
+          <div className="fixed z-50" ref={gifPickerRef} style={gifPickerPosition}>
+            <Suspense fallback={null}>
+              <GifPicker
+                onClose={() => {
+                  setIsGifPickerOpen(false);
+                  gifRef.current?.focus();
+                }}
+                onSelect={(gif) => {
+                  setIsGifPickerOpen(false);
+                  onSendGif(gif);
+                }}
               />
             </Suspense>
           </div>,

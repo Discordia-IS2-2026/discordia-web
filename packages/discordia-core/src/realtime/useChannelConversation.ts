@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 
 import { messagesApi } from '../api/messages';
 import { attachmentSendFailure, createAttachmentUploader } from '../attachments/attachments';
+import { gifErrorFromApi } from '../gifs/gifs';
 import type { AttachmentFile } from '../attachments/attachments';
 import { ApiError } from '../api/client';
 import { memberTimedOutUntil } from '../servers/memberTimeout';
@@ -12,6 +13,7 @@ import { newUUID } from '../uuid';
 import type { PendingMessage, PendingReply } from './conversationReducer';
 import type {
   CreatePollInput,
+  Gif,
   Message,
   MessageEvent,
   MessageReply,
@@ -48,6 +50,8 @@ export interface SendOptions {
   mentionReplied?: boolean;
   /** Archivos a adjuntar: se suben al enviar (con ellos el texto puede ir vacío). */
   attachments?: AttachmentFile[];
+  /** GIF de GIPHY, en lugar de archivos (con él el texto puede ir vacío). */
+  gif?: Gif;
 }
 
 export interface ChannelConversationOptions {
@@ -204,6 +208,7 @@ export function useChannelConversation(
       content: string,
       reply?: PendingReply,
       files: AttachmentFile[] = [],
+      gif?: Gif,
     ) => {
       const targetChannel = activeChannelRef.current;
       if (
@@ -217,7 +222,14 @@ export function useChannelConversation(
       )
         return;
 
-      dispatch({ type: 'send/start', clientMsgId, content, replyTo: reply, attachments: files });
+      dispatch({
+        type: 'send/start',
+        clientMsgId,
+        content,
+        replyTo: reply,
+        attachments: files,
+        gif,
+      });
       try {
         // Primero se suben los archivos (una sola vez por clientMsgId: un reintento
         // reusa las URLs); después va el mensaje con las referencias.
@@ -230,6 +242,7 @@ export function useChannelConversation(
             ? { replyToMessageId: reply.reply.messageId, mentionReplied: reply.mentionReplied }
             : {}),
           ...(attachments.length > 0 ? { attachments } : {}),
+          ...(gif ? { gif: { id: gif.id } } : {}),
         });
         uploaderRef.current.forget(clientMsgId);
         if (activeChannelRef.current !== targetChannel) return;
@@ -272,7 +285,8 @@ export function useChannelConversation(
           return;
         }
         // CA2/CA3: formato o tamaño no permitido. Reintentar igual volvería a fallar.
-        const attachmentFailure = files.length > 0 ? attachmentSendFailure(error) : null;
+        const attachmentFailure =
+          files.length > 0 ? attachmentSendFailure(error) : gif ? gifErrorFromApi(error) : null;
         if (attachmentFailure) {
           dispatch({
             type: 'send/error',
@@ -291,9 +305,14 @@ export function useChannelConversation(
   const send = useCallback(
     async (content: string, options?: SendOptions) => {
       const trimmed = content.trim();
-      const files = options?.attachments ?? [];
-      // Con adjuntos el texto puede ir vacío (messaging lo acepta).
-      if ((trimmed.length === 0 && files.length === 0) || trimmed.length > MAX_CONTENT_LENGTH)
+      const gif = options?.gif;
+      // Un GIF va solo, sin archivos (messaging lo exige).
+      const files = gif ? [] : (options?.attachments ?? []);
+      // Con adjuntos o GIF el texto puede ir vacío (messaging lo acepta).
+      if (
+        (trimmed.length === 0 && files.length === 0 && !gif) ||
+        trimmed.length > MAX_CONTENT_LENGTH
+      )
         return;
       const reply = options?.replyTo
         ? { reply: options.replyTo, mentionReplied: options.mentionReplied ?? true }
@@ -311,10 +330,11 @@ export function useChannelConversation(
           content: trimmed,
           replyTo: reply,
           attachments: files,
+          gif,
         });
         return;
       }
-      await submit(newUUID(), trimmed, reply, files);
+      await submit(newUUID(), trimmed, reply, files, gif);
     },
     [submit],
   );
@@ -355,6 +375,7 @@ export function useChannelConversation(
             next.content,
             next.replyTo ?? undefined,
             next.attachments ?? [],
+            next.gif,
           );
           // submit() no lo arrancó (p. ej. un 403 previo): no dejarlo en cola para siempre.
           const still = stateRef.current.pending.find(
@@ -390,6 +411,7 @@ export function useChannelConversation(
         pending.content,
         pending.replyTo ?? undefined,
         pending.attachments ?? [],
+        pending.gif,
       );
     },
     [submit],

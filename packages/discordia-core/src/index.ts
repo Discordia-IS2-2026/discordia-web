@@ -133,10 +133,7 @@ export { AuthContext } from './auth/AuthContext';
 export { AuthProvider } from './auth/AuthProvider';
 export { useAuth } from './auth/useAuth';
 export { useTwoFactorLogin } from './auth/useTwoFactorLogin';
-export {
-  classifyTwoFactorLoginError,
-  looksLikeRecoveryCode,
-} from './auth/twoFactorErrors';
+export { classifyTwoFactorLoginError, looksLikeRecoveryCode } from './auth/twoFactorErrors';
 export type { TwoFactorLoginError } from './auth/twoFactorErrors';
 export {
   GOOGLE_LOGIN_FAILED_MESSAGE,
@@ -174,10 +171,7 @@ export {
   updateCachedUserProfile,
   useUserProfiles,
 } from './users/useUserProfiles';
-export {
-  formatCustomStatus,
-  hasCustomStatus,
-} from './users/customStatus';
+export { formatCustomStatus, hasCustomStatus } from './users/customStatus';
 export type { CustomStatusLike } from './users/customStatus';
 export { usePublicProfile } from './users/usePublicProfile';
 export type { UsePublicProfileResult } from './users/usePublicProfile';
@@ -240,6 +234,14 @@ export {
   uploadAttachment,
 } from './attachments/attachments';
 export type { AttachmentFile } from './attachments/attachments';
+export {
+  GIF_PAGE_SIZE,
+  attachmentsLabel,
+  gifAsAttachment,
+  gifErrorFromApi,
+  gifsApi,
+  isGifAttachment,
+} from './gifs/gifs';
 export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';

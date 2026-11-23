@@ -1,5 +1,6 @@
 import type { AttachmentFile } from '../attachments/attachments';
 import type {
+  Gif,
   Message,
   MessageEvent,
   MessageReply,
@@ -22,6 +23,8 @@ export interface PendingMessage {
   replyTo?: PendingReply | null;
   /** Archivos del envío: el pendiente los muestra y el reintento los conserva. */
   attachments?: AttachmentFile[];
+  /** GIF del envío (en lugar de archivos): el pendiente lo muestra y el reintento lo conserva. */
+  gif?: Gif;
   /**
    * `queued`: se mandó antes de que terminara de cargar el historial y sale solo
    * cuando termina (useChannelConversation). Se muestra igual que `pending`.
@@ -78,6 +81,7 @@ export type ConversationAction =
       content: string;
       replyTo?: PendingReply | null;
       attachments?: AttachmentFile[];
+      gif?: Gif;
     }
   | {
       type: 'send/queue';
@@ -85,6 +89,7 @@ export type ConversationAction =
       content: string;
       replyTo?: PendingReply | null;
       attachments?: AttachmentFile[];
+      gif?: Gif;
     }
   | { type: 'send/success'; message: Message }
   | { type: 'send/error'; clientMsgId: string; error: string; blocked?: boolean }
@@ -307,6 +312,7 @@ const reduceConversation = (
             content: action.content,
             replyTo: action.replyTo ?? null,
             ...(action.attachments?.length ? { attachments: action.attachments } : {}),
+            ...(action.gif ? { gif: action.gif } : {}),
             status: 'pending',
             error: null,
           },
@@ -324,6 +330,7 @@ const reduceConversation = (
             content: action.content,
             replyTo: action.replyTo ?? null,
             ...(action.attachments?.length ? { attachments: action.attachments } : {}),
+            ...(action.gif ? { gif: action.gif } : {}),
             status: 'queued',
             error: null,
           },

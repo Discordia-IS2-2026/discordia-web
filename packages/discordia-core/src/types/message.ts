@@ -72,6 +72,45 @@ export interface MessageAttachment {
   name: string;
   contentType: string;
   sizeBytes: number;
+  /**
+   * `'gif'`: GIF de GIPHY. `url` es el MP4 de GIPHY (no está en media) y se
+   * muestra en loop, sin controles. Ausente en un archivo subido.
+   */
+  kind?: 'gif';
+  provider?: 'giphy';
+  /** id de GIPHY. */
+  providerId?: string;
+  /** Cuadro fijo: poster del video y vista con "reducir movimiento". */
+  stillUrl?: string;
+  /** GIF animado de 200 px de alto (mobile: Image anima GIFs, no reproduce MP4). */
+  gifUrl?: string;
+  width?: number;
+  height?: number;
+}
+
+/** Un GIF de la búsqueda (GET /gifs/search y /gifs/trending). */
+export interface Gif {
+  /** id de GIPHY: lo que se manda al enviar (`gif: { id }`). */
+  id: string;
+  title: string;
+  /** MP4 original (el que queda en el mensaje). */
+  url: string;
+  /** MP4 chico (200 px de alto) para la grilla del picker. */
+  previewUrl: string;
+  stillUrl: string;
+  /** GIF animado de 200 px de alto (lo que muestra mobile en el mensaje). */
+  gifUrl: string;
+  /** GIF animado de 100 px de alto (grilla del picker de mobile). */
+  previewGifUrl: string;
+  width: number;
+  height: number;
+  sizeBytes: number;
+}
+
+export interface GifPage {
+  results: Gif[];
+  /** offset de la página siguiente, o null si no hay más. */
+  next: number | null;
 }
 
 /** Lo que manda el cliente al enviar: la URL que devolvió media y el nombre del archivo. */
@@ -207,6 +246,8 @@ export interface SendMessageInput {
   poll?: CreatePollInput;
   /** Adjuntos ya subidos a media. Con al menos uno, `content` puede ser ''. */
   attachments?: AttachmentRef[];
+  /** GIF de GIPHY, en lugar de adjuntos. Con él, `content` puede ser ''. */
+  gif?: { id: string };
 }
 
 export type MessageEventType = 'message.created' | 'message.updated' | 'message.deleted';

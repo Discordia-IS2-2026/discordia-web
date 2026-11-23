@@ -19,7 +19,7 @@ import type {
 
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { CommandAutocomplete } from './CommandAutocomplete';
-import type { AttachmentFile } from '@discordia/core';
+import type { AttachmentFile, Gif } from '@discordia/core';
 
 import { ComposerShell } from './ComposerShell';
 import { TypingIndicator } from './TypingIndicator';
@@ -45,6 +45,8 @@ interface MessageInputProps {
   restoredDraft?: { content: string } | null;
   /** `attachments`: archivos elegidos (con al menos uno, `content` puede ir vacío). */
   onSend: (content: string, attachments: AttachmentFile[]) => Promise<void>;
+  /** Manda un GIF de GIPHY. Sin esto no hay botón GIF. */
+  onSendGif?: (gif: Gif) => Promise<void>;
   /** A quiénes se puede mencionar con `@` en este canal (miembros del servidor). */
   mentionCandidates?: MentionCandidate[];
   /** Roles del servidor que se pueden mencionar con `@` (CA2). */
@@ -85,6 +87,7 @@ export function MessageInput({
   disabledPlaceholder,
   restoredDraft,
   onSend,
+  onSendGif,
   mentionCandidates = [],
   roleCandidates = [],
   canMentionEveryone = false,
@@ -343,6 +346,15 @@ export function MessageInput({
       attachments={files.attachments}
       onAddFiles={files.add}
       onRemoveAttachment={files.remove}
+      onSendGif={
+        onSendGif &&
+        ((gif) => {
+          setError(null);
+          onSendGif(gif).catch((sendError: unknown) =>
+            setError(sendError instanceof Error ? sendError.message : 'No se pudo enviar el GIF.'),
+          );
+        })
+      }
       onInsertEmoji={(emoji) => {
         insertTextAtCaret(emoji, editorRef.current);
         sync();

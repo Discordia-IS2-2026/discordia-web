@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { formatFileSize, isImageAttachment, isVideoAttachment } from '@discordia/core';
 
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
+import { useReducedMotion } from '../../ui/useReducedMotion';
 import { DownloadLink } from './AttachmentDownload';
 import { ImageViewer } from './ImageViewer';
 import type { AttachmentSender } from './ImageViewer';
@@ -16,6 +17,61 @@ export interface DisplayAttachment {
   sizeBytes: number;
   /** URL pública (enviado) o vista previa local (pendiente); sin URL, solo la tarjeta. */
   url?: string;
+  /** `'gif'`: GIF de GIPHY (MP4 en loop, sin controles ni descarga). */
+  kind?: 'gif';
+  stillUrl?: string;
+  width?: number;
+  height?: number;
+}
+
+const GIF_MAX_HEIGHT = 300;
+const GIF_MAX_WIDTH = 400;
+
+/**
+ * GIF de GIPHY: MP4 en loop, mudo y sin controles. Con "reducir movimiento"
+ * queda el cuadro fijo y se reproduce solo mientras el mouse está encima.
+ */
+export function GifPlayer({ item }: { item: DisplayAttachment }) {
+  const reducedMotion = useReducedMotion();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  // Tamaño reservado desde las medidas de GIPHY: el mensaje no salta al cargar.
+  const scale =
+    item.width && item.height
+      ? Math.min(1, GIF_MAX_WIDTH / item.width, GIF_MAX_HEIGHT / item.height)
+      : null;
+  const style = scale
+    ? { width: Math.round(item.width! * scale), height: Math.round(item.height! * scale) }
+    : undefined;
+  return (
+    <div
+      className="relative max-w-full overflow-hidden rounded-xl bg-field"
+      data-gif=""
+      onMouseEnter={() => {
+        if (reducedMotion) void videoRef.current?.play().catch(() => {});
+      }}
+      onMouseLeave={() => {
+        if (reducedMotion) videoRef.current?.pause();
+      }}
+      style={style}
+    >
+      <video
+        aria-label={item.name}
+        autoPlay={!reducedMotion}
+        className="block h-full max-h-[300px] w-full max-w-full object-contain"
+        disablePictureInPicture
+        loop
+        muted
+        playsInline
+        poster={item.stillUrl}
+        preload={reducedMotion ? 'none' : 'auto'}
+        ref={videoRef}
+        src={item.url}
+      />
+      <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white">
+        GIF
+      </span>
+    </div>
+  );
 }
 
 /** Nombre y tamaño del archivo, para la tarjeta y el pie del video. */
@@ -61,7 +117,10 @@ export function MessageAttachments({
       <ul aria-label="Adjuntos" className={cx('mt-1.5 flex flex-wrap gap-2', className)}>
         {attachments.map((item) => (
           <li className="max-w-full" key={item.key}>
-            {isVideoAttachment(item.contentType) && item.url && !pending ? (
+            {item.kind === 'gif' && item.url ? (
+              // Un GIF se ve igual enviándose que enviado: el archivo ya está en GIPHY.
+              <GifPlayer item={item} />
+            ) : isVideoAttachment(item.contentType) && item.url && !pending ? (
               // preload="metadata": muestra la duración y el primer cuadro sin bajar todo el
               // video; MinIO responde Range, así se puede adelantar sin descargarlo entero.
               <div className="w-full max-w-sm overflow-hidden rounded-xl bg-field shadow-inner">

@@ -150,14 +150,15 @@ describe('channel delivery restrictions', () => {
     await screen.findByText(message.content);
     typeText('Mi borrador');
     fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
-    await waitFor(() =>
-      expect(editor()).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general'),
-    );
+    // El borrador vuelve en un efecto, un render después del bloqueo: se esperan los dos.
+    await waitFor(() => {
+      expect(editor()).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general');
+      expect(editor()).toHaveTextContent('Mi borrador');
+    });
     expect(editor()).toHaveAccessibleDescription(
       'No tenés permiso para enviar mensajes en este canal',
     );
     expect(screen.getByText(message.content)).toBeInTheDocument();
-    expect(editor()).toHaveTextContent('Mi borrador');
     expect(editor()).toHaveAttribute('contenteditable', 'false');
     expect(editor()).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();

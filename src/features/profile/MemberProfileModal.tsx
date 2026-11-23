@@ -17,6 +17,7 @@ import { Spinner } from '../../ui/Spinner';
 import { PremiumBadge } from '../premium/PremiumBadge';
 import { usePublicPremiumBadge } from '../premium/usePublicPremiumBadge';
 import { SpotifyActivityCard } from '../activity/SpotifyActivity';
+import { FriendActions } from '../friends/FriendActions';
 
 const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
   online: { dot: 'online', label: 'En línea' },
@@ -184,6 +185,12 @@ export function MemberProfileModal({
               Mandar MD
             </Button>
           )}
+          <FriendActions
+            className="mt-2 flex gap-2"
+            isBot={profile.is_bot}
+            userId={userId}
+            userName={profile.name}
+          />
         </>
       )}
     </Modal>

@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import { NavLink, useMatch } from 'react-router-dom';
 
-import { formatCustomStatus, useAuth, useUnread, useUserPresence } from '@discordia/core';
+import {
+  formatCustomStatus,
+  useAuth,
+  useFriends,
+  useUnread,
+  useUserPresence,
+} from '@discordia/core';
 import type { DirectConversation, PublicUser, UserActivity } from '@discordia/core';
 
 import { MentionBadge } from '../../components/MentionBadge';
-import { unreadMessagesLabel } from '../../components/mentionCount';
+import { friendRequestsLabel, unreadMessagesLabel } from '../../components/mentionCount';
 import { directPeerId, directPeerName, useDirectPeerProfiles } from '../../hooks/useDirectPeers';
 import { useToast } from '../../state/ToastContext';
 import { Avatar } from '../../ui/Avatar';
@@ -69,7 +75,11 @@ export function DMList({
         .includes(normalized)
     );
   });
-  // TODO(backend): no hay amigos ni un buscador de usuarios para empezar un MD.
+  const { pendingCount } = useFriends();
+  const isFriendsRoute = Boolean(useMatch('/friends'));
+  const isMessagesHome = Boolean(useMatch('/messages'));
+  const isFriendsHome = isFriendsRoute || (isMessagesHome && !drawer && !fullWidth);
+  // TODO(backend): no hay un buscador de usuarios para empezar un MD (sí, por amigos).
   const notAvailable = (message: string) => toast.show(message, { key: 'dm-mock' });
 
   return (
@@ -115,14 +125,22 @@ export function DMList({
           type="search"
           value={query}
         />
-        <button
-          className="mb-4 flex w-full items-center gap-3 rounded-xl bg-white/[0.03] px-3 py-3 text-left text-sm font-semibold text-fg-secondary transition-colors hover:bg-white/5"
-          onClick={() => notAvailable('La lista de amigos todavía no está disponible.')}
-          type="button"
+        {/* Amigos (US Amigos): en escritorio también se ven en /messages sin conversación. */}
+        <NavLink
+          aria-label={pendingCount > 0 ? `Amigos, ${friendRequestsLabel(pendingCount)}` : 'Amigos'}
+          className={cx(
+            'mb-4 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition-colors',
+            isFriendsHome
+              ? 'bg-white/[0.07] text-fg'
+              : 'bg-white/[0.03] text-fg-secondary hover:bg-white/5',
+          )}
+          onClick={onNavigate}
+          to="/friends"
         >
           <Icon className="text-fg-subtle" name="users" />
-          Amigos
-        </button>
+          <span className="flex-1">Amigos</span>
+          <MentionBadge count={pendingCount} label={friendRequestsLabel} />
+        </NavLink>
         <div className="mb-2 flex items-center justify-between px-2 text-[10px] font-bold tracking-wider text-fg-faint uppercase">
           <span>Mensajes directos — {conversations.length}</span>
           <IconButton

@@ -58,6 +58,7 @@ import type {
   NotificationSettingsUpdatedEvent,
 } from '../types/notificationSettings';
 import { refreshMyMemberTimeout } from '../servers/useMyMemberTimeout';
+import type { FriendUpdatedEvent } from '../types/friends';
 import type { MemberTimeoutChangedEvent } from '../types/memberTimeout';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
@@ -111,6 +112,12 @@ const isReportCreated = (event: unknown): event is ReportCreatedEvent =>
 
 const isMemberTimeoutChanged = (event: unknown): event is MemberTimeoutChangedEvent =>
   hasStrings(event, ['serverId', 'userId']);
+
+const FRIEND_UPDATE_KINDS = ['request_received', 'request_sent', 'request_accepted', 'removed'];
+
+const isFriendUpdated = (event: unknown): event is FriendUpdatedEvent =>
+  hasStrings(event, ['kind', 'userId', 'at']) &&
+  FRIEND_UPDATE_KINDS.includes((event as { kind: string }).kind);
 
 const isReportResolved = (event: unknown): event is ReportResolvedEvent =>
   hasStrings(event, ['serverId', 'reportId', 'resolvedBy', 'resolvedAt']) &&
@@ -256,6 +263,11 @@ export function UnreadProvider({
           },
           activeChannelRef.current,
         );
+    };
+    // Amigos: solo les llega a los dos usuarios de la relación (room user:{id}).
+    const onFriendUpdated = (event: unknown) => {
+      if (!isFriendUpdated(event)) return;
+      notifyNotification((listeners) => listeners.onFriendUpdated?.(event));
     };
     const activityContext = () => ({
       currentUserId: userIdRef.current,
@@ -412,6 +424,7 @@ export function UnreadProvider({
       socket.off('notification_settings.updated', onSettingsUpdated);
       socket.off('platform.status.updated', onPlatformStatusUpdated);
       socket.off('channel.notification', onChannelNotification);
+      socket.off('friend.updated', onFriendUpdated);
       socket.disconnect();
       socket = null;
     };
@@ -444,6 +457,7 @@ export function UnreadProvider({
       socket.on('notification_settings.updated', onSettingsUpdated);
       socket.on('platform.status.updated', onPlatformStatusUpdated);
       socket.on('channel.notification', onChannelNotification);
+      socket.on('friend.updated', onFriendUpdated);
     }
 
     refresh();

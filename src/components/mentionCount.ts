@@ -14,3 +14,8 @@ export function mentionCountLabel(count: number): string {
 export function unreadMessagesLabel(count: number): string {
   return count === 1 ? '1 mensaje sin leer' : `${count} mensajes sin leer`;
 }
+
+/** Texto accesible del contador de solicitudes de amistad recibidas (US Amigos). */
+export function friendRequestsLabel(count: number): string {
+  return count === 1 ? '1 solicitud de amistad' : `${count} solicitudes de amistad`;
+}

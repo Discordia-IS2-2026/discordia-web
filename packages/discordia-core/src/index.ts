@@ -112,6 +112,7 @@ export * from './types/serverActivity';
 export { serverActivityCsv, serverActivityCsvFilename } from './metrics/serverActivityCsv';
 export * from './types/memberGrowth';
 export * from './types/user';
+export * from './types/friends';
 export * from './types/direct';
 export * from './types/voice';
 export * from './types/presence';
@@ -157,6 +158,11 @@ export {
 } from './api/connections';
 export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
+// Amigos (US Amigos): API de users, provider compartido y mensajes de error.
+export { friendsApi } from './api/friends';
+export { FriendsContext, FriendsProvider, useFriends } from './friends/FriendsProvider';
+export type { FriendsContextValue, FriendsProviderProps } from './friends/FriendsProvider';
+export { friendErrorMessage } from './friends/friendErrors';
 export {
   clearUserProfilesCache,
   updateCachedUserProfile,

@@ -6,6 +6,7 @@ import type { ServerMember, ServerSummary } from '@discordia/core';
 
 import { DirectBlockControl } from '../../components/DirectBlockControl';
 import { MemberRoleMenu } from '../../components/roles/MemberRoleMenu';
+import { FriendActions } from '../friends/FriendActions';
 import { cx } from '../../ui/cx';
 import { memberActions } from './memberActions';
 import type { MemberActionHandlers, MemberRoleContext } from './memberActions';
@@ -138,6 +139,14 @@ export function MemberContextMenu({
     >
       {actions.canViewProfile && item('Ver perfil', () => handlers.onOpenProfile?.(member))}
       {actions.canMessage && item('Mandar MD', () => handlers.onOpenDirectMessage?.(member))}
+      {actions.canMessage && (
+        <FriendActions
+          onSelect={onClose}
+          userId={member.userId}
+          userName={memberName ?? 'este usuario'}
+          variant="menu"
+        />
+      )}
       {actions.canTransfer &&
         item('Transferir propiedad', () => handlers.onTransferOwnership?.(member))}
       {actions.canMessage && (

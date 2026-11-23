@@ -839,7 +839,8 @@ describe('first Web version of direct messages', () => {
     expect(await screen.findByText(/Todavía no tenés conversaciones/)).toHaveTextContent(
       'Mandar MD',
     );
-    expect(screen.getByRole('heading', { name: 'Tus conversaciones privadas' })).toBeVisible();
+    // Sin conversación abierta, en escritorio se ven los Amigos (US Amigos).
+    expect(screen.getByRole('region', { name: 'Amigos' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Juan' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(requests.some((request) => request.path.endsWith('/members'))).toBe(false);

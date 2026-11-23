@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useFriends } from '@discordia/core';
+
 import { useDirectBlock } from '../hooks/useDirectBlock';
 
 function BlockConfirmation({
@@ -51,7 +53,7 @@ function BlockConfirmation({
         ¿Querés {blocked ? 'desbloquear' : 'bloquear'} a <strong>{userName}</strong>?
         {blocked
           ? ' Se quitará tu bloqueo. Podrán intercambiar mensajes si no hay otro bloqueo activo.'
-          : ' No podrán intercambiar mensajes directos. Podés desbloquearlo después.'}
+          : ' No podrán intercambiar mensajes directos y, si son amigos, dejarán de serlo. Podés desbloquearlo después.'}
       </p>
       {error && (
         <p className="form-error" role="alert">
@@ -112,6 +114,7 @@ export function DirectBlockActions({
   block,
 }: DirectBlockControlProps & { block: ReturnType<typeof useDirectBlock> }) {
   const scope = `${actorId?.toLowerCase()}:${userId.toLowerCase()}`;
+  const friends = useFriends();
   const [confirmation, setConfirmation] = useState<{ scope: string; blocked: boolean } | null>(
     null,
   );
@@ -162,6 +165,12 @@ export function DirectBlockActions({
           onConfirm={async () => {
             if (await block.toggle()) {
               setConfirmation((current) => (current === confirmation ? null : current));
+              // Amigos: bloquear también corta la amistad (o la solicitud pendiente).
+              // Users no se entera del bloqueo solo; si falla, queda la amistad pero ya
+              // no se pueden escribir ni mandar solicitudes.
+              if (!confirmation.blocked && friends.relationshipOf(userId) !== 'none') {
+                void friends.remove(userId).catch(() => undefined);
+              }
             }
           }}
           onClose={() => setConfirmation(null)}

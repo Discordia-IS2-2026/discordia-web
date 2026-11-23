@@ -236,7 +236,8 @@ describe('server leave flow', () => {
     expect(shell).not.toHaveAttribute('data-members-open');
     expect(document.querySelector('[data-server-sidebar]')).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: /miembros de/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Tus conversaciones privadas' })).toBeVisible();
+    // Sin conversación abierta, en escritorio se ven los Amigos (US Amigos).
+    expect(screen.getByRole('region', { name: 'Amigos' })).toBeVisible();
     expect(screen.queryByPlaceholderText('Search channels...')).not.toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: server.name }));
     await screen.findByRole('link', { name: 'general' });

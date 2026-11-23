@@ -10,6 +10,7 @@ import {
 
 import {
   applyServerUpdate,
+  FriendsProvider,
   invitesApi,
   musicApi,
   NotificationSettingsProvider,
@@ -72,6 +73,7 @@ import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { PlatformStatusBanner } from './PlatformStatusBanner';
 import { ReportModal } from './ReportModal';
 import { ReportToaster } from './ReportToaster';
+import { FriendRequestNotices } from '../features/friends/FriendRequestNotices';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { ScreenShareStage } from '../features/voice/ScreenShareStage';
 import { IncomingCallDialog } from '../features/voice/IncomingCallDialog';
@@ -90,18 +92,21 @@ export function AppShell() {
   return (
     <UnreadProvider>
       <SoundPreferencesProvider>
-        <NotificationSettingsProvider>
-          {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
-          <VoiceProvider>
-            <UiProvider>
-              <ToastProvider>
-                <PremiumProvider>
-                  <AppShellContent />
-                </PremiumProvider>
-              </ToastProvider>
-            </UiProvider>
-          </VoiceProvider>
-        </NotificationSettingsProvider>
+        {/* Amigos: escucha friend.updated del socket de notificaciones (UnreadProvider). */}
+        <FriendsProvider>
+          <NotificationSettingsProvider>
+            {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
+            <VoiceProvider>
+              <UiProvider>
+                <ToastProvider>
+                  <PremiumProvider>
+                    <AppShellContent />
+                  </PremiumProvider>
+                </ToastProvider>
+              </UiProvider>
+            </VoiceProvider>
+          </NotificationSettingsProvider>
+        </FriendsProvider>
       </SoundPreferencesProvider>
     </UnreadProvider>
   );
@@ -125,7 +130,10 @@ function AppShellContent() {
   const forceMembersRefresh = useCallback(() => setMembersRefreshKey((key) => key + 1), []);
 
   const serverRoute = useMatch('/servers/:serverId/*');
-  const isDirectMessages = Boolean(useMatch('/messages/*'));
+  const messagesRoute = useMatch('/messages/*');
+  // /friends es la vista de Amigos de la misma área de mensajes directos.
+  const friendsRoute = useMatch('/friends');
+  const isDirectMessages = Boolean(messagesRoute || friendsRoute);
   const serverId = serverRoute?.params.serverId;
   const channelRoute = useMatch('/servers/:serverId/channels/:channelId');
   const selectedChannelId = channelRoute?.params.channelId;
@@ -511,6 +519,7 @@ function AppShellContent() {
         {/* Llamada privada entrante: aviso sobre toda la app, tambien con la sala cerrada. */}
         <IncomingCallDialog />
         <MessageSoundPlayer />
+        <FriendRequestNotices />
 
         {isSearching && (
           <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />

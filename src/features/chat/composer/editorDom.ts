@@ -103,7 +103,7 @@ export const buildEmojiChip = (token: string, name: string, url: string | null):
     chip.alt = `:${name}:`;
     chip.src = url;
     chip.draggable = false;
-    chip.className = 'mx-0.5 inline-block h-[1.375em] w-[1.375em] object-contain align-text-bottom';
+    chip.className = 'mx-0.5 inline-block h-8 w-8 object-contain align-middle';
   } else {
     chip.textContent = `:${name}:`;
   }

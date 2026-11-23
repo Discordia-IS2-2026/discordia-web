@@ -1939,7 +1939,7 @@ body {
 .transfer-list-empty,
 .transfer-list-error {
   display: flex;
-  min-height: 100px;
+  min-height: 76px;
   align-items: center;
   justify-content: center;
   gap: 9px;
@@ -2850,6 +2850,60 @@ code {
   border-radius: 999px;
   color: var(--color-fg);
   background: var(--color-premium-500);
+}
+
+/* Panel "Emojis del servidor" (botón al lado de GIF): más grande que el selector
+   común, con el nombre debajo de cada emoji. */
+.server-emoji-panel {
+  width: 440px;
+}
+
+.server-emoji-panel .emoji-picker-body {
+  height: 470px;
+  padding: 4px 14px 14px;
+}
+
+.server-emoji-panel .emoji-picker-heading {
+  font-size: 0.7rem;
+}
+
+.server-emoji-panel .emoji-grid {
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+}
+
+.server-emoji-panel .emoji-option {
+  height: auto;
+  min-height: 100px;
+  gap: 4px;
+  padding: 8px 4px 6px;
+  border-radius: 10px;
+}
+
+.server-emoji-panel .emoji-custom-image {
+  width: 44px;
+  height: 44px;
+}
+
+.server-emoji-panel .server-emoji-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-fg-subtle);
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-emoji-panel .emoji-lock {
+  top: 6px;
+  right: 6px;
+  bottom: auto;
+  width: 20px;
+  height: 20px;
+}
+
+.server-emoji-panel .is-managing:hover {
+  background: color-mix(in oklab, var(--color-danger-500) 18%, transparent);
 }
 
 /* Mismo placeholder que .chat-input:empty::before (compositor de canales). */

@@ -66,15 +66,14 @@ describe('panel de emojis del servidor (botón al lado de GIF)', () => {
     expect(onSelect).toHaveBeenCalledWith(`<:gg:${ID(1)}>`);
   });
 
-  it('sin Premium, los de otros servidores y los animados se ven con candado y abren Premium', async () => {
+  it('sin Premium, los de otros servidores se ven con candado y abren Premium', async () => {
     const { custom, onSelect, onClose, user } = setup();
     const others = screen.getByRole('listbox', { name: 'Emojis de otros servidores' });
     await user.click(within(others).getByRole('option', { name: ':rocket:, requiere Premium' }));
     expect(custom.onLocked).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
-    expect(
-      screen.getByRole('option', { name: ':dance: (animado), requiere Premium' }),
-    ).toBeInTheDocument();
+    // Los animados del propio servidor se usan sin Premium.
+    expect(screen.getByRole('option', { name: ':dance: (animado)' })).toBeInTheDocument();
     expect(onSelect).not.toHaveBeenCalled();
   });
 

@@ -165,14 +165,17 @@ export function ServerEmojiPanel({ custom, onSelect, onClose }: ServerEmojiPanel
         type="button"
       >
         <img alt="" className="emoji-custom-image" src={emoji.url} />
+        <span aria-hidden="true" className="server-emoji-name">
+          {emoji.name}
+        </span>
         {locked && (
           <span aria-hidden="true" className="emoji-lock">
-            <Icon name="lock" size={10} />
+            <Icon name="lock" size={12} />
           </span>
         )}
         {managing && (
           <span aria-hidden="true" className="emoji-lock bg-danger-500/80">
-            <Icon name="x" size={10} />
+            <Icon name="x" size={12} />
           </span>
         )}
       </button>
@@ -182,7 +185,7 @@ export function ServerEmojiPanel({ custom, onSelect, onClose }: ServerEmojiPanel
   return (
     <div
       aria-label="Emojis del servidor"
-      className="emoji-picker"
+      className="emoji-picker server-emoji-panel"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
@@ -192,7 +195,7 @@ export function ServerEmojiPanel({ custom, onSelect, onClose }: ServerEmojiPanel
       role="dialog"
     >
       <div className="flex items-center gap-2 px-3 pt-3">
-        <p className="mr-auto text-sm font-semibold">Emojis del servidor</p>
+        <p className="mr-auto text-base font-semibold">Emojis del servidor</p>
         {list && (
           <span className="text-xs text-fg-subtle" role="status">
             {own.length} de {list.capacity}

@@ -30,7 +30,7 @@ const GifPicker = lazy(() =>
 );
 const PICKER_SIZE = { width: 340, height: 420 };
 const GIF_PICKER_SIZE = { width: 340, height: 440 };
-const SERVER_EMOJI_SIZE = { width: 340, height: 420 };
+const SERVER_EMOJI_SIZE = { width: 440, height: 540 };
 
 interface ComposerShellProps {
   /** El campo de texto (editable con menciones o textarea). */

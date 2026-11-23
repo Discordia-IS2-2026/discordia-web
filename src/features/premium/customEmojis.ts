@@ -56,18 +56,18 @@ export function toCustomEmojis(
 }
 
 /**
- * Sin Premium solo se pueden usar los emojis estáticos del servidor actual.
- * Los animados y los de otros servidores (o cualquiera en un DM) piden Premium.
+ * Los emojis del servidor actual (estáticos o animados) los usa cualquier
+ * miembro. Los de otros servidores (o cualquiera en un DM) piden Premium.
  * Es UX: messaging valida que el emoji exista, no esté eliminado y sea de un
  * servidor del autor, pero no consulta billing.
  */
 export function isCustomEmojiLocked(
-  emoji: Pick<CustomEmoji, 'animated' | 'serverId'>,
+  emoji: Pick<CustomEmoji, 'serverId'>,
   currentServerId: string | null,
   isPremium: boolean,
 ): boolean {
   if (isPremium) return false;
-  return emoji.animated || emoji.serverId !== currentServerId;
+  return emoji.serverId !== currentServerId;
 }
 
 /** Opciones del picker para el composer y las reacciones. */

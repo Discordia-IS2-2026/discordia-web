@@ -153,9 +153,48 @@ export interface Message {
    * quien hizo la acción. Ausente en los mensajes comunes.
    */
   system?: SystemMessageInfo;
+  /**
+   * Mensaje reenviado: texto y adjuntos son una copia del original. Ausente en los
+   * mensajes comunes (y en los borrados).
+   */
+  forwarded?: ForwardedInfo;
   createdAt: string;
   reactionsCount: number;
   clientMsgId?: string;
+}
+
+/**
+ * De dónde viene un mensaje reenviado. Los nombres se guardan al reenviar (quien lo
+ * recibe puede no estar en ese servidor) y pueden faltar contra un backend viejo.
+ */
+export interface ForwardSource {
+  serverId?: string;
+  serverName?: string;
+  channelId: string;
+  channelName?: string;
+  messageId: string;
+}
+
+export interface ForwardedInfo {
+  /**
+   * null si quien reenvió eligió no mostrar el origen, o si el original es de un
+   * chat privado (el origen de un DM nunca se muestra).
+   */
+  source: ForwardSource | null;
+}
+
+/** Lo que manda el cliente para reenviar (en lugar de `content`). */
+export interface ForwardMessageInput {
+  clientMsgId: string;
+  forward: {
+    messageId: string;
+    /** Dónde está el original: un canal... */
+    channelId?: string;
+    /** ...o un chat privado (exactamente uno de los dos). */
+    conversationId?: string;
+    /** Mostrar de qué servidor y canal viene. El backend lo ignora si el original es de un DM. */
+    showSource: boolean;
+  };
 }
 
 export interface SystemMessageInfo {
@@ -281,6 +320,8 @@ export interface MessageEvent {
   poll?: Poll | null;
   /** Adjuntos del mensaje. Solo viaja en `message.created`. */
   attachments?: MessageAttachment[];
+  /** Marca de reenvío. Solo viaja en `message.created` (si es un reenvío). */
+  forwarded?: ForwardedInfo;
   edited: boolean;
   deleted: boolean;
   createdAt: string;

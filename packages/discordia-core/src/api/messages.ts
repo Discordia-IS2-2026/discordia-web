@@ -5,6 +5,7 @@ import type {
   Message,
   MessagePage,
   MessageReactions,
+  ForwardMessageInput,
   PinnedMessagesResponse,
   PinResponse,
   PollResponse,
@@ -61,6 +62,12 @@ export const messagesApi = {
     }),
 
   send: (channelId: string, input: SendMessageInput) =>
+    apiClient.post<Message>(channelMessagesPath(channelId), input, {
+      headers: getAuthHeaders(),
+    }),
+
+  /** Reenvía un mensaje (de un canal o un chat privado) a este canal. */
+  forward: (channelId: string, input: ForwardMessageInput) =>
     apiClient.post<Message>(channelMessagesPath(channelId), input, {
       headers: getAuthHeaders(),
     }),

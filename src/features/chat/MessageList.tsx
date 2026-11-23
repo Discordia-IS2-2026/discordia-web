@@ -57,6 +57,8 @@ interface MessageListProps {
   /** Solo canales: votar y terminar encuestas. */
   onVotePoll?: (messageId: string, answerIds: number[]) => Promise<void>;
   onEndPoll?: (messageId: string) => Promise<void>;
+  /** Reenviar un mensaje a otro canal o chat privado. */
+  onForward?: (message: Message) => void;
 }
 
 const NO_EVENTS: readonly ChannelSystemEvent[] = [];
@@ -88,6 +90,7 @@ export function MessageList({
   messageThreads,
   onVotePoll,
   onEndPoll,
+  onForward,
 }: MessageListProps) {
   const {
     messages,
@@ -342,6 +345,7 @@ export function MessageList({
                   onReply={onReply}
                   onCreateThread={onCreateThread}
                   onTogglePin={onTogglePin}
+                  onForward={onForward}
                   onEndPoll={onEndPoll}
                   onReport={onReport}
                   onVotePoll={onVotePoll}

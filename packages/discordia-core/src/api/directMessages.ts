@@ -9,7 +9,7 @@ import type {
   DirectPinnedMessagesResponse,
   DirectPinResponse,
 } from '../types/direct';
-import type { GetHistoryParams, SendMessageInput } from '../types/message';
+import type { ForwardMessageInput, GetHistoryParams, SendMessageInput } from '../types/message';
 
 const conversationPath = (id: string) => `/direct-conversations/${encodeURIComponent(id)}`;
 const messagePath = (conversationId: string, messageId: string) =>
@@ -38,6 +38,13 @@ export const directMessagesApi = {
     apiClient.get<DirectConversation>(conversationPath(id), { headers: getAuthHeaders(), signal }),
   // All sends use the recipient, including replies in an existing conversation.
   send: (recipientId: string, input: SendMessageInput) =>
+    apiClient.post<DirectMessage>(
+      '/direct-messages',
+      { recipientId, ...input },
+      { headers: getAuthHeaders() },
+    ),
+  /** Reenvía un mensaje (de un canal o un chat privado) a este usuario. */
+  forward: (recipientId: string, input: ForwardMessageInput) =>
     apiClient.post<DirectMessage>(
       '/direct-messages',
       { recipientId, ...input },

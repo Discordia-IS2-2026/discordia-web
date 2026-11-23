@@ -42,7 +42,7 @@ export function ReactionChip({
       type="button"
     >
       {custom ? (
-        <CustomEmojiImage className="h-4 w-4" emoji={resolved[custom.id]} name={custom.name} />
+        <CustomEmojiImage emoji={resolved[custom.id]} name={custom.name} reaction />
       ) : (
         <span aria-hidden="true">{emoji}</span>
       )}

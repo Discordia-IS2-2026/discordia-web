@@ -39,9 +39,9 @@ describe('isCustomEmojiLocked', () => {
   const still = { animated: false, serverId: 's1' };
   const animated = { animated: true, serverId: 's1' };
 
-  it('sin Premium: solo los estáticos del servidor actual', () => {
+  it('sin Premium: todos los del servidor actual, también los animados', () => {
     expect(isCustomEmojiLocked(still, 's1', false)).toBe(false);
-    expect(isCustomEmojiLocked(animated, 's1', false)).toBe(true);
+    expect(isCustomEmojiLocked(animated, 's1', false)).toBe(false);
     expect(isCustomEmojiLocked(still, 's2', false)).toBe(true);
     // En un DM no hay servidor actual.
     expect(isCustomEmojiLocked(still, null, false)).toBe(true);
@@ -70,9 +70,9 @@ describe('emojis personalizados en el selector', () => {
   it('un emoji bloqueado cierra el selector y abre Premium', async () => {
     const { custom, onSelect, onClose } = setup(false);
     await userEvent.click(screen.getByRole('tab', { name: 'Emojis de tus servidores' }));
-    // party_blob es animado: pide Premium aunque sea del servidor actual.
+    // rocket_go es de otro servidor: pide Premium.
     await userEvent.click(
-      screen.getByRole('option', { name: ':party_blob: (animado), requiere Premium' }),
+      screen.getByRole('option', { name: ':rocket_go: (animado), requiere Premium' }),
     );
     expect(custom.onLocked).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();

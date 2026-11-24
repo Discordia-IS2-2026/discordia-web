@@ -9,6 +9,8 @@ interface GifPickerProps {
   onSelect: (gif: Gif) => void;
   /** Cierra el selector (p. ej. con la tecla Escape). */
   onClose: () => void;
+  /** Dentro de otro popup (pestaña del composer): sin borde ni rol de diálogo. */
+  embedded?: boolean;
 }
 
 /** Espera entre teclas antes de buscar: la cuota de GIPHY es de toda la app. */
@@ -70,7 +72,7 @@ function GifTile({ gif, onSelect }: { gif: Gif; onSelect: (gif: Gif) => void }) 
 }
 
 /** Selector de GIFs de GIPHY: tendencias, búsqueda y scroll infinito. */
-export function GifPicker({ onSelect, onClose }: GifPickerProps) {
+export function GifPicker({ onSelect, onClose, embedded = false }: GifPickerProps) {
   const [input, setInput] = useState('');
   const [query, setQuery] = useState('');
   const [state, setState] = useState<GifListState>(() => initialState(''));
@@ -150,15 +152,15 @@ export function GifPicker({ onSelect, onClose }: GifPickerProps) {
 
   return (
     <div
-      aria-label="Selector de GIFs"
-      className="emoji-picker"
+      aria-label={embedded ? undefined : 'Selector de GIFs'}
+      className={embedded ? 'emoji-picker is-embedded' : 'emoji-picker'}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
           onClose();
         }
       }}
-      role="dialog"
+      role={embedded ? undefined : 'dialog'}
     >
       <div className="emoji-picker-search">
         <input

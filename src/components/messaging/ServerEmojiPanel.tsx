@@ -26,6 +26,8 @@ interface ServerEmojiPanelProps {
   /** Inserta el token `<:nombre:id>` en el composer. */
   onSelect: (token: string) => void;
   onClose: () => void;
+  /** Pestaña "Personalizados" del popup del composer: sin borde ni rol de diálogo. */
+  embedded?: boolean;
 }
 
 const ACCEPT = EMOJI_RULES.types.join(',');
@@ -40,7 +42,12 @@ const ACCEPT = EMOJI_RULES.types.join(',');
  * - Los de otros servidores (y los animados) se ven con candado sin Premium:
  *   tocarlos abre el modal de Premium.
  */
-export function ServerEmojiPanel({ custom, onSelect, onClose }: ServerEmojiPanelProps) {
+export function ServerEmojiPanel({
+  custom,
+  onSelect,
+  onClose,
+  embedded = false,
+}: ServerEmojiPanelProps) {
   const ids = useId();
   const fileInput = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<'use' | 'upload' | 'manage'>('use');
@@ -184,18 +191,20 @@ export function ServerEmojiPanel({ custom, onSelect, onClose }: ServerEmojiPanel
 
   return (
     <div
-      aria-label="Emojis del servidor"
-      className="emoji-picker server-emoji-panel"
+      aria-label={embedded ? undefined : 'Emojis del servidor'}
+      className={cx('emoji-picker server-emoji-panel', embedded && 'is-embedded')}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
           onClose();
         }
       }}
-      role="dialog"
+      role={embedded ? undefined : 'dialog'}
     >
       <div className="flex items-center gap-2 px-3 pt-3">
-        <p className="mr-auto text-base font-semibold">Emojis del servidor</p>
+        <p className="mr-auto text-base font-semibold">
+          {embedded ? 'Emojis personalizados' : 'Emojis del servidor'}
+        </p>
         {list && (
           <span className="text-xs text-fg-subtle" role="status">
             {own.length} de {list.capacity}
@@ -355,10 +364,13 @@ export function ServerEmojiPanel({ custom, onSelect, onClose }: ServerEmojiPanel
           </div>
         )}
 
-        <p className="emoji-picker-heading">
-          {mode === 'manage' ? 'Elegí el emoji a eliminar' : 'Este servidor'}
-        </p>
-        {own.length === 0 ? (
+        {/* En un mensaje directo no hay "este servidor": solo los de tus servidores. */}
+        {custom.currentServerId && (
+          <p className="emoji-picker-heading">
+            {mode === 'manage' ? 'Elegí el emoji a eliminar' : 'Este servidor'}
+          </p>
+        )}
+        {!custom.currentServerId ? null : own.length === 0 ? (
           <p className="emoji-picker-empty">
             {canManage
               ? 'Todavía no hay emojis. Tocá "Cargar" para crear el primero.'
@@ -370,10 +382,21 @@ export function ServerEmojiPanel({ custom, onSelect, onClose }: ServerEmojiPanel
           </div>
         )}
 
+        {!custom.currentServerId && others.length === 0 && (
+          <p className="emoji-picker-empty">
+            Tus servidores todavía no tienen emojis personalizados.
+          </p>
+        )}
+
         {mode !== 'manage' && others.length > 0 && (
           <>
-            <p className="emoji-picker-heading mt-3 flex items-center gap-1">
-              Otros servidores
+            <p
+              className={cx(
+                'emoji-picker-heading flex items-center gap-1',
+                custom.currentServerId && 'mt-3',
+              )}
+            >
+              {custom.currentServerId ? 'Otros servidores' : 'Tus servidores'}
               {!custom.isPremium && (
                 <span className="inline-flex items-center gap-1 text-[10px] text-warning-300">
                   <Icon name="diamond" size={10} /> Premium

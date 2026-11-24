@@ -8,43 +8,35 @@ import type { AttachmentFile, Gif } from '@discordia/core';
 import { cx } from '../../../ui/cx';
 import { Icon } from '../../../ui/Icon';
 import { IconButton } from '../../../ui/IconButton';
+import type { ComposerPickerTab } from '../../../components/messaging/ComposerPicker';
 import { useRecentReactions } from '../../../components/messaging/recentEmojis';
 import { useCustomEmojiPicker } from '../../premium/customEmojis';
-import { usePremium } from '../../premium/PremiumContext';
 import { useAnchoredPosition } from '../useAnchoredPosition';
 
-const EmojiPicker = lazy(() =>
-  import('../../../components/messaging/EmojiPicker').then((module) => ({
-    default: module.EmojiPicker,
+const ComposerPicker = lazy(() =>
+  import('../../../components/messaging/ComposerPicker').then((module) => ({
+    default: module.ComposerPicker,
   })),
 );
-const ServerEmojiPanel = lazy(() =>
-  import('../../../components/messaging/ServerEmojiPanel').then((module) => ({
-    default: module.ServerEmojiPanel,
-  })),
-);
-const GifPicker = lazy(() =>
-  import('../../../components/messaging/GifPicker').then((module) => ({
-    default: module.GifPicker,
-  })),
-);
-const PICKER_SIZE = { width: 340, height: 420 };
-const GIF_PICKER_SIZE = { width: 340, height: 440 };
-const SERVER_EMOJI_SIZE = { width: 440, height: 540 };
+// Un solo popup (Emojis · Personalizados · GIFs): el tamaño del más grande.
+const PICKER_SIZE = { width: 420, height: 500 };
+
+/** La última pestaña usada se recuerda durante la sesión, como en Discord. */
+let lastPickerTab: ComposerPickerTab = 'emoji';
 
 interface ComposerShellProps {
   /** El campo de texto (editable con menciones o textarea). */
   children: ReactNode;
   onSubmit: () => void;
   canSend: boolean;
-  /** Hay texto escrito: se muestra Enviar en lugar de Regalo. */
+  /** Hay texto escrito: aparece el botón Enviar. */
   hasText: boolean;
   disabled: boolean;
   /** Sin permiso de envío o bloqueado: un candado en lugar de Adjuntar. */
   locked: boolean;
   /**
-   * Aislado temporalmente: el candado va en el amarillo de aviso y tocar la barra,
-   * Regalo, GIF o Emoji llama a esta función (muestra por qué no puede escribir) en vez de
+   * Aislado temporalmente: el candado va en el amarillo de aviso y tocar la barra
+   * o el botón de emojis llama a esta función (muestra por qué no puede escribir) en vez de
    * no hacer nada. Los botones quedan deshabilitados (aria-disabled).
    */
   onBlockedAttempt?: () => void;
@@ -65,7 +57,7 @@ interface ComposerShellProps {
   /** Archivos elegidos, pegados o soltados: el composer los valida (useComposerAttachments). */
   onAddFiles?: (files: File[]) => void;
   onRemoveAttachment?: (id: string) => void;
-  /** Elegir un GIF lo manda en el acto (sin el texto escrito). Sin esto no hay botón GIF. */
+  /** Elegir un GIF lo manda en el acto (sin el texto escrito). Sin esto no hay pestaña GIFs. */
   onSendGif?: (gif: Gif) => void;
 }
 
@@ -144,54 +136,27 @@ export function ComposerShell({
   onRemoveAttachment,
   onSendGif,
 }: ComposerShellProps) {
-  const { openPremium } = usePremium();
   const customEmojis = useCustomEmojiPicker();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recent = useRecentReactions();
-  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  // Pestaña abierta del popup de emojis/GIFs (null = cerrado).
+  const [pickerTab, setPickerTab] = useState<ComposerPickerTab | null>(null);
   const emojiRef = useRef<HTMLButtonElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
-  const pickerPosition = useAnchoredPosition(emojiRef, isPickerOpen, PICKER_SIZE);
+  const pickerPosition = useAnchoredPosition(emojiRef, pickerTab !== null, PICKER_SIZE);
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
   const plusMenuRef = useRef<HTMLDivElement>(null);
-  const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
-  const gifRef = useRef<HTMLButtonElement>(null);
-  const gifPickerRef = useRef<HTMLDivElement>(null);
-  const gifPickerPosition = useAnchoredPosition(gifRef, isGifPickerOpen, GIF_PICKER_SIZE);
-  // Emojis del servidor (cargar/eliminar con permiso): solo en canales de un servidor.
-  const [isServerEmojiOpen, setIsServerEmojiOpen] = useState(false);
-  const serverEmojiRef = useRef<HTMLButtonElement>(null);
-  const serverEmojiPanelRef = useRef<HTMLDivElement>(null);
-  const serverEmojiPosition = useAnchoredPosition(
-    serverEmojiRef,
-    isServerEmojiOpen,
-    SERVER_EMOJI_SIZE,
-  );
+  // Sin permiso de envío (locked) no hay GIFs: se mandan en el acto.
+  const sendGif = locked ? undefined : onSendGif;
 
-  useEffect(() => {
-    if (!isServerEmojiOpen) return;
-    const close = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (
-        !serverEmojiPanelRef.current?.contains(target) &&
-        !serverEmojiRef.current?.contains(target)
-      )
-        setIsServerEmojiOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [isServerEmojiOpen]);
-
-  useEffect(() => {
-    if (!isGifPickerOpen) return;
-    const close = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!gifPickerRef.current?.contains(target) && !gifRef.current?.contains(target))
-        setIsGifPickerOpen(false);
-    };
-    document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
-  }, [isGifPickerOpen]);
+  const changePickerTab = (tab: ComposerPickerTab) => {
+    lastPickerTab = tab;
+    setPickerTab(tab);
+  };
+  const closePicker = (refocus = false) => {
+    setPickerTab(null);
+    if (refocus) emojiRef.current?.focus();
+  };
 
   useEffect(() => {
     if (!isPlusMenuOpen) return;
@@ -210,15 +175,15 @@ export function ComposerShell({
   }, [isPlusMenuOpen]);
 
   useEffect(() => {
-    if (!isPickerOpen) return;
+    if (pickerTab === null) return;
     const close = (event: MouseEvent) => {
       const target = event.target as Node;
       if (!pickerRef.current?.contains(target) && !emojiRef.current?.contains(target))
-        setIsPickerOpen(false);
+        setPickerTab(null);
     };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
-  }, [isPickerOpen]);
+  }, [pickerTab]);
 
   const onDrop = (event: DragEvent) => {
     if (!onAddFiles || disabled || !event.dataTransfer.files.length) return;
@@ -343,74 +308,11 @@ export function ComposerShell({
           type="file"
         />
         <div className="min-w-0 flex-1">{children}</div>
-        {!hasText && (
-          <IconButton
-            aria-disabled={onBlockedAttempt ? true : undefined}
-            className={cx('p-2', onBlockedAttempt && 'opacity-50')}
-            // Aislado: sin `disabled` para que el toque llegue y explique por qué.
-            disabled={disabled && !onBlockedAttempt}
-            icon="gift"
-            label="Regalo"
-            onClick={onBlockedAttempt ?? openPremium}
-          />
-        )}
-        {onSendGif && (
-          <button
-            aria-disabled={onBlockedAttempt ? true : undefined}
-            aria-expanded={isGifPickerOpen}
-            aria-haspopup="dialog"
-            aria-label="Elegir un GIF"
-            className={cx(
-              'my-1.5 shrink-0 rounded-md border-2 border-current px-1 text-[11px] leading-4 font-extrabold tracking-wide text-fg-subtle transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300 disabled:opacity-50',
-              onBlockedAttempt && 'opacity-50',
-            )}
-            // Aislado: sin `disabled` para que el toque llegue y explique por qué.
-            disabled={(disabled || locked) && !onBlockedAttempt}
-            onClick={
-              onBlockedAttempt ??
-              (() => {
-                setIsPickerOpen(false);
-                setIsServerEmojiOpen(false);
-                setIsGifPickerOpen((open) => !open);
-              })
-            }
-            ref={gifRef}
-            type="button"
-          >
-            GIF
-          </button>
-        )}
-        {customEmojis.currentServerId && (
-          <button
-            aria-disabled={onBlockedAttempt ? true : undefined}
-            aria-expanded={isServerEmojiOpen}
-            aria-haspopup="dialog"
-            aria-label="Emojis del servidor"
-            className={cx(
-              'p-2 text-fg-subtle transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300 disabled:opacity-50',
-              onBlockedAttempt && 'opacity-50',
-            )}
-            disabled={disabled && !onBlockedAttempt}
-            onClick={
-              onBlockedAttempt ??
-              (() => {
-                setIsPickerOpen(false);
-                setIsGifPickerOpen(false);
-                setIsServerEmojiOpen((open) => !open);
-              })
-            }
-            ref={serverEmojiRef}
-            title="Emojis del servidor"
-            type="button"
-          >
-            <Icon name="sparkles" />
-          </button>
-        )}
         <button
           aria-disabled={onBlockedAttempt ? true : undefined}
-          aria-expanded={isPickerOpen}
+          aria-expanded={pickerTab !== null}
           aria-haspopup="dialog"
-          aria-label="Insertar emoji"
+          aria-label="Emojis y GIFs"
           className={cx(
             'p-2 text-fg-subtle transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300 disabled:opacity-50',
             onBlockedAttempt && 'opacity-50',
@@ -419,12 +321,14 @@ export function ComposerShell({
           onClick={
             onBlockedAttempt ??
             (() => {
-              setIsGifPickerOpen(false);
-              setIsServerEmojiOpen(false);
-              setIsPickerOpen((open) => !open);
+              if (pickerTab === null) {
+                const remembered = lastPickerTab === 'gif' && !sendGif ? 'emoji' : lastPickerTab;
+                setPickerTab(remembered);
+              } else closePicker();
             })
           }
           ref={emojiRef}
+          title="Emojis y GIFs"
           type="button"
         >
           <Icon name="smile" />
@@ -464,59 +368,28 @@ export function ComposerShell({
           <div className={cx(!fullWidth && 'mx-auto max-w-[920px]')}>{typing}</div>
         </div>
       )}
-      {isPickerOpen &&
+      {pickerTab !== null &&
         pickerPosition &&
         createPortal(
           <div className="fixed z-50" ref={pickerRef} style={pickerPosition}>
             <Suspense fallback={null}>
-              <EmojiPicker
+              <ComposerPicker
                 custom={customEmojis}
-                onClose={() => setIsPickerOpen(false)}
-                onSelect={(emoji) => {
-                  setIsPickerOpen(false);
+                onClose={() => closePicker(true)}
+                onInsertEmoji={(emoji) => {
+                  closePicker();
                   onInsertEmoji(emoji);
                 }}
+                onSendGif={
+                  sendGif &&
+                  ((gif) => {
+                    closePicker();
+                    sendGif(gif);
+                  })
+                }
+                onTabChange={changePickerTab}
                 recentEmojis={recent}
-              />
-            </Suspense>
-          </div>,
-          document.body,
-        )}
-      {isServerEmojiOpen &&
-        serverEmojiPosition &&
-        createPortal(
-          <div className="fixed z-50" ref={serverEmojiPanelRef} style={serverEmojiPosition}>
-            <Suspense fallback={null}>
-              <ServerEmojiPanel
-                custom={customEmojis}
-                onClose={() => {
-                  setIsServerEmojiOpen(false);
-                  serverEmojiRef.current?.focus();
-                }}
-                onSelect={(token) => {
-                  setIsServerEmojiOpen(false);
-                  onInsertEmoji(token);
-                }}
-              />
-            </Suspense>
-          </div>,
-          document.body,
-        )}
-      {isGifPickerOpen &&
-        onSendGif &&
-        gifPickerPosition &&
-        createPortal(
-          <div className="fixed z-50" ref={gifPickerRef} style={gifPickerPosition}>
-            <Suspense fallback={null}>
-              <GifPicker
-                onClose={() => {
-                  setIsGifPickerOpen(false);
-                  gifRef.current?.focus();
-                }}
-                onSelect={(gif) => {
-                  setIsGifPickerOpen(false);
-                  onSendGif(gif);
-                }}
+                tab={pickerTab}
               />
             </Suspense>
           </div>,

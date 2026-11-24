@@ -5,7 +5,8 @@ import type { ChannelSettingsSection } from '../components/ChannelContextMenu';
 /** Cada modal de la app, con los datos que necesita para abrirse. */
 export type ModalState =
   | { type: 'createServer' }
-  | { type: 'joinServer' }
+  /** fromCreateServer: se abrió desde "Crear servidor" y muestra la flecha para volver. */
+  | { type: 'joinServer'; fromCreateServer?: boolean }
   | { type: 'deleteServer'; server: ServerSummary }
   | { type: 'leaveServer'; server: ServerSummary }
   | { type: 'editChannel'; channel: Channel; section: ChannelSettingsSection }

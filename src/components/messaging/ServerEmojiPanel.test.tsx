@@ -154,3 +154,37 @@ describe('panel de emojis del servidor (botón al lado de GIF)', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 });
+
+describe('pestaña Personalizados (embebida en el popup del composer)', () => {
+  const dmCustom = (emojis: CustomEmojiPickerOptions['emojis'], isPremium = false) => ({
+    emojis,
+    currentServerId: null,
+    isPremium,
+    onLocked: vi.fn(),
+  });
+
+  it('en un MD muestra los de tus servidores, con candado sin Premium y sin gestión', async () => {
+    const lists: ServerEmojiList[] = [
+      { serverId: 's1', emojis: [emoji(1, 's1', 'gg')], capacity: 50, canManage: true },
+    ];
+    const custom = dmCustom(toCustomEmojis(lists, servers, null));
+    render(<ServerEmojiPanel custom={custom} embedded onClose={vi.fn()} onSelect={vi.fn()} />);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Emojis personalizados')).toBeInTheDocument();
+    expect(screen.getByText('Tus servidores')).toBeInTheDocument();
+    expect(screen.queryByText('Este servidor')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cargar' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: ':gg:, requiere Premium' }));
+    expect(custom.onLocked).toHaveBeenCalledOnce();
+  });
+
+  it('en un MD sin emojis en ningún servidor lo dice', () => {
+    render(
+      <ServerEmojiPanel custom={dmCustom([])} embedded onClose={vi.fn()} onSelect={vi.fn()} />,
+    );
+    expect(
+      screen.getByText('Tus servidores todavía no tienen emojis personalizados.'),
+    ).toBeInTheDocument();
+  });
+});

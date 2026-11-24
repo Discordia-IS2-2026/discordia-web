@@ -18,6 +18,8 @@ interface EmojiPickerProps {
   onClose: () => void;
   /** Emojis personalizados de los servidores; sin esto no hay pestaña. */
   custom?: CustomEmojiPickerOptions;
+  /** Dentro de otro popup (pestaña del composer): sin borde ni rol de diálogo. */
+  embedded?: boolean;
 }
 
 const MAX_RESULTS = 300;
@@ -54,6 +56,7 @@ export function EmojiPicker({
   onSelect,
   onClose,
   custom,
+  embedded = false,
 }: EmojiPickerProps) {
   // Los personalizados no van en "Reciente": están en su pestaña, con su imagen.
   const recentEmojis = useMemo(
@@ -142,15 +145,15 @@ export function EmojiPicker({
 
   return (
     <div
-      aria-label="Selector de emojis"
-      className="emoji-picker"
+      aria-label={embedded ? undefined : 'Selector de emojis'}
+      className={embedded ? 'emoji-picker is-embedded' : 'emoji-picker'}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
           onClose();
         }
       }}
-      role="dialog"
+      role={embedded ? undefined : 'dialog'}
     >
       <div className="emoji-picker-search">
         <input

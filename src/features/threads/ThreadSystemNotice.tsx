@@ -22,6 +22,8 @@ const NOTICE_ICONS = {
 /** Aviso del sistema de un hilo, con el mismo formato que Discord. */
 export function ThreadSystemNotice({ event, actor, onJump }: ThreadSystemNoticeProps) {
   const actorName = actor?.name ?? 'Alguien';
+  // Dentro del callback el tipo ya no se angosta: se toma el id acá.
+  const answerId = event.kind === 'thread-answer-accepted' ? event.messageId : null;
   return (
     <div
       className="-mx-3 flex items-start gap-3 px-3 py-1.5 text-sm text-fg-subtle"
@@ -79,7 +81,7 @@ export function ThreadSystemNotice({ event, actor, onJump }: ThreadSystemNoticeP
             {onJump ? (
               <button
                 className="font-semibold text-success-300 hover:underline"
-                onClick={() => onJump(event.messageId)}
+                onClick={() => answerId && onJump(answerId)}
                 type="button"
               >
                 una respuesta

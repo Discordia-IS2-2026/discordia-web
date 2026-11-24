@@ -66,6 +66,8 @@ export {
   splitMessageContent,
 } from './mentions/mentions';
 export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './mentions/mentions';
+export { splitLinks } from './links/links';
+export type { LinkPart } from './links/links';
 export {
   BOT_COMMAND_PREFIX,
   filterBotCommands,

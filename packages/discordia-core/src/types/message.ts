@@ -88,6 +88,21 @@ export interface MessageAttachment {
   height?: number;
 }
 
+/**
+ * Vista previa de un link del mensaje (tarjeta con OpenGraph). La arma el backend
+ * en segundo plano: llega después del envío, por `message.updated` / `dm.updated`.
+ */
+export interface MessageEmbed {
+  /** `'image'`: la URL es directamente una imagen (solo se muestra la imagen). */
+  type: 'link' | 'image';
+  /** La URL tal como está en el mensaje: la que se abre al tocar la tarjeta. */
+  url: string;
+  siteName?: string;
+  title?: string;
+  description?: string;
+  image?: { url: string; width?: number; height?: number };
+}
+
 /** Un GIF de la búsqueda (GET /gifs/search y /gifs/trending). */
 export interface Gif {
   /** id de GIPHY: lo que se manda al enviar (`gif: { id }`). */
@@ -158,6 +173,8 @@ export interface Message {
    * mensajes comunes (y en los borrados).
    */
   forwarded?: ForwardedInfo;
+  /** Vistas previas de los links del texto; ausente si no tiene (o todavía no llegaron). */
+  embeds?: MessageEmbed[];
   createdAt: string;
   reactionsCount: number;
   clientMsgId?: string;
@@ -322,6 +339,11 @@ export interface MessageEvent {
   attachments?: MessageAttachment[];
   /** Marca de reenvío. Solo viaja en `message.created` (si es un reenvío). */
   forwarded?: ForwardedInfo;
+  /**
+   * Vistas previas de los links. Solo en el `message.updated` que manda el backend
+   * cuando cambiaron (`[]`: ya no hay); ausente, se conservan las que había.
+   */
+  embeds?: MessageEmbed[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;

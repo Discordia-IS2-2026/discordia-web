@@ -3,6 +3,7 @@ import {
   mentionLabel,
   roleMentionLabel,
   splitCustomEmojiText,
+  splitLinks,
   splitMessageContent,
   useResolvedEmojis,
 } from '@discordia/core';
@@ -23,6 +24,8 @@ interface MessageContentProps {
   users: Record<string, PublicUser>;
   roleNames: Record<string, string>;
   className?: string;
+  /** `onPrimary`: el mensaje va sobre el color primario (burbuja propia). */
+  linkTone?: 'default' | 'onPrimary';
 }
 
 /** Un mensaje de solo emojis personalizados (hasta 27, como Discord) los muestra grandes. */
@@ -38,7 +41,8 @@ const isOnlyCustomEmojis = (content: string): boolean => {
 
 /**
  * Texto del mensaje con las menciones (`@usuario`, `@rol`, `@everyone`) como
- * chips y los emojis personalizados (`<:nombre:id>`) como imágenes.
+ * chips, los emojis personalizados (`<:nombre:id>`) como imágenes y las URLs
+ * como links (se abren en otra pestaña).
  */
 export function MessageContent({
   content,
@@ -50,6 +54,7 @@ export function MessageContent({
   users,
   roleNames,
   className,
+  linkTone = 'default',
 }: MessageContentProps) {
   const emojis = useResolvedEmojis(extractCustomEmojiIds(content));
   const jumbo = isOnlyCustomEmojis(content);
@@ -96,16 +101,33 @@ export function MessageContent({
           }
           return (
             <span key={`text-${index}`}>
-              {splitCustomEmojiText(segment.value).map((part, partIndex) =>
-                part.type === 'emoji' ? (
-                  <CustomEmojiImage
-                    emoji={emojis[part.id]}
-                    jumbo={jumbo}
-                    key={`emoji-${partIndex}`}
-                    name={part.name}
-                  />
+              {splitLinks(segment.value).map((piece, pieceIndex) =>
+                piece.type === 'link' ? (
+                  <a
+                    className={cx(
+                      'break-all hover:underline',
+                      linkTone === 'onPrimary' ? 'text-fg underline' : 'text-primary-300',
+                    )}
+                    href={piece.url}
+                    key={`link-${pieceIndex}`}
+                    rel="noopener noreferrer nofollow"
+                    target="_blank"
+                  >
+                    {piece.url}
+                  </a>
                 ) : (
-                  part.value
+                  splitCustomEmojiText(piece.value).map((part, partIndex) =>
+                    part.type === 'emoji' ? (
+                      <CustomEmojiImage
+                        emoji={emojis[part.id]}
+                        jumbo={jumbo}
+                        key={`emoji-${pieceIndex}-${partIndex}`}
+                        name={part.name}
+                      />
+                    ) : (
+                      part.value
+                    ),
+                  )
                 ),
               )}
             </span>

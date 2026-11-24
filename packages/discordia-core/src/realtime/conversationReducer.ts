@@ -179,6 +179,10 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
   ...(!event.deleted && (event.forwarded ?? existing?.forwarded)
     ? { forwarded: event.forwarded ?? existing?.forwarded }
     : {}),
+  // Las vistas previas llegan solas en un message.updated; el resto las conserva.
+  ...(!event.deleted && (event.embeds ?? existing?.embeds)?.length
+    ? { embeds: event.embeds ?? existing?.embeds }
+    : {}),
   edited: event.edited,
   deleted: event.deleted,
   // Los eventos de mensajes no traen `pinned`: se conserva (un borrado deja de estarlo).

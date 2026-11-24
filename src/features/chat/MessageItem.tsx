@@ -22,6 +22,7 @@ import { PollCard } from '../polls/PollCard';
 import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
 import { MessageEditor } from './MessageEditor';
+import { MessageEmbeds } from './MessageEmbeds';
 import { formatTime } from './messageFormat';
 import { MessageToolbar } from './MessageToolbar';
 import { ReactionChip } from './ReactionChip';
@@ -245,6 +246,7 @@ export function MessageItem({
               )}
               content={message.content}
               currentUserId={currentUserId}
+              linkTone={bubble && isOwn ? 'onPrimary' : 'default'}
               mentionedRoles={message.mentionedRoles}
               mentions={message.mentions}
               mentionsEveryone={message.mentionsEveryone}
@@ -261,6 +263,7 @@ export function MessageItem({
               sentAt: message.createdAt,
             }}
           />
+          <MessageEmbeds embeds={message.embeds} onPrimary={bubble && isOwn} />
         </ForwardedFrame>
       )}
       {reactions.length > 0 && (

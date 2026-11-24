@@ -49,16 +49,28 @@ export function ThreadPanel({
   }, [isRenaming]);
 
   // Cada renombre queda como aviso dentro del hilo, como en Discord.
-  const renameEvents = useMemo<ChannelSystemEvent[]>(
-    () =>
-      (thread.renames ?? []).map((rename) => ({
+  // Igual con resolver, destacar una respuesta y reabrir el hilo.
+  const threadEvents = useMemo<ChannelSystemEvent[]>(
+    () => [
+      ...(thread.renames ?? []).map((rename): ChannelSystemEvent => ({
         id: `thread-rename:${rename.id}`,
         kind: 'thread-renamed',
         createdAt: rename.createdAt,
         actorId: rename.actorId,
         threadName: rename.name,
       })),
-    [thread.renames],
+      ...(thread.resolutionEvents ?? []).map((event): ChannelSystemEvent => {
+        const base = {
+          id: `thread-resolution:${event.id}`,
+          createdAt: event.createdAt,
+          actorId: event.actorId,
+        };
+        if (event.kind === 'ANSWER_ACCEPTED' && event.messageId)
+          return { ...base, kind: 'thread-answer-accepted', messageId: event.messageId };
+        return { ...base, kind: event.kind === 'REOPENED' ? 'thread-reopened' : 'thread-resolved' };
+      }),
+    ],
+    [thread.renames, thread.resolutionEvents],
   );
 
   const startRenaming = () => {
@@ -233,7 +245,7 @@ export function ThreadPanel({
           key={`${serverId}:${thread.id}`}
           serverId={serverId}
           serverName={serverName}
-          systemEvents={renameEvents}
+          systemEvents={threadEvents}
           acceptedAnswerId={thread.acceptedMessageId}
           onToggleAcceptedAnswer={canManage ? toggleAcceptedAnswer : undefined}
         />

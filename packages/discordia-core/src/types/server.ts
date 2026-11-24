@@ -272,6 +272,19 @@ export interface ThreadChannel extends Channel {
   effectivePermissions: string[];
   /** Cambios de nombre en orden cronológico (avisos del sistema dentro del hilo). */
   renames: ThreadRename[];
+  /** Resoluciones en orden cronológico (avisos del sistema dentro del hilo). */
+  resolutionEvents: ThreadResolutionEvent[];
+}
+
+export type ThreadResolutionKind = 'RESOLVED' | 'ANSWER_ACCEPTED' | 'REOPENED';
+
+export interface ThreadResolutionEvent {
+  id: string;
+  actorId: string;
+  kind: ThreadResolutionKind;
+  /** Mensaje destacado (solo ANSWER_ACCEPTED). */
+  messageId: string | null;
+  createdAt: string;
 }
 
 export interface ThreadRename {

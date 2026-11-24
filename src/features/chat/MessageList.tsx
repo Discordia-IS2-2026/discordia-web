@@ -315,6 +315,7 @@ export function MessageList({
                   <ThreadSystemNotice
                     actor={profiles[item.event.actorId]}
                     event={item.event}
+                    onJump={jumpTo}
                     key={item.event.id}
                   />
                 );

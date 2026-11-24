@@ -7,10 +7,20 @@ import { formatTime } from '../chat/messageFormat';
 interface ThreadSystemNoticeProps {
   event: ChannelSystemEvent;
   actor?: PublicUser;
+  /** Ir a un mensaje del hilo (la respuesta destacada). */
+  onJump?: (messageId: string) => void;
 }
 
+const NOTICE_ICONS = {
+  'thread-created': 'thread',
+  'thread-renamed': 'pencil',
+  'thread-resolved': 'check',
+  'thread-answer-accepted': 'check',
+  'thread-reopened': 'thread',
+} as const;
+
 /** Aviso del sistema de un hilo, con el mismo formato que Discord. */
-export function ThreadSystemNotice({ event, actor }: ThreadSystemNoticeProps) {
+export function ThreadSystemNotice({ event, actor, onJump }: ThreadSystemNoticeProps) {
   const actorName = actor?.name ?? 'Alguien';
   return (
     <div
@@ -18,8 +28,14 @@ export function ThreadSystemNotice({ event, actor }: ThreadSystemNoticeProps) {
       data-system-event={event.kind}
       role="status"
     >
-      <span className="grid w-10 shrink-0 place-items-center pt-0.5 text-fg-faint">
-        <Icon name={event.kind === 'thread-created' ? 'thread' : 'pencil'} size={16} />
+      <span
+        className={
+          event.kind === 'thread-resolved' || event.kind === 'thread-answer-accepted'
+            ? 'grid w-10 shrink-0 place-items-center pt-0.5 text-success-400'
+            : 'grid w-10 shrink-0 place-items-center pt-0.5 text-fg-faint'
+        }
+      >
+        <Icon name={NOTICE_ICONS[event.kind]} size={16} />
       </span>
       <p className="min-w-0 flex-1 leading-6">
         <span className="font-semibold text-fg">{actorName}</span>{' '}
@@ -48,10 +64,30 @@ export function ThreadSystemNotice({ event, actor }: ThreadSystemNoticeProps) {
               </>
             )}
           </>
-        ) : (
+        ) : event.kind === 'thread-renamed' ? (
           <>
             cambió el nombre del hilo:{' '}
             <span className="font-semibold text-fg">{event.threadName}</span>
+          </>
+        ) : event.kind === 'thread-resolved' ? (
+          <>marcó el hilo como resuelto.</>
+        ) : event.kind === 'thread-reopened' ? (
+          <>reabrió el hilo.</>
+        ) : (
+          <>
+            destacó{' '}
+            {onJump ? (
+              <button
+                className="font-semibold text-success-300 hover:underline"
+                onClick={() => onJump(event.messageId)}
+                type="button"
+              >
+                una respuesta
+              </button>
+            ) : (
+              'una respuesta'
+            )}
+            .
           </>
         )}{' '}
         <span className="text-xs text-fg-faint">{formatTime(event.createdAt)}</span>

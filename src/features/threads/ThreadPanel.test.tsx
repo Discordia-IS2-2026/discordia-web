@@ -54,6 +54,7 @@ const thread = {
   acceptedMessageId: null,
   effectivePermissions: ['ADMINISTRATOR', 'VIEW_CHANNEL', 'SEND_MESSAGES'],
   renames: [],
+  resolutionEvents: [],
 } as unknown as ThreadChannel;
 
 const renderPanel = (
@@ -128,5 +129,58 @@ describe('ThreadPanel', () => {
     expect(screen.queryByRole('button', { name: 'Reabrir hilo' })).not.toBeInTheDocument();
     expect(mocks.channelViewProps.acceptedAnswerId).toBe('answer');
     expect(mocks.channelViewProps.onToggleAcceptedAnswer).toBeUndefined();
+  });
+
+  it('las resoluciones quedan como avisos del sistema dentro del hilo', () => {
+    renderPanel('admin', {
+      ...thread,
+      resolved: true,
+      acceptedMessageId: 'answer',
+      resolutionEvents: [
+        {
+          id: 'e1',
+          actorId: 'creator',
+          kind: 'RESOLVED',
+          messageId: null,
+          createdAt: '2026-11-03T00:00:00.000Z',
+        },
+        {
+          id: 'e2',
+          actorId: 'creator',
+          kind: 'REOPENED',
+          messageId: null,
+          createdAt: '2026-11-04T00:00:00.000Z',
+        },
+        {
+          id: 'e3',
+          actorId: 'creator',
+          kind: 'ANSWER_ACCEPTED',
+          messageId: 'answer',
+          createdAt: '2026-11-05T00:00:00.000Z',
+        },
+      ],
+    } as ThreadChannel);
+
+    expect(mocks.channelViewProps.systemEvents).toEqual([
+      {
+        id: 'thread-resolution:e1',
+        kind: 'thread-resolved',
+        createdAt: '2026-11-03T00:00:00.000Z',
+        actorId: 'creator',
+      },
+      {
+        id: 'thread-resolution:e2',
+        kind: 'thread-reopened',
+        createdAt: '2026-11-04T00:00:00.000Z',
+        actorId: 'creator',
+      },
+      {
+        id: 'thread-resolution:e3',
+        kind: 'thread-answer-accepted',
+        createdAt: '2026-11-05T00:00:00.000Z',
+        actorId: 'creator',
+        messageId: 'answer',
+      },
+    ]);
   });
 });

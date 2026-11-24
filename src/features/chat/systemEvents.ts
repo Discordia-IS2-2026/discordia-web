@@ -21,6 +21,20 @@ export type ChannelSystemEvent =
       createdAt: string;
       actorId: string;
       threadName: string;
+    }
+  | {
+      id: string;
+      kind: 'thread-resolved' | 'thread-reopened';
+      createdAt: string;
+      actorId: string;
+    }
+  | {
+      id: string;
+      kind: 'thread-answer-accepted';
+      createdAt: string;
+      actorId: string;
+      /** Mensaje destacado como respuesta: el aviso salta a él. */
+      messageId: string;
     };
 
 /** Hilo creado a partir de un mensaje: se muestra debajo de ese mensaje. */

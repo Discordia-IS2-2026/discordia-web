@@ -107,14 +107,21 @@ export function ThreadListModal({
                   onClick={() => onSelect(thread)}
                   type="button"
                 >
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-500/10 text-primary-300">
-                    <Icon name="thread" size={18} />
+                  <span
+                    className={
+                      thread.resolved
+                        ? 'grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-success-500/10 text-success-300'
+                        : 'grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary-500/10 text-primary-300'
+                    }
+                  >
+                    <Icon name={thread.resolved ? 'check' : 'thread'} size={18} />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{thread.name}</span>
                     <span className="block text-[11px] text-fg-faint">
                       Creado el {new Date(thread.createdAt).toLocaleDateString()}
                       {thread.archived ? ' · Archivado' : ''}
+                      {thread.resolved && <span className="text-success-300"> · Resuelto</span>}
                     </span>
                   </span>
                 </button>

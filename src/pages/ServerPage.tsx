@@ -82,6 +82,7 @@ export function ServerPage() {
         links[item.sourceMessageId] = {
           name: item.name,
           archived: item.archived,
+          resolved: item.resolved,
           onOpen: () => openThread(item.id),
         };
     return links;

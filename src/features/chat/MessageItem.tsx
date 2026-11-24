@@ -113,6 +113,10 @@ export interface MessageItemProps {
   onEndPoll?: (messageId: string) => Promise<void>;
   /** Reenviar el mensaje a otro canal o chat privado (abre el selector de destino). */
   onForward?: (message: Message) => void;
+  /** Respuesta destacada del hilo resuelto (estilo Stack Overflow): queda en verde. */
+  acceptedAnswer?: boolean;
+  /** Solo quien inició el hilo: destacar o quitar este mensaje como respuesta. */
+  onToggleAcceptedAnswer?: (message: Message) => void;
 }
 
 export function MessageItem({
@@ -140,6 +144,8 @@ export function MessageItem({
   onVotePoll,
   onEndPoll,
   onForward,
+  acceptedAnswer = false,
+  onToggleAcceptedAnswer,
 }: MessageItemProps) {
   const restricted = Boolean(restrictedNotice);
   const [isEditing, setIsEditing] = useState(false);
@@ -316,6 +322,12 @@ export function MessageItem({
           : undefined
       }
       pinned={Boolean(message.pinned)}
+      acceptedAnswer={acceptedAnswer}
+      onToggleAcceptedAnswer={
+        onToggleAcceptedAnswer && !message.system
+          ? () => onToggleAcceptedAnswer(message)
+          : undefined
+      }
       onForward={onForward && canForwardMessage(message) ? () => onForward(message) : undefined}
       onReport={() => onReport?.(message)}
     />
@@ -328,6 +340,9 @@ export function MessageItem({
         isNew && 'animate-message-in',
         focused && 'bg-primary-500/10 ring-1 ring-primary-400/50',
         replying && 'bg-primary-500/[0.07] shadow-[inset_2px_0_0_var(--color-primary-400)]',
+        acceptedAnswer &&
+          !message.deleted &&
+          'bg-success-500/[0.07] shadow-[inset_2px_0_0_var(--color-success-400)]',
         bubble
           ? cx('flex px-1 py-1', isOwn ? 'justify-end' : 'justify-start')
           : cx(
@@ -335,6 +350,7 @@ export function MessageItem({
               mentioned && 'bg-warning-500/[0.06] shadow-[inset_2px_0_0_var(--color-warning-400)]',
             ),
       )}
+      data-accepted-answer={(acceptedAnswer && !message.deleted) || undefined}
       data-mentioned={mentioned || undefined}
       data-message-row=""
       data-message-id={message.messageId}
@@ -385,6 +401,15 @@ export function MessageItem({
                 >
                   <Icon name="pin" size={11} />
                   Fijado
+                </span>
+              )}
+              {acceptedAnswer && !message.deleted && (
+                <span
+                  className="flex items-center gap-0.5 self-center rounded-full bg-success-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-success-300"
+                  title="Respuesta destacada por quien inició el hilo"
+                >
+                  <Icon name="check" size={11} />
+                  Respuesta aceptada
                 </span>
               )}
             </div>

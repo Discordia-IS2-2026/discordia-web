@@ -72,6 +72,10 @@ interface ChannelViewProps {
   systemEvents?: readonly ChannelSystemEvent[];
   /** Hilos creados a partir de un mensaje, por id del mensaje original. */
   messageThreads?: Readonly<Record<string, MessageThreadLink>>;
+  /** Hilos resueltos: mensaje destacado como respuesta (con acceso rápido arriba). */
+  acceptedAnswerId?: string | null;
+  /** Hilos, solo quien lo inició: destacar o quitar un mensaje como respuesta. */
+  onToggleAcceptedAnswer?: (message: Message) => void;
 }
 
 export function ChannelView({
@@ -90,6 +94,8 @@ export function ChannelView({
   onOpenThreads,
   systemEvents,
   messageThreads,
+  acceptedAnswerId = null,
+  onToggleAcceptedAnswer,
 }: ChannelViewProps) {
   const { user } = useAuth();
   const [denial, setDenial] = useState<{ revision: number | undefined } | null>(null);
@@ -328,6 +334,22 @@ export function ChannelView({
         </div>
       )}
 
+      {acceptedAnswerId && (
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-success-400/15 bg-success-500/5 px-4 py-1.5 text-xs text-success-300">
+          <span className="flex items-center gap-1.5">
+            <Icon name="check" size={14} />
+            Resuelto: hay una respuesta destacada
+          </span>
+          <Button
+            onClick={() => setJumpRequest({ messageId: acceptedAnswerId, key: Date.now() })}
+            size="sm"
+            variant="secondary"
+          >
+            Ver respuesta
+          </Button>
+        </div>
+      )}
+
       {(onOpenThreads || supportsPins) && (
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/5 bg-white/[0.015] px-4 py-1.5">
           <span className="flex items-center gap-2 text-xs text-fg-subtle">
@@ -372,6 +394,8 @@ export function ChannelView({
         jumpRequest={jumpRequest}
         onOpenPins={supportsPins ? () => setIsPinsOpen(true) : undefined}
         messageThreads={messageThreads}
+        acceptedAnswerId={acceptedAnswerId}
+        onToggleAcceptedAnswer={onToggleAcceptedAnswer}
         systemEvents={systemEvents}
         onJumpToMessage={onOpenMessage}
         onReply={

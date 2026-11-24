@@ -96,4 +96,56 @@ describe('MessageItem: hilos y fijados', () => {
     await openMenu();
     expect(screen.queryByRole('menuitem', { name: /fijar/i })).not.toBeInTheDocument();
   });
+
+  it('quien inició el hilo puede marcar un mensaje como respuesta', async () => {
+    const onToggleAcceptedAnswer = vi.fn();
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        message={message}
+        onToggleAcceptedAnswer={onToggleAcceptedAnswer}
+        reactionDetail={{}}
+      />,
+    );
+
+    await openMenu();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Marcar como respuesta' }));
+    expect(onToggleAcceptedAnswer).toHaveBeenCalledWith(message);
+  });
+
+  it('la respuesta aceptada queda destacada y ofrece quitarla', async () => {
+    const onToggleAcceptedAnswer = vi.fn();
+    render(
+      <MessageItem
+        {...handlers}
+        acceptedAnswer
+        currentUserId="otro-usuario"
+        message={message}
+        onToggleAcceptedAnswer={onToggleAcceptedAnswer}
+        reactionDetail={{}}
+      />,
+    );
+
+    expect(screen.getByText('Respuesta aceptada')).toBeInTheDocument();
+    expect(screen.getByRole('article')).toHaveAttribute('data-accepted-answer', 'true');
+    await openMenu();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Quitar como respuesta' }));
+    expect(onToggleAcceptedAnswer).toHaveBeenCalledWith(message);
+  });
+
+  it('sin ser quien inició el hilo no aparece la opción de respuesta', async () => {
+    render(
+      <MessageItem
+        {...handlers}
+        currentUserId="otro-usuario"
+        message={message}
+        reactionDetail={{}}
+      />,
+    );
+
+    // Sin otras acciones ni siquiera aparece el menú del mensaje.
+    expect(screen.queryByRole('button', { name: 'Acciones del mensaje' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Respuesta aceptada')).not.toBeInTheDocument();
+  });
 });

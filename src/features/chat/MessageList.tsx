@@ -59,6 +59,10 @@ interface MessageListProps {
   onEndPoll?: (messageId: string) => Promise<void>;
   /** Reenviar un mensaje a otro canal o chat privado. */
   onForward?: (message: Message) => void;
+  /** Hilos: mensaje destacado como respuesta. */
+  acceptedAnswerId?: string | null;
+  /** Hilos, solo quien lo inició: destacar o quitar un mensaje como respuesta. */
+  onToggleAcceptedAnswer?: (message: Message) => void;
 }
 
 const NO_EVENTS: readonly ChannelSystemEvent[] = [];
@@ -91,6 +95,8 @@ export function MessageList({
   onVotePoll,
   onEndPoll,
   onForward,
+  acceptedAnswerId = null,
+  onToggleAcceptedAnswer,
 }: MessageListProps) {
   const {
     messages,
@@ -309,6 +315,7 @@ export function MessageList({
                   <ThreadSystemNotice
                     actor={profiles[item.event.actorId]}
                     event={item.event}
+                    onJump={jumpTo}
                     key={item.event.id}
                   />
                 );
@@ -346,6 +353,8 @@ export function MessageList({
                   onCreateThread={onCreateThread}
                   onTogglePin={onTogglePin}
                   onForward={onForward}
+                  acceptedAnswer={message.messageId === acceptedAnswerId}
+                  onToggleAcceptedAnswer={onToggleAcceptedAnswer}
                   onEndPoll={onEndPoll}
                   onReport={onReport}
                   onVotePoll={onVotePoll}

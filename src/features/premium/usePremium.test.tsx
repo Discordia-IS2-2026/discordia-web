@@ -88,9 +88,10 @@ describe('usePremium', () => {
     [true, ' buyer@testuser.com ', 'buyer@testuser.com'],
     [true, undefined, 'luna@example.com'],
     [true, ' ', 'luna@example.com'],
-    [false, 'buyer@testuser.com', 'luna@example.com'],
+    [false, 'buyer@testuser.com', 'buyer@testuser.com'],
+    [false, undefined, 'luna@example.com'],
   ])(
-    'usa el comprador configurado solo en desarrollo (DEV=%s, override=%s)',
+    'usa el comprador de prueba si está configurado (DEV=%s, override=%s)',
     async (dev, override, payerEmail) => {
       vi.stubEnv('DEV', dev);
       vi.stubEnv('VITE_PREMIUM_TEST_PAYER_EMAIL', override);

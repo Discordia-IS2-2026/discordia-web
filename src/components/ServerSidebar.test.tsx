@@ -1,5 +1,5 @@
 import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { Category, Channel } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
@@ -293,5 +293,50 @@ describe('channel settings menu', () => {
       </MemoryRouter>,
     );
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+});
+
+describe('chat de texto de los canales de voz', () => {
+  function Location() {
+    return <output aria-label="ruta">{useLocation().pathname}</output>;
+  }
+
+  it('el botón # abre el chat del canal de voz sin unirse a la llamada', () => {
+    voiceActions.join.mockClear();
+    render(
+      <MemoryRouter initialEntries={['/servers/server']}>
+        <Routes>
+          <Route
+            path="*"
+            element={
+              <>
+                <ServerSidebar
+                  categories={categories}
+                  channels={[
+                    ...channels,
+                    { ...channels[0], id: 'voice', name: 'Sala de voz', type: 'VOICE' as const },
+                  ]}
+                  error={null}
+                  isLoading={false}
+                  onCreateChannel={vi.fn()}
+                  onMoveChannel={vi.fn()}
+                  onRetry={vi.fn()}
+                  server={{ name: 'Server' }}
+                  serverId="server"
+                />
+                <Location />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir el chat de Sala de voz' }));
+    expect(screen.getByRole('status', { name: 'ruta' })).toHaveTextContent(
+      '/servers/server/channels/voice',
+    );
+    expect(voiceActions.join).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Abrir el chat de Channel 0' })).toBeNull();
   });
 });

@@ -119,11 +119,10 @@ export function ChannelView({
     myTimeout.isTimedOut && myTimeout.timedOutUntil
       ? myTimeoutNotice(myTimeout.timedOutUntil)
       : null;
-  const isReadOnly = channel?.type === 'VOICE';
   // Barra de mensajes del aislado: el texto con la hora en amarillo y, al intentar
   // escribir, un aviso (siempre el mismo toast: un `key` fijo lo reemplaza y no apila).
   const toast = useToast();
-  const timeoutUntil = !isReadOnly && myTimeout.isTimedOut ? myTimeout.timedOutUntil : null;
+  const timeoutUntil = myTimeout.isTimedOut ? myTimeout.timedOutUntil : null;
   const composerTimeoutNotice = timeoutUntil
     ? {
         text: myTimeoutComposerNotice(timeoutUntil),
@@ -134,7 +133,6 @@ export function ChannelView({
       }
     : null;
   const hasSendPermission =
-    !isReadOnly &&
     channel?.id === channelId &&
     (!serverId || channel.serverId === serverId) &&
     channel.effectivePermissions?.includes('SEND_MESSAGES') === true;
@@ -203,7 +201,6 @@ export function ChannelView({
   // Lo que sí impide enviar. Mientras carga el historial se puede escribir y
   // enviar: useChannelConversation encola el envío y lo manda al terminar.
   const sendingBlocked =
-    isReadOnly ||
     !hasSendPermission ||
     permissionsUnavailable ||
     sendDenied ||
@@ -211,7 +208,7 @@ export function ChannelView({
     readRefresh.checking ||
     Boolean(readRefresh.error);
   const sendingUnavailable = sendingBlocked || conversation.isLoading;
-  const composerDisabled = sendingBlocked || (!isReadOnly && timeoutNotice !== null);
+  const composerDisabled = sendingBlocked || timeoutNotice !== null;
   // Fijados (como en Discord): los ve cualquiera que lee el canal; fijar y desfijar
   // requiere PIN_MESSAGES (servers lo calcula por canal; un aislado no lo tiene).
   const supportsPins = channel?.type === 'TEXT' || channel?.type === 'THREAD';
@@ -471,14 +468,14 @@ export function ChannelView({
         disabled={composerDisabled}
         blockedNotice={composerTimeoutNotice}
         disabledPlaceholder={
-          !isReadOnly && (sendDenied || !hasSendPermission)
+          sendDenied || !hasSendPermission
             ? channel?.name
               ? `No podés enviar mensajes en #${channel.name}`
               : 'No podés enviar mensajes en este canal'
             : undefined
         }
         disabledReason={
-          !isReadOnly && (sendDenied || !hasSendPermission)
+          sendDenied || !hasSendPermission
             ? 'No tenés permiso para enviar mensajes en este canal'
             : sendingBlocked
               ? 'El envío está deshabilitado hasta comprobar el acceso al canal.'
@@ -489,7 +486,7 @@ export function ChannelView({
         commandBot={commandBot}
         mentionCandidates={mentionCandidates}
         onCancelReply={() => setReplying(null)}
-        onCreatePoll={composerDisabled || isReadOnly ? undefined : () => setIsCreatingPoll(true)}
+        onCreatePoll={composerDisabled ? undefined : () => setIsCreatingPoll(true)}
         onSend={sendWithReply}
         onSendGif={(gif) => sendWithReply('', [], gif)}
         onTyping={conversation.notifyTyping}

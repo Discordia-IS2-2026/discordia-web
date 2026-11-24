@@ -222,8 +222,35 @@ export interface ResolvedEmoji {
   available: boolean;
 }
 
+/** Plantillas de `POST /servers` (el catálogo de canales vive en discordia-servers). */
+export type ServerTemplateId = 'custom' | 'gaming' | 'friends' | 'study' | 'school';
+
+export interface ServerTemplateChannel {
+  name: string;
+  type: 'TEXT' | 'VOICE';
+}
+
+export interface ServerTemplateCategory {
+  name: string;
+  channels: ServerTemplateChannel[];
+}
+
+/** Una plantilla de `GET /servers/templates`: textos de la tarjeta y lo que crea. */
+export interface ServerTemplate {
+  id: ServerTemplateId;
+  title: string;
+  emoji: string;
+  description: string;
+  /** Canales sin categoría, en orden. */
+  uncategorized: ServerTemplateChannel[];
+  /** Categorías en orden, cada una con sus canales. */
+  categories: ServerTemplateCategory[];
+}
+
 export interface CreateServerInput {
   name: string;
+  /** Estructura inicial de categorías y canales. Sin valor, el backend usa `custom`. */
+  template?: ServerTemplateId;
 }
 
 export type ChannelType = 'TEXT' | 'VOICE' | 'THREAD';

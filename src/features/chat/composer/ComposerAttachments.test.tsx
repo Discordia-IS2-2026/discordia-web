@@ -56,7 +56,7 @@ describe('adjuntos en el composer', () => {
     expect(tray).toHaveTextContent('apunte.pdf');
     expect(tray).toHaveTextContent('2 MB');
 
-    // Sin texto igual se puede enviar: aparece Enviar en lugar de Regalo.
+    // Sin texto igual se puede enviar: aparece Enviar.
     await userEvent.click(screen.getByRole('button', { name: 'Enviar' }));
 
     expect(onSend).toHaveBeenCalledWith('', [
@@ -141,9 +141,8 @@ describe('adjuntos en el composer', () => {
     expect(screen.getByRole('list', { name: 'Archivos adjuntos' })).toHaveTextContent('clip.mp4');
   });
 
-  it('el botón Regalo abre el modal premium', async () => {
-    const { openPremium } = setup();
-    await userEvent.click(screen.getByRole('button', { name: 'Regalo' }));
-    expect(openPremium).toHaveBeenCalledOnce();
+  it('ya no hay botón Regalo en la barra', () => {
+    setup();
+    expect(screen.queryByRole('button', { name: 'Regalo' })).not.toBeInTheDocument();
   });
 });

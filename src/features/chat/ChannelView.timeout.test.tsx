@@ -114,7 +114,7 @@ describe('usuario aislado en un canal de texto', () => {
     expect(screen.queryByText('No tenés permiso para enviar mensajes en este canal')).toBeNull();
   });
 
-  it('al tocar la barra, apretar Enter o tocar Regalo/Emoji avisa por qué, sin apilar avisos', async () => {
+  it('al tocar la barra, apretar Enter o tocar Emojis y GIFs avisa por qué, sin apilar avisos', async () => {
     timeout.state = { timedOutUntil: UNTIL, isTimedOut: true };
     render(view(['VIEW_CHANNEL']));
     await screen.findByText('Mi mensaje');
@@ -127,12 +127,9 @@ describe('usuario aislado en un canal de texto', () => {
     // Varios intentos seguidos: un solo aviso (mismo key, se reemplaza).
     fireEvent.click(editor());
     fireEvent.keyDown(editor(), { key: 'Enter' });
-    const gift = screen.getByRole('button', { name: 'Regalo' });
-    const emoji = screen.getByRole('button', { name: 'Insertar emoji' });
-    for (const button of [gift, emoji]) {
-      expect(button).toHaveAttribute('aria-disabled', 'true');
-      fireEvent.click(button);
-    }
+    const emoji = screen.getByRole('button', { name: 'Emojis y GIFs' });
+    expect(emoji).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(emoji);
     fireEvent.click(document.querySelector('[data-composer]')!);
     expect(screen.getAllByText(attempt)).toHaveLength(1);
     // Emoji no abre el selector.
@@ -161,7 +158,9 @@ describe('usuario aislado en un canal de texto', () => {
     expect(editor()).not.toHaveAttribute('aria-disabled', 'true');
     expect(editor()).not.toHaveAttribute('data-timeout-notice');
     expect(editor()).toHaveClass('empty:before:text-fg-faint');
-    expect(screen.getByRole('button', { name: 'Regalo' })).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('button', { name: 'Emojis y GIFs' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
     // Sin aislamiento, tocar la barra no avisa nada.
     fireEvent.click(editor());
     expect(screen.queryByText(/No podés enviar mensajes: estás aislado/)).toBeNull();

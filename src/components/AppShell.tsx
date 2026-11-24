@@ -756,7 +756,12 @@ function AppShellContent() {
         {createServer && (
           <CreateServerModal
             onClose={() => dispatch({ type: 'closeType', modal: 'createServer' })}
-            onCreate={(name) => serversApi.create({ name })}
+            onCreate={(name, template) => serversApi.create({ name, template })}
+            // 'open' reemplaza la pila: cierra este modal y abre el de unirse.
+            onJoinInstead={() =>
+              dispatch({ type: 'open', modal: { type: 'joinServer', fromCreateServer: true } })
+            }
+            userName={user?.name}
             onCreated={(server) => {
               setServers((currentServers) => [
                 ...currentServers.filter((existing) => existing.id !== server.id),
@@ -872,6 +877,12 @@ function AppShellContent() {
         {joinServer && (
           <JoinServerModal
             onClose={() => dispatch({ type: 'closeType', modal: 'joinServer' })}
+            // Volver a "Crear servidor" lo reabre desde el paso de plantillas.
+            onBack={
+              joinServer.fromCreateServer
+                ? () => dispatch({ type: 'open', modal: { type: 'createServer' } })
+                : undefined
+            }
             onContinue={(code) => {
               dispatch({ type: 'closeType', modal: 'joinServer' });
               navigate(`/invite/${encodeURIComponent(code)}`);

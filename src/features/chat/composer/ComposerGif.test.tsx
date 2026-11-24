@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -26,17 +26,23 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-describe('botón GIF del composer', () => {
-  it('en un MD: abre el selector y elegir un GIF lo manda y cierra el selector', async () => {
+/** Abre el popup de emojis y GIFs y va a la pestaña pedida. */
+const openTab = async (tab: 'Emojis' | 'Personalizados' | 'GIFs') => {
+  await userEvent.click(screen.getByRole('button', { name: 'Emojis y GIFs' }));
+  await userEvent.click(await screen.findByRole('tab', { name: tab }));
+};
+
+describe('pestaña GIFs del popup del composer', () => {
+  it('en un MD: elegir un GIF lo manda y cierra el popup', async () => {
     const onSendGif = vi.fn().mockResolvedValue(undefined);
     render(<DirectMessageInput onSend={vi.fn()} onSendGif={onSendGif} recipientName="Ana" />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Elegir un GIF' }));
+    await openTab('GIFs');
     await userEvent.click(await screen.findByRole('button', { name: 'Gato bailando' }));
 
     expect(onSendGif).toHaveBeenCalledWith(gif);
     await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Selector de GIFs' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('dialog', { name: 'Emojis y GIFs' })).not.toBeInTheDocument(),
     );
   });
 
@@ -47,7 +53,7 @@ describe('botón GIF del composer', () => {
     const editor = screen.getByLabelText('Mensaje para #general');
     editor.appendChild(document.createTextNode('hola'));
 
-    await userEvent.click(screen.getByRole('button', { name: 'Elegir un GIF' }));
+    await openTab('GIFs');
     await userEvent.click(await screen.findByRole('button', { name: 'Gato bailando' }));
 
     expect(onSendGif).toHaveBeenCalledWith(gif);
@@ -55,32 +61,71 @@ describe('botón GIF del composer', () => {
     expect(editor).toHaveTextContent('hola');
   });
 
-  it('abrir el de GIFs cierra el de emojis', async () => {
+  it('un solo botón: las tres pestañas en el mismo popup, sin botones sueltos', async () => {
     render(<DirectMessageInput onSend={vi.fn()} onSendGif={vi.fn()} recipientName="Ana" />);
+    for (const gone of ['Regalo', 'Elegir un GIF', 'Emojis del servidor', 'Insertar emoji'])
+      expect(screen.queryByRole('button', { name: gone })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Insertar emoji' }));
-    expect(await screen.findByRole('dialog', { name: 'Selector de emojis' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Elegir un GIF' }));
+    await openTab('Emojis');
+    expect(screen.getByRole('tab', { name: 'Emojis' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('searchbox', { name: 'Buscar emoji' })).toBeInTheDocument();
+    const kinds = screen.getByRole('tablist', { name: 'Tipo de contenido' });
+    expect(
+      within(kinds)
+        .getAllByRole('tab')
+        .map((tab) => tab.getAttribute('aria-selected')),
+    ).toEqual(['true', 'false', 'false']);
 
-    expect(await screen.findByRole('dialog', { name: 'Selector de GIFs' })).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: 'Selector de emojis' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'GIFs' }));
+    expect(await screen.findByRole('searchbox', { name: 'Buscar GIFs' })).toBeInTheDocument();
+    expect(screen.queryByRole('searchbox', { name: 'Buscar emoji' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Personalizados' }));
+    expect(await screen.findByText('Emojis personalizados')).toBeInTheDocument();
+    // Solo un popup abierto.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
 
-  it('sin onSendGif no hay botón, y deshabilitado no se puede abrir', () => {
+  it('recuerda la última pestaña al volver a abrir', async () => {
+    render(<DirectMessageInput onSend={vi.fn()} onSendGif={vi.fn()} recipientName="Ana" />);
+    await openTab('GIFs');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'Emojis y GIFs' })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Emojis y GIFs' }));
+    expect(await screen.findByRole('tab', { name: 'GIFs' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+
+  it('sin onSendGif no hay pestaña GIFs, y deshabilitado no se puede abrir', async () => {
     const { rerender } = render(<DirectMessageInput onSend={vi.fn()} recipientName="Ana" />);
-    expect(screen.queryByRole('button', { name: 'Elegir un GIF' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Emojis y GIFs' }));
+    expect(await screen.findByRole('tab', { name: 'Emojis' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'GIFs' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
 
     rerender(
       <DirectMessageInput disabled onSend={vi.fn()} onSendGif={vi.fn()} recipientName="Ana" />,
     );
-    expect(screen.getByRole('button', { name: 'Elegir un GIF' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Emojis y GIFs' })).toBeDisabled();
+  });
+
+  it('elegir un emoji lo inserta y cierra el popup', async () => {
+    render(<DirectMessageInput onSend={vi.fn()} onSendGif={vi.fn()} recipientName="Ana" />);
+    await openTab('Emojis');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Buscar emoji' }), 'pulgar');
+    const [first] = await screen.findAllByRole('option');
+    await userEvent.click(first);
+    expect(screen.queryByRole('dialog', { name: 'Emojis y GIFs' })).not.toBeInTheDocument();
   });
 
   it('si el envío falla muestra el error en el pie', async () => {
     const onSendGif = vi.fn().mockRejectedValue(new Error('No se pudo enviar el GIF.'));
     render(<DirectMessageInput onSend={vi.fn()} onSendGif={onSendGif} recipientName="Ana" />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Elegir un GIF' }));
+    await openTab('GIFs');
     await userEvent.click(await screen.findByRole('button', { name: 'Gato bailando' }));
 
     expect(await screen.findByText('No se pudo enviar el GIF.')).toBeInTheDocument();

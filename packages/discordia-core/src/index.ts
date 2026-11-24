@@ -218,6 +218,15 @@ export type { CustomStatusLike } from './users/customStatus';
 export { usePublicProfile } from './users/usePublicProfile';
 export type { UsePublicProfileResult } from './users/usePublicProfile';
 export { defaultServerChannel } from './servers/defaultChannel';
+export {
+  FALLBACK_SERVER_TEMPLATES,
+  clearServerTemplatesCache,
+  findServerTemplate,
+  hasTemplateStructure,
+  suggestedServerName,
+  useServerTemplates,
+} from './servers/templates';
+export type { ServerAudience, UseServerTemplatesResult } from './servers/templates';
 export { useCommonServers } from './servers/useCommonServers';
 export type { UseCommonServersResult } from './servers/useCommonServers';
 export {

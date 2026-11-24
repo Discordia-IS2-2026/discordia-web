@@ -37,6 +37,7 @@ import type {
   DefaultRoleResponse,
   RoleMembersPage,
   CommonServersResponse,
+  ServerTemplate,
 } from '../types/server';
 import type {
   CreateReportInput,
@@ -306,6 +307,14 @@ export const serversApi = {
       signal,
     });
 
+    return response.data;
+  },
+  /** Catálogo fijo de plantillas para "Crear servidor" (`GET /servers/templates`). */
+  listTemplates: async (signal?: AbortSignal): Promise<ServerTemplate[]> => {
+    const response = await apiClient.get<{ data: ServerTemplate[] }>('/servers/templates', {
+      headers: getAuthHeaders(),
+      signal,
+    });
     return response.data;
   },
   create: (input: CreateServerInput) =>

@@ -2875,7 +2875,10 @@ code {
 
 .composer-picker-tab {
   display: inline-flex;
+  flex: 1 1 0;
+  min-width: 0;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   margin-bottom: -1px;
   padding: 8px 12px;

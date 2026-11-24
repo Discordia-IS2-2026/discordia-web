@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { getUserErrorMessage, serversApi, useAuth } from '@discordia/core';
-import type { Channel, ThreadChannel } from '@discordia/core';
+import type { Channel, Message, ThreadChannel, UpdateThreadInput } from '@discordia/core';
 
 import { ChannelView } from '../chat/ChannelView';
 import type { ChannelSystemEvent } from '../chat/systemEvents';
@@ -90,6 +90,35 @@ export function ThreadPanel({
     }
   };
 
+  // Estilo Stack Overflow: quien inició el hilo lo marca como resuelto y puede
+  // destacar el mensaje que lo resolvió (destacarlo también lo deja resuelto).
+  const updateResolution = async (input: UpdateThreadInput, fallback: string) => {
+    setIsSaving(true);
+    setError(null);
+    try {
+      onUpdated(await serversApi.updateThread(serverId, thread.id, input));
+    } catch (caught) {
+      setError(getUserErrorMessage(caught, fallback));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const toggleResolved = () =>
+    void updateResolution(
+      { resolved: !thread.resolved },
+      thread.resolved ? 'No se pudo reabrir el hilo.' : 'No se pudo marcar el hilo como resuelto.',
+    );
+
+  const toggleAcceptedAnswer = (message: Message) => {
+    if (isSaving) return;
+    const accepted = thread.acceptedMessageId === message.messageId;
+    void updateResolution(
+      { acceptedMessageId: accepted ? null : message.messageId },
+      accepted ? 'No se pudo quitar la respuesta.' : 'No se pudo marcar la respuesta.',
+    );
+  };
+
   const toggleArchived = async () => {
     setIsSaving(true);
     setError(null);
@@ -148,6 +177,7 @@ export function ThreadPanel({
           <p className="truncate text-[11px] text-fg-subtle">
             Hilo en #{parentChannel.name}
             {thread.archived ? ' · Archivado' : ''}
+            {thread.resolved && <span className="text-success-300"> · Resuelto</span>}
           </p>
         </div>
         {canManage && !isRenaming && (
@@ -156,6 +186,16 @@ export function ThreadPanel({
             icon="pencil"
             label="Renombrar hilo"
             onClick={startRenaming}
+            variant="soft"
+          />
+        )}
+        {canManage && (
+          <IconButton
+            aria-pressed={thread.resolved}
+            disabled={isSaving}
+            icon="check"
+            label={thread.resolved ? 'Reabrir hilo' : 'Marcar como resuelto'}
+            onClick={toggleResolved}
             variant="soft"
           />
         )}
@@ -194,6 +234,8 @@ export function ThreadPanel({
           serverId={serverId}
           serverName={serverName}
           systemEvents={renameEvents}
+          acceptedAnswerId={thread.acceptedMessageId}
+          onToggleAcceptedAnswer={canManage ? toggleAcceptedAnswer : undefined}
         />
       </div>
     </aside>

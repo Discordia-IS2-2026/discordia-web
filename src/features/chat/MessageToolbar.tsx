@@ -44,6 +44,10 @@ interface MessageToolbarProps {
   pinned?: boolean;
   /** Reenviar el mensaje a otro canal o chat privado. Sin esto no hay opción. */
   onForward?: () => void;
+  /** Solo quien inició el hilo: destacar (o dejar de destacar) el mensaje como respuesta. */
+  onToggleAcceptedAnswer?: () => void;
+  /** Es la respuesta destacada del hilo: la opción dice "Quitar como respuesta". */
+  acceptedAnswer?: boolean;
 }
 
 /**
@@ -64,6 +68,8 @@ export function MessageToolbar({
   onTogglePin,
   pinned = false,
   onForward,
+  onToggleAcceptedAnswer,
+  acceptedAnswer = false,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
   const customEmojis = useCustomEmojiPicker();
@@ -195,7 +201,13 @@ export function MessageToolbar({
           <Icon name="thread" size={18} />
         </button>
       )}
-      {(canEdit || canDelete || canReport || onCreateThread || onTogglePin || onForward) && (
+      {(canEdit ||
+        canDelete ||
+        canReport ||
+        onCreateThread ||
+        onTogglePin ||
+        onForward ||
+        onToggleAcceptedAnswer) && (
         <button
           aria-expanded={open === 'menu'}
           aria-haspopup="menu"
@@ -222,6 +234,11 @@ export function MessageToolbar({
             {onForward && menuItem('Reenviar', onForward)}
             {onCreateThread && menuItem('Crear hilo', onCreateThread)}
             {onTogglePin && menuItem(pinned ? 'Desfijar mensaje' : 'Fijar mensaje', onTogglePin)}
+            {onToggleAcceptedAnswer &&
+              menuItem(
+                acceptedAnswer ? 'Quitar como respuesta' : 'Marcar como respuesta',
+                onToggleAcceptedAnswer,
+              )}
             {canDelete && menuItem('Eliminar', onDelete, true)}
             {canReport && menuItem('Reportar mensaje', onReport, true)}
           </div>,

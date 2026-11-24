@@ -252,6 +252,9 @@ export interface Channel {
   archived?: boolean;
   archivedAt?: string | null;
   sourceMessageId?: string | null;
+  resolved?: boolean;
+  resolvedAt?: string | null;
+  acceptedMessageId?: string | null;
 }
 
 export interface ThreadChannel extends Channel {
@@ -261,6 +264,11 @@ export interface ThreadChannel extends Channel {
   archived: boolean;
   archivedAt: string | null;
   sourceMessageId: string | null;
+  /** Marcado como resuelto por quien inició el hilo (estilo Stack Overflow). */
+  resolved: boolean;
+  resolvedAt: string | null;
+  /** Mensaje del hilo destacado como respuesta. */
+  acceptedMessageId: string | null;
   effectivePermissions: string[];
   /** Cambios de nombre en orden cronológico (avisos del sistema dentro del hilo). */
   renames: ThreadRename[];
@@ -281,6 +289,10 @@ export interface CreateThreadInput {
 export interface UpdateThreadInput {
   name?: string;
   archived?: boolean;
+  /** false reabre el hilo y quita la respuesta destacada. */
+  resolved?: boolean;
+  /** Destacar un mensaje como respuesta deja el hilo resuelto; null quita el destacado. */
+  acceptedMessageId?: string | null;
 }
 
 export interface VisibleChannel extends Channel {

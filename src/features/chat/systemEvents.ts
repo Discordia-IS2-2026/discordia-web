@@ -27,6 +27,8 @@ export type ChannelSystemEvent =
 export interface MessageThreadLink {
   name: string;
   archived: boolean;
+  /** Hilo resuelto (estilo Stack Overflow). */
+  resolved?: boolean;
   onOpen: () => void;
 }
 

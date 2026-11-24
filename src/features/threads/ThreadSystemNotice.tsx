@@ -68,13 +68,20 @@ export function MessageThreadCard({ thread }: { thread: MessageThreadLink }) {
       onClick={thread.onOpen}
       type="button"
     >
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-500/15 text-primary-300">
-        <Icon name="thread" size={16} />
+      <span
+        className={
+          thread.resolved
+            ? 'grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-success-500/15 text-success-300'
+            : 'grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary-500/15 text-primary-300'
+        }
+      >
+        <Icon name={thread.resolved ? 'check' : 'thread'} size={16} />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-semibold text-fg">{thread.name}</span>
         <span className="block text-[11px] text-fg-faint">
           {thread.archived ? 'Hilo archivado' : 'Ver hilo'}
+          {thread.resolved && <span className="text-success-300"> · Resuelto</span>}
         </span>
       </span>
     </button>

@@ -15,11 +15,16 @@ interface ServerChannels {
   channels: VisibleChannel[];
 }
 
-/** Canales donde el usuario puede escribir: texto o hilos sin archivar, con VIEW y SEND. */
+/**
+ * Canales donde el usuario puede escribir: texto, el chat de los de voz o hilos sin
+ * archivar, con VIEW y SEND.
+ */
 export const writableChannels = (channels: readonly VisibleChannel[]): VisibleChannel[] =>
   channels.filter(
     (channel) =>
-      (channel.type === 'TEXT' || (channel.type === 'THREAD' && !channel.archived)) &&
+      (channel.type === 'TEXT' ||
+        channel.type === 'VOICE' ||
+        (channel.type === 'THREAD' && !channel.archived)) &&
       channel.effectivePermissions.includes('VIEW_CHANNEL') &&
       channel.effectivePermissions.includes('SEND_MESSAGES'),
   );

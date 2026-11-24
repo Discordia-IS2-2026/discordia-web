@@ -123,7 +123,7 @@ describe('filterForwardTargets', () => {
 });
 
 describe('writableChannels', () => {
-  it('solo texto o hilos sin archivar, con permiso de ver y escribir', () => {
+  it('texto, chat de voz o hilos sin archivar, con permiso de ver y escribir', () => {
     const channel = (overrides: Record<string, unknown>) =>
       ({
         id: 'x',
@@ -139,15 +139,16 @@ describe('writableChannels', () => {
       }) as never;
     const ok = channel({ id: 'ok' });
     const thread = channel({ id: 'thread', type: 'THREAD' });
+    const voice = channel({ id: 'voice', type: 'VOICE' });
     expect(
       writableChannels([
         ok,
         thread,
-        channel({ id: 'voice', type: 'VOICE' }),
+        voice,
         channel({ id: 'archived', type: 'THREAD', archived: true }),
         channel({ id: 'readonly', effectivePermissions: ['VIEW_CHANNEL'] }),
       ]),
-    ).toEqual([ok, thread]);
+    ).toEqual([ok, thread, voice]);
   });
 });
 

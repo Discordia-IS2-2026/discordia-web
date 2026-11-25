@@ -343,3 +343,19 @@ describe('conversationReducer con vistas previas de links', () => {
     expect(state.messages[0]).not.toHaveProperty('embeds');
   });
 });
+
+describe('conversationReducer con botones (reproductor del bot)', () => {
+  const buttons = [
+    { type: 'button' as const, id: 'music:toggle', label: 'Pausar o reanudar', emoji: '⏯️' },
+    { type: 'button' as const, id: 'music:skip', label: 'Saltar canción', emoji: '⏭️' },
+  ];
+
+  it('llegan con message.created y un message.updated con [] los saca', () => {
+    const withButtons = apply(asEvents(created({ components: buttons })));
+    expect(withButtons.messages[0]?.components).toEqual(buttons);
+    const kept = apply(asEvents(updated({ edited: false })), withButtons);
+    expect(kept.messages[0]?.components).toEqual(buttons);
+    const cleared = apply(asEvents(updated({ edited: false, components: [] })), kept);
+    expect(cleared.messages[0]).not.toHaveProperty('components');
+  });
+});

@@ -134,6 +134,18 @@ export interface AttachmentRef {
   name: string;
 }
 
+/**
+ * Botón de un mensaje (solo los pone un bot, p. ej. el reproductor del bot de
+ * música). Tocarlo llama a `messagesApi.pressComponent`; el bot decide qué hacer.
+ */
+export interface MessageComponent {
+  type: 'button';
+  id: string;
+  /** Texto accesible (y visible si no hay emoji). */
+  label: string;
+  emoji?: string;
+}
+
 export interface Message {
   messageId: string;
   channelId: string;
@@ -175,6 +187,8 @@ export interface Message {
   forwarded?: ForwardedInfo;
   /** Vistas previas de los links del texto; ausente si no tiene (o todavía no llegaron). */
   embeds?: MessageEmbed[];
+  /** Botones (de un bot); ausente si no tiene. */
+  components?: MessageComponent[];
   createdAt: string;
   reactionsCount: number;
   clientMsgId?: string;
@@ -344,6 +358,8 @@ export interface MessageEvent {
    * cuando cambiaron (`[]`: ya no hay); ausente, se conservan las que había.
    */
   embeds?: MessageEmbed[];
+  /** Botones: en `message.created` y en el `message.updated` que los cambia (`[]`: se sacaron). */
+  components?: MessageComponent[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;

@@ -8,6 +8,7 @@ import type {
   ServerSummary,
 } from '@discordia/core';
 
+import { MessageAttachments } from '../chat/MessageAttachments';
 import { useServices } from '../../services/ServicesContext';
 import { useToast } from '../../state/ToastContext';
 import { Button } from '../../ui/Button';
@@ -147,10 +148,11 @@ export function ReportsTab({ server, channelNames, onMembersChanged }: ReportsTa
                   {dateFormatter.format(new Date(report.createdAt))}
                 </span>
               </div>
-              {report.messageContent !== null && (
-                <blockquote className="mt-3 rounded-xl border-l-2 border-primary-400/40 bg-white/[0.03] px-3 py-2 text-sm text-fg-secondary">
-                  {report.messageContent}
-                </blockquote>
+              {report.targetType === 'MESSAGE' && (
+                <ReportedMessage
+                  attachments={report.messageAttachments ?? []}
+                  content={report.messageContent ?? ''}
+                />
               )}
               <dl className="mt-3 grid gap-1 text-xs sm:grid-cols-[auto_1fr] sm:gap-x-3">
                 <dt className="text-fg-faint">Reportado por</dt>
@@ -253,5 +255,35 @@ export function ReportsTab({ server, channelNames, onMembersChanged }: ReportsTa
         </ConfirmDialog>
       )}
     </>
+  );
+}
+
+/**
+ * Copia de lo reportado: texto y adjuntos (imágenes, videos, archivos y GIFs). Un
+ * mensaje sin texto ni adjuntos guardados (reportes previos a guardar adjuntos)
+ * lo dice, en vez de dejar la cita vacía.
+ */
+function ReportedMessage({
+  content,
+  attachments,
+}: {
+  content: string;
+  attachments: NonNullable<ServerReport['messageAttachments']>;
+}) {
+  const hasText = content.trim().length > 0;
+  return (
+    <blockquote className="mt-3 rounded-xl border-l-2 border-primary-400/40 bg-white/[0.03] px-3 py-2 text-sm text-fg-secondary">
+      {hasText && <p className="whitespace-pre-wrap break-words">{content}</p>}
+      {attachments.length > 0 ? (
+        <MessageAttachments
+          attachments={attachments.map((item) => ({ ...item, key: item.url }))}
+          className={hasText ? undefined : 'mt-0'}
+        />
+      ) : (
+        !hasText && (
+          <p className="italic text-fg-faint">Mensaje sin texto (adjunto no disponible).</p>
+        )
+      )}
+    </blockquote>
   );
 }

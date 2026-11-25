@@ -1,3 +1,5 @@
+import type { MessageAttachment } from './message';
+
 export type ReportTargetType = 'MESSAGE' | 'USER';
 export type ReportStatus = 'PENDING' | 'RESOLVED' | 'DISMISSED';
 /** Cómo cierra un moderador un reporte: RESOLVED (se tomó una medida) o DISMISSED. */
@@ -24,6 +26,11 @@ export interface ServerReport {
   channelId: string | null;
   /** Copia del texto al momento de reportar; null en reportes de usuario. */
   messageContent: string | null;
+  /**
+   * Copia de los adjuntos (imágenes, videos, archivos y GIFs) al reportar; null
+   * en reportes de usuario. Puede faltar si servers todavía no lo manda.
+   */
+  messageAttachments?: MessageAttachment[] | null;
   reason: string;
   status: ReportStatus;
   createdAt: string;

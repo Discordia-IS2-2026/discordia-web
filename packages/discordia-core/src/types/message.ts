@@ -379,3 +379,20 @@ export interface MessageSearchPage {
   items: MessageSearchResult[];
   nextCursor: string | null;
 }
+
+/** Pestaña de la galería multimedia del servidor (GET /messages/media). Sin GIFs. */
+export type ServerMediaKind = 'image' | 'video' | 'file';
+
+/** Un adjunto de la galería: uno por archivo (un mensaje con 3 fotos da 3). */
+export interface ServerMediaItem {
+  messageId: string;
+  channelId: string;
+  authorId: string;
+  createdAt: string;
+  attachment: MessageAttachment;
+}
+
+export interface ServerMediaPage {
+  items: ServerMediaItem[];
+  nextCursor: string | null;
+}

@@ -268,6 +268,7 @@ export { useServerOrderAccess } from './servers/useServerOrderAccess';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
 export { useMessageSearch, useSearchMembers } from './search/useMessageSearch';
+export { useServerMedia } from './gallery/useServerMedia';
 export { directMessagesApi } from './api/directMessages';
 export { readStatesApi } from './api/readStates';
 export { useNotificationHistory } from './notifications/useNotificationHistory';

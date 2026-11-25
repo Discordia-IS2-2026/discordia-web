@@ -12,6 +12,8 @@ import type {
   SendMessageInput,
   MessageSearchFilters,
   MessageSearchPage,
+  ServerMediaKind,
+  ServerMediaPage,
 } from '../types/message';
 
 const channelMessagesPath = (channelId: string): string =>
@@ -51,6 +53,20 @@ export const messagesApi = {
     if (params.cursor) query.set('cursor', params.cursor);
     if (params.limit !== undefined) query.set('limit', String(params.limit));
     return apiClient.get<MessageSearchPage>(`/messages/search?${query}`, {
+      headers: getAuthHeaders(),
+      signal,
+    });
+  },
+  /** Galería multimedia del servidor: adjuntos de una pestaña, del más nuevo al más viejo. */
+  listServerMedia: (
+    serverId: string,
+    params: { kind: ServerMediaKind; cursor?: string; limit?: number },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({ serverId, kind: params.kind });
+    if (params.cursor) query.set('cursor', params.cursor);
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    return apiClient.get<ServerMediaPage>(`/messages/media?${query}`, {
       headers: getAuthHeaders(),
       signal,
     });

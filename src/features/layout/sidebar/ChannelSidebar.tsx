@@ -45,6 +45,8 @@ export interface ChannelSidebarProps {
   onOpenRoles?: () => void;
   onOpenAdmin?: () => void;
   onOpenSearch?: () => void;
+  /** Galería multimedia del servidor (imágenes, videos y archivos). */
+  onOpenMedia?: () => void;
   onOpenProfile?: () => void;
   /** Abierto como panel desplegable (móvil): se puede cerrar. */
   drawer?: boolean;
@@ -72,6 +74,7 @@ export function ChannelSidebar({
   onOpenRoles,
   onOpenAdmin,
   onOpenSearch,
+  onOpenMedia,
   onOpenProfile = () => {},
   drawer = false,
   onCloseDrawer = () => {},
@@ -197,6 +200,17 @@ export function ChannelSidebar({
               </button>
             )}
             <ul aria-label="Acciones del servidor" className="mb-5 space-y-0.5">
+              {onOpenMedia && (
+                <SidebarAction
+                  icon="image"
+                  onClick={() => {
+                    onOpenMedia();
+                    closeOnMobile();
+                  }}
+                >
+                  Archivos multimedia
+                </SidebarAction>
+              )}
               {onOpenSettings && (
                 <SidebarAction icon="settings" onClick={onOpenSettings}>
                   Ajustes del servidor

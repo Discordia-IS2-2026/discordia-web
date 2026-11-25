@@ -22,6 +22,7 @@ import { PollCard } from '../polls/PollCard';
 import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
 import { MessageEditor } from './MessageEditor';
+import { MessageComponents } from './MessageComponents';
 import { MessageEmbeds } from './MessageEmbeds';
 import { formatTime } from './messageFormat';
 import { MessageToolbar } from './MessageToolbar';
@@ -264,6 +265,13 @@ export function MessageItem({
             }}
           />
           <MessageEmbeds embeds={message.embeds} onPrimary={bubble && isOwn} />
+          <MessageComponents
+            channelId={message.channelId}
+            components={message.components}
+            disabledReason={restrictedNotice}
+            messageId={message.messageId}
+            onPrimary={bubble && isOwn}
+          />
         </ForwardedFrame>
       )}
       {reactions.length > 0 && (

@@ -125,6 +125,14 @@ export const messagesApi = {
       headers: getAuthHeaders(),
     }),
 
+  /** Toca un botón del mensaje: el bot que lo puso recibe el aviso (202, sin cuerpo útil). */
+  pressComponent: (channelId: string, messageId: string, componentId: string) =>
+    apiClient.post<void>(
+      `${messagePath(channelId, messageId)}/interactions`,
+      { componentId },
+      { headers: getAuthHeaders() },
+    ),
+
   endPoll: (channelId: string, messageId: string) =>
     apiClient.post<PollResponse>(`${messagePath(channelId, messageId)}/poll/end`, undefined, {
       headers: getAuthHeaders(),

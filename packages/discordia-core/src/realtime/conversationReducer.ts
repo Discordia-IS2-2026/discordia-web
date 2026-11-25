@@ -183,6 +183,10 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
   ...(!event.deleted && (event.embeds ?? existing?.embeds)?.length
     ? { embeds: event.embeds ?? existing?.embeds }
     : {}),
+  // Los botones: ídem (un `[]` los saca, p. ej. el reproductor de la canción anterior).
+  ...(!event.deleted && (event.components ?? existing?.components)?.length
+    ? { components: event.components ?? existing?.components }
+    : {}),
   edited: event.edited,
   deleted: event.deleted,
   // Los eventos de mensajes no traen `pinned`: se conserva (un borrado deja de estarlo).

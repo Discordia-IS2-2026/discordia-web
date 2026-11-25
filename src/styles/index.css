@@ -6,6 +6,8 @@
 @layer theme, base, components, utilities;
 
 @import '@fontsource-variable/dm-sans/index.css' layer(base);
+/* Cursiva real (markdown `*texto*`): con font-synthesis: none el navegador no la inventa. */
+@import '@fontsource-variable/dm-sans/wght-italic.css' layer(base);
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/preflight.css' layer(base);
 @import 'tailwindcss/utilities.css' layer(utilities);

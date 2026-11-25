@@ -161,6 +161,8 @@ export interface Message {
   attachments?: MessageAttachment[];
   edited: boolean;
   deleted: boolean;
+  /** Eliminado por alguien que no es el autor. Ausente si lo eliminó el autor (y en DMs). */
+  byModerator?: boolean;
   /** Fijado en el canal. Lo trae el historial; ausente equivale a `false`. */
   pinned?: boolean;
   /**
@@ -346,6 +348,10 @@ export interface MessageEvent {
   embeds?: MessageEmbed[];
   edited: boolean;
   deleted: boolean;
+  /** Solo en `message.deleted`: quién lo eliminó (`authorId` es siempre el autor). */
+  deletedBy?: string;
+  /** Solo en `message.deleted`: lo eliminó alguien que no es el autor. */
+  byModerator?: boolean;
   createdAt: string;
   clientMsgId?: string;
 }

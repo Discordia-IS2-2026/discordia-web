@@ -360,3 +360,15 @@ it('shows the serialized-size limit near the operation and keeps the role draft 
   expect(radio('Enviar mensajes', 'Heredar')).toBeEnabled();
   expect(serversApi.batchChannelPermissions).not.toHaveBeenCalled();
 });
+
+it('Gestionar mensajes is a known override of text channels, next to Fijar mensajes', async () => {
+  snapshot.availablePermissions = ['VIEW_CHANNEL', 'PIN_MESSAGES', 'MANAGE_MESSAGES'];
+  snapshot.data[0]!.deny = ['MANAGE_MESSAGES'];
+  snapshot.data[0]!.configured = true;
+  open();
+  await screen.findByRole('combobox', { name: 'Rol del servidor' });
+  expect(screen.getByRole('group', { name: 'Fijar mensajes' })).toBeVisible();
+  expect(radio('Gestionar mensajes', 'Denegar')).toBeChecked();
+  await userEvent.click(radio('Gestionar mensajes', 'Permitir'));
+  expect(radio('Gestionar mensajes', 'Permitir')).toBeChecked();
+});

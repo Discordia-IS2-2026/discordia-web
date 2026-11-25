@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
-import { SERVER_PERMISSIONS } from '@discordia/core';
+import { ApiError, SERVER_PERMISSIONS } from '@discordia/core';
 import { RolePermissionsEditor } from './RolePermissionsEditor';
 import { serverRole } from '../../test/roleFixtures';
 import { permissionLabels } from './permissionLabels';
@@ -127,4 +127,69 @@ it('permits a deliberately empty full set when there are no required permissions
   expect(onSuccess).toHaveBeenCalledTimes(1);
   expect(screen.queryByText(/Permisos guardados/)).not.toBeInTheDocument();
   expect(save).toHaveBeenCalledWith([]);
+});
+
+it('offers Gestionar mensajes between Fijar mensajes and Gestionar emojis and saves it', async () => {
+  const role = serverRole('members', 'server-a', ['VIEW_CHANNEL']);
+  const save = vi.fn().mockResolvedValue({ ...role, permissions: ['MANAGE_MESSAGES'] });
+  render(
+    <RolePermissionsEditor
+      role={role}
+      capabilities={capabilities}
+      unavailable={false}
+      onSave={save}
+      onStatusChange={vi.fn()}
+      onBack={vi.fn()}
+    />,
+  );
+  const names = screen
+    .getAllByRole('checkbox')
+    .map((item) => document.getElementById(item.getAttribute('aria-labelledby')!)?.textContent);
+  const index = names.indexOf('Gestionar mensajes');
+  expect([names[index - 1], names[index + 1]]).toEqual(['Fijar mensajes', 'Gestionar emojis']);
+
+  const user = userEvent.setup();
+  const checkbox = screen.getByRole('checkbox', { name: 'Gestionar mensajes' });
+  expect(checkbox).toHaveAccessibleDescription(
+    'Permite eliminar mensajes de cualquier miembro en los canales de texto.',
+  );
+  await user.click(checkbox);
+  await user.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+  expect(save).toHaveBeenCalledWith(['MANAGE_MESSAGES', 'VIEW_CHANNEL']);
+});
+
+it('a role with MANAGE_MESSAGES is known, and it cannot be granted without having it', () => {
+  render(
+    <RolePermissionsEditor
+      role={serverRole('members', 'server-a', ['MANAGE_MESSAGES'])}
+      capabilities={{ ...capabilities, selectablePermissions: ['VIEW_CHANNEL'] }}
+      unavailable={false}
+      onSave={vi.fn()}
+      onStatusChange={vi.fn()}
+      onBack={vi.fn()}
+    />,
+  );
+  expect(screen.queryByText(/Permiso no reconocido/)).not.toBeInTheDocument();
+  const checkbox = screen.getByRole('checkbox', { name: 'Gestionar mensajes' });
+  expect(checkbox).toBeDisabled();
+  expect(checkbox).toHaveAccessibleDescription(/No podés conceder este permiso/);
+});
+
+it('shows the error when the backend rejects the grant', async () => {
+  const role = serverRole('members', 'server-a', []);
+  render(
+    <RolePermissionsEditor
+      role={role}
+      capabilities={capabilities}
+      unavailable={false}
+      onSave={vi.fn().mockRejectedValue(new ApiError('forbidden', 403, { detail: 'x' }))}
+      onStatusChange={vi.fn()}
+      onBack={vi.fn()}
+    />,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('checkbox', { name: 'Gestionar mensajes' }));
+  await user.click(screen.getByRole('button', { name: 'Guardar permisos' }));
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(screen.getByRole('checkbox', { name: 'Gestionar mensajes' })).toBeChecked();
 });

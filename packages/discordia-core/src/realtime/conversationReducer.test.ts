@@ -126,6 +126,42 @@ describe('conversationReducer con eventos de mensajes desordenados', () => {
     expect(updatedState.messages[0]?.mentionsEveryone).toBe(true);
   });
 
+  it('message.deleted con byModerator: queda marcado y conserva el autor', () => {
+    const state = apply(
+      asEvents(created(), deleted({ byModerator: true, deletedBy: 'moderadora' })),
+    );
+    expect(state.messages[0]).toMatchObject({
+      authorId: AUTHOR,
+      content: '',
+      deleted: true,
+      byModerator: true,
+    });
+  });
+
+  it('eliminado por su autor, o por un messaging viejo: sin la marca', () => {
+    for (const event of [deleted({ byModerator: false, deletedBy: AUTHOR }), deleted()])
+      expect(apply(asEvents(created(), event)).messages[0]).not.toHaveProperty('byModerator');
+  });
+
+  it('el borrado local de un mensaje ajeno lo marca; el evento después tiene la última palabra', () => {
+    const local = apply([
+      ...asEvents(created()),
+      {
+        type: 'message/deleted',
+        messageId: MESSAGE_ID,
+        authorId: AUTHOR,
+        edited: false,
+        createdAt: CREATED_AT,
+        byModerator: true,
+      },
+    ]);
+    expect(local.messages[0]).toMatchObject({ deleted: true, byModerator: true });
+    expect(apply(asEvents(deleted()), local).messages[0]).toMatchObject({ byModerator: true });
+    expect(apply(asEvents(deleted({ byModerator: false })), local).messages[0]).not.toHaveProperty(
+      'byModerator',
+    );
+  });
+
   it('limpia mentions, mentionedRoles y mentionsEveryone al borrar', () => {
     const mentionRole = 'dddddddd-1111-2222-3333-444444444444';
 

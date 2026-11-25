@@ -4,6 +4,7 @@ import type { AttachmentFile, Gif } from '@discordia/core';
 
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { ComposerShell } from './ComposerShell';
+import { MarkdownPreview } from './MarkdownPreview';
 import { TypingIndicator } from './TypingIndicator';
 import { filesFromClipboard, useComposerAttachments } from './useComposerAttachments';
 
@@ -109,6 +110,7 @@ export function DirectMessageInput({
       locked={disabled && Boolean(disabledPlaceholder)}
       onInsertEmoji={insertEmoji}
       onSubmit={() => void send()}
+      preview={<MarkdownPreview text={value} />}
     >
       <textarea
         aria-label={recipientName ? `Mensaje para ${recipientName}` : 'Mensaje'}

@@ -38,6 +38,7 @@ import {
   serializeEditor,
 } from './editorDom';
 import { MentionAutocomplete } from './MentionAutocomplete';
+import { MarkdownPreview } from './MarkdownPreview';
 import { ReplyBanner } from './ReplyBanner';
 import type { MentionSuggestion } from './MentionAutocomplete';
 
@@ -384,6 +385,13 @@ export function MessageInput({
         sync();
       }}
       onSubmit={() => void send()}
+      preview={
+        <MarkdownPreview
+          mentionCandidates={mentionCandidates}
+          roleCandidates={roleCandidates}
+          text={text}
+        />
+      }
       banner={
         replyingTo &&
         onCancelReply && (

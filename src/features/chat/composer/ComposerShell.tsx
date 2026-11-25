@@ -45,6 +45,8 @@ interface ComposerShellProps {
   overlay?: ReactNode;
   /** Barra pegada arriba del campo (p. ej. "Respondiendo a …"). */
   banner?: ReactNode;
+  /** Vista previa del mensaje con formato, arriba del campo. */
+  preview?: ReactNode;
   footer?: ReactNode;
   /** "Está escribiendo…": va en el margen de abajo, sin mover el layout. */
   typing?: ReactNode;
@@ -127,6 +129,7 @@ export function ComposerShell({
   onInsertEmoji,
   overlay,
   banner,
+  preview,
   footer,
   typing,
   fullWidth = false,
@@ -200,6 +203,7 @@ export function ComposerShell({
     >
       {overlay}
       {banner && <div className={cx(!fullWidth && 'mx-auto max-w-[920px]')}>{banner}</div>}
+      {preview && <div className={cx(!fullWidth && 'mx-auto max-w-[920px]')}>{preview}</div>}
       {attachments.length > 0 && (
         <div className={cx(!fullWidth && 'mx-auto max-w-[920px]')}>
           <AttachmentTray attachments={attachments} onRemove={onRemoveAttachment} />

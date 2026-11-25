@@ -68,6 +68,16 @@ export {
 export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './mentions/mentions';
 export { splitLinks } from './links/links';
 export type { LinkPart } from './links/links';
+// Markdown de los mensajes (negrita, cursiva, código, citas, spoilers) y resaltado de código.
+export {
+  hasMarkdown,
+  markdownInlineText,
+  parseMarkdown,
+  parseMarkdownInline,
+} from './markdown/markdown';
+export type { MarkdownBlock, MarkdownInline, MarkdownStyle } from './markdown/markdown';
+export { highlightCode, isHighlightedLanguage } from './markdown/highlight';
+export type { CodeToken, CodeTokenType } from './markdown/highlight';
 export {
   BOT_COMMAND_PREFIX,
   filterBotCommands,

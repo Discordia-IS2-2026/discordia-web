@@ -1,5 +1,6 @@
 import { createContext } from 'react';
 
+import type { FriendUpdatedEvent } from '../types/friends';
 import type {
   ChannelNotificationEvent,
   NotificationSettingsUpdatedEvent,
@@ -12,6 +13,22 @@ export interface NotificationEventListeners {
   onPlatformStatusUpdated?: () => void;
   onSettingsUpdated?: (event: NotificationSettingsUpdatedEvent) => void;
   onChannelNotification?: (event: ChannelNotificationEvent) => void;
+  /**
+   * Llegó un mensaje que merece sonar (ver useMessageAlerts): una mención con aviso,
+   * un mensaje de un canal con nivel `all` o un DM. Nunca los propios ni los de la
+   * conversación que el usuario está mirando.
+   */
+  onMessageAlert?: (alert: MessageAlert) => void;
+  /** Cambio de amistad (US Amigos): un aviso, FriendsProvider vuelve a pedir la lista. */
+  onFriendUpdated?: (event: FriendUpdatedEvent) => void;
+}
+
+export interface MessageAlert {
+  kind: 'mention' | 'channel' | 'direct';
+  messageId: string;
+  /** Canal (mención o canal) o conversación (DM). */
+  targetId: string;
+  authorId: string;
 }
 
 export interface NotificationEventsContextValue {

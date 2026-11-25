@@ -1,5 +1,5 @@
 import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useMatch, useNavigate } from 'react-router-dom';
 
 import { useNotificationSettings, useUnread } from '@discordia/core';
 import type { Channel, VoiceParticipant } from '@discordia/core';
@@ -47,6 +47,11 @@ export function ChannelRow({
   const voice = useVoice();
   const isVoice = channel.type === 'VOICE';
   const isActiveVoice = voice.activeChannel?.id === channel.id;
+  // Los canales de voz también tienen chat de texto (como en Discord): se abre
+  // aparte, sin unirse a la llamada.
+  const chatPath = `/servers/${serverId}/channels/${channel.id}`;
+  const isChatOpen = Boolean(useMatch(chatPath));
+  const navigate = useNavigate();
   // isChannelUnread ya excluye el canal abierto en ChannelView.
   const unread = isChannelUnread(channel.id);
   const mentions = channelMentionCount(channel.id);
@@ -129,7 +134,7 @@ export function ChannelRow({
         onKeyDown={openMenuFromKeyboard}
       >
         {isVoice ? (
-          // Un canal de voz no abre un chat: al hacer click, te conecta a la voz.
+          // Click en un canal de voz: te conecta a la voz. Su chat se abre con el botón #.
           <button
             {...dragProps}
             aria-label={`Unirse al canal de voz ${channel.name}`}
@@ -137,10 +142,15 @@ export function ChannelRow({
               rowBase,
               isActiveVoice
                 ? 'bg-success-500/15 text-success-300'
-                : 'text-fg-muted hover:bg-white/5 hover:text-fg',
+                : isChatOpen
+                  ? 'bg-primary-500/15 text-primary-200'
+                  : unread
+                    ? 'font-semibold text-fg hover:bg-white/5'
+                    : 'text-fg-muted hover:bg-white/5 hover:text-fg',
             )}
             data-channel-link=""
             data-selected={isActiveVoice || undefined}
+            data-unread={unread || undefined}
             disabled={voice.status === 'connecting'}
             onClick={() => {
               void voice.join({ id: channel.id, name: channel.name, serverId: channel.serverId });
@@ -149,7 +159,7 @@ export function ChannelRow({
             title={channel.topic ?? undefined}
             type="button"
           >
-            {content(false)}
+            {content(unread && !isChatOpen)}
           </button>
         ) : (
           <NavLink
@@ -175,6 +185,18 @@ export function ChannelRow({
         )}
 
         <div className="absolute right-2 flex gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+          {isVoice && (
+            <IconButton
+              icon="hash"
+              iconSize={14}
+              label={`Abrir el chat de ${channel.name}`}
+              onClick={() => {
+                navigate(chatPath);
+                onNavigate();
+              }}
+              variant="soft"
+            />
+          )}
           <IconButton
             icon="message"
             iconSize={14}

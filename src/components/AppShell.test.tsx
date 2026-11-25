@@ -177,7 +177,12 @@ function renderApp(
               />
               <Route
                 path="servers/:serverId/settings/:tab"
-                element={<LocationProbe accessProbe={accessProbe} />}
+                element={
+                  <>
+                    <LocationProbe accessProbe={accessProbe} />
+                    {channelPage && <ServerPage />}
+                  </>
+                }
               />
               <Route path="app" element={<LocationProbe />} />
               <Route path="home" element={<AppPage />} />
@@ -231,7 +236,8 @@ describe('server leave flow', () => {
     expect(shell).not.toHaveAttribute('data-members-open');
     expect(document.querySelector('[data-server-sidebar]')).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: /miembros de/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Tus conversaciones privadas' })).toBeVisible();
+    // Sin conversación abierta, en escritorio se ven los Amigos (US Amigos).
+    expect(screen.getByRole('region', { name: 'Amigos' })).toBeVisible();
     expect(screen.queryByPlaceholderText('Search channels...')).not.toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: server.name }));
     await screen.findByRole('link', { name: 'general' });
@@ -295,7 +301,21 @@ describe('server leave flow', () => {
     expect(messagesApi.send).not.toHaveBeenCalled();
   });
 
-  it('does not open history while initial navigation is unknown and redirects an absent URL after a valid snapshot', async () => {
+  it('los ajustes del servidor no redirigen al canal predeterminado', async () => {
+    prepareConversation();
+    auth.user.id = server.ownerId;
+    vi.spyOn(serversApi, 'listChannels').mockResolvedValue([channel]);
+    renderApp(`/servers/${server.id}/settings/general`, false, true);
+
+    await screen.findByRole('link', { name: 'general' });
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(screen.getByTestId('location').textContent).toBe(
+      `/servers/${server.id}/settings/general`,
+    );
+  });
+
+  it('does not open history while initial navigation is unknown and redirects an absent URL to the default channel after a valid snapshot', async () => {
     prepareConversation();
     let resolve!: (channels: typeof listedChannels) => void;
     vi.spyOn(serversApi, 'listChannels').mockReturnValue(
@@ -307,10 +327,15 @@ describe('server leave flow', () => {
     expect(messagesApi.getHistory).not.toHaveBeenCalled();
     expect(screen.queryByRole('textbox', { name: /Mensaje para/ })).not.toBeInTheDocument();
     await act(async () => resolve([channel]));
+    // Sale del canal ausente al servidor, que abre su canal predeterminado (#general).
     await waitFor(() =>
-      expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`),
+      expect(screen.getByTestId('location').textContent).toBe(
+        `/servers/${server.id}/channels/${channel.id}`,
+      ),
     );
-    expect(messagesApi.getHistory).not.toHaveBeenCalled();
+    expect(
+      vi.mocked(messagesApi.getHistory).mock.calls.some((call) => call.includes('private-channel')),
+    ).toBe(false);
     expect(screen.queryByRole('link', { name: 'private-channel' })).not.toBeInTheDocument();
   });
 

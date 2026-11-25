@@ -1939,7 +1939,7 @@ body {
 .transfer-list-empty,
 .transfer-list-error {
   display: flex;
-  min-height: 100px;
+  min-height: 76px;
   align-items: center;
   justify-content: center;
   gap: 9px;
@@ -2850,6 +2850,147 @@ code {
   border-radius: 999px;
   color: var(--color-fg);
   background: var(--color-premium-500);
+}
+
+/* Panel "Emojis del servidor" (botón al lado de GIF): más grande que el selector
+   común, con el nombre debajo de cada emoji. */
+.server-emoji-panel {
+  width: 440px;
+}
+
+/*
+ * Popup del botón de emoji del composer: pestañas Emojis · Personalizados · GIFs
+ * (ComposerPicker). Cada pestaña es el panel de siempre en modo embebido.
+ */
+.composer-picker {
+  width: 420px;
+}
+
+.composer-picker-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 8px 0;
+  border-bottom: 1px solid var(--color-surface-strong);
+}
+
+.composer-picker-tab {
+  display: inline-flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 8px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--color-fg-subtle);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.composer-picker-tab:hover {
+  color: var(--color-fg-soft);
+}
+
+.composer-picker-tab.active {
+  border-bottom-color: var(--color-primary-400);
+  color: var(--color-fg);
+}
+
+.composer-picker-tab:focus-visible {
+  outline: 2px solid var(--color-primary-300);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.composer-picker-gif-glyph {
+  border: 2px solid currentColor;
+  border-radius: 4px;
+  padding: 0 2px;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 12px;
+  letter-spacing: 0.04em;
+}
+
+/* Embebido: sin borde, sombra ni ancho propios; todas las pestañas con el mismo alto. */
+.emoji-picker.is-embedded {
+  width: 100%;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Mismo alto en las tres pestañas: el popup no salta al cambiar de una a otra. */
+.composer-picker-panel {
+  display: flex;
+  height: 440px;
+  max-height: calc(100dvh - 140px);
+  flex-direction: column;
+}
+
+.composer-picker .emoji-picker.is-embedded {
+  min-height: 0;
+  flex: 1;
+}
+
+.composer-picker .emoji-picker.is-embedded .emoji-picker-body {
+  height: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+.server-emoji-panel .emoji-picker-body {
+  height: 470px;
+  padding: 4px 14px 14px;
+}
+
+.server-emoji-panel .emoji-picker-heading {
+  font-size: 0.7rem;
+}
+
+.server-emoji-panel .emoji-grid {
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 6px;
+}
+
+.server-emoji-panel .emoji-option {
+  height: auto;
+  min-height: 100px;
+  gap: 4px;
+  padding: 8px 4px 6px;
+  border-radius: 10px;
+}
+
+.server-emoji-panel .emoji-custom-image {
+  width: 44px;
+  height: 44px;
+}
+
+.server-emoji-panel .server-emoji-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-fg-subtle);
+  font-size: 0.68rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.server-emoji-panel .emoji-lock {
+  top: 6px;
+  right: 6px;
+  bottom: auto;
+  width: 20px;
+  height: 20px;
+}
+
+.server-emoji-panel .is-managing:hover {
+  background: color-mix(in oklab, var(--color-danger-500) 18%, transparent);
 }
 
 /* Mismo placeholder que .chat-input:empty::before (compositor de canales). */
@@ -4043,6 +4184,81 @@ code {
 }
 .visually-hidden {
   @apply sr-only;
+}
+
+/* Crear servidor con plantillas (CreateServerModal): tarjetas tipo lista como Discord. */
+.modal.create-server-modal {
+  @apply max-h-[90dvh] overflow-y-auto text-center;
+}
+.create-server-modal h2 {
+  @apply text-2xl;
+}
+.server-template-list {
+  @apply m-0 flex list-none flex-col gap-2 p-0 text-left;
+}
+.server-template-card {
+  @apply press flex w-full items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left text-sm font-bold text-fg transition-colors hover:bg-white/[0.08] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-300;
+}
+.server-template-emoji {
+  @apply grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white/5 text-xl;
+}
+.server-template-title {
+  @apply flex-1;
+}
+.server-template-chevron {
+  @apply text-xl text-fg-subtle;
+}
+.server-template-heading {
+  @apply mt-5 mb-2 text-left text-xs font-bold tracking-wider text-fg-subtle uppercase;
+}
+.create-server-join {
+  @apply mt-6 flex flex-col gap-3 border-t border-white/10 pt-5;
+}
+.create-server-join h3 {
+  @apply text-base font-extrabold;
+}
+.create-server-skip {
+  @apply mt-4 mb-0 text-xs text-fg-subtle;
+}
+.link-button {
+  @apply cursor-pointer border-0 bg-transparent p-0 font-bold text-primary-300 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary-300;
+}
+/* Flecha "Atrás" arriba a la izquierda (JoinServerModal abierto desde Crear servidor). */
+.modal-back-button {
+  @apply press -mt-2 -ml-2 mb-3 inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-bold text-fg-muted transition-colors hover:bg-white/5 hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300;
+}
+.create-server-footer {
+  @apply justify-between;
+}
+.server-template-chosen {
+  @apply mb-5 flex items-center gap-3 rounded-xl bg-surface-sunken px-4 py-3 text-left;
+}
+.server-template-chosen div {
+  @apply flex flex-col gap-0.5;
+}
+.server-template-chosen strong {
+  @apply text-sm text-fg;
+}
+.server-template-chosen span:not(.server-template-emoji) {
+  @apply text-xs leading-5 text-fg-muted;
+}
+.server-template-chosen + .server-template-structure {
+  @apply -mt-3;
+}
+.server-template-structure {
+  @apply m-0 mb-5 flex list-none flex-col gap-2 rounded-b-xl bg-surface-sunken/60 px-4 py-3 text-left;
+}
+.server-template-structure li {
+  @apply flex flex-col gap-0.5;
+}
+.server-template-category {
+  @apply text-[11px] font-bold tracking-wider text-fg-subtle uppercase;
+}
+.server-template-channels {
+  @apply text-xs leading-5 text-fg-muted;
+}
+.create-server-modal form {
+  @apply text-left;
 }
 
 /*

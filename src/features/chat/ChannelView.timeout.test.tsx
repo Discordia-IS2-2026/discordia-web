@@ -1,9 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, AuthContext, messagesApi, myTimeoutNotice } from '@discordia/core';
+import {
+  ApiError,
+  AuthContext,
+  messagesApi,
+  myTimeoutBlockedAttemptNotice,
+  myTimeoutComposerNotice,
+} from '@discordia/core';
 import type * as Core from '@discordia/core';
 import type { Message } from '@discordia/core';
 
+import { ToastProvider } from '../../state/ToastProvider';
 import { ChannelView } from './ChannelView';
 
 const timeout = vi.hoisted(() => ({
@@ -19,6 +26,8 @@ vi.mock('@discordia/core', async (importOriginal) => {
       ...actual.useChannelConversation(...args),
       isConnected: true,
       connectionError: null,
+      typingUserIds: [],
+      notifyTyping: () => {},
     }),
     useMyMemberTimeout: () => ({
       ...timeout.state,
@@ -68,7 +77,9 @@ const auth = {
 };
 const view = (permissions: string[]) => (
   <AuthContext.Provider value={auth}>
-    <ChannelView channel={channel(permissions)} channelId="channel-1" serverId="server-1" />
+    <ToastProvider>
+      <ChannelView channel={channel(permissions)} channelId="channel-1" serverId="server-1" />
+    </ToastProvider>
   </AuthContext.Provider>
 );
 const editor = () => screen.getByRole('textbox', { name: 'Mensaje para #general' });
@@ -91,8 +102,38 @@ describe('usuario aislado en un canal de texto', () => {
     render(view(['VIEW_CHANNEL']));
     await screen.findByText('Mi mensaje');
     expect(editor()).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByText(myTimeoutNotice(UNTIL))).toBeInTheDocument();
+    // Con la hora, en el amarillo de aviso (el mismo token que el cartel de la barra de voz).
+    const notice = myTimeoutComposerNotice(UNTIL);
+    expect(notice).toMatch(/^Estás aislado hasta (las|el) .+\. No podés enviar mensajes\.$/);
+    expect(editor()).toHaveAttribute('data-placeholder', notice);
+    expect(editor()).toHaveClass('empty:before:text-warning-300');
+    expect(editor()).not.toHaveClass('empty:before:text-fg-faint');
+    expect(document.querySelector('[data-composer-locked]')).toHaveClass('text-warning-300');
+    // Accesible: el campo se describe con el texto del aislamiento.
+    expect(editor()).toHaveAccessibleDescription(notice);
     expect(screen.queryByText('No tenés permiso para enviar mensajes en este canal')).toBeNull();
+  });
+
+  it('al tocar la barra, apretar Enter o tocar Emojis y GIFs avisa por qué, sin apilar avisos', async () => {
+    timeout.state = { timedOutUntil: UNTIL, isTimedOut: true };
+    render(view(['VIEW_CHANNEL']));
+    await screen.findByText('Mi mensaje');
+    const attempt = myTimeoutBlockedAttemptNotice(UNTIL);
+    expect(attempt).toMatch(/^No podés enviar mensajes: estás aislado hasta (las|el) .+\.$/);
+    expect(screen.queryByText(attempt)).toBeNull();
+
+    fireEvent.click(editor());
+    expect(screen.getByText(attempt)).toBeInTheDocument();
+    // Varios intentos seguidos: un solo aviso (mismo key, se reemplaza).
+    fireEvent.click(editor());
+    fireEvent.keyDown(editor(), { key: 'Enter' });
+    const emoji = screen.getByRole('button', { name: 'Emojis y GIFs' });
+    expect(emoji).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(emoji);
+    fireEvent.click(document.querySelector('[data-composer]')!);
+    expect(screen.getAllByText(attempt)).toHaveLength(1);
+    // Emoji no abre el selector.
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('sin poder reaccionar ni editar; borrar su mensaje sigue disponible', async () => {
@@ -109,12 +150,20 @@ describe('usuario aislado en un canal de texto', () => {
   it('el cartel desaparece al vencer o levantarse, sin recargar la página', async () => {
     timeout.state = { timedOutUntil: UNTIL, isTimedOut: true };
     const { rerender } = render(view(['VIEW_CHANNEL']));
-    await screen.findByText(myTimeoutNotice(UNTIL));
+    await screen.findByText(myTimeoutComposerNotice(UNTIL));
 
     timeout.state = { timedOutUntil: null, isTimedOut: false };
     rerender(view(['VIEW_CHANNEL', 'SEND_MESSAGES']));
-    await waitFor(() => expect(screen.queryByText(myTimeoutNotice(UNTIL))).toBeNull());
+    await waitFor(() => expect(screen.queryByText(myTimeoutComposerNotice(UNTIL))).toBeNull());
     expect(editor()).not.toHaveAttribute('aria-disabled', 'true');
+    expect(editor()).not.toHaveAttribute('data-timeout-notice');
+    expect(editor()).toHaveClass('empty:before:text-fg-faint');
+    expect(screen.getByRole('button', { name: 'Emojis y GIFs' })).not.toHaveAttribute(
+      'aria-disabled',
+    );
+    // Sin aislamiento, tocar la barra no avisa nada.
+    fireEvent.click(editor());
+    expect(screen.queryByText(/No podés enviar mensajes: estás aislado/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Agregar reacción' })).toBeInTheDocument();
   });
 
@@ -125,6 +174,12 @@ describe('usuario aislado en un canal de texto', () => {
       screen.getByText('No tenés permiso para enviar mensajes en este canal'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Estás aislado/)).toBeNull();
+    // Sin el amarillo de aviso ni el aviso al tocar: queda como siempre.
+    expect(editor()).toHaveAttribute('data-placeholder', 'No podés enviar mensajes en #general');
+    expect(editor()).toHaveClass('empty:before:text-fg-faint');
+    expect(document.querySelector('[data-composer-locked]')).toHaveClass('text-fg-faint');
+    fireEvent.click(editor());
+    expect(screen.queryByText(/No podés enviar mensajes: estás aislado/)).toBeNull();
   });
 
   it('el 403 member_timed_out al enviar actualiza el estado con el until del error', async () => {

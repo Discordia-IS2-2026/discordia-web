@@ -14,7 +14,7 @@ const EmojiPicker = lazy(() =>
   })),
 );
 
-const MENU_SIZE = { width: 168, height: 112 };
+const MENU_SIZE = { width: 168, height: 188 };
 const PICKER_SIZE = { width: 340, height: 420 };
 
 const toolButton =
@@ -31,11 +31,28 @@ interface MessageToolbarProps {
   onEdit: () => void;
   onDelete: () => void;
   onReport: () => void;
+  /** Responder el mensaje (solo canales, con permiso de enviar). Sin esto no hay botón. */
+  onReply?: () => void;
+  /**
+   * Crear un hilo a partir de este mensaje, sea de quien sea (solo canales de
+   * texto con permiso de enviar). Sin esto no hay botón.
+   */
+  onCreateThread?: () => void;
+  /** Fijar o desfijar el mensaje (requiere PIN_MESSAGES). Sin esto no hay opción. */
+  onTogglePin?: () => void;
+  /** El mensaje está fijado: la opción dice "Desfijar mensaje". */
+  pinned?: boolean;
+  /** Reenviar el mensaje a otro canal o chat privado. Sin esto no hay opción. */
+  onForward?: () => void;
+  /** Solo quien inició el hilo: destacar (o dejar de destacar) el mensaje como respuesta. */
+  onToggleAcceptedAnswer?: () => void;
+  /** Es la respuesta destacada del hilo: la opción dice "Quitar como respuesta". */
+  acceptedAnswer?: boolean;
 }
 
 /**
  * Acciones que aparecen al pasar el mouse (o con foco) sobre un mensaje:
- * reacciones rápidas, selector de emojis y el menú con editar, eliminar y reportar.
+ * reacciones rápidas, selector de emojis, responder y el menú con editar, eliminar y reportar.
  */
 export function MessageToolbar({
   canEdit,
@@ -46,6 +63,13 @@ export function MessageToolbar({
   onEdit,
   onDelete,
   onReport,
+  onReply,
+  onCreateThread,
+  onTogglePin,
+  pinned = false,
+  onForward,
+  onToggleAcceptedAnswer,
+  acceptedAnswer = false,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
   const customEmojis = useCustomEmojiPicker();
@@ -135,7 +159,55 @@ export function MessageToolbar({
           <Icon name="smile" size={18} />
         </button>
       )}
-      {(canEdit || canDelete || canReport) && (
+      {onReply && (
+        <button
+          aria-label="Responder"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onReply();
+          }}
+          title="Responder"
+          type="button"
+        >
+          <Icon name="reply" size={18} />
+        </button>
+      )}
+      {onForward && (
+        <button
+          aria-label="Reenviar"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onForward();
+          }}
+          title="Reenviar"
+          type="button"
+        >
+          <Icon name="forward" size={18} />
+        </button>
+      )}
+      {onCreateThread && (
+        <button
+          aria-label="Crear hilo"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onCreateThread();
+          }}
+          title="Crear hilo"
+          type="button"
+        >
+          <Icon name="thread" size={18} />
+        </button>
+      )}
+      {(canEdit ||
+        canDelete ||
+        canReport ||
+        onCreateThread ||
+        onTogglePin ||
+        onForward ||
+        onToggleAcceptedAnswer) && (
         <button
           aria-expanded={open === 'menu'}
           aria-haspopup="menu"
@@ -159,6 +231,14 @@ export function MessageToolbar({
             style={menuPosition}
           >
             {canEdit && menuItem('Editar', onEdit)}
+            {onForward && menuItem('Reenviar', onForward)}
+            {onCreateThread && menuItem('Crear hilo', onCreateThread)}
+            {onTogglePin && menuItem(pinned ? 'Desfijar mensaje' : 'Fijar mensaje', onTogglePin)}
+            {onToggleAcceptedAnswer &&
+              menuItem(
+                acceptedAnswer ? 'Quitar como respuesta' : 'Marcar como respuesta',
+                onToggleAcceptedAnswer,
+              )}
             {canDelete && menuItem('Eliminar', onDelete, true)}
             {canReport && menuItem('Reportar mensaje', onReport, true)}
           </div>,

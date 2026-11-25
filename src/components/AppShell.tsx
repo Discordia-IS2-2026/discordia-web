@@ -10,11 +10,13 @@ import {
 
 import {
   applyServerUpdate,
+  FriendsProvider,
   invitesApi,
   musicApi,
   NotificationSettingsProvider,
   serversApi,
   serverUpdateFrom,
+  SoundPreferencesProvider,
   UnreadProvider,
   useAuth,
   useChannelNotifications,
@@ -71,9 +73,11 @@ import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { PlatformStatusBanner } from './PlatformStatusBanner';
 import { ReportModal } from './ReportModal';
 import { ReportToaster } from './ReportToaster';
+import { FriendRequestNotices } from '../features/friends/FriendRequestNotices';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { ScreenShareStage } from '../features/voice/ScreenShareStage';
 import { IncomingCallDialog } from '../features/voice/IncomingCallDialog';
+import { MessageSoundPlayer } from '../sounds/MessageSoundPlayer';
 import { VoiceRoom } from '../features/voice/VoiceRoom';
 import { VoiceProvider } from '../voice/VoiceProvider';
 
@@ -87,18 +91,23 @@ const MEMBERSHIP_NOTICE = 'membership';
 export function AppShell() {
   return (
     <UnreadProvider>
-      <NotificationSettingsProvider>
-        {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
-        <VoiceProvider>
-          <UiProvider>
-            <ToastProvider>
-              <PremiumProvider>
-                <AppShellContent />
-              </PremiumProvider>
-            </ToastProvider>
-          </UiProvider>
-        </VoiceProvider>
-      </NotificationSettingsProvider>
+      <SoundPreferencesProvider>
+        {/* Amigos: escucha friend.updated del socket de notificaciones (UnreadProvider). */}
+        <FriendsProvider>
+          <NotificationSettingsProvider>
+            {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
+            <VoiceProvider>
+              <UiProvider>
+                <ToastProvider>
+                  <PremiumProvider>
+                    <AppShellContent />
+                  </PremiumProvider>
+                </ToastProvider>
+              </UiProvider>
+            </VoiceProvider>
+          </NotificationSettingsProvider>
+        </FriendsProvider>
+      </SoundPreferencesProvider>
     </UnreadProvider>
   );
 }
@@ -121,7 +130,10 @@ function AppShellContent() {
   const forceMembersRefresh = useCallback(() => setMembersRefreshKey((key) => key + 1), []);
 
   const serverRoute = useMatch('/servers/:serverId/*');
-  const isDirectMessages = Boolean(useMatch('/messages/*'));
+  const messagesRoute = useMatch('/messages/*');
+  // /friends es la vista de Amigos de la misma área de mensajes directos.
+  const friendsRoute = useMatch('/friends');
+  const isDirectMessages = Boolean(messagesRoute || friendsRoute);
   const serverId = serverRoute?.params.serverId;
   const channelRoute = useMatch('/servers/:serverId/channels/:channelId');
   const selectedChannelId = channelRoute?.params.channelId;
@@ -308,6 +320,7 @@ function AppShellContent() {
   const shellContext: AppShellContextValue = {
     servers,
     channels: visibleChannels,
+    categories: channelData.categories,
     deniedChannelIds,
     onChannelAccessDenied: channelData.onChannelAccessDenied,
     hasChannelsSnapshot,
@@ -505,6 +518,8 @@ function AppShellContent() {
         <VoiceRoom />
         {/* Llamada privada entrante: aviso sobre toda la app, tambien con la sala cerrada. */}
         <IncomingCallDialog />
+        <MessageSoundPlayer />
+        <FriendRequestNotices />
 
         {isSearching && (
           <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />
@@ -741,7 +756,12 @@ function AppShellContent() {
         {createServer && (
           <CreateServerModal
             onClose={() => dispatch({ type: 'closeType', modal: 'createServer' })}
-            onCreate={(name) => serversApi.create({ name })}
+            onCreate={(name, template) => serversApi.create({ name, template })}
+            // 'open' reemplaza la pila: cierra este modal y abre el de unirse.
+            onJoinInstead={() =>
+              dispatch({ type: 'open', modal: { type: 'joinServer', fromCreateServer: true } })
+            }
+            userName={user?.name}
             onCreated={(server) => {
               setServers((currentServers) => [
                 ...currentServers.filter((existing) => existing.id !== server.id),
@@ -857,6 +877,12 @@ function AppShellContent() {
         {joinServer && (
           <JoinServerModal
             onClose={() => dispatch({ type: 'closeType', modal: 'joinServer' })}
+            // Volver a "Crear servidor" lo reabre desde el paso de plantillas.
+            onBack={
+              joinServer.fromCreateServer
+                ? () => dispatch({ type: 'open', modal: { type: 'createServer' } })
+                : undefined
+            }
             onContinue={(code) => {
               dispatch({ type: 'closeType', modal: 'joinServer' });
               navigate(`/invite/${encodeURIComponent(code)}`);

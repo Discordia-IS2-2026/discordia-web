@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { AttachmentFile, Gif } from '@discordia/core';
+
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { ComposerShell } from './ComposerShell';
+import { TypingIndicator } from './TypingIndicator';
+import { filesFromClipboard, useComposerAttachments } from './useComposerAttachments';
 
 const MAX_HEIGHT = 112;
 
@@ -11,7 +15,14 @@ interface DirectMessageInputProps {
   /** Bloqueado o sin poder enviar: candado y este texto en lugar del placeholder. */
   disabledPlaceholder?: string;
   restoredDraft?: { content: string } | null;
-  onSend: (content: string) => Promise<void>;
+  /** `attachments`: archivos elegidos (con al menos uno, `content` puede ir vacío). */
+  onSend: (content: string, attachments: AttachmentFile[]) => Promise<void>;
+  /** Manda un GIF de GIPHY. Sin esto no hay botón GIF. */
+  onSendGif?: (gif: Gif) => Promise<void>;
+  /** Se llama en cada cambio con texto: el hook decide cada cuánto avisar. */
+  onTyping?: () => void;
+  /** Quién está escribiendo en la conversación (el otro participante). */
+  typingNames?: string[];
 }
 
 /** Composer de mensajes directos: un textarea que crece con el contenido. */
@@ -21,13 +32,18 @@ export function DirectMessageInput({
   disabledPlaceholder,
   restoredDraft,
   onSend,
+  onSendGif,
+  onTyping,
+  typingNames,
 }: DirectMessageInputProps) {
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const lastRestoredRef = useRef<typeof restoredDraft>(null);
+  const files = useComposerAttachments();
   const trimmed = value.trim();
-  const canSend = !disabled && trimmed.length > 0 && trimmed.length <= MESSAGE_MAX_LENGTH;
+  const hasContent = trimmed.length > 0 || files.attachments.length > 0;
+  const canSend = !disabled && hasContent && trimmed.length <= MESSAGE_MAX_LENGTH;
 
   const resize = useCallback(() => {
     const element = textareaRef.current;
@@ -51,8 +67,9 @@ export function DirectMessageInput({
     setValue('');
     setError(null);
     requestAnimationFrame(resize);
+    const attachments = files.take();
     try {
-      await onSend(trimmed);
+      await onSend(trimmed, attachments);
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : 'No se pudo enviar el mensaje.');
     }
@@ -75,7 +92,20 @@ export function DirectMessageInput({
       canSend={canSend}
       disabled={disabled}
       footer={error && <span className="mr-auto text-danger-300">{error}</span>}
-      hasText={trimmed.length > 0}
+      typing={typingNames && <TypingIndicator names={typingNames} />}
+      hasText={hasContent}
+      attachments={files.attachments}
+      onAddFiles={files.add}
+      onRemoveAttachment={files.remove}
+      onSendGif={
+        onSendGif &&
+        ((gif) => {
+          setError(null);
+          onSendGif(gif).catch((sendError: unknown) =>
+            setError(sendError instanceof Error ? sendError.message : 'No se pudo enviar el GIF.'),
+          );
+        })
+      }
       locked={disabled && Boolean(disabledPlaceholder)}
       onInsertEmoji={insertEmoji}
       onSubmit={() => void send()}
@@ -88,6 +118,14 @@ export function DirectMessageInput({
         onChange={(event) => {
           setValue(event.target.value);
           resize();
+          if (!disabled && event.target.value.trim().length > 0) onTyping?.();
+        }}
+        onPaste={(event) => {
+          if (disabled) return;
+          const pastedFiles = filesFromClipboard(event.clipboardData);
+          if (pastedFiles.length === 0) return;
+          event.preventDefault();
+          files.add(pastedFiles);
         }}
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey) {

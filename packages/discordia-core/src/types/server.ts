@@ -78,7 +78,7 @@ export interface ServerMembersPage {
 /**
  * Rol de un servidor (`GET /servers/{serverId}/roles`). `permissions` es el
  * catálogo de servidores (ADMINISTRATOR, MANAGE_ROLES, CREATE_INVITES, VIEW_CHANNEL, SEND_MESSAGES,
- * CONNECT_VOICE, MENTION_ROLES, MENTION_EVERYONE).
+ * CONNECT_VOICE, MENTION_ROLES, MENTION_EVERYONE, PIN_MESSAGES, MANAGE_EMOJIS).
  */
 export interface ServerRole {
   id: string;
@@ -99,6 +99,8 @@ export const SERVER_PERMISSIONS = [
   'CONNECT_VOICE',
   'MENTION_ROLES',
   'MENTION_EVERYONE',
+  'PIN_MESSAGES',
+  'MANAGE_EMOJIS',
 ] as const;
 export type ServerPermission = (typeof SERVER_PERMISSIONS)[number];
 
@@ -187,15 +189,76 @@ export interface WordFilter {
   canManage: boolean;
 }
 
-export interface CreateServerInput {
+/** Emoji personalizado de un servidor (`GET /servers/{id}/emojis`). */
+export interface ServerEmoji {
+  id: string;
+  serverId: string;
+  /** Se escribe `:name:`; viaja como `<:name:id>` o `<a:name:id>`. */
   name: string;
+  url: string;
+  /** GIF: se muestra animado. */
+  animated: boolean;
+  createdBy: string;
+  createdAt: string;
 }
 
-export type ChannelType = 'TEXT' | 'VOICE';
+export interface ServerEmojiList {
+  serverId: string;
+  emojis: ServerEmoji[];
+  /** Lugares totales del servidor (hoy 50). */
+  capacity: number;
+  /** Owner, MANAGE_EMOJIS o ADMINISTRATOR: puede cargar y eliminar. */
+  canManage: boolean;
+}
+
+/** `GET /servers/emojis?ids=`: para dibujar mensajes y reacciones (incluye eliminados). */
+export interface ResolvedEmoji {
+  id: string;
+  serverId: string;
+  name: string;
+  url: string;
+  animated: boolean;
+  /** false si se eliminó: se sigue viendo en lo ya enviado, pero no se puede usar. */
+  available: boolean;
+}
+
+/** Plantillas de `POST /servers` (el catálogo de canales vive en discordia-servers). */
+export type ServerTemplateId = 'custom' | 'gaming' | 'friends' | 'study' | 'school';
+
+export interface ServerTemplateChannel {
+  name: string;
+  type: 'TEXT' | 'VOICE';
+}
+
+export interface ServerTemplateCategory {
+  name: string;
+  channels: ServerTemplateChannel[];
+}
+
+/** Una plantilla de `GET /servers/templates`: textos de la tarjeta y lo que crea. */
+export interface ServerTemplate {
+  id: ServerTemplateId;
+  title: string;
+  emoji: string;
+  description: string;
+  /** Canales sin categoría, en orden. */
+  uncategorized: ServerTemplateChannel[];
+  /** Categorías en orden, cada una con sus canales. */
+  categories: ServerTemplateCategory[];
+}
+
+export interface CreateServerInput {
+  name: string;
+  /** Estructura inicial de categorías y canales. Sin valor, el backend usa `custom`. */
+  template?: ServerTemplateId;
+}
+
+export type ChannelType = 'TEXT' | 'VOICE' | 'THREAD';
+export type CreatableChannelType = Exclude<ChannelType, 'THREAD'>;
 
 export interface CreateChannelInput {
   name: string;
-  type: ChannelType;
+  type: CreatableChannelType;
   categoryId: string | null;
 }
 
@@ -210,6 +273,66 @@ export interface Channel {
   createdAt: string;
   /** Actor-specific, supplied by GET channels; create/update responses may omit it. */
   effectivePermissions?: string[];
+  /** Presente solo en hilos. */
+  parentChannelId?: string | null;
+  ownerId?: string | null;
+  archived?: boolean;
+  archivedAt?: string | null;
+  sourceMessageId?: string | null;
+  resolved?: boolean;
+  resolvedAt?: string | null;
+  acceptedMessageId?: string | null;
+}
+
+export interface ThreadChannel extends Channel {
+  type: 'THREAD';
+  parentChannelId: string;
+  ownerId: string;
+  archived: boolean;
+  archivedAt: string | null;
+  sourceMessageId: string | null;
+  /** Marcado como resuelto por quien inició el hilo (estilo Stack Overflow). */
+  resolved: boolean;
+  resolvedAt: string | null;
+  /** Mensaje del hilo destacado como respuesta. */
+  acceptedMessageId: string | null;
+  effectivePermissions: string[];
+  /** Cambios de nombre en orden cronológico (avisos del sistema dentro del hilo). */
+  renames: ThreadRename[];
+  /** Resoluciones en orden cronológico (avisos del sistema dentro del hilo). */
+  resolutionEvents: ThreadResolutionEvent[];
+}
+
+export type ThreadResolutionKind = 'RESOLVED' | 'ANSWER_ACCEPTED' | 'REOPENED';
+
+export interface ThreadResolutionEvent {
+  id: string;
+  actorId: string;
+  kind: ThreadResolutionKind;
+  /** Mensaje destacado (solo ANSWER_ACCEPTED). */
+  messageId: string | null;
+  createdAt: string;
+}
+
+export interface ThreadRename {
+  id: string;
+  actorId: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface CreateThreadInput {
+  name: string;
+  sourceMessageId?: string | null;
+}
+
+export interface UpdateThreadInput {
+  name?: string;
+  archived?: boolean;
+  /** false reabre el hilo y quita la respuesta destacada. */
+  resolved?: boolean;
+  /** Destacar un mensaje como respuesta deja el hilo resuelto; null quita el destacado. */
+  acceptedMessageId?: string | null;
 }
 
 export interface VisibleChannel extends Channel {

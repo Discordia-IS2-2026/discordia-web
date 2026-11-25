@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { conversationReducer, initialConversationState } from './conversationReducer';
 import type { ConversationAction, ConversationState } from './conversationReducer';
-import type { Message, MessageEvent, MessageEventType } from '../types/message';
+import type { Message, MessageEvent, MessageEventType, Poll } from '../types/message';
 
 const CHANNEL = 'channel-1';
 const MESSAGE_ID = 'message-1';
@@ -146,5 +146,200 @@ describe('conversationReducer con eventos de mensajes desordenados', () => {
       mentionsEveryone: false,
       deleted: true,
     });
+  });
+});
+
+describe('conversationReducer con encuestas', () => {
+  const poll: Poll = {
+    question: '¿Qué comemos?',
+    answers: [
+      { answerId: 1, text: 'Pizza', emoji: null, voterIds: [] },
+      { answerId: 2, text: 'Empanadas', emoji: null, voterIds: [] },
+    ],
+    allowMultiselect: false,
+    expiresAt: '2026-10-09T12:00:00.000Z',
+    endedAt: null,
+  };
+  const voted: Poll = {
+    ...poll,
+    answers: [{ ...poll.answers[0]!, voterIds: [AUTHOR] }, poll.answers[1]!],
+  };
+  const pollUpdated = (next: Poll): ConversationAction => ({
+    type: 'poll/updated',
+    messageId: MESSAGE_ID,
+    poll: next,
+  });
+
+  it('message.created trae la encuesta y poll.updated la reemplaza', () => {
+    const state = apply([...asEvents(created({ poll })), pollUpdated(voted)]);
+
+    expect(state.messages[0]?.poll).toEqual(voted);
+  });
+
+  it('updated y deleted no traen la encuesta: se conserva, y al borrar queda null', () => {
+    const kept = apply(asEvents(created({ poll }), updated()));
+    expect(kept.messages[0]?.poll).toEqual(poll);
+
+    const gone = apply([...asEvents(created({ poll }), deleted()), pollUpdated(voted)]);
+    expect(gone.messages[0]?.poll).toBeNull();
+  });
+
+  it('un mensaje sin encuesta no recibe una', () => {
+    const state = apply([...asEvents(created()), pollUpdated(voted)]);
+
+    expect(state.messages[0]).not.toHaveProperty('poll');
+  });
+});
+
+describe('conversationReducer con mensajes fijados', () => {
+  const PINNER = 'beto';
+  const pinAdded = (
+    pinnedAt = '2026-10-08T13:00:00.000Z',
+    messageId = MESSAGE_ID,
+  ): ConversationAction => ({
+    type: 'pin/added',
+    pin: {
+      messageId,
+      pinnedBy: PINNER,
+      pinnedAt,
+      message: { ...editResponse, messageId, content: 'Hola mundo', edited: false },
+    },
+  });
+  const pinRemoved: ConversationAction = { type: 'pin/removed', messageId: MESSAGE_ID };
+
+  it('fijar marca el mensaje cargado y desfijar lo desmarca', () => {
+    const pinned = apply([...asEvents(created()), pinAdded()]);
+    expect(pinned.messages[0]?.pinned).toBe(true);
+    // Sin cargar la lista, no se inventa una.
+    expect(pinned.pins).toBeNull();
+
+    expect(apply([pinRemoved], pinned).messages[0]?.pinned).toBe(false);
+  });
+
+  it('editar un mensaje fijado conserva pinned y actualiza la lista', () => {
+    const state = apply([
+      ...asEvents(created()),
+      { type: 'pins/loaded', pins: [] },
+      pinAdded(),
+      { type: 'message/upsert', message: editResponse },
+    ]);
+
+    expect(state.messages[0]?.pinned).toBe(true);
+    expect(state.pins?.map((pin) => pin.message.content)).toEqual(['Hola a todos']);
+
+    const viaEvent = apply([...asEvents(updated({ content: 'otra vez' }))], state);
+    expect(viaEvent.messages[0]?.pinned).toBe(true);
+    expect(viaEvent.pins?.[0]?.message.content).toBe('otra vez');
+  });
+
+  it('borrar un mensaje fijado lo saca de la lista', () => {
+    const state = apply([
+      ...asEvents(created()),
+      { type: 'pins/loaded', pins: [] },
+      pinAdded(),
+      ...asEvents(deleted()),
+    ]);
+
+    expect(state.messages[0]?.pinned).toBeUndefined();
+    expect(state.pins).toEqual([]);
+  });
+
+  it('la lista queda del fijado más reciente al más viejo y sin repetidos', () => {
+    const state = apply([
+      { type: 'pins/loaded', pins: [] },
+      pinAdded('2026-10-08T13:00:00.000Z', 'viejo'),
+      pinAdded('2026-10-08T15:00:00.000Z', 'nuevo'),
+      pinAdded('2026-10-08T14:00:00.000Z', 'medio'),
+      pinAdded('2026-10-08T14:00:00.000Z', 'medio'),
+    ]);
+
+    expect(state.pins?.map((pin) => pin.messageId)).toEqual(['nuevo', 'medio', 'viejo']);
+  });
+
+  it('una acción ajena a los fijados no regenera la lista', () => {
+    const state = apply([...asEvents(created()), { type: 'pins/loaded', pins: [] }, pinAdded()]);
+    const next = apply([{ type: 'older/start' }], state);
+
+    expect(next.pins).toBe(state.pins);
+  });
+});
+
+describe('conversationReducer con el aviso del sistema de un fijado', () => {
+  const notice: Message = {
+    ...editResponse,
+    messageId: 'notice-1',
+    authorId: 'beto',
+    content: '',
+    edited: false,
+    createdAt: '2026-10-08T13:00:00.000Z',
+    system: { type: 'pin', pinnedMessageId: MESSAGE_ID },
+  };
+  const added = (systemMessage: Message | null): ConversationAction => ({
+    type: 'pin/added',
+    pin: {
+      messageId: MESSAGE_ID,
+      pinnedBy: 'beto',
+      pinnedAt: '2026-10-08T13:00:00.000Z',
+      message: { ...editResponse, content: 'Hola mundo', edited: false },
+    },
+    systemMessage,
+  });
+
+  it('el aviso entra al historial una sola vez (respuesta propia y evento en vivo)', () => {
+    const state = apply([...asEvents(created()), added(notice), added(notice)]);
+
+    expect(state.messages.map((message) => message.messageId)).toEqual([MESSAGE_ID, 'notice-1']);
+    expect(state.messages[1]?.system).toEqual(notice.system);
+  });
+
+  it('sin aviso (no se pudo crear) solo marca el mensaje', () => {
+    const state = apply([...asEvents(created()), added(null)]);
+    expect(state.messages).toHaveLength(1);
+    expect(state.messages[0]?.pinned).toBe(true);
+  });
+
+  it('un evento de chat privado sin pinned (dm.updated) conserva la marca', () => {
+    const state = apply([
+      ...asEvents(created()),
+      added(null),
+      { type: 'send/success', message: editResponse },
+    ]);
+    expect(state.messages[0]).toMatchObject({ content: 'Hola a todos', pinned: true });
+  });
+});
+
+describe('conversationReducer con vistas previas de links', () => {
+  const embed = { type: 'link' as const, url: 'https://a.com/', title: 'A' };
+
+  it('el message.updated con embeds las agrega sin perder lo que trajo message.created', () => {
+    const attachments = [
+      { url: 'https://media/x.png', name: 'x.png', contentType: 'image/png', sizeBytes: 1 },
+    ];
+    const state = apply(
+      asEvents(
+        created({ content: 'https://a.com', mentions: ['bea'], attachments }),
+        updated({ content: 'https://a.com', edited: false, embeds: [embed] }),
+      ),
+    );
+    expect(state.messages[0]).toMatchObject({
+      content: 'https://a.com',
+      edited: false,
+      mentions: ['bea'],
+      attachments,
+      embeds: [embed],
+    });
+  });
+
+  it('una edición sin embeds las conserva y embeds: [] las borra', () => {
+    const withEmbeds = apply(asEvents(created(), updated({ edited: false, embeds: [embed] })));
+    const edited = apply(asEvents(updated({ content: 'otro texto' })), withEmbeds);
+    expect(edited.messages[0]?.embeds).toEqual([embed]);
+    const cleared = apply(asEvents(updated({ embeds: [] })), edited);
+    expect(cleared.messages[0]).not.toHaveProperty('embeds');
+  });
+
+  it('un mensaje borrado no las muestra', () => {
+    const state = apply(asEvents(created(), updated({ embeds: [embed] }), deleted()));
+    expect(state.messages[0]).not.toHaveProperty('embeds');
   });
 });

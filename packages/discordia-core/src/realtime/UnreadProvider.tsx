@@ -8,6 +8,7 @@ import { MembershipEventsContext } from './MembershipEventsContext';
 import { MentionEventsContext } from './MentionEventsContext';
 import { NotificationEventsContext } from './NotificationEventsContext';
 import type {
+  MessageAlert,
   NotificationEventListeners,
   NotificationEventsContextValue,
 } from './NotificationEventsContext';
@@ -57,6 +58,7 @@ import type {
   NotificationSettingsUpdatedEvent,
 } from '../types/notificationSettings';
 import { refreshMyMemberTimeout } from '../servers/useMyMemberTimeout';
+import type { FriendUpdatedEvent } from '../types/friends';
 import type { MemberTimeoutChangedEvent } from '../types/memberTimeout';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
@@ -110,6 +112,12 @@ const isReportCreated = (event: unknown): event is ReportCreatedEvent =>
 
 const isMemberTimeoutChanged = (event: unknown): event is MemberTimeoutChangedEvent =>
   hasStrings(event, ['serverId', 'userId']);
+
+const FRIEND_UPDATE_KINDS = ['request_received', 'request_sent', 'request_accepted', 'removed'];
+
+const isFriendUpdated = (event: unknown): event is FriendUpdatedEvent =>
+  hasStrings(event, ['kind', 'userId', 'at']) &&
+  FRIEND_UPDATE_KINDS.includes((event as { kind: string }).kind);
 
 const isReportResolved = (event: unknown): event is ReportResolvedEvent =>
   hasStrings(event, ['serverId', 'reportId', 'resolvedBy', 'resolvedAt']) &&
@@ -231,8 +239,36 @@ export function UnreadProvider({
       notifyNotification((listeners) => listeners.onSettingsUpdated?.(event));
     const onPlatformStatusUpdated = () =>
       notifyNotification((listeners) => listeners.onPlatformStatusUpdated?.());
-    const onChannelNotification = (event: ChannelNotificationEvent) =>
+    // Sonido de mensaje: una vez por mensaje (una mención y su aviso de canal no
+    // suenan dos veces), nunca los propios ni los de la conversación a la vista.
+    const recentAlerts: string[] = [];
+    const alertMessage = (alert: MessageAlert, activeId: string | null) => {
+      const me = userIdRef.current?.toLowerCase();
+      if (alert.authorId.toLowerCase() === me) return;
+      if (alert.targetId === activeId && isVisibleRef.current()) return;
+      if (recentAlerts.includes(alert.messageId)) return;
+      recentAlerts.push(alert.messageId);
+      if (recentAlerts.length > 50) recentAlerts.shift();
+      notifyNotification((listeners) => listeners.onMessageAlert?.(alert));
+    };
+    const onChannelNotification = (event: ChannelNotificationEvent) => {
       notifyNotification((listeners) => listeners.onChannelNotification?.(event));
+      if (typeof event?.messageId === 'string' && typeof event.authorId === 'string')
+        alertMessage(
+          {
+            kind: 'channel',
+            messageId: event.messageId,
+            targetId: event.channelId,
+            authorId: event.authorId,
+          },
+          activeChannelRef.current,
+        );
+    };
+    // Amigos: solo les llega a los dos usuarios de la relación (room user:{id}).
+    const onFriendUpdated = (event: unknown) => {
+      if (!isFriendUpdated(event)) return;
+      notifyNotification((listeners) => listeners.onFriendUpdated?.(event));
+    };
     const activityContext = () => ({
       currentUserId: userIdRef.current,
       activeChannelId: activeChannelRef.current,
@@ -242,6 +278,15 @@ export function UnreadProvider({
       dispatch({ type: 'activity', event, context: activityContext() });
     const onDmActivity = (event: unknown) => {
       if (!isDmActivity(event)) return;
+      alertMessage(
+        {
+          kind: 'direct',
+          messageId: event.messageId,
+          targetId: event.conversationId,
+          authorId: event.senderId,
+        },
+        activeConversationRef.current,
+      );
       dispatch({
         type: 'dmActivity',
         event,
@@ -259,6 +304,16 @@ export function UnreadProvider({
     const onMention = (event: unknown) => {
       if (!isMentionReceived(event)) return;
       dispatch({ type: 'mentionReceived', event, context: activityContext() });
+      if (event.notify !== false)
+        alertMessage(
+          {
+            kind: 'mention',
+            messageId: event.messageId,
+            targetId: event.channelId,
+            authorId: event.authorId,
+          },
+          activeChannelRef.current,
+        );
       for (const listener of mentionListenersRef.current) {
         try {
           listener(event);
@@ -369,6 +424,7 @@ export function UnreadProvider({
       socket.off('notification_settings.updated', onSettingsUpdated);
       socket.off('platform.status.updated', onPlatformStatusUpdated);
       socket.off('channel.notification', onChannelNotification);
+      socket.off('friend.updated', onFriendUpdated);
       socket.disconnect();
       socket = null;
     };
@@ -401,6 +457,7 @@ export function UnreadProvider({
       socket.on('notification_settings.updated', onSettingsUpdated);
       socket.on('platform.status.updated', onPlatformStatusUpdated);
       socket.on('channel.notification', onChannelNotification);
+      socket.on('friend.updated', onFriendUpdated);
     }
 
     refresh();

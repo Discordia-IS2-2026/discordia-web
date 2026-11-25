@@ -1,17 +1,18 @@
-import type { Channel, ChannelType, ServerMember, ServerSummary } from '@discordia/core';
+import type { Channel, CreatableChannelType, ServerMember, ServerSummary } from '@discordia/core';
 
 import type { ChannelSettingsSection } from '../components/ChannelContextMenu';
 
 /** Cada modal de la app, con los datos que necesita para abrirse. */
 export type ModalState =
   | { type: 'createServer' }
-  | { type: 'joinServer' }
+  /** fromCreateServer: se abrió desde "Crear servidor" y muestra la flecha para volver. */
+  | { type: 'joinServer'; fromCreateServer?: boolean }
   | { type: 'deleteServer'; server: ServerSummary }
   | { type: 'leaveServer'; server: ServerSummary }
   | { type: 'editChannel'; channel: Channel; section: ChannelSettingsSection }
   | { type: 'deleteChannel'; channel: Channel }
   | { type: 'createCategory' }
-  | { type: 'createChannel'; channelType: ChannelType; categoryId: string | null }
+  | { type: 'createChannel'; channelType: CreatableChannelType; categoryId: string | null }
   | { type: 'invite'; serverId: string; serverName: string }
   | { type: 'inviteBot'; serverId: string; serverName: string }
   | { type: 'transferOwnership'; recipient: ServerMember }

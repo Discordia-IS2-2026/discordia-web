@@ -1,3 +1,6 @@
+import { parseCustomEmojiToken, useResolvedEmojis } from '@discordia/core';
+
+import { CustomEmojiImage } from '../../components/messaging/CustomEmojiImage';
 import { cx } from '../../ui/cx';
 
 interface ReactionChipProps {
@@ -20,6 +23,9 @@ export function ReactionChip({
   disabled = false,
   disabledReason,
 }: ReactionChipProps) {
+  // Emoji personalizado (`<:nombre:id>`): se dibuja su imagen, aunque ya esté eliminado.
+  const custom = parseCustomEmojiToken(emoji);
+  const resolved = useResolvedEmojis(custom ? [custom.id] : []);
   return (
     <button
       aria-pressed={mine}
@@ -35,7 +41,11 @@ export function ReactionChip({
       title={disabled ? disabledReason : mine ? 'Quitar mi reacción' : 'Reaccionar'}
       type="button"
     >
-      <span aria-hidden="true">{emoji}</span>
+      {custom ? (
+        <CustomEmojiImage emoji={resolved[custom.id]} name={custom.name} reaction />
+      ) : (
+        <span aria-hidden="true">{emoji}</span>
+      )}
       <span className="inline-block animate-pop" key={count}>
         {count}
       </span>

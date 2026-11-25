@@ -2,12 +2,12 @@ import { useState } from 'react';
 import type { FocusEvent, MouseEvent, ReactNode } from 'react';
 import { NavLink, useMatch } from 'react-router-dom';
 
-import { useNotificationSettings, useUnread } from '@discordia/core';
+import { useFriends, useNotificationSettings, useUnread } from '@discordia/core';
 import type { ServerSummary } from '@discordia/core';
 
 import { BellOffIcon } from '../../components/BellOffIcon';
 import { MentionBadge } from '../../components/MentionBadge';
-import { unreadMessagesLabel } from '../../components/mentionCount';
+import { friendRequestsLabel, unreadMessagesLabel } from '../../components/mentionCount';
 import { Avatar } from '../../ui/Avatar';
 import { useCurrentUser } from '../profile/useCurrentUser';
 import { initialsOf, toneFor } from '../../ui/avatarTone';
@@ -53,7 +53,9 @@ export function ServerRail({
   const { user, avatarUrl } = useCurrentUser();
   const { unreadServerIds, serverMentionCount, totalDirectUnreadCount } = useUnread();
   const { serverSetting } = useNotificationSettings();
-  const isDirectMessages = Boolean(useMatch('/messages/*'));
+  const messagesMatch = useMatch('/messages/*');
+  const friendsMatch = useMatch('/friends');
+  const isDirectMessages = Boolean(messagesMatch || friendsMatch);
   const [tooltip, setTooltip] = useState<Tooltip | null>(null);
   const showTooltip = (text: string) => (event: MouseEvent | FocusEvent) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -65,10 +67,15 @@ export function ServerRail({
     onMouseLeave: () => setTooltip(null),
     onBlur: () => setTooltip(null),
   });
-  const directsLabel =
-    totalDirectUnreadCount > 0
-      ? `Mensajes directos, ${unreadMessagesLabel(totalDirectUnreadCount)}`
-      : 'Mensajes directos';
+  // Amigos: las solicitudes recibidas también suman en el ícono de MD (como Discord).
+  const { pendingCount } = useFriends();
+  const directsLabel = [
+    'Mensajes directos',
+    totalDirectUnreadCount > 0 && unreadMessagesLabel(totalDirectUnreadCount),
+    pendingCount > 0 && friendRequestsLabel(pendingCount),
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <aside
@@ -91,8 +98,8 @@ export function ServerRail({
         <span aria-hidden="true">D</span>
         <MentionBadge
           className={RAIL_BADGE}
-          count={totalDirectUnreadCount}
-          label={unreadMessagesLabel}
+          count={totalDirectUnreadCount + pendingCount}
+          label={pendingCount > 0 ? (count) => `${count} avisos sin ver` : unreadMessagesLabel}
         />
       </NavLink>
       <div aria-hidden="true" className="h-px w-8 shrink-0 bg-white/10" />

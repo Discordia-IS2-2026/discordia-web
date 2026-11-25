@@ -24,7 +24,9 @@ VITE_PREMIUM_TEST_PAYER_EMAIL=test_user_2200669740152402947@testuser.com
 ```
 
 Reiniciar Vite después de cambiarlo. Si falta o está vacío se usa el email de
-Discordia. En producción el override se ignora y se utiliza el email del usuario. El ownership
+Discordia. También se usa en el build de producción si se define al buildear: hace falta
+mientras billing use cuentas de prueba de MP, que rechaza un pagador real con un vendedor
+de prueba. Para cobros reales no definirla. El ownership
 sigue determinado por la identidad autenticada, nunca por payerEmail.
 No se activa Premium por el retorno de MP: se consultan beneficios y
 suscripción. El email comprador no debe ser la cuenta vendedora del proveedor.

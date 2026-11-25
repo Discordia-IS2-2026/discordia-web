@@ -9,6 +9,18 @@ const glyphs = {
       <path d="m20 20-4-4" />
     </>
   ),
+  zoomIn: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-4-4M11 8v6M8 11h6" />
+    </>
+  ),
+  zoomOut: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-4-4M8 11h6" />
+    </>
+  ),
   users: (
     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
   ),
@@ -80,6 +92,9 @@ const glyphs = {
     </>
   ),
   userMinus: <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8M16 11h6" />,
+  userPlus: (
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8M19 8v6M16 11h6" />
+  ),
   ban: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -94,9 +109,28 @@ const glyphs = {
     </>
   ),
   reply: <path d="m9 17-5-5 5-5M4 12h9a7 7 0 0 1 7 7" />,
+  arrowLeft: <path d="M19 12H5M12 19l-7-7 7-7" />,
+  forward: <path d="m15 17 5-5-5-5M20 12h-9a7 7 0 0 0-7 7" />,
+  poll: <path d="M3 21h18M6 17V11M11 17V5M16 17v-8M21 17v-3" />,
+  pencil: <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4" />,
+  thread: <path d="M4 4h16v11a2 2 0 0 1-2 2H9l-5 4V4Z" />,
+  pin: <path d="M12 17v5M9 3h6M10 3v6.5L6 14v3h12v-3l-4-4.5V3" />,
+  archive: (
+    <>
+      <rect x="3" y="4" width="18" height="4" rx="1" />
+      <path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4" />
+    </>
+  ),
   flag: <path d="M4 22V4s1.5-1 5-1 5 2 8 2 3-1 3-1v11s-1 1-3 1-5-2-8-2-5 1-5 1" />,
   check: <path d="m5 12 5 5L20 7" />,
   diamond: <path d="m12 21-9-9 4-7h10l4 7-9 9ZM3 12h18M7 5l5 7 5-7M12 12v9" />,
+  file: (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+      <path d="M14 2v6h6M8 13h8M8 17h5" />
+    </>
+  ),
+  download: <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />,
   fileUp: (
     <>
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />

@@ -18,6 +18,8 @@ export {
   memberTimeoutDialogCopy,
   memberTimeoutMenuLabel,
   memberTimeoutLabel,
+  myTimeoutBlockedAttemptNotice,
+  myTimeoutComposerNotice,
   myTimeoutNotice,
   timeoutUntilPhrase,
 } from './servers/memberTimeout';
@@ -64,6 +66,74 @@ export {
   splitMessageContent,
 } from './mentions/mentions';
 export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './mentions/mentions';
+export { splitLinks } from './links/links';
+export type { LinkPart } from './links/links';
+export {
+  BOT_COMMAND_PREFIX,
+  filterBotCommands,
+  findBotMember,
+  MUSIC_BOT_COMMANDS,
+  readCommandQuery,
+} from './commands/botCommands';
+export type { BotCommand } from './commands/botCommands';
+export { replyExcerpt } from './replies/replyExcerpt';
+export {
+  buildPollInput,
+  DEFAULT_POLL_DURATION,
+  isPollEnded,
+  myPollVotes,
+  pollDurationLabel,
+  pollErrorMessage,
+  pollPercentages,
+  pollTimeLeftLabel,
+  pollVoterCount,
+  pollVotesLabel,
+  pollWinners,
+} from './polls/pollState';
+export { pinErrorMessage } from './pins/pinErrors';
+export {
+  FORWARDED_LABEL,
+  buildForwardInput,
+  canForwardMessage,
+  canShowForwardSource,
+  filterForwardTargets,
+  forwardErrorMessage,
+  forwardMessage,
+  forwardTargetKey,
+  forwardedSourceLabel,
+} from './forward/forward';
+export type { ForwardOrigin, ForwardTarget } from './forward/forward';
+export { useForwardTargets, writableChannels } from './forward/useForwardTargets';
+export {
+  EMOJI_RULES,
+  customEmojisAsText,
+  emojiCapacityProblem,
+  emojiErrorMessage,
+  emojiFileProblem,
+  emojiNameProblem,
+  extractCustomEmojiIds,
+  formatCustomEmojiToken,
+  parseCustomEmojiToken,
+  splitCustomEmojiText,
+  suggestEmojiName,
+  uploadServerEmoji,
+} from './emojis/customEmojis';
+export type { CustomEmojiToken, EmojiTextSegment } from './emojis/customEmojis';
+export {
+  forgetDeletedEmoji,
+  getCachedEmoji,
+  getCachedServerEmojis,
+  loadServerEmojis,
+  rememberCreatedEmoji,
+  requestEmojis,
+  resetEmojiCache,
+  subscribeEmojiCache,
+  useResolvedEmojis,
+  useServerEmojiLists,
+} from './emojis/emojiCache';
+
+// Tonos de llamada y sonidos de mensaje.
+export * from './sounds';
 
 // Tipos compartidos.
 export * from './types/api';
@@ -86,6 +156,7 @@ export * from './types/serverActivity';
 export { serverActivityCsv, serverActivityCsvFilename } from './metrics/serverActivityCsv';
 export * from './types/memberGrowth';
 export * from './types/user';
+export * from './types/friends';
 export * from './types/direct';
 export * from './types/voice';
 export * from './types/presence';
@@ -106,10 +177,7 @@ export { AuthContext } from './auth/AuthContext';
 export { AuthProvider } from './auth/AuthProvider';
 export { useAuth } from './auth/useAuth';
 export { useTwoFactorLogin } from './auth/useTwoFactorLogin';
-export {
-  classifyTwoFactorLoginError,
-  looksLikeRecoveryCode,
-} from './auth/twoFactorErrors';
+export { classifyTwoFactorLoginError, looksLikeRecoveryCode } from './auth/twoFactorErrors';
 export type { TwoFactorLoginError } from './auth/twoFactorErrors';
 export {
   GOOGLE_LOGIN_FAILED_MESSAGE,
@@ -131,18 +199,36 @@ export {
 } from './api/connections';
 export { getAuthHeaders } from './api/authHeaders';
 export { usersApi, MAX_USER_IDS_PER_REQUEST } from './api/users';
+// Amigos (US Amigos): API de users, provider compartido y mensajes de error.
+export { friendsApi } from './api/friends';
+export { friendInvitesApi } from './api/friendInvites';
+export {
+  FRIEND_INVITE_PATH,
+  friendInviteCodeFrom,
+  friendInviteUrl,
+} from './friends/friendInviteLink';
+export { FriendsContext, FriendsProvider, useFriends } from './friends/FriendsProvider';
+export type { FriendsContextValue, FriendsProviderProps } from './friends/FriendsProvider';
+export { friendErrorMessage } from './friends/friendErrors';
 export {
   clearUserProfilesCache,
   updateCachedUserProfile,
   useUserProfiles,
 } from './users/useUserProfiles';
-export {
-  formatCustomStatus,
-  hasCustomStatus,
-} from './users/customStatus';
+export { formatCustomStatus, hasCustomStatus } from './users/customStatus';
 export type { CustomStatusLike } from './users/customStatus';
 export { usePublicProfile } from './users/usePublicProfile';
 export type { UsePublicProfileResult } from './users/usePublicProfile';
+export { defaultServerChannel } from './servers/defaultChannel';
+export {
+  FALLBACK_SERVER_TEMPLATES,
+  clearServerTemplatesCache,
+  findServerTemplate,
+  hasTemplateStructure,
+  suggestedServerName,
+  useServerTemplates,
+} from './servers/templates';
+export type { ServerAudience, UseServerTemplatesResult } from './servers/templates';
 export { useCommonServers } from './servers/useCommonServers';
 export type { UseCommonServersResult } from './servers/useCommonServers';
 export {
@@ -185,6 +271,30 @@ export {
   mediaUploadProblem,
 } from './api/media';
 export type { ImagePurpose, RemoteFileInput } from './api/media';
+export {
+  ATTACHMENT_ACCEPT,
+  ATTACHMENT_RULES,
+  AttachmentRejectedError,
+  attachmentErrorFromApi,
+  attachmentProblem,
+  attachmentSendFailure,
+  createAttachmentUploader,
+  formatFileSize,
+  isImageAttachment,
+  isVideoAttachment,
+  normalizeAttachmentType,
+  tooManyAttachmentsMessage,
+  uploadAttachment,
+} from './attachments/attachments';
+export type { AttachmentFile } from './attachments/attachments';
+export {
+  GIF_PAGE_SIZE,
+  attachmentsLabel,
+  gifAsAttachment,
+  gifErrorFromApi,
+  gifsApi,
+  isGifAttachment,
+} from './gifs/gifs';
 export { profileApi } from './api/profile';
 export { serversApi } from './api/servers';
 export { invitesApi } from './api/invites';
@@ -209,10 +319,24 @@ export { useChannelConversation } from './realtime/useChannelConversation';
 export { useDirectConversation } from './realtime/useDirectConversation';
 export { useDirectBlock } from './realtime/useDirectBlock';
 export { useDirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
-export type { DirectMessagesRealtime } from './realtime/useDirectMessagesRealtime';
+export type {
+  DirectMessagesRealtime,
+  DirectTypingEvent,
+} from './realtime/useDirectMessagesRealtime';
+export { useDirectTyping } from './realtime/useDirectTyping';
+export type { DirectTyping } from './realtime/useDirectTyping';
+export {
+  TYPING_NOTIFY_INTERVAL_MS,
+  TYPING_TTL_MS,
+  createTypingNotifier,
+  formatTypingText,
+  useTypingUsers,
+} from './realtime/typing';
+export type { TypingUsers } from './realtime/typing';
 export type { ConversationView } from './realtime/useDirectConversation';
 export type {
   ChannelConversationOptions,
+  SendOptions,
   UseChannelConversationResult,
 } from './realtime/useChannelConversation';
 export { useChannelRealtime } from './realtime/useChannelRealtime';
@@ -231,6 +355,7 @@ export type {
 } from './realtime/useChannelNotifications';
 export { NotificationEventsContext } from './realtime/NotificationEventsContext';
 export type {
+  MessageAlert,
   NotificationEventListeners,
   NotificationEventsContextValue,
 } from './realtime/NotificationEventsContext';
@@ -255,6 +380,7 @@ export type {
   ConversationAction,
   ConversationState,
   PendingMessage,
+  PendingReply,
 } from './realtime/conversationReducer';
 
 // Voz: presencia en tiempo real (SCRUM-24). La conexion de AUDIO es especifica de cada

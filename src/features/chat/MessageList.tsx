@@ -1,20 +1,28 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { extractMentionedUserIds, useUserProfiles } from '@discordia/core';
+import { extractMentionedUserIds, gifAsAttachment, useUserProfiles } from '@discordia/core';
 import type { ConversationView, Message } from '@discordia/core';
 
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
 import { Spinner } from '../../ui/Spinner';
+import { PinSystemNotice } from '../pins/PinSystemNotice';
+import { MessageThreadCard, ThreadSystemNotice } from '../threads/ThreadSystemNotice';
+import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
 import { MessageItem } from './MessageItem';
+import { ReplyPreview } from './ReplyPreview';
+import { buildTimeline } from './systemEvents';
+import type { ChannelSystemEvent, MessageThreadLink } from './systemEvents';
 
 interface MessageListProps {
   conversation: ConversationView;
   currentUserId: string | null;
   focusMessageId?: string;
+  /** Pedido de saltar a un mensaje (p. ej. desde los fijados); `key` permite repetirlo. */
+  jumpRequest?: { messageId: string; key: number } | null;
   roleNames?: Record<string, string>;
   emptyDescription?: string;
   disableRetries?: boolean;
@@ -25,7 +33,39 @@ interface MessageListProps {
   welcome?: ReactNode;
   /** Aislado temporalmente: sin editar ni sumar reacciones (ver MessageItem). */
   restrictedNotice?: string | null;
+  /** Solo canales: "Responder" en cada mensaje. */
+  onReply?: (message: Message) => void;
+  /** Solo canales: crear un hilo a partir de un mensaje. */
+  onCreateThread?: (message: Message) => void;
+  /** Con PIN_MESSAGES: fijar o desfijar un mensaje. */
+  onTogglePin?: (message: Message) => Promise<void>;
+  /** Abrir la lista de fijados desde el aviso "X fijó un mensaje". */
+  onOpenPins?: () => void;
+  /** Cómo nombra el aviso de fijado al lugar: "este canal" o "este chat". */
+  pinScope?: string;
+  /** Mensaje que se está respondiendo en el composer (queda resaltado). */
+  replyingToId?: string | null;
+  /**
+   * Ir a un mensaje citado que no está cargado (p. ej. abrir el canal alrededor de
+   * él). Si está cargado, la lista hace scroll sola.
+   */
+  onJumpToMessage?: (messageId: string) => void;
+  /** Avisos del sistema ("X inició un hilo") intercalados por fecha. */
+  systemEvents?: readonly ChannelSystemEvent[];
+  /** Hilos creados a partir de un mensaje, por id del mensaje original. */
+  messageThreads?: Readonly<Record<string, MessageThreadLink>>;
+  /** Solo canales: votar y terminar encuestas. */
+  onVotePoll?: (messageId: string, answerIds: number[]) => Promise<void>;
+  onEndPoll?: (messageId: string) => Promise<void>;
+  /** Reenviar un mensaje a otro canal o chat privado. */
+  onForward?: (message: Message) => void;
+  /** Hilos: mensaje destacado como respuesta. */
+  acceptedAnswerId?: string | null;
+  /** Hilos, solo quien lo inició: destacar o quitar un mensaje como respuesta. */
+  onToggleAcceptedAnswer?: (message: Message) => void;
 }
+
+const NO_EVENTS: readonly ChannelSystemEvent[] = [];
 
 /**
  * Historial con scroll anclado: se queda abajo si estabas abajo, carga los
@@ -35,6 +75,7 @@ export function MessageList({
   conversation,
   currentUserId,
   focusMessageId,
+  jumpRequest,
   roleNames = {},
   emptyDescription = 'Sé el primero en escribir en este canal.',
   disableRetries = false,
@@ -42,6 +83,20 @@ export function MessageList({
   variant = 'channel',
   welcome,
   restrictedNotice = null,
+  onReply,
+  onCreateThread,
+  onTogglePin,
+  onOpenPins,
+  pinScope = 'este canal',
+  replyingToId = null,
+  onJumpToMessage,
+  systemEvents = NO_EVENTS,
+  messageThreads,
+  onVotePoll,
+  onEndPoll,
+  onForward,
+  acceptedAnswerId = null,
+  onToggleAcceptedAnswer,
 }: MessageListProps) {
   const {
     messages,
@@ -99,7 +154,7 @@ export function MessageList({
     }
     lastRenderedIdRef.current =
       messages.length > 0 ? messages[messages.length - 1].messageId : null;
-  }, [messages, pending.length]);
+  }, [messages, pending.length, systemEvents.length]);
 
   useLayoutEffect(() => {
     if (!isLoadingOlder) anchorRef.current = null;
@@ -107,24 +162,85 @@ export function MessageList({
 
   useLayoutEffect(() => {
     if (!focusMessageId || isLoading || focusedRef.current === focusMessageId) return;
-    const row = Array.from(containerRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [])
-      .find((element) => element.dataset.messageId === focusMessageId);
+    const row = Array.from(
+      containerRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [],
+    ).find((element) => element.dataset.messageId === focusMessageId);
     if (!row) return;
     row.scrollIntoView?.({ block: 'center' });
     focusedRef.current = focusMessageId;
     isAtBottomRef.current = false;
   }, [focusMessageId, isLoading, messages]);
 
+  // Resaltado breve del original al que se saltó desde una cita.
+  const [flashId, setFlashId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!flashId) return;
+    const timer = window.setTimeout(() => setFlashId(null), 1600);
+    return () => window.clearTimeout(timer);
+  }, [flashId]);
+
+  const messagesById = useMemo(
+    () => new Map(messages.map((message) => [message.messageId, message] as const)),
+    [messages],
+  );
+
+  const jumpTo = (messageId: string) => {
+    const row = Array.from(
+      containerRef.current?.querySelectorAll<HTMLElement>('[data-message-id]') ?? [],
+    ).find((element) => element.dataset.messageId === messageId);
+    if (!row) {
+      onJumpToMessage?.(messageId);
+      return;
+    }
+    row.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    isAtBottomRef.current = false;
+    setFlashId(messageId);
+  };
+
+  const jumpToRef = useRef(jumpTo);
+  jumpToRef.current = jumpTo;
+  useEffect(() => {
+    if (jumpRequest) jumpToRef.current(jumpRequest.messageId);
+  }, [jumpRequest]);
+
+  const replyPreviewFor = (reply: Message['replyTo']) =>
+    reply ? (
+      <ReplyPreview
+        currentUserId={currentUserId}
+        onJump={jumpTo}
+        original={messagesById.get(reply.messageId)}
+        profiles={profiles}
+        reply={reply}
+        roleNames={roleNames}
+      />
+    ) : undefined;
+
   const userIds = useMemo(() => {
     const ids = messages.map((message) => message.authorId).filter(Boolean);
     for (const message of messages) for (const userId of message.mentions ?? []) ids.push(userId);
+    // Autor y menciones de los mensajes citados (para la cita de cada respuesta).
+    const replies = [
+      ...messages.map((message) => message.replyTo),
+      ...pending.map((item) => item.replyTo?.reply),
+    ];
+    for (const reply of replies) {
+      if (reply?.authorId) ids.push(reply.authorId);
+      for (const userId of reply?.mentions ?? []) ids.push(userId);
+    }
     for (const item of pending) ids.push(...extractMentionedUserIds(item.content));
+    for (const event of systemEvents) ids.push(event.actorId);
     if (currentUserId) ids.push(currentUserId);
     return ids;
-  }, [messages, pending, currentUserId]);
+  }, [messages, pending, currentUserId, systemEvents]);
+  const timeline = useMemo(
+    () => buildTimeline(messages, systemEvents, hasMore),
+    [messages, systemEvents, hasMore],
+  );
   const profiles = useUserProfiles(userIds);
 
-  if (isLoading) {
+  // Si se mandó algo mientras carga (queda en cola), se muestra la lista con lo
+  // encolado y el aviso de carga arriba; si no, solo el aviso.
+  if (isLoading && pending.length === 0) {
     return (
       <div
         className="flex flex-1 items-center justify-center gap-2 text-sm text-fg-subtle"
@@ -149,7 +265,7 @@ export function MessageList({
     );
   }
 
-  const isEmpty = messages.length === 0 && pending.length === 0;
+  const isEmpty = timeline.length === 0 && pending.length === 0;
   const bubble = variant === 'bubble';
 
   return (
@@ -157,14 +273,15 @@ export function MessageList({
       aria-live="polite"
       aria-relevant="additions"
       className={cx(
-        'min-h-0 flex-1 overflow-y-auto px-4 md:px-8',
+        'min-h-0 flex-1 overflow-y-auto',
+        bubble ? 'px-4 md:px-8' : 'px-4',
         bubble ? 'py-6' : 'py-3',
       )}
       onScroll={handleScroll}
       ref={containerRef}
       role="log"
     >
-      <div className={cx('mx-auto', bubble ? 'max-w-[760px]' : 'max-w-[880px]')}>
+      <div className={cx(bubble && 'mx-auto max-w-[760px]')}>
         {hasMore ? (
           <div className={cx('flex flex-col items-center gap-1', bubble ? 'mb-4' : 'mb-2')}>
             <Button
@@ -177,6 +294,10 @@ export function MessageList({
             </Button>
             {olderError && <span className="text-xs text-danger-300">{olderError}</span>}
           </div>
+        ) : isLoading ? (
+          <div className="flex items-center justify-center gap-2 py-6 text-sm text-fg-subtle">
+            <Spinner /> Cargando mensajes…
+          </div>
         ) : (
           welcome
         )}
@@ -188,26 +309,66 @@ export function MessageList({
           </div>
         ) : (
           <div className="space-y-1">
-            {messages.map((message) => (
-              <MessageItem
-                author={profiles[message.authorId]}
-                currentUserId={currentUserId}
-                focused={message.messageId === focusMessageId}
-                isNew={!initialIds.current?.has(message.messageId)}
-                key={message.messageId}
-                mentionedUsers={profiles}
-                message={message}
-                onEdit={edit}
-                onLoadReactions={loadReactions}
-                onRemove={remove}
-                onReport={onReport}
-                onToggleReaction={toggleReaction}
-                reactionDetail={reactionDetails[message.messageId] ?? {}}
-                restrictedNotice={restrictedNotice}
-                roleNames={roleNames}
-                variant={variant}
-              />
-            ))}
+            {timeline.map((item) => {
+              if (item.type === 'system')
+                return (
+                  <ThreadSystemNotice
+                    actor={profiles[item.event.actorId]}
+                    event={item.event}
+                    onJump={jumpTo}
+                    key={item.event.id}
+                  />
+                );
+              const { message } = item;
+              // Aviso del sistema ("X fijó un mensaje"); uno borrado no se muestra.
+              if (message.system) {
+                if (message.deleted) return null;
+                return (
+                  <PinSystemNotice
+                    actor={profiles[message.authorId]}
+                    currentUserId={currentUserId}
+                    key={message.messageId}
+                    message={message}
+                    onJump={jumpTo}
+                    onOpenPins={onOpenPins}
+                    onRemove={remove}
+                    scope={pinScope}
+                  />
+                );
+              }
+              const thread = messageThreads?.[message.messageId];
+              return (
+                <MessageItem
+                  author={profiles[message.authorId]}
+                  currentUserId={currentUserId}
+                  focused={message.messageId === focusMessageId || message.messageId === flashId}
+                  isNew={!initialIds.current?.has(message.messageId)}
+                  key={message.messageId}
+                  mentionedUsers={profiles}
+                  message={message}
+                  onEdit={edit}
+                  onLoadReactions={loadReactions}
+                  onRemove={remove}
+                  onReply={onReply}
+                  onCreateThread={onCreateThread}
+                  onTogglePin={onTogglePin}
+                  onForward={onForward}
+                  acceptedAnswer={message.messageId === acceptedAnswerId}
+                  onToggleAcceptedAnswer={onToggleAcceptedAnswer}
+                  onEndPoll={onEndPoll}
+                  onReport={onReport}
+                  onVotePoll={onVotePoll}
+                  onToggleReaction={toggleReaction}
+                  reactionDetail={reactionDetails[message.messageId] ?? {}}
+                  replying={message.messageId === replyingToId}
+                  replyPreview={bubble ? undefined : replyPreviewFor(message.replyTo)}
+                  restrictedNotice={restrictedNotice}
+                  roleNames={roleNames}
+                  threadCard={thread ? <MessageThreadCard thread={thread} /> : undefined}
+                  variant={variant}
+                />
+              );
+            })}
 
             {pending.map((item) => {
               const failed = item.status === 'failed';
@@ -215,15 +376,33 @@ export function MessageList({
               const mentioned = Boolean(
                 currentUserId && mentions.includes(currentUserId.toLowerCase()),
               );
+              const files = item.gif
+                ? [{ ...gifAsAttachment(item.gif), key: `gif-${item.clientMsgId}` }]
+                : (item.attachments ?? []).map((file) => ({
+                    key: file.id,
+                    name: file.name,
+                    contentType: file.contentType,
+                    sizeBytes: file.sizeBytes,
+                    url: file.previewUrl,
+                  }));
               const content = (
-                <MessageContent
-                  className={cx('text-[14px] leading-5', !bubble && 'mt-1 text-fg-secondary')}
-                  content={item.content}
-                  currentUserId={currentUserId}
-                  mentions={mentions}
-                  roleNames={roleNames}
-                  users={profiles}
-                />
+                <>
+                  {(item.content.length > 0 || files.length === 0) && (
+                    <MessageContent
+                      className={cx(
+                        bubble
+                          ? 'text-[14px] leading-5'
+                          : 'mt-0.5 text-[16px] leading-6 text-fg-secondary',
+                      )}
+                      content={item.content}
+                      currentUserId={currentUserId}
+                      mentions={mentions}
+                      roleNames={roleNames}
+                      users={profiles}
+                    />
+                  )}
+                  <MessageAttachments attachments={files} pending />
+                </>
               );
               const status = (
                 <span className={cx('text-[10px]', failed ? 'text-danger-300' : 'text-fg-faint')}>
@@ -277,14 +456,15 @@ export function MessageList({
                   ) : (
                     <>
                       <Avatar
-                        className="rounded-avatar-lg"
+                        className={cx('rounded-avatar-lg', item.replyTo && 'mt-5')}
                         id={currentUserId ?? 'me'}
                         name={currentUserId ? (profiles[currentUserId]?.name ?? '·') : '·'}
                         src={currentUserId ? profiles[currentUserId]?.avatar_url : null}
                       />
                       <div className="min-w-0 flex-1">
+                        {replyPreviewFor(item.replyTo?.reply)}
                         <div className="flex items-baseline gap-2">
-                          <span className="text-sm font-bold">Tú</span>
+                          <span className="text-base font-bold">Tú</span>
                           {status}
                         </div>
                         {content}

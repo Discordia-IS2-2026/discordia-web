@@ -1,17 +1,71 @@
 import { useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 
-import { memberTimedOutMessage, mentionsUser } from '@discordia/core';
+import {
+  FORWARDED_LABEL,
+  canForwardMessage,
+  emojiErrorMessage,
+  forwardedSourceLabel,
+  memberTimedOutMessage,
+  mentionsUser,
+  parseCustomEmojiToken,
+  pinErrorMessage,
+} from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
 
 import { rememberReaction } from '../../components/messaging/recentEmojis';
 import { Avatar } from '../../ui/Avatar';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import { cx } from '../../ui/cx';
+import { Icon } from '../../ui/Icon';
+import { PollCard } from '../polls/PollCard';
+import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
 import { MessageEditor } from './MessageEditor';
+import { MessageEmbeds } from './MessageEmbeds';
 import { formatTime } from './messageFormat';
 import { MessageToolbar } from './MessageToolbar';
 import { ReactionChip } from './ReactionChip';
+
+/**
+ * Mensaje reenviado (como en Discord): el contenido va con una línea al costado,
+ * la etiqueta "Reenviado" arriba y, si quien reenvió lo eligió, de dónde viene.
+ */
+function ForwardedFrame({
+  forwarded,
+  bubble,
+  isOwn,
+  children,
+}: {
+  forwarded: Message['forwarded'];
+  bubble: boolean;
+  isOwn: boolean;
+  children: ReactNode;
+}) {
+  if (!forwarded) return <>{children}</>;
+  const source = forwardedSourceLabel(forwarded.source);
+  const muted = bubble && isOwn ? 'text-primary-100' : 'text-fg-subtle';
+  return (
+    <div
+      className={cx(
+        'mt-0.5 border-l-2 pl-3',
+        bubble && isOwn ? 'border-white/40' : 'border-white/15',
+      )}
+      data-forwarded=""
+    >
+      <p className={cx('flex items-center gap-1 text-xs italic', muted)}>
+        <Icon name="forward" size={12} />
+        {FORWARDED_LABEL}
+      </p>
+      {children}
+      {source && (
+        <p className={cx('mt-1 truncate text-[11px]', muted)} title={`Reenviado desde ${source}`}>
+          {source}
+        </p>
+      )}
+    </div>
+  );
+}
 
 const errorMessage = (error: unknown, fallback: string) =>
   memberTimedOutMessage(error) ?? (error instanceof Error ? error.message : fallback);
@@ -42,6 +96,28 @@ export interface MessageItemProps {
    * sí borrar sus mensajes y quitar sus reacciones.
    */
   restrictedNotice?: string | null;
+  /** Solo canales: botón "Responder" en la barra del mensaje. */
+  onReply?: (message: Message) => void;
+  /** Solo canales: crear un hilo a partir de este mensaje. */
+  onCreateThread?: (message: Message) => void;
+  /** Solo canales, con PIN_MESSAGES: fijar o desfijar el mensaje. */
+  onTogglePin?: (message: Message) => Promise<void>;
+  /** Cita del mensaje al que responde (ReplyPreview), arriba del nombre. */
+  replyPreview?: ReactNode;
+  /** Es el mensaje que se está respondiendo en el composer: queda resaltado. */
+  replying?: boolean;
+  /** Tarjeta del hilo que nació de este mensaje, debajo del contenido. */
+  threadCard?: ReactNode;
+  /** Solo canales: votar en una encuesta (answerIds [] quita el voto). */
+  onVotePoll?: (messageId: string, answerIds: number[]) => Promise<void>;
+  /** Solo canales: el autor termina su encuesta. */
+  onEndPoll?: (messageId: string) => Promise<void>;
+  /** Reenviar el mensaje a otro canal o chat privado (abre el selector de destino). */
+  onForward?: (message: Message) => void;
+  /** Respuesta destacada del hilo resuelto (estilo Stack Overflow): queda en verde. */
+  acceptedAnswer?: boolean;
+  /** Solo quien inició el hilo: destacar o quitar este mensaje como respuesta. */
+  onToggleAcceptedAnswer?: (message: Message) => void;
 }
 
 export function MessageItem({
@@ -60,6 +136,17 @@ export function MessageItem({
   isNew = false,
   focused = false,
   restrictedNotice = null,
+  onReply,
+  onCreateThread,
+  onTogglePin,
+  replyPreview,
+  replying = false,
+  threadCard,
+  onVotePoll,
+  onEndPoll,
+  onForward,
+  acceptedAnswer = false,
+  onToggleAcceptedAnswer,
 }: MessageItemProps) {
   const restricted = Boolean(restrictedNotice);
   const [isEditing, setIsEditing] = useState(false);
@@ -97,7 +184,12 @@ export function MessageItem({
   const toggleReaction = (emoji: string) =>
     void onToggleReaction(message.messageId, emoji).then(
       () => rememberReaction(emoji),
-      (error: unknown) => setActionError(errorMessage(error, 'No se pudo reaccionar.')),
+      (error: unknown) =>
+        setActionError(
+          parseCustomEmojiToken(emoji)
+            ? emojiErrorMessage(error)
+            : errorMessage(error, 'No se pudo reaccionar.'),
+        ),
     );
 
   const confirmDelete = async () => {
@@ -117,7 +209,9 @@ export function MessageItem({
   const body = (
     <>
       {message.deleted ? (
-        <p className="text-sm text-fg-faint italic">Este mensaje fue eliminado.</p>
+        <p className={cx('text-fg-faint italic', bubble ? 'text-sm' : 'text-[16px]')}>
+          Este mensaje fue eliminado.
+        </p>
       ) : isEditing ? (
         <MessageEditor
           initial={message.content}
@@ -132,18 +226,45 @@ export function MessageItem({
             }
           }}
         />
-      ) : (
-        <MessageContent
-          authorId={message.authorId}
-          className={cx('text-[14px] leading-5', !bubble && 'mt-1 text-fg-secondary')}
-          content={message.content}
+      ) : message.poll ? (
+        <PollCard
           currentUserId={currentUserId}
-          mentionedRoles={message.mentionedRoles}
-          mentions={message.mentions}
-          mentionsEveryone={message.mentionsEveryone}
-          roleNames={roleNames}
-          users={mentionedUsers}
+          disabledReason={restrictedNotice}
+          isAuthor={isOwn}
+          onEnd={onEndPoll ? () => onEndPoll(message.messageId) : undefined}
+          onVote={onVotePoll ? (answerIds) => onVotePoll(message.messageId, answerIds) : undefined}
+          poll={message.poll}
         />
+      ) : (
+        <ForwardedFrame bubble={bubble} forwarded={message.forwarded} isOwn={isOwn}>
+          {/* Un mensaje solo con adjuntos no muestra un párrafo vacío. */}
+          {(message.content.length > 0 || !message.attachments?.length) && (
+            <MessageContent
+              authorId={message.authorId}
+              className={cx(
+                bubble ? 'text-[14px] leading-5' : 'mt-0.5 text-[16px] leading-6 text-fg-secondary',
+              )}
+              content={message.content}
+              currentUserId={currentUserId}
+              linkTone={bubble && isOwn ? 'onPrimary' : 'default'}
+              mentionedRoles={message.mentionedRoles}
+              mentions={message.mentions}
+              mentionsEveryone={message.mentionsEveryone}
+              roleNames={roleNames}
+              users={mentionedUsers}
+            />
+          )}
+          <MessageAttachments
+            attachments={(message.attachments ?? []).map((item) => ({ ...item, key: item.url }))}
+            sender={{
+              id: message.authorId,
+              name: author?.name ?? name,
+              avatarUrl: author?.avatar_url,
+              sentAt: message.createdAt,
+            }}
+          />
+          <MessageEmbeds embeds={message.embeds} onPrimary={bubble && isOwn} />
+        </ForwardedFrame>
       )}
       {reactions.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
@@ -160,6 +281,7 @@ export function MessageItem({
           ))}
         </div>
       )}
+      {threadCard}
       {reactionsError && (
         <p className="mt-1 text-xs text-danger-300">
           {reactionsError}{' '}
@@ -175,7 +297,8 @@ export function MessageItem({
   const toolbar = !message.deleted && (
     <MessageToolbar
       canDelete={isOwn}
-      canEdit={isOwn && !restricted}
+      // Las encuestas y los reenviados no se editan (como en Discord).
+      canEdit={isOwn && !restricted && !message.poll && !message.forwarded}
       canReact={!restricted}
       canReport={Boolean(onReport && currentUserId && !isOwn)}
       onDelete={() => {
@@ -184,6 +307,31 @@ export function MessageItem({
       }}
       onEdit={() => setIsEditing(true)}
       onReact={toggleReaction}
+      onReply={onReply ? () => onReply(message) : undefined}
+      onCreateThread={onCreateThread ? () => onCreateThread(message) : undefined}
+      onTogglePin={
+        onTogglePin
+          ? () =>
+              void onTogglePin(message).then(
+                () => setActionError(null),
+                (error: unknown) =>
+                  setActionError(
+                    pinErrorMessage(
+                      error,
+                      message.pinned ? 'No se pudo desfijar.' : 'No se pudo fijar el mensaje.',
+                    ),
+                  ),
+              )
+          : undefined
+      }
+      pinned={Boolean(message.pinned)}
+      acceptedAnswer={acceptedAnswer}
+      onToggleAcceptedAnswer={
+        onToggleAcceptedAnswer && !message.system
+          ? () => onToggleAcceptedAnswer(message)
+          : undefined
+      }
+      onForward={onForward && canForwardMessage(message) ? () => onForward(message) : undefined}
       onReport={() => onReport?.(message)}
     />
   );
@@ -194,6 +342,10 @@ export function MessageItem({
         'group relative',
         isNew && 'animate-message-in',
         focused && 'bg-primary-500/10 ring-1 ring-primary-400/50',
+        replying && 'bg-primary-500/[0.07] shadow-[inset_2px_0_0_var(--color-primary-400)]',
+        acceptedAnswer &&
+          !message.deleted &&
+          'bg-success-500/[0.07] shadow-[inset_2px_0_0_var(--color-success-400)]',
         bubble
           ? cx('flex px-1 py-1', isOwn ? 'justify-end' : 'justify-start')
           : cx(
@@ -201,6 +353,7 @@ export function MessageItem({
               mentioned && 'bg-warning-500/[0.06] shadow-[inset_2px_0_0_var(--color-warning-400)]',
             ),
       )}
+      data-accepted-answer={(acceptedAnswer && !message.deleted) || undefined}
       data-mentioned={mentioned || undefined}
       data-message-row=""
       data-message-id={message.messageId}
@@ -224,22 +377,43 @@ export function MessageItem({
           >
             {formatTime(message.createdAt)}
             {message.edited && !message.deleted && ' · editado'}
+            {message.pinned && !message.deleted && <span title="Mensaje fijado"> · fijado</span>}
           </p>
         </div>
       ) : (
         <>
           <Avatar
-            className="rounded-avatar-lg shadow-lg"
+            // Con cita, el avatar baja a la altura del nombre (la cita va arriba).
+            className={cx('rounded-avatar-lg shadow-lg', Boolean(replyPreview) && 'mt-5')}
             id={message.authorId}
             name={author?.name ?? message.authorId}
             src={author?.avatar_url}
           />
           <div className="min-w-0 flex-1">
+            {replyPreview}
             <div className="flex items-baseline gap-2">
-              <span className="text-sm font-bold">{name}</span>
-              <span className="text-[10px] text-fg-faint">{formatTime(message.createdAt)}</span>
+              <span className="text-base font-bold">{name}</span>
+              <span className="text-xs text-fg-faint">{formatTime(message.createdAt)}</span>
               {message.edited && !message.deleted && (
                 <span className="text-[10px] text-fg-faint">(editado)</span>
+              )}
+              {message.pinned && !message.deleted && (
+                <span
+                  className="flex items-center gap-0.5 self-center text-[10px] text-fg-faint"
+                  title="Mensaje fijado"
+                >
+                  <Icon name="pin" size={11} />
+                  Fijado
+                </span>
+              )}
+              {acceptedAnswer && !message.deleted && (
+                <span
+                  className="flex items-center gap-0.5 self-center rounded-full bg-success-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-success-300"
+                  title="Respuesta destacada por quien inició el hilo"
+                >
+                  <Icon name="check" size={11} />
+                  Respuesta aceptada
+                </span>
               )}
             </div>
             {body}

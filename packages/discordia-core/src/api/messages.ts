@@ -5,6 +5,10 @@ import type {
   Message,
   MessagePage,
   MessageReactions,
+  ForwardMessageInput,
+  PinnedMessagesResponse,
+  PinResponse,
+  PollResponse,
   SendMessageInput,
   MessageSearchFilters,
   MessageSearchPage,
@@ -62,6 +66,12 @@ export const messagesApi = {
       headers: getAuthHeaders(),
     }),
 
+  /** Reenvía un mensaje (de un canal o un chat privado) a este canal. */
+  forward: (channelId: string, input: ForwardMessageInput) =>
+    apiClient.post<Message>(channelMessagesPath(channelId), input, {
+      headers: getAuthHeaders(),
+    }),
+
   edit: (channelId: string, messageId: string, content: string) =>
     apiClient.patch<Message>(
       messagePath(channelId, messageId),
@@ -84,6 +94,43 @@ export const messagesApi = {
   removeReaction: (channelId: string, messageId: string, emoji: string) =>
     apiClient.delete<void>(
       `${messagePath(channelId, messageId)}/reactions/${encodeURIComponent(emoji)}`,
+      { headers: getAuthHeaders() },
+    ),
+
+  votePoll: (channelId: string, messageId: string, answerIds: number[]) =>
+    apiClient.put<PollResponse>(
+      `${messagePath(channelId, messageId)}/poll/votes`,
+      { answerIds },
+      { headers: getAuthHeaders() },
+    ),
+
+  removePollVote: (channelId: string, messageId: string) =>
+    apiClient.delete<PollResponse>(`${messagePath(channelId, messageId)}/poll/votes`, {
+      headers: getAuthHeaders(),
+    }),
+
+  endPoll: (channelId: string, messageId: string) =>
+    apiClient.post<PollResponse>(`${messagePath(channelId, messageId)}/poll/end`, undefined, {
+      headers: getAuthHeaders(),
+    }),
+
+  listPins: (channelId: string, signal?: AbortSignal) =>
+    apiClient.get<PinnedMessagesResponse>(`/channels/${encodeURIComponent(channelId)}/pins`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+
+  /** Requiere PIN_MESSAGES. Si ya estaba fijado devuelve el fijado original. */
+  pin: (channelId: string, messageId: string) =>
+    apiClient.put<PinResponse>(
+      `/channels/${encodeURIComponent(channelId)}/pins/${encodeURIComponent(messageId)}`,
+      undefined,
+      { headers: getAuthHeaders() },
+    ),
+
+  unpin: (channelId: string, messageId: string) =>
+    apiClient.delete<void>(
+      `/channels/${encodeURIComponent(channelId)}/pins/${encodeURIComponent(messageId)}`,
       { headers: getAuthHeaders() },
     ),
 

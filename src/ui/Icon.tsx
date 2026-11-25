@@ -131,6 +131,14 @@ const glyphs = {
     </>
   ),
   download: <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />,
+  image: (
+    <>
+      <rect height="18" rx="2" width="18" x="3" y="3" />
+      <circle cx="9" cy="9" r="2" />
+      <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+    </>
+  ),
+  play: <path d="M7 4v16l13-8Z" />,
   fileUp: (
     <>
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />

@@ -340,3 +340,33 @@ describe('chat de texto de los canales de voz', () => {
     expect(screen.queryByRole('button', { name: 'Abrir el chat de Channel 0' })).toBeNull();
   });
 });
+
+describe('galería multimedia', () => {
+  it('"Archivos multimedia" aparece solo si se puede abrir, y la abre', () => {
+    const onOpenMedia = vi.fn();
+    const props = {
+      categories,
+      channels,
+      error: null,
+      isLoading: false,
+      onCreateChannel: vi.fn(),
+      onRetry: vi.fn(),
+      server: { name: 'Server' },
+      serverId: 'server',
+    };
+    const { rerender } = render(
+      <MemoryRouter>
+        <ServerSidebar {...props} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('button', { name: 'Archivos multimedia' })).toBeNull();
+
+    rerender(
+      <MemoryRouter>
+        <ServerSidebar {...props} onOpenMedia={onOpenMedia} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Archivos multimedia' }));
+    expect(onOpenMedia).toHaveBeenCalledTimes(1);
+  });
+});

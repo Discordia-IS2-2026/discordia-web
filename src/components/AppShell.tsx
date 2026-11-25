@@ -48,6 +48,8 @@ import {
   TransferOwnershipDialog,
 } from '../features/admin/MemberModerationDialogs';
 import { SearchPanelSlot } from '../features/search/SearchPanelSlot';
+import { isServerMediaKind } from '../features/media/mediaTabs';
+import { MediaPanelSlot } from '../features/media/MediaPanelSlot';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import type { AdminTab } from '../features/admin/adminTabs';
 import type { AppShellContextValue } from '../hooks/useAppShell';
@@ -361,7 +363,11 @@ function AppShellContent() {
   const [searchParams] = useSearchParams();
   // La búsqueda de mensajes ocupa el lugar de los miembros, como en el prototipo.
   const isSearching = Boolean(serverId) && searchParams.get('search') === 'messages';
-  const showMembers = !isDirectMessages && Boolean(currentServer) && !isSearching;
+  // La galería multimedia también ocupa ese lugar (?media=image|video|file).
+  const isViewingMedia =
+    Boolean(serverId) && !isSearching && isServerMediaKind(searchParams.get('media'));
+  const sidePanelOpen = isSearching || isViewingMedia;
+  const showMembers = !isDirectMessages && Boolean(currentServer) && !sidePanelOpen;
   const membersVisible = showMembers && (isWide ? isMembersOpen : ui.isMembersDrawerOpen);
   const selectedChannel = visibleChannels.find((channel) => channel.id === selectedChannelId);
   const header = headerFor(location.pathname, displayedServer?.name, selectedChannel?.name);
@@ -469,6 +475,7 @@ function AppShellContent() {
             onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
             onOpenRoles={currentServer ? () => openAdmin('roles') : undefined}
             onOpenSearch={serverId ? () => navigate({ search: '?search=messages' }) : undefined}
+            onOpenMedia={serverId ? () => navigate({ search: '?media=image' }) : undefined}
             onOpenSettings={currentServer ? () => openAdmin('general') : undefined}
             onRetry={() => serverId && void loadChannels(serverId)}
             server={displayedServer}
@@ -524,14 +531,17 @@ function AppShellContent() {
         {isSearching && (
           <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />
         )}
-        {(ui.isChannelsDrawerOpen || (!isWide && (ui.isMembersDrawerOpen || isSearching))) && (
+        {isViewingMedia && (
+          <MediaPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />
+        )}
+        {(ui.isChannelsDrawerOpen || (!isWide && (ui.isMembersDrawerOpen || sidePanelOpen))) && (
           <div
             aria-hidden="true"
             className="absolute inset-0 z-20 animate-scrim-in bg-black/50 backdrop-blur-[2px]"
             data-drawer-scrim=""
             onClick={() => {
               closeDrawers();
-              if (isSearching) navigate(location.pathname);
+              if (sidePanelOpen) navigate(location.pathname);
             }}
           />
         )}

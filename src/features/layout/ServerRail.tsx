@@ -81,7 +81,7 @@ export function ServerRail({
     <aside
       aria-label="Servidores"
       onKeyDown={(event) => handleArrowNavigation(event, 'a[href], button, [tabindex="0"]')}
-      className="z-40 flex h-full w-rail shrink-0 flex-col items-center gap-3 border-r border-white/5 bg-surface-sunken py-4"
+      className="z-40 flex h-full w-rail shrink-0 flex-col items-center gap-3 border-r border-white/5 bg-surface-sunken pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
       <NavLink
         aria-label={directsLabel}

@@ -28,6 +28,8 @@ interface AppHeaderProps {
   onOpenChannels?: () => void;
   isMembersOpen?: boolean;
   onToggleMembers?: () => void;
+  /** iPhone: botón para ocultar o mostrar la barra de servidores. */
+  railToggle?: { hidden: boolean; onToggle: () => void };
 }
 
 /** Cabecera del área principal: dónde estás, búsqueda y acciones globales. */
@@ -43,6 +45,7 @@ export function AppHeader({
   onOpenChannels,
   isMembersOpen,
   onToggleMembers,
+  railToggle,
 }: AppHeaderProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const openSearch = (text: string) => {
@@ -56,6 +59,16 @@ export function AppHeader({
 
   return (
     <header className="z-10 flex h-header shrink-0 items-center gap-3 border-b border-white/5 bg-surface-header/95 px-4 backdrop-blur-xl">
+      {railToggle && (
+        <IconButton
+          aria-pressed={!railToggle.hidden}
+          className="-ml-1 shrink-0"
+          icon="panelLeft"
+          label={railToggle.hidden ? 'Mostrar servidores' : 'Ocultar servidores'}
+          onClick={railToggle.onToggle}
+          variant="soft"
+        />
+      )}
       <button
         aria-label={onOpenChannels ? `${title}: ver canales` : undefined}
         className="flex min-w-0 items-center gap-2 text-left disabled:cursor-default lg:pointer-events-none"

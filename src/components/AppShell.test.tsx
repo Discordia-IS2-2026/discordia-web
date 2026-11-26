@@ -1545,4 +1545,76 @@ describe('server leave flow', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
     expect(screen.getByRole('link', { name: server.name })).toBeVisible();
   });
+
+  describe('barra de servidores ocultable (iPhone)', () => {
+    const IPHONE_UA =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
+    /** Pantalla de celular: ninguna media query de escritorio coincide. */
+    const narrowScreen = () =>
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query: string) =>
+          ({
+            matches: false,
+            media: query,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+          }) as unknown as MediaQueryList,
+      );
+
+    beforeEach(() => {
+      window.localStorage.removeItem('discordia.ui.railHidden');
+      // jsdom no trae matchMedia: se define para poder espiarlo.
+      if (typeof window.matchMedia !== 'function') {
+        Object.defineProperty(window, 'matchMedia', {
+          configurable: true,
+          writable: true,
+          value: (query: string) => ({
+            matches: true,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }),
+        });
+      }
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(window, 'matchMedia');
+      window.localStorage.removeItem('discordia.ui.railHidden');
+    });
+
+    it('en la PC no ofrece ocultarla', async () => {
+      renderApp();
+      await screen.findByRole('link', { name: 'general' });
+      expect(screen.queryByRole('button', { name: 'Ocultar servidores' })).not.toBeInTheDocument();
+    });
+
+    it('se oculta, vuelve con el panel de canales y se recuerda', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(IPHONE_UA);
+      narrowScreen();
+      const { unmount } = renderApp();
+      await screen.findByRole('link', { name: 'general' });
+      expect(screen.getByRole('complementary', { name: 'Servidores' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Ocultar servidores' }));
+      expect(screen.queryByRole('complementary', { name: 'Servidores' })).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('discordia.ui.railHidden')).toBe('true');
+
+      // Abrir los canales trae la barra para poder cambiar de servidor.
+      await user.click(screen.getByRole('button', { name: /ver canales/ }));
+      expect(screen.getByRole('complementary', { name: 'Servidores' })).toBeInTheDocument();
+
+      // Al volver a abrir la app sigue oculta.
+      unmount();
+      renderApp();
+      await screen.findByRole('button', { name: 'Mostrar servidores' });
+      expect(screen.queryByRole('complementary', { name: 'Servidores' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Mostrar servidores' }));
+      expect(screen.getByRole('complementary', { name: 'Servidores' })).toBeInTheDocument();
+      expect(window.localStorage.getItem('discordia.ui.railHidden')).toBeNull();
+    });
+  });
 });

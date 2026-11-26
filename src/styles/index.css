@@ -18,11 +18,16 @@
 @layer base {
   :root {
     color-scheme: dark;
+    /* Celulares: sin zoom con dos dedos ni doble toque (scrollear sigue igual). */
+    touch-action: pan-x pan-y;
+    /* Sin el "rebote" que corre la página entera al arrastrar más allá del borde. */
+    overscroll-behavior: none;
   }
 
   body {
     min-width: 320px;
     min-height: 100dvh;
+    overscroll-behavior: none;
     background: var(--color-surface-base);
     color: var(--color-fg);
     font-family: var(--font-sans);

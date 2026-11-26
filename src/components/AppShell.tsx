@@ -83,9 +83,13 @@ import { MessageSoundPlayer } from '../sounds/MessageSoundPlayer';
 import { VoiceRoom } from '../features/voice/VoiceRoom';
 import { VoiceProvider } from '../voice/VoiceProvider';
 import { InstallAppBanner } from '../pwa/InstallAppBanner';
+import { isIOS } from '../pwa/installPlatform';
+import { useHideableRail } from '../features/layout/useHideableRail';
 
 /** Desde este ancho los miembros van fijos a la derecha (xl del prototipo). */
 const WIDE_QUERY = '(min-width: 1280px)';
+/** Desde acá los canales se ven fijos al costado (lg de Tailwind); abajo, en un panel. */
+const LARGE_QUERY = '(min-width: 1024px)';
 
 /** Los avisos de membresía no se apilan: uno nuevo reemplaza al anterior. */
 const MEMBERSHIP_NOTICE = 'membership';
@@ -361,6 +365,7 @@ function AppShellContent() {
   const closeModal = () => dispatch({ type: 'close' });
 
   const isWide = useMediaQuery(WIDE_QUERY);
+  const isLarge = useMediaQuery(LARGE_QUERY);
   const [searchParams] = useSearchParams();
   // La búsqueda de mensajes ocupa el lugar de los miembros, como en el prototipo.
   const isSearching = Boolean(serverId) && searchParams.get('search') === 'messages';
@@ -372,6 +377,19 @@ function AppShellContent() {
   const membersVisible = showMembers && (isWide ? isMembersOpen : ui.isMembersDrawerOpen);
   const selectedChannel = visibleChannels.find((channel) => channel.id === selectedChannelId);
   const header = headerFor(location.pathname, displayedServer?.name, selectedChannel?.name);
+  // iPhone: la barra de servidores se puede ocultar para ganar ancho. Solo en un
+  // servidor (en directos la lista de MD no tiene otro camino a los servidores).
+  const rail = useHideableRail(isIOS() && !isLarge && !isDirectMessages);
+  const serverRail = (
+    <ServerRail
+      error={serverList.error}
+      isLoading={serverList.isLoading}
+      onCreateServer={shellContext.openCreateServer}
+      onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
+      onRetry={() => void serverList.reload()}
+      servers={servers}
+    />
+  );
   const closeDrawers = () => {
     dispatch({ type: 'setChannelsDrawer', open: false });
     dispatch({ type: 'setMembersDrawer', open: false });
@@ -380,18 +398,19 @@ function AppShellContent() {
   return (
     <ServerDirectoryContext.Provider value={servers}>
       <div
-        className="relative flex h-dvh overflow-hidden bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-fg"
+        className="relative flex h-[var(--app-height,100dvh)] overflow-hidden bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-fg"
+        data-app-shell=""
         data-members-open={membersVisible || undefined}
         data-mode={isDirectMessages ? 'direct' : 'server'}
       >
-        <ServerRail
-          error={serverList.error}
-          isLoading={serverList.isLoading}
-          onCreateServer={shellContext.openCreateServer}
-          onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
-          onRetry={() => void serverList.reload()}
-          servers={servers}
-        />
+        {!rail.hidden
+          ? serverRail
+          : // Oculta: vuelve junto con el panel de canales, flotando, para poder cambiar de servidor.
+            ui.isChannelsDrawerOpen && (
+              <div className="absolute inset-y-0 left-0 z-30 flex animate-drawer-left">
+                {serverRail}
+              </div>
+            )}
         {!isDirectMessages && (
           <ChannelSidebar
             key={`channels:${serverId ?? 'home'}`}
@@ -492,6 +511,7 @@ function AppShellContent() {
               isMembersOpen={membersVisible}
               mentionCount={totalMentionCount}
               onOpenChannels={() => dispatch({ type: 'setChannelsDrawer', open: true })}
+              railToggle={rail.canHide ? { hidden: rail.hidden, onToggle: rail.toggle } : undefined}
               onOpenOwnershipTransfers={() =>
                 dispatch({ type: 'open', modal: { type: 'ownershipTransfers' } })
               }

@@ -4,16 +4,19 @@ import { Button } from '../../ui/Button';
 import { Spinner } from '../../ui/Spinner';
 
 interface AdminSectionHeaderProps {
+  id?: string;
   title: string;
   description: ReactNode;
   action?: ReactNode;
 }
 
-export function AdminSectionHeader({ title, description, action }: AdminSectionHeaderProps) {
+export function AdminSectionHeader({ id, title, description, action }: AdminSectionHeaderProps) {
   return (
     <div className="mb-6 flex items-center justify-between gap-4">
       <div>
-        <h2 className="text-2xl font-extrabold">{title}</h2>
+        <h2 className="text-2xl font-extrabold" id={id}>
+          {title}
+        </h2>
         <p className="mt-1 text-sm text-fg-subtle">{description}</p>
       </div>
       {action}

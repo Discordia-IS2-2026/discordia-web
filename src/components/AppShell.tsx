@@ -82,6 +82,7 @@ import { IncomingCallDialog } from '../features/voice/IncomingCallDialog';
 import { MessageSoundPlayer } from '../sounds/MessageSoundPlayer';
 import { VoiceRoom } from '../features/voice/VoiceRoom';
 import { VoiceProvider } from '../voice/VoiceProvider';
+import { InstallAppBanner } from '../pwa/InstallAppBanner';
 
 /** Desde este ancho los miembros van fijos a la derecha (xl del prototipo). */
 const WIDE_QUERY = '(min-width: 1280px)';
@@ -379,7 +380,7 @@ function AppShellContent() {
   return (
     <ServerDirectoryContext.Provider value={servers}>
       <div
-        className="relative flex h-dvh overflow-hidden bg-surface text-fg"
+        className="relative flex h-dvh overflow-hidden bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-fg"
         data-members-open={membersVisible || undefined}
         data-mode={isDirectMessages ? 'direct' : 'server'}
       >
@@ -946,6 +947,7 @@ function AppShellContent() {
           messages={channelNotifications}
           onDismissMessage={dismissChannelNotification}
         />
+        <InstallAppBanner />
       </div>
     </ServerDirectoryContext.Provider>
   );

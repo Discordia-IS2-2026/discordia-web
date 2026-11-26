@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 
 import { VolumeIcon } from '../../components/voice/VoiceIcons';
 import { cx } from '../../ui/cx';
-import { DEFAULT_VOLUME } from '../../voice/voiceVolume';
+import { canSetMediaVolume, DEFAULT_VOLUME } from '../../voice/voiceVolume';
 
 interface VolumeControlProps {
   /** Nombre de la persona (o del bot), para los textos accesibles. */
@@ -41,6 +41,8 @@ export function VolumeControl({
   const id = useId();
   const percent = Math.round(volume * 100);
   const changed = volume !== DEFAULT_VOLUME;
+  // En iPhone/iPad el navegador no deja bajar un <audio>: se explica en vez de un slider que no hace nada.
+  const adjustable = canSetMediaVolume();
 
   const place = useCallback(() => {
     const button = buttonRef.current;
@@ -137,29 +139,38 @@ export function VolumeControl({
                 {percent}%
               </output>
             </div>
-            <input
-              aria-valuetext={`${percent}%`}
-              className="w-full accent-primary-500"
-              id={`${id}-range`}
-              max={100}
-              min={0}
-              onChange={(event) => onChange(Number(event.target.value) / 100)}
-              ref={inputRef}
-              step={1}
-              type="range"
-              value={percent}
-            />
-            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-fg-subtle">
-              <span>Solo lo cambia para ti</span>
-              <button
-                className="rounded px-1.5 py-0.5 font-semibold text-primary-300 hover:bg-white/5 disabled:opacity-40"
-                disabled={!changed}
-                onClick={() => onChange(DEFAULT_VOLUME)}
-                type="button"
-              >
-                Restablecer
-              </button>
-            </div>
+            {!adjustable ? (
+              <p className="text-[11px] text-fg-muted">
+                En iPhone y iPad el navegador no permite cambiar el volumen de cada persona. Usá los
+                botones de volumen del dispositivo o silenciala solo para ti.
+              </p>
+            ) : (
+              <>
+                <input
+                  aria-valuetext={`${percent}%`}
+                  className="w-full accent-primary-500"
+                  id={`${id}-range`}
+                  max={100}
+                  min={0}
+                  onChange={(event) => onChange(Number(event.target.value) / 100)}
+                  ref={inputRef}
+                  step={1}
+                  type="range"
+                  value={percent}
+                />
+                <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-fg-subtle">
+                  <span>Solo lo cambia para ti</span>
+                  <button
+                    className="rounded px-1.5 py-0.5 font-semibold text-primary-300 hover:bg-white/5 disabled:opacity-40"
+                    disabled={!changed}
+                    onClick={() => onChange(DEFAULT_VOLUME)}
+                    type="button"
+                  >
+                    Restablecer
+                  </button>
+                </div>
+              </>
+            )}
           </div>,
           document.body,
         )}

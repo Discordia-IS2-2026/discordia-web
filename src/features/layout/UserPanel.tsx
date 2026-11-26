@@ -37,7 +37,7 @@ export function UserPanel({ onOpenProfile }: { onOpenProfile: () => void }) {
   const inCall = voice?.status === 'connected';
 
   return (
-    <div className="flex h-user-panel shrink-0 items-center gap-1 border-t border-white/5 bg-surface-sunken px-2">
+    <div className="box-content flex h-user-panel shrink-0 items-center gap-1 border-t border-white/5 bg-surface-sunken px-2 pb-[env(safe-area-inset-bottom)]">
       <button
         aria-label={`Ver perfil de ${user.name}`}
         className="flex min-w-0 flex-1 items-center gap-2 rounded-xl p-1 text-left transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-primary-300"

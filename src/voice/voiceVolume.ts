@@ -73,3 +73,24 @@ export function saveVolumes(ownerId: string | null | undefined, volumes: Readonl
     // Sin storage el volumen vale para esta sesion y listo.
   }
 }
+
+let mediaVolumeSupport: boolean | undefined;
+
+/**
+ * Si este navegador deja cambiar el volumen de un <audio>. En iPhone y iPad
+ * (Safari, y con eso cualquier navegador y la PWA instalada) `volume` es de solo
+ * lectura: siempre vale 1 y el volumen se maneja solo con los botones del equipo.
+ * Se prueba una vez con un <audio> suelto.
+ */
+export function canSetMediaVolume(): boolean {
+  if (mediaVolumeSupport === undefined) {
+    try {
+      const probe = document.createElement('audio');
+      probe.volume = 0.5;
+      mediaVolumeSupport = Math.abs(probe.volume - 0.5) < 0.01;
+    } catch {
+      mediaVolumeSupport = false;
+    }
+  }
+  return mediaVolumeSupport;
+}

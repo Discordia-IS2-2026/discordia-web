@@ -333,7 +333,6 @@ export function ChannelSidebar({
                   >
                     {groupChannels.map((channel) => (
                       <ChannelRow
-                        canEdit={Boolean(onEditChannel)}
                         channel={channel}
                         key={channel.id}
                         onCloseMenu={() => setChannelMenu(null)}
@@ -376,16 +375,12 @@ export function ChannelSidebar({
             key={channelMenu.channel.id}
             name={channelMenu.channel.name}
             onClose={closeChannelMenu}
-            onNotificationChange={
-              channelMenu.channel.type === 'TEXT'
-                ? (setting) => {
-                    closeChannelMenu();
-                    saveNotificationSetting(() =>
-                      notificationSettings.updateChannel(serverId, channelMenu.channel.id, setting),
-                    );
-                  }
-                : undefined
-            }
+            onNotificationChange={(setting) => {
+              closeChannelMenu();
+              saveNotificationSetting(() =>
+                notificationSettings.updateChannel(serverId, channelMenu.channel.id, setting),
+              );
+            }}
             onSelect={
               onEditChannel &&
               ((section) => {

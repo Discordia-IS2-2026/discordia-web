@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import {
+  canManageMessages,
   findBotMember,
   myTimeoutBlockedAttemptNotice,
   myTimeoutComposerNotice,
@@ -218,6 +219,11 @@ export function ChannelView({
     channel.effectivePermissions?.includes('PIN_MESSAGES') === true &&
     !permissionsUnavailable &&
     timeoutNotice === null;
+  // Eliminar mensajes ajenos (MANAGE_MESSAGES). Un moderador aislado lo conserva.
+  const canModerateMessages =
+    channel?.id === channelId &&
+    canManageMessages(channel.effectivePermissions) &&
+    !permissionsUnavailable;
   const pinnedCount = conversation.pins?.length ?? null;
 
   // Miembros del servidor para el autocompletado de menciones (`@`). La caché del
@@ -404,6 +410,7 @@ export function ChannelView({
         onEndPoll={conversation.endPoll}
         replyingToId={replyingTo?.messageId ?? null}
         restrictedNotice={timeoutNotice}
+        canManageMessages={canModerateMessages}
         roleNames={roleNames}
         welcome={channel && <ChannelWelcome channel={channel} />}
       />

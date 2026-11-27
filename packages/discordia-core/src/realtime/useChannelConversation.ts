@@ -459,6 +459,7 @@ export function useChannelConversation(
         authorId: existing?.authorId ?? currentUserId ?? '',
         edited: existing?.edited ?? false,
         createdAt: existing?.createdAt ?? new Date().toISOString(),
+        byModerator: Boolean(existing && existing.authorId !== currentUserId),
       });
     },
     [currentUserId],

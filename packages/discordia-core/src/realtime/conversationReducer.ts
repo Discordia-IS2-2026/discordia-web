@@ -101,6 +101,7 @@ export type ConversationAction =
       authorId: string;
       edited: boolean;
       createdAt: string;
+      byModerator?: boolean;
     }
   | { type: 'message/event'; event: MessageEvent }
   | { type: 'reaction/event'; event: ReactionEvent }
@@ -189,6 +190,8 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
     : {}),
   edited: event.edited,
   deleted: event.deleted,
+  // Un messaging viejo no lo manda: queda lo que ya se sabía.
+  ...(event.deleted && (event.byModerator ?? existing?.byModerator) ? { byModerator: true } : {}),
   // Los eventos de mensajes no traen `pinned`: se conserva (un borrado deja de estarlo).
   ...(existing?.pinned && !event.deleted ? { pinned: true } : {}),
   createdAt: event.createdAt,
@@ -400,6 +403,7 @@ const reduceConversation = (
         attachments: [],
         edited: action.edited,
         deleted: true,
+        ...(action.byModerator ? { byModerator: true } : {}),
         createdAt: action.createdAt,
         reactionsCount: 0,
       };

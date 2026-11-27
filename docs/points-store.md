@@ -1,0 +1,98 @@
+# Tienda de puntos (API real)
+
+Acceso desde el icono de regalo **Tienda de puntos**, junto a Premium en el panel
+del usuario. Rutas autenticadas `/points` y `/points/return`, dentro del AppShell.
+No usa el catálogo mock de Premium, no requiere variables VITE con credenciales.
+
+## Contratos
+
+`src/services/api/points.ts` usa `apiClient` y `getAuthHeaders` de Core por Gateway:
+
+- GET `/billing/point-packages`: catálogo dinámico habilitado; no se fijan cuatro
+  tarjetas ni precios en el código. Puede estar vacío o cambiar administrativamente.
+- POST `/billing/me/point-purchases`, `{packageId}`, `Idempotency-Key`.
+- GET `/billing/me/point-purchases/:purchaseId`: compra de la cuenta autenticada.
+- GET `/billing/me/wallet`: saldo/version como strings enteros.
+- GET `/billing/me/wallet/movements?limit=20&cursor=...`: orden ascendente y cursor
+  exclusivo del servidor; botón Cargar más, sin descargar todo el historial.
+
+Valida respuestas, identidad de compra/paquete, estados, fechas e importes string.
+Formato es-AR con BigInt, sin convertir cantidades int64 a floats. Los movimientos
+se muestran como hechos de Billing: no se calculan saldos ni acreditaciones locales.
+Cada consulta tiene timeout de 20 s y cancelación al salir/cambiar de cuenta.
+
+## Checkout e idempotencia
+
+La intención `{packageId,key,purchaseId?}` se guarda en localStorage bajo
+`discordia.points.intent.v1:<actor>`, **antes** del POST. No almacena tokens MP,
+datos financieros ni URLs. Refresh/remontaje/reintento mantienen la misma clave;
+un ref bloquea doble clic inmediatamente. No se reintenta POST automáticamente.
+El historial/cuenta se aíslan por identidad y respuestas abortadas se descartan.
+
+En navegadores con Web Locks se serializa también la preparación/POST entre
+pestañas del mismo origen. Se relee la intención persistida antes de enviar y se
+descartan resultados si otra pestaña cambió la clave. Sin Web Locks, la exclusión
+entre dos pestañas que crean exactamente a la vez no es atómica; Billing sigue
+garantizando idempotencia **por clave**, pero admite múltiples compras por usuario.
+La protección normal de doble clic/refresh/reintentos no depende de Web Locks.
+
+Solo abre URLs HTTPS del checkout de Mercado Pago Argentina en
+`/checkout/v1/redirect?order_id=...`, sin credenciales, puerto ni fragmento. Navega
+en la misma pestaña, evitando bloqueadores de popups. No se aceptan URLs arbitrarias.
+
+Una intención incierta no se elimina ni se cambia silenciosamente de paquete.
+Para continuar una compra con ID se puede consultar mediante GET; si se necesita
+recuperar el checkout, el botón explícito repite POST con la misma clave.
+Solo estados terminales/acreditados habilitan **Comprar otro paquete**, o errores
+autoritativos `POINT_PURCHASE_EXPIRED`/`POINT_PACKAGE_NOT_FOUND`. Se conservan los
+estados en revisión sin invitar a otro pago. Nunca se renueva un checkout vencido
+desde el frontend. Ante almacenamiento inaccesible/corrupto se impide crear otra
+intención: no borrar los datos del sitio mientras haya pagos pendientes.
+
+## Retorno y actualización
+
+Configurar en Billing (no cambiado por esta entrega) la back URL de Puntos:
+`https://<frontend>/points/return`. En Infra corresponde a
+`BILLING_MERCADOPAGO_POINTS_BACK_URL`. La URL debe conservarse en despliegues SPA
+(fallback a index.html de Cloudflare Pages/hosting existente).
+
+El retorno ignora parámetros de pago/estado de la URL y recupera únicamente la
+intención local de esa cuenta. Consulta Billing con GET y hace hasta ocho consultas
+adicionales, separadas por 3 s, hasta un estado terminal/revisión o un error.
+No consulta sin ID propio guardado y no ejecuta POST por retornar. Siempre ofrece
+reintento manual. Al salir se cancela el seguimiento; foco/visibilidad refrescan
+saldo, primera página de movimientos y estado sin polling permanente.
+
+Solo `PAYMENT_CONFIRMED` **y** `creditedAt` informado por Billing muestran éxito.
+Tras ello se actualizan wallet e historial; no se agrega ningún movimiento ficticio.
+Una consulta iniciada antes de la confirmación no impide solicitar un snapshot nuevo.
+Errores de lectura conservan datos previos, marcados con error (no se muestran
+como saldo cero ni se afirma éxito). Se representan pendiente, preparación,
+incertidumbre, revisión, rechazo/cancelación y vencimiento; puede verificarse un
+pago tardío sin ofrecer el checkout expirado.
+
+429/503 conservan la clave y respetan Retry-After (o una espera de 5 s), con
+contador y botón bloqueado temporalmente. Errores de red/timeouts indican resultado
+desconocido y permiten reintentar manualmente la misma operación. Un 200/201/202
+de creación no equivale a acreditación.
+
+## Verificación manual (solo sandbox autorizado)
+
+1. Integrar Billing/Gateway/Infra actualizados; configurar app MP de Puntos y
+   webhook independiente. Habilitar Puntos y checkout; usar cuenta/credenciales de
+   prueba con live mode false. No usar dinero real.
+2. Abrir Web autenticado y el icono de regalo. Comprobar ofertas, ARS, saldo e
+   historial obtenidos por Gateway. No hacen falta credenciales del proveedor en Web.
+3. Comprar un paquete: observar un POST con una clave; abrir el checkout alojado.
+4. Completar manualmente el pago sandbox y volver a `/points/return` en el mismo
+   navegador/origen. Debe esperar la confirmación de Billing, no del query string.
+5. Cuando Billing acredite, comprobar nuevo saldo/movimiento. Refrescar no debe
+   crear otra compra. Probar también retorno sin pagar, sin red y reintento.
+6. Consultar historial de más de 20 movimientos y cambiar de cuenta: no deben
+   mezclarse páginas, intención, saldo ni respuestas de la cuenta anterior.
+
+Si el retorno ocurre en otro dispositivo/origen, se borró el almacenamiento o se
+perdió la intención, la API actual no permite listar compras propias: la pantalla
+solo puede refrescar wallet/ledger e indicar que no se repita un pago. Recuperación
+global de compras requeriría un contrato backend adicional; no se inventó uno.
+No se agregan gastos de puntos, boosts, emojis ni recompensas.

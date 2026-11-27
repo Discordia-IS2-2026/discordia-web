@@ -16,6 +16,7 @@ import { resolvePresenceSocketUrl } from './presence/presenceSocketUrl';
 import { resolveVoiceSocketUrl } from './voice/voiceSocketUrl';
 import { applyAppearance, readCachedAppearance } from './theme/applyTheme';
 import { ThemeProvider } from './theme/ThemeProvider';
+import { installMobileViewportFixes } from './pwa/mobileViewport';
 import './styles/index.css';
 
 configureDiscordia({
@@ -39,6 +40,9 @@ configureDiscordia({
   presenceSocketUrl: resolvePresenceSocketUrl(import.meta.env.DEV, import.meta.env.VITE_API_URL),
   storage: createWebStorage(),
 });
+
+// iPhone/iPad: sin zoom con los dedos y la app entera visible con el teclado abierto.
+installMobileViewportFixes();
 
 // Último tema de este navegador antes del primer render, para no parpadear.
 applyAppearance(readCachedAppearance());

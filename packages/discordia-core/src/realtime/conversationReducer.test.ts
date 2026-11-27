@@ -307,3 +307,55 @@ describe('conversationReducer con el aviso del sistema de un fijado', () => {
     expect(state.messages[0]).toMatchObject({ content: 'Hola a todos', pinned: true });
   });
 });
+
+describe('conversationReducer con vistas previas de links', () => {
+  const embed = { type: 'link' as const, url: 'https://a.com/', title: 'A' };
+
+  it('el message.updated con embeds las agrega sin perder lo que trajo message.created', () => {
+    const attachments = [
+      { url: 'https://media/x.png', name: 'x.png', contentType: 'image/png', sizeBytes: 1 },
+    ];
+    const state = apply(
+      asEvents(
+        created({ content: 'https://a.com', mentions: ['bea'], attachments }),
+        updated({ content: 'https://a.com', edited: false, embeds: [embed] }),
+      ),
+    );
+    expect(state.messages[0]).toMatchObject({
+      content: 'https://a.com',
+      edited: false,
+      mentions: ['bea'],
+      attachments,
+      embeds: [embed],
+    });
+  });
+
+  it('una edición sin embeds las conserva y embeds: [] las borra', () => {
+    const withEmbeds = apply(asEvents(created(), updated({ edited: false, embeds: [embed] })));
+    const edited = apply(asEvents(updated({ content: 'otro texto' })), withEmbeds);
+    expect(edited.messages[0]?.embeds).toEqual([embed]);
+    const cleared = apply(asEvents(updated({ embeds: [] })), edited);
+    expect(cleared.messages[0]).not.toHaveProperty('embeds');
+  });
+
+  it('un mensaje borrado no las muestra', () => {
+    const state = apply(asEvents(created(), updated({ embeds: [embed] }), deleted()));
+    expect(state.messages[0]).not.toHaveProperty('embeds');
+  });
+});
+
+describe('conversationReducer con botones (reproductor del bot)', () => {
+  const buttons = [
+    { type: 'button' as const, id: 'music:toggle', label: 'Pausar o reanudar', emoji: '⏯️' },
+    { type: 'button' as const, id: 'music:skip', label: 'Saltar canción', emoji: '⏭️' },
+  ];
+
+  it('llegan con message.created y un message.updated con [] los saca', () => {
+    const withButtons = apply(asEvents(created({ components: buttons })));
+    expect(withButtons.messages[0]?.components).toEqual(buttons);
+    const kept = apply(asEvents(updated({ edited: false })), withButtons);
+    expect(kept.messages[0]?.components).toEqual(buttons);
+    const cleared = apply(asEvents(updated({ edited: false, components: [] })), kept);
+    expect(cleared.messages[0]).not.toHaveProperty('components');
+  });
+});

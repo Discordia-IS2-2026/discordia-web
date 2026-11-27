@@ -35,6 +35,7 @@ const message: DirectMessage = {
   deleted: false,
   createdAt: '2026-11-21T10:00:00.000Z',
   reactionsCount: 0,
+  mentions: [],
 };
 const notice: DirectMessage = {
   ...message,

@@ -358,3 +358,12 @@ La API real mediante Gateway es el origen predeterminado de Premium. Para levant
 el entorno local, probar checkout/consulta/cancelación y configurar el retorno,
 ver [Premium local](docs/premium-local.md). El mock requiere una opción explícita
 en desarrollo; no sustituye beneficios reales en producción.
+
+## Tienda de puntos
+
+El icono de regalo junto a Premium abre `/points`: saldo, catálogo habilitado de
+Billing, checkout alojado de Mercado Pago e historial paginado. `/points/return`
+verifica la compra con Billing sin confiar en parámetros del navegador.
+Reutiliza el Gateway autenticado y conserva la clave del intento por cuenta ante
+refresh/errores. Configuración sandbox, límites y pruebas manuales:
+[Tienda de puntos](docs/points-store.md). No requiere secretos MP en Web.

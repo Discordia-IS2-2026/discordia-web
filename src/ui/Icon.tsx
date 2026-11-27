@@ -67,6 +67,10 @@ const glyphs = {
     <path d="m3 3 18 18M6.6 6.6A15.5 15.5 0 0 0 3 8c0 7 6 13 13 13 .5 0 1-.1 1.5-.2M15 4.2c2.2.7 4.2 2 6 3.8l-4 4-3-2-2 2" />
   ),
   x: <path d="m18 6-12 12M6 6l12 12" />,
+  /** Panel lateral (mostrar u ocultar la barra de servidores). */
+  panelLeft: (
+    <path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM9 3v18" />
+  ),
   calendar: (
     <>
       <rect x="3" y="5" width="18" height="16" rx="2" />
@@ -131,6 +135,14 @@ const glyphs = {
     </>
   ),
   download: <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />,
+  image: (
+    <>
+      <rect height="18" rx="2" width="18" x="3" y="3" />
+      <circle cx="9" cy="9" r="2" />
+      <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21" />
+    </>
+  ),
+  play: <path d="M7 4v16l13-8Z" />,
   fileUp: (
     <>
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />

@@ -246,6 +246,51 @@ describe('panel de administración: reportes', () => {
     expect(services.moderation.state.reports[0].status).toBe('RESOLVED');
   });
 
+  it('muestra los adjuntos de un mensaje reportado aunque no tenga texto', async () => {
+    const services = {
+      moderation: createMockModerationService({
+        reports: [
+          report({
+            targetType: 'MESSAGE',
+            messageId: 'msg-1',
+            channelId: 'general',
+            messageContent: '',
+            messageAttachments: [
+              {
+                url: 'https://media.test/attachment/foto.png',
+                name: 'foto.png',
+                contentType: 'image/png',
+                sizeBytes: 2048,
+              },
+              {
+                url: 'https://media.test/attachment/informe.pdf',
+                name: 'informe.pdf',
+                contentType: 'application/pdf',
+                sizeBytes: 4096,
+              },
+            ],
+          }),
+        ],
+      }),
+    };
+    renderPanel({ services, tab: 'reports' });
+
+    const adjuntos = await screen.findByRole('list', { name: 'Adjuntos' });
+    expect(within(adjuntos).getByRole('img', { name: 'foto.png' })).toBeVisible();
+    expect(within(adjuntos).getByText('informe.pdf')).toBeVisible();
+  });
+
+  it('un reporte viejo de un mensaje sin texto avisa que el adjunto no está', async () => {
+    const services = {
+      moderation: createMockModerationService({
+        reports: [report({ targetType: 'MESSAGE', messageId: 'msg-1', messageContent: '' })],
+      }),
+    };
+    renderPanel({ services, tab: 'reports' });
+
+    expect(await screen.findByText('Mensaje sin texto (adjunto no disponible).')).toBeVisible();
+  });
+
   it('banear y resolver usa el motivo del reporte y hace las dos cosas', async () => {
     const services = {
       moderation: createMockModerationService({ members: [member('luna')], reports: [report()] }),

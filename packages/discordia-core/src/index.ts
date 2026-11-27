@@ -66,6 +66,18 @@ export {
   splitMessageContent,
 } from './mentions/mentions';
 export type { MentionCandidate, MessageSegment, RoleMentionCandidate } from './mentions/mentions';
+export { splitLinks } from './links/links';
+export type { LinkPart } from './links/links';
+// Markdown de los mensajes (negrita, cursiva, código, citas, spoilers) y resaltado de código.
+export {
+  hasMarkdown,
+  markdownInlineText,
+  parseMarkdown,
+  parseMarkdownInline,
+} from './markdown/markdown';
+export type { MarkdownBlock, MarkdownInline, MarkdownStyle } from './markdown/markdown';
+export { highlightCode, isHighlightedLanguage } from './markdown/highlight';
+export type { CodeToken, CodeTokenType } from './markdown/highlight';
 export {
   BOT_COMMAND_PREFIX,
   filterBotCommands,
@@ -255,7 +267,9 @@ export type { UseServerPermissionsResult } from './servers/useServerPermissions'
 export { useServerOrderAccess } from './servers/useServerOrderAccess';
 export { ownershipTransfersApi } from './api/ownershipTransfers';
 export { messagesApi } from './api/messages';
+export { pressComponentErrorMessage } from './components/messageComponents';
 export { useMessageSearch, useSearchMembers } from './search/useMessageSearch';
+export { useServerMedia } from './gallery/useServerMedia';
 export { directMessagesApi } from './api/directMessages';
 export { readStatesApi } from './api/readStates';
 export { useNotificationHistory } from './notifications/useNotificationHistory';

@@ -88,6 +88,21 @@ export interface MessageAttachment {
   height?: number;
 }
 
+/**
+ * Vista previa de un link del mensaje (tarjeta con OpenGraph). La arma el backend
+ * en segundo plano: llega después del envío, por `message.updated` / `dm.updated`.
+ */
+export interface MessageEmbed {
+  /** `'image'`: la URL es directamente una imagen (solo se muestra la imagen). */
+  type: 'link' | 'image';
+  /** La URL tal como está en el mensaje: la que se abre al tocar la tarjeta. */
+  url: string;
+  siteName?: string;
+  title?: string;
+  description?: string;
+  image?: { url: string; width?: number; height?: number };
+}
+
 /** Un GIF de la búsqueda (GET /gifs/search y /gifs/trending). */
 export interface Gif {
   /** id de GIPHY: lo que se manda al enviar (`gif: { id }`). */
@@ -117,6 +132,18 @@ export interface GifPage {
 export interface AttachmentRef {
   url: string;
   name: string;
+}
+
+/**
+ * Botón de un mensaje (solo los pone un bot, p. ej. el reproductor del bot de
+ * música). Tocarlo llama a `messagesApi.pressComponent`; el bot decide qué hacer.
+ */
+export interface MessageComponent {
+  type: 'button';
+  id: string;
+  /** Texto accesible (y visible si no hay emoji). */
+  label: string;
+  emoji?: string;
 }
 
 export interface Message {
@@ -158,6 +185,10 @@ export interface Message {
    * mensajes comunes (y en los borrados).
    */
   forwarded?: ForwardedInfo;
+  /** Vistas previas de los links del texto; ausente si no tiene (o todavía no llegaron). */
+  embeds?: MessageEmbed[];
+  /** Botones (de un bot); ausente si no tiene. */
+  components?: MessageComponent[];
   createdAt: string;
   reactionsCount: number;
   clientMsgId?: string;
@@ -322,6 +353,13 @@ export interface MessageEvent {
   attachments?: MessageAttachment[];
   /** Marca de reenvío. Solo viaja en `message.created` (si es un reenvío). */
   forwarded?: ForwardedInfo;
+  /**
+   * Vistas previas de los links. Solo en el `message.updated` que manda el backend
+   * cuando cambiaron (`[]`: ya no hay); ausente, se conservan las que había.
+   */
+  embeds?: MessageEmbed[];
+  /** Botones: en `message.created` y en el `message.updated` que los cambia (`[]`: se sacaron). */
+  components?: MessageComponent[];
   edited: boolean;
   deleted: boolean;
   createdAt: string;
@@ -355,5 +393,22 @@ export interface MessageSearchResult {
 
 export interface MessageSearchPage {
   items: MessageSearchResult[];
+  nextCursor: string | null;
+}
+
+/** Pestaña de la galería multimedia del servidor (GET /messages/media). Sin GIFs. */
+export type ServerMediaKind = 'image' | 'video' | 'file';
+
+/** Un adjunto de la galería: uno por archivo (un mensaje con 3 fotos da 3). */
+export interface ServerMediaItem {
+  messageId: string;
+  channelId: string;
+  authorId: string;
+  createdAt: string;
+  attachment: MessageAttachment;
+}
+
+export interface ServerMediaPage {
+  items: ServerMediaItem[];
   nextCursor: string | null;
 }

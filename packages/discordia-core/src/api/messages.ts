@@ -12,6 +12,8 @@ import type {
   SendMessageInput,
   MessageSearchFilters,
   MessageSearchPage,
+  ServerMediaKind,
+  ServerMediaPage,
 } from '../types/message';
 
 const channelMessagesPath = (channelId: string): string =>
@@ -51,6 +53,20 @@ export const messagesApi = {
     if (params.cursor) query.set('cursor', params.cursor);
     if (params.limit !== undefined) query.set('limit', String(params.limit));
     return apiClient.get<MessageSearchPage>(`/messages/search?${query}`, {
+      headers: getAuthHeaders(),
+      signal,
+    });
+  },
+  /** Galería multimedia del servidor: adjuntos de una pestaña, del más nuevo al más viejo. */
+  listServerMedia: (
+    serverId: string,
+    params: { kind: ServerMediaKind; cursor?: string; limit?: number },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({ serverId, kind: params.kind });
+    if (params.cursor) query.set('cursor', params.cursor);
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    return apiClient.get<ServerMediaPage>(`/messages/media?${query}`, {
       headers: getAuthHeaders(),
       signal,
     });
@@ -108,6 +124,14 @@ export const messagesApi = {
     apiClient.delete<PollResponse>(`${messagePath(channelId, messageId)}/poll/votes`, {
       headers: getAuthHeaders(),
     }),
+
+  /** Toca un botón del mensaje: el bot que lo puso recibe el aviso (202, sin cuerpo útil). */
+  pressComponent: (channelId: string, messageId: string, componentId: string) =>
+    apiClient.post<void>(
+      `${messagePath(channelId, messageId)}/interactions`,
+      { componentId },
+      { headers: getAuthHeaders() },
+    ),
 
   endPoll: (channelId: string, messageId: string) =>
     apiClient.post<PollResponse>(`${messagePath(channelId, messageId)}/poll/end`, undefined, {

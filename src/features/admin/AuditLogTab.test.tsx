@@ -32,6 +32,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+async function chooseFilter(label: string, option: string) {
+  await userEvent.click(screen.getByRole('button', { name: new RegExp(`^Filtrar ${label}:`) }));
+  const menu = await screen.findByRole('menu', { name: `Filtrar ${label}` });
+  await userEvent.click(within(menu).getByRole('menuitemradio', { name: option }));
+}
+
 it('shows actor, target, time and reason; loads older records without a refresh button', async () => {
   const api = vi
     .spyOn(serversApi, 'listAuditLog')
@@ -82,20 +88,18 @@ it('combines action, actor, affected user and oldest-first order across paginate
     .spyOn(serversApi, 'listAuditLog')
     .mockResolvedValue({ data: [row], nextCursor: 'next' });
   render(<AuditLogTab serverId="server" />);
-  const actor = screen.getByRole('combobox', { name: 'Responsable' });
+  const actor = screen.getByRole('button', { name: /^Filtrar Responsable:/ });
   await waitFor(() => expect(actor).toBeEnabled());
   // This participant is absent from the visible page, but still available as a filter.
-  const target = screen.getByRole('combobox', { name: 'Afectado' });
-  expect(
-    await within(target).findByRole('option', { name: 'Mateo Rodríguez' }),
-  ).toBeInTheDocument();
-  await userEvent.selectOptions(
-    screen.getByRole('combobox', { name: 'Acción' }),
-    'TIMEOUT_APPLIED',
-  );
-  await userEvent.selectOptions(actor, 'owner');
-  await userEvent.selectOptions(target, 'former');
-  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Orden' }), 'asc');
+  await userEvent.click(screen.getByRole('button', { name: /^Filtrar Afectado:/ }));
+  const targetMenu = await screen.findByRole('menu', { name: 'Filtrar Afectado' });
+  const former = await within(targetMenu).findByRole('menuitemradio', { name: 'Mateo Rodríguez' });
+  expect(within(former).getByText('M')).toBeVisible();
+  await userEvent.keyboard('{Escape}');
+  await chooseFilter('Acción', 'Aislamiento aplicado');
+  await chooseFilter('Responsable', 'Nicolás Fernández');
+  await chooseFilter('Afectado', 'Mateo Rodríguez');
+  await chooseFilter('Fecha y hora', 'Más antiguos');
   const filters = { action: 'TIMEOUT_APPLIED', actorId: 'owner', userId: 'former', order: 'asc' };
   await waitFor(() =>
     expect(api).toHaveBeenLastCalledWith('server', undefined, expect.any(AbortSignal), filters),
@@ -111,7 +115,7 @@ it('shows a clear message for a filter without matches and resets filters for an
     .spyOn(serversApi, 'listAuditLog')
     .mockResolvedValue({ data: [], nextCursor: null });
   const { rerender } = render(<AuditLogTab serverId="server" />);
-  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Acción' }), 'SERVER_KICKED');
+  await chooseFilter('Acción', 'Expulsión de servidor');
   expect(await screen.findByText('No hay acciones que coincidan con los filtros.')).toBeVisible();
   rerender(<AuditLogTab serverId="other" />);
   await waitFor(() =>
@@ -122,7 +126,7 @@ it('shows a clear message for a filter without matches and resets filters for an
       order: 'desc',
     }),
   );
-  expect(screen.getByRole('combobox', { name: 'Acción' })).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'Filtrar Acción: Todas las acciones' })).toBeVisible();
 });
 
 it('allows retrying participant options after a transient failure', async () => {
@@ -134,9 +138,50 @@ it('allows retrying participant options after a transient failure', async () => 
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'No se pudieron cargar los responsables',
   );
-  expect(screen.getByRole('combobox', { name: 'Responsable' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: /^Filtrar Responsable:/ })).toBeDisabled();
   await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Responsable' })).toBeEnabled());
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /^Filtrar Responsable:/ })).toBeEnabled(),
+  );
+});
+
+it('keeps the filters in the table header and shows square avatars in the menu and selected user', async () => {
+  vi.spyOn(serversApi, 'listAuditLog').mockResolvedValue({ data: [], nextCursor: null });
+  render(
+    <AdminPanelHarness
+      server={{ id: 'server', ownerId: 'owner', name: 'Comunidad', iconUrl: null }}
+      tab="audit-log"
+      canModerate
+      isOwner
+    />,
+  );
+  const dialog = screen.getByRole('dialog', { name: 'Administrar servidor' });
+  const header = screen.getByRole('table').querySelector('thead')!;
+  expect(within(header).getAllByRole('button')).toHaveLength(4);
+  const trigger = within(header).getByRole('button', { name: /^Filtrar Responsable:/ });
+  await waitFor(() => expect(trigger).toBeEnabled());
+  trigger.focus();
+  await userEvent.keyboard('{ArrowDown}');
+  const menu = screen.getByRole('menu', { name: 'Filtrar Responsable' });
+  expect(dialog).toContainElement(menu);
+  const owner = await within(menu).findByRole('menuitemradio', { name: 'Nicolás Fernández' });
+  expect(within(owner).getByText('N')).toBeVisible();
+  await userEvent.keyboard('{End}{Enter}');
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(trigger).toHaveFocus();
+  expect(within(trigger).getByText('N')).toBeVisible();
+  await userEvent.click(trigger);
+  await userEvent.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(dialog).toBeVisible();
+  expect(trigger).toHaveFocus();
+  await userEvent.click(trigger);
+  await userEvent.click(trigger);
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  await userEvent.click(trigger);
+  await userEvent.click(screen.getByRole('heading', { name: 'Registro de auditoría' }));
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(dialog).toBeVisible();
 });
 
 it('does not mount or fetch audit records for a member without moderation permissions', async () => {

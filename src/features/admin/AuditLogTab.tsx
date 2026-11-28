@@ -7,6 +7,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
 import { AdminSectionHeader, ListStatus, LoadMore } from './AdminSection';
+import { AuditLogFilter } from './AuditLogFilter';
 
 const dates = new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
 const actionIcons: Record<string, IconName> = {
@@ -16,8 +17,6 @@ const actionIcons: Record<string, IconName> = {
   TIMEOUT_APPLIED: 'micOff',
   TIMEOUT_REMOVED: 'mic',
 };
-const selectClass =
-  'mt-1.5 w-full rounded-xl border border-white/5 bg-surface-sunken px-3 py-2.5 text-sm text-fg outline-none focus-visible:outline-2 focus-visible:outline-primary-300 disabled:opacity-50';
 
 export function AuditLogTab({ serverId }: { serverId: string }) {
   const [selection, setSelection] = useState<{ serverId: string; filters: AuditLogFilters }>({
@@ -63,70 +62,6 @@ export function AuditLogTab({ serverId }: { serverId: string }) {
         title="Registro de auditoría"
         description="Baneos, expulsiones y aislamientos, incluidos sus levantamientos."
       />
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="text-xs font-bold text-fg-subtle">
-          Acción
-          <select
-            className={selectClass}
-            value={filters.action ?? ''}
-            onChange={(event) => setFilters({ action: event.target.value })}
-          >
-            <option value="">Todas las acciones</option>
-            {Object.keys(actionIcons).map((action) => (
-              <option key={action} value={action}>
-                {auditActionLabel(action)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs font-bold text-fg-subtle">
-          Responsable
-          <select
-            className={selectClass}
-            disabled={!options}
-            value={filters.actorId ?? ''}
-            onChange={(event) => setFilters({ actorId: event.target.value })}
-          >
-            <option value="">Todos los responsables</option>
-            {[...(options?.actorIds ?? [])]
-              .sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'es'))
-              .map((id) => (
-                <option key={id ?? 'none'} value={id ?? 'none'}>
-                  {nameOf(id)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="text-xs font-bold text-fg-subtle">
-          Afectado
-          <select
-            className={selectClass}
-            disabled={!options}
-            value={filters.userId ?? ''}
-            onChange={(event) => setFilters({ userId: event.target.value })}
-          >
-            <option value="">Todos los afectados</option>
-            {[...(options?.userIds ?? [])]
-              .sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'es'))
-              .map((id) => (
-                <option key={id} value={id}>
-                  {nameOf(id)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="text-xs font-bold text-fg-subtle">
-          Orden
-          <select
-            className={selectClass}
-            value={filters.order ?? 'desc'}
-            onChange={(event) => setFilters({ order: event.target.value as 'asc' | 'desc' })}
-          >
-            <option value="desc">Más recientes primero</option>
-            <option value="asc">Más antiguos primero</option>
-          </select>
-        </label>
-      </div>
       {participantsError && (
         <ListStatus
           isLoading={false}
@@ -135,113 +70,198 @@ export function AuditLogTab({ serverId }: { serverId: string }) {
           loadingLabel=""
         />
       )}
-      <ListStatus
-        isLoading={log.isLoading}
-        error={log.error}
-        onRetry={() => void log.reload()}
-        loadingLabel="Cargando registro de auditoría..."
-      />
-      {!log.isLoading && !log.error && log.entries.length === 0 && (
-        <EmptyState
-          icon="shield"
-          title={
-            filters.action || filters.actorId || filters.userId
-              ? 'No hay acciones que coincidan con los filtros.'
-              : 'No hay acciones de moderación registradas.'
-          }
-        />
-      )}
       {log.entries.length > 0 && (
-        <>
-          <p className="mb-3 text-xs font-bold text-fg-subtle uppercase">
-            {log.entries.length} acciones registradas
-          </p>
-          <div className="overflow-hidden rounded-2xl border border-white/5">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-white/[0.025] text-[10px] font-bold text-fg-faint uppercase">
-                  <tr>
-                    <th className="px-3 py-3 md:px-4" scope="col">
-                      Acción
-                    </th>
-                    <th className="px-3 py-3 md:px-4" scope="col">
-                      Responsable
-                    </th>
-                    <th className="px-3 py-3 md:px-4" scope="col">
-                      Usuario afectado
-                    </th>
-                    <th className="px-3 py-3 md:px-4" scope="col">
-                      Fecha y hora
-                    </th>
-                    <th className="px-3 py-3 md:px-4" scope="col">
-                      Motivo
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {log.entries.map((entry) => (
-                    <tr
-                      className="animate-enter border-t border-white/5 align-middle"
-                      key={entry.id}
-                    >
-                      <td className="p-3 text-fg-muted md:px-4">
-                        <span className="flex items-center gap-2">
-                          <Icon
-                            className="shrink-0 text-fg-subtle"
-                            name={actionIcons[entry.action] ?? 'shield'}
-                          />
-                          <span>{auditActionLabel(entry.action)}</span>
-                        </span>
-                        {entry.until && (
-                          <p className="mt-1 text-[11px] text-fg-faint">
-                            Hasta {dates.format(new Date(entry.until))}
-                          </p>
-                        )}
-                      </td>
-                      <td className="p-3 md:px-4" title={entry.actorId ?? undefined}>
-                        <span className="flex items-center gap-3">
-                          {entry.actorId && (
-                            <Avatar
-                              id={entry.actorId}
-                              name={nameOf(entry.actorId)}
-                              src={profiles[entry.actorId]?.avatar_url}
-                              tone="tone-brand"
-                            />
-                          )}
-                          <span className="text-sm font-semibold whitespace-nowrap">
-                            {nameOf(entry.actorId)}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="p-3 md:px-4" title={entry.userId}>
-                        <span className="flex items-center gap-3">
-                          <Avatar
-                            id={entry.userId}
-                            name={nameOf(entry.userId)}
-                            src={profiles[entry.userId]?.avatar_url}
-                            tone="tone-brand"
-                          />
-                          <span className="text-sm font-semibold whitespace-nowrap">
-                            {nameOf(entry.userId)}
-                          </span>
-                        </span>
-                      </td>
-                      <td className="p-3 text-[11px] text-fg-faint md:px-4">
-                        <time dateTime={entry.occurredAt}>
-                          {dates.format(new Date(entry.occurredAt))}
-                        </time>
-                      </td>
-                      <td className="p-3 text-sm whitespace-pre-wrap break-words text-fg-muted md:px-4">
-                        {entry.reason || 'Sin motivo registrado'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </>
+        <p className="mb-3 text-xs font-bold text-fg-subtle uppercase">
+          {log.entries.length} acciones registradas
+        </p>
       )}
+      <div className="overflow-hidden rounded-2xl border border-white/5">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[800px] table-fixed text-left text-sm">
+            <colgroup>
+              <col className="w-[18%]" />
+              <col className="w-[24%]" />
+              <col className="w-[24%]" />
+              <col className="w-[14%]" />
+              <col className="w-[20%]" />
+            </colgroup>
+            <thead className="bg-white/[0.025] text-[10px] font-bold text-fg-faint uppercase">
+              <tr>
+                <th className="px-3 py-3 md:px-4" scope="col">
+                  <AuditLogFilter
+                    label="Acción"
+                    value={filters.action ?? ''}
+                    onChange={(action) => setFilters({ action })}
+                    options={[
+                      {
+                        value: '',
+                        label: 'Todas las acciones',
+                        shortLabel: 'Todas',
+                        icon: 'shield',
+                      },
+                      ...Object.entries(actionIcons).map(([value, icon]) => ({
+                        value,
+                        label: auditActionLabel(value),
+                        icon,
+                      })),
+                    ]}
+                  />
+                </th>
+                <th className="px-3 py-3 md:px-4" scope="col">
+                  <AuditLogFilter
+                    label="Responsable"
+                    value={filters.actorId ?? ''}
+                    disabled={!options}
+                    onChange={(actorId) => setFilters({ actorId })}
+                    options={[
+                      {
+                        value: '',
+                        label: 'Todos los responsables',
+                        shortLabel: 'Todos',
+                        icon: 'users',
+                      },
+                      ...[...(options?.actorIds ?? [])]
+                        .sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'es'))
+                        .map((id) => ({
+                          value: id ?? 'none',
+                          label: nameOf(id),
+                          userId: id ?? undefined,
+                          avatarUrl: id ? profiles[id]?.avatar_url : null,
+                        })),
+                    ]}
+                  />
+                </th>
+                <th className="px-3 py-3 md:px-4" scope="col">
+                  <AuditLogFilter
+                    label="Afectado"
+                    value={filters.userId ?? ''}
+                    disabled={!options}
+                    onChange={(userId) => setFilters({ userId })}
+                    options={[
+                      {
+                        value: '',
+                        label: 'Todos los afectados',
+                        shortLabel: 'Todos',
+                        icon: 'users',
+                      },
+                      ...[...(options?.userIds ?? [])]
+                        .sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'es'))
+                        .map((id) => ({
+                          value: id,
+                          label: nameOf(id),
+                          userId: id,
+                          avatarUrl: profiles[id]?.avatar_url,
+                        })),
+                    ]}
+                  />
+                </th>
+                <th className="px-3 py-3 md:px-4" scope="col">
+                  <AuditLogFilter
+                    label="Fecha y hora"
+                    value={filters.order ?? 'desc'}
+                    onChange={(order) => setFilters({ order: order as 'asc' | 'desc' })}
+                    options={[
+                      { value: 'desc', label: 'Más recientes', shortLabel: 'Recientes' },
+                      { value: 'asc', label: 'Más antiguos', shortLabel: 'Antiguos' },
+                    ]}
+                  />
+                </th>
+                <th className="px-3 py-3 md:px-4" scope="col">
+                  Motivo
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {(log.isLoading || log.error) && (
+                <tr>
+                  <td colSpan={5} className="px-4">
+                    <ListStatus
+                      isLoading={log.isLoading}
+                      error={log.error}
+                      onRetry={() => void log.reload()}
+                      loadingLabel="Cargando registro de auditoría..."
+                    />
+                  </td>
+                </tr>
+              )}
+              {!log.isLoading && !log.error && log.entries.length === 0 && (
+                <tr>
+                  <td colSpan={5}>
+                    <EmptyState
+                      icon="shield"
+                      title={
+                        filters.action || filters.actorId || filters.userId
+                          ? 'No hay acciones que coincidan con los filtros.'
+                          : 'No hay acciones de moderación registradas.'
+                      }
+                    />
+                  </td>
+                </tr>
+              )}
+              {log.entries.map((entry) => (
+                <tr className="animate-enter border-t border-white/5 align-middle" key={entry.id}>
+                  <td className="p-3 text-fg-muted md:px-4">
+                    <span className="flex items-center gap-2">
+                      <Icon
+                        className="shrink-0 text-fg-subtle"
+                        name={actionIcons[entry.action] ?? 'shield'}
+                      />
+                      <span>{auditActionLabel(entry.action)}</span>
+                    </span>
+                    {entry.until && (
+                      <p className="mt-1 text-[11px] text-fg-faint">
+                        Hasta {dates.format(new Date(entry.until))}
+                      </p>
+                    )}
+                  </td>
+                  <td className="p-3 md:px-4" title={entry.actorId ?? undefined}>
+                    <span className="flex min-w-0 items-center gap-3">
+                      {entry.actorId && (
+                        <Avatar
+                          id={entry.actorId}
+                          name={nameOf(entry.actorId)}
+                          src={profiles[entry.actorId]?.avatar_url}
+                          tone="tone-brand"
+                        />
+                      )}
+                      <span
+                        className="min-w-0 truncate text-sm font-semibold"
+                        title={nameOf(entry.actorId)}
+                      >
+                        {nameOf(entry.actorId)}
+                      </span>
+                    </span>
+                  </td>
+                  <td className="p-3 md:px-4" title={entry.userId}>
+                    <span className="flex min-w-0 items-center gap-3">
+                      <Avatar
+                        id={entry.userId}
+                        name={nameOf(entry.userId)}
+                        src={profiles[entry.userId]?.avatar_url}
+                        tone="tone-brand"
+                      />
+                      <span
+                        className="min-w-0 truncate text-sm font-semibold"
+                        title={nameOf(entry.userId)}
+                      >
+                        {nameOf(entry.userId)}
+                      </span>
+                    </span>
+                  </td>
+                  <td className="p-3 text-[11px] text-fg-faint md:px-4">
+                    <time dateTime={entry.occurredAt}>
+                      {dates.format(new Date(entry.occurredAt))}
+                    </time>
+                  </td>
+                  <td className="p-3 text-sm whitespace-pre-wrap break-words text-fg-muted md:px-4">
+                    {entry.reason || 'Sin motivo registrado'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
       <LoadMore
         hasMore={log.hasMore}
         isLoading={log.isLoadingMore}

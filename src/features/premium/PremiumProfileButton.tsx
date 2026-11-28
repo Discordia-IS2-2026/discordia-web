@@ -5,7 +5,7 @@ import { usePremium } from './PremiumContext';
 export function PremiumProfileButton({ className }: { className?: string }) {
   const { isPremium, status, openPremium } = usePremium();
   return (
-    <Button className={className} onClick={openPremium} variant="secondary">
+    <Button className={className} onClick={openPremium} variant="surface">
       {status !== 'ready' ? 'Discordia Premium' : isPremium ? 'Mi suscripción' : 'Hacete Premium'}
     </Button>
   );

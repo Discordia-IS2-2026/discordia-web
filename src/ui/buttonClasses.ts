@@ -3,6 +3,8 @@ import { cx } from './cx';
 const variants = {
   primary: 'bg-primary-500 text-fg shadow-lg shadow-primary-500/20 hover:bg-primary-400',
   secondary: 'bg-white/5 text-fg hover:bg-white/10',
+  /** Fondo sólido del modal (sheet): para botones que se apoyan sobre un banner. */
+  surface: 'bg-surface-sunken text-fg hover:bg-surface-raised',
   danger: 'bg-danger-500 text-fg hover:bg-danger-400',
   'success-soft': 'bg-success-500/10 text-success-400 hover:bg-success-500 hover:text-fg',
   'danger-soft': 'bg-danger-500/15 text-danger-400 hover:bg-danger-500 hover:text-fg',

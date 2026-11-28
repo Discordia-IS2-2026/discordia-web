@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getUserErrorMessage, serversApi } from '@discordia/core';
 import type { MemberGrowth, ServerActivityPeriod } from '@discordia/core';
 import { DailyMetricsChart } from './DailyMetricsChart';
+import { ListStatus } from '../features/admin/AdminSection';
 
 export function ServerMemberGrowthChart({
   serverId,
@@ -13,6 +14,7 @@ export function ServerMemberGrowthChart({
   const [growth, setGrowth] = useState<MemberGrowth | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -33,20 +35,26 @@ export function ServerMemberGrowthChart({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [serverId, period]);
+  }, [serverId, period, attempt]);
 
   return (
     <>
-      {loading && <p role="status">Cargando evolución de miembros…</p>}
-      {error && <p role="alert">{error}</p>}
+      <ListStatus
+        isLoading={loading}
+        error={error}
+        loadingLabel="Cargando evolución de miembros…"
+        onRetry={() => setAttempt((value) => value + 1)}
+      />
       {growth && !loading && (
-        <DailyMetricsChart
-          key={`${serverId}-${period}`}
-          points={growth.points}
-          title="Evolución de miembros"
-          unit="Miembros"
-          chartLabel="Evolución diaria de miembros"
-        />
+        <div className="animate-enter">
+          <DailyMetricsChart
+            key={`${serverId}-${period}`}
+            points={growth.points}
+            title="Evolución de miembros"
+            unit="Miembros"
+            chartLabel="Evolución diaria de miembros"
+          />
+        </div>
       )}
     </>
   );

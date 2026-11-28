@@ -8,6 +8,8 @@ import {
 import type { ServerActivityMetrics, ServerActivityPeriod } from '@discordia/core';
 import { ServerMemberGrowthChart } from './ServerMemberGrowthChart';
 import { DailyMetricsChart } from './DailyMetricsChart';
+import { AdminSectionHeader, ListStatus } from '../features/admin/AdminSection';
+import { Button } from '../ui/Button';
 
 const PERIODS: { value: ServerActivityPeriod; label: string }[] = [
   { value: '7d', label: '7 días' },
@@ -29,6 +31,7 @@ export function ServerActivityMetricsPanel({
   const [confirmExport, setConfirmExport] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -50,7 +53,7 @@ export function ServerActivityMetricsPanel({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [serverId, period]);
+  }, [serverId, period, attempt]);
 
   const exportCsv = async () => {
     setExporting(true);
@@ -83,35 +86,35 @@ export function ServerActivityMetricsPanel({
 
   return (
     <section aria-labelledby="server-activity-title" className="space-y-6">
-      <h2 className="text-2xl font-extrabold" id="server-activity-title">
-        Actividad del servidor
-      </h2>
+      <AdminSectionHeader
+        id="server-activity-title"
+        title="Actividad del servidor"
+        description="Consultá la actividad y la evolución de miembros del servidor."
+        action={
+          <Button
+            disabled={loading || !metrics || exporting}
+            loading={exporting}
+            onClick={() => setConfirmExport(true)}
+            variant="secondary"
+          >
+            Exportar CSV
+          </Button>
+        }
+      />
       <div aria-label="Período de actividad" className="flex flex-wrap gap-2" role="group">
         {PERIODS.map(({ value, label }) => (
-          <button
+          <Button
             aria-pressed={period === value}
-            className={
-              period === value
-                ? 'rounded-xl bg-primary-500 px-4 py-2 text-sm font-bold text-fg'
-                : 'rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-bold text-fg-subtle hover:text-fg'
-            }
+            variant={period === value ? 'primary' : 'secondary'}
             key={value}
             onClick={() => setPeriod(value)}
             type="button"
           >
             {label}
-          </button>
+          </Button>
         ))}
       </div>
       <div className="space-y-2">
-        <button
-          className="rounded-xl border border-primary-400/50 px-4 py-2 text-sm font-bold text-fg hover:bg-primary-500/10 disabled:opacity-50"
-          disabled={loading || !metrics || exporting}
-          onClick={() => setConfirmExport(true)}
-          type="button"
-        >
-          Exportar CSV
-        </button>
         {confirmExport && (
           <div
             className="flex flex-wrap items-center gap-2"
@@ -121,22 +124,24 @@ export function ServerActivityMetricsPanel({
             <span className="text-sm text-fg-subtle">
               ¿Exportar el detalle diario de {PERIODS.find((item) => item.value === period)?.label}?
             </span>
-            <button
-              className="rounded-xl bg-primary-500 px-3 py-2 text-sm font-bold text-fg disabled:opacity-50"
+            <Button
+              loading={exporting}
+              size="sm"
               disabled={exporting}
               onClick={() => void exportCsv()}
               type="button"
             >
               {exporting ? 'Generando…' : 'Confirmar exportación'}
-            </button>
-            <button
-              className="rounded-xl px-3 py-2 text-sm text-fg-subtle"
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
               disabled={exporting}
               onClick={() => setConfirmExport(false)}
               type="button"
             >
               Cancelar
-            </button>
+            </Button>
           </div>
         )}
         {exportError && (
@@ -145,19 +150,19 @@ export function ServerActivityMetricsPanel({
           </p>
         )}
       </div>
-      {loading && <p role="status">Cargando métricas…</p>}
-      {error && (
-        <p className="text-danger-300" role="alert">
-          {error}
-        </p>
-      )}
+      <ListStatus
+        isLoading={loading}
+        error={error}
+        loadingLabel="Cargando métricas…"
+        onRetry={() => setAttempt((value) => value + 1)}
+      />
       {metrics && !loading && !metrics.hasActivity && (
         <p className="text-fg-subtle" role="status">
           No hubo actividad en este período.
         </p>
       )}
       {metrics && !loading && metrics.hasActivity && (
-        <dl className="grid gap-3 sm:grid-cols-3">
+        <dl className="grid animate-enter gap-3 sm:grid-cols-3">
           <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
             <dt className="text-sm text-fg-subtle">Miembros activos</dt>
             <dd className="mt-2 text-2xl font-bold">{metrics.activeMembers}</dd>
@@ -176,7 +181,7 @@ export function ServerActivityMetricsPanel({
       {metrics &&
         !loading &&
         (metrics.daily ? (
-          <>
+          <div className="animate-enter space-y-6">
             <p className="text-sm text-fg-subtle">
               Valores diarios en UTC dentro del período seleccionado; el primer y último día pueden
               ser parciales.
@@ -196,7 +201,7 @@ export function ServerActivityMetricsPanel({
               unit="Nuevos miembros"
               points={metrics.daily.map(({ date, newMembers }) => ({ date, members: newMembers }))}
             />
-          </>
+          </div>
         ) : (
           <p className="text-fg-subtle">
             El desglose diario de mensajes y nuevos miembros no está disponible.

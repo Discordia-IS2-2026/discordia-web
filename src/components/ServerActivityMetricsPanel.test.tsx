@@ -20,6 +20,51 @@ vi.mock('@discordia/core', async (importOriginal) => {
 
 afterEach(() => vi.clearAllMocks());
 
+it('uses the shared animated loading indicators for both requests', () => {
+  mocks.getActivityMetrics.mockImplementationOnce(() => new Promise(() => {}));
+  mocks.getMemberGrowth.mockImplementationOnce(() => new Promise(() => {}));
+  render(<ServerActivityMetricsPanel serverName="Comunidad" serverId="server" />);
+
+  const statuses = screen.getAllByRole('status');
+  expect(statuses).toHaveLength(2);
+  expect(statuses[0]).toHaveTextContent('Cargando métricas…');
+  expect(statuses[1]).toHaveTextContent('Cargando evolución de miembros…');
+  for (const status of statuses) {
+    expect(status).toHaveClass('flex', 'items-center', 'text-sm', 'text-fg-subtle');
+    expect(status.querySelector('.animate-spin')).toHaveAttribute('aria-hidden', 'true');
+  }
+  expect(screen.getByRole('button', { name: 'Exportar CSV' })).toBeDisabled();
+});
+
+it.each(['metrics', 'growth'])('retries a failed %s request independently', async (failed) => {
+  mocks.getActivityMetrics.mockResolvedValue({
+    serverId: 'server',
+    period: '7d',
+    from: '2026-11-10',
+    to: '2026-11-11',
+    activeMembers: 1,
+    messagesSent: 8,
+    newMembers: 2,
+    hasActivity: true,
+  });
+  const failedRequest = failed === 'metrics' ? mocks.getActivityMetrics : mocks.getMemberGrowth;
+  const otherRequest = failed === 'metrics' ? mocks.getMemberGrowth : mocks.getActivityMetrics;
+  failedRequest.mockRejectedValueOnce(new Error('Error de conexión'));
+  render(<ServerActivityMetricsPanel serverName="Comunidad" serverId="server" />);
+
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveClass('rounded-2xl', 'text-sm', 'text-danger-300');
+  fireEvent.click(within(alert).getByRole('button', { name: 'Reintentar' }));
+
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  expect(await screen.findByText('Miembros activos')).toBeInTheDocument();
+  expect(
+    await screen.findByRole('img', { name: /Evolución diaria de miembros/ }),
+  ).toBeInTheDocument();
+  expect(failedRequest).toHaveBeenCalledTimes(2);
+  expect(otherRequest).toHaveBeenCalledTimes(1);
+});
+
 it('shows daily messages and joins with their own values and refreshes the period', async () => {
   mocks.getActivityMetrics.mockImplementation(async (_id: string, period: string) => ({
     serverId: 'server',

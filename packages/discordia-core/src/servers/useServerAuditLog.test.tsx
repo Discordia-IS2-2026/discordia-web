@@ -41,7 +41,33 @@ it('loads pages without duplicates, retains data on transient failure and clears
   api.mockRejectedValueOnce(new ApiError('forbidden', 403, null));
   await act(() => result.current.reload());
   expect(result.current.entries).toEqual([]);
+  expect(result.current.accessDenied).toBe(true);
   expect(result.current.error).toContain('No tenés permiso');
+});
+
+it('does not fetch before permissions are granted and aborts and hides data when access is disabled', async () => {
+  const api = vi
+    .spyOn(serversApi, 'listAuditLog')
+    .mockResolvedValue({ data: [entry('private')], nextCursor: 'next' });
+  const { result, rerender } = renderHook(
+    ({ enabled }) => useServerAuditLog('server', {}, enabled),
+    { initialProps: { enabled: false } },
+  );
+  expect(result.current.isLoading).toBe(false);
+  await act(() => result.current.reload());
+  expect(api).not.toHaveBeenCalled();
+  rerender({ enabled: true });
+  await waitFor(() => expect(result.current.entries).toHaveLength(1));
+  api.mockImplementationOnce(() => new Promise(() => {}));
+  act(() => {
+    void result.current.loadMore();
+  });
+  const pending = api.mock.calls.at(-1)![2]!;
+  rerender({ enabled: false });
+  expect(pending.aborted).toBe(true);
+  expect(result.current.entries).toEqual([]);
+  expect(result.current.hasMore).toBe(false);
+  expect(result.current.isLoading).toBe(false);
 });
 
 it('aborts old filters, clears their cursor and never merges their records into new results', async () => {

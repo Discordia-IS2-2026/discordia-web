@@ -132,6 +132,14 @@ export function AdminPanel({
               key={activeTab}
               role="tabpanel"
             >
+              {tab === 'audit-log' && !capabilities.canModerate && (
+                <p
+                  role="alert"
+                  className="mb-6 rounded-xl border border-danger-400/20 bg-danger-500/5 p-4 text-sm text-danger-300"
+                >
+                  No tenés permiso para consultar el registro de auditoría.
+                </p>
+              )}
               {activeTab === 'general' && (
                 <GeneralTab
                   isOwner={capabilities.isOwner}

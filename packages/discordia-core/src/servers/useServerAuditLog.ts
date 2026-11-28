@@ -22,21 +22,23 @@ function errorMessage(error: unknown) {
   return 'No se pudo cargar el registro de auditoría.';
 }
 
-export function useServerAuditLog(serverId: string, filters: AuditLogFilters = {}) {
+export function useServerAuditLog(serverId: string, filters: AuditLogFilters = {}, enabled = true) {
   const { action = '', actorId = '', userId = '', order = 'desc' } = filters;
-  const scope = JSON.stringify([serverId, action, actorId, userId, order]);
+  const scope = JSON.stringify([serverId, action, actorId, userId, order, enabled]);
   const [state, setState] = useState({
     scope,
     entries: [] as AuditLogEntry[],
     nextCursor: null as string | null,
-    isLoading: true,
+    isLoading: enabled,
     isLoadingMore: false,
     error: null as string | null,
+    accessDenied: false,
   });
   const pending = useRef<AbortController | null>(null);
 
   const load = useCallback(
     async (cursor?: string) => {
+      if (!enabled) return;
       pending.current?.abort();
       const controller = new AbortController();
       pending.current = controller;
@@ -64,6 +66,7 @@ export function useServerAuditLog(serverId: string, filters: AuditLogFilters = {
             isLoading: false,
             isLoadingMore: false,
             error: null,
+            accessDenied: false,
           };
         });
       } catch (error) {
@@ -77,26 +80,28 @@ export function useServerAuditLog(serverId: string, filters: AuditLogFilters = {
           isLoading: false,
           isLoadingMore: false,
           error: errorMessage(error),
+          accessDenied: error instanceof ApiError && [401, 403].includes(error.status),
         }));
       } finally {
         if (pending.current === controller) pending.current = null;
       }
     },
-    [serverId, action, actorId, userId, order, scope],
+    [serverId, action, actorId, userId, order, scope, enabled],
   );
 
   useEffect(() => {
-    void load();
+    if (enabled) void load();
     return () => pending.current?.abort();
-  }, [load]);
+  }, [load, enabled]);
 
-  const current = state.scope === scope;
+  const current = enabled && state.scope === scope;
   return {
     entries: current ? state.entries : [],
     error: current ? state.error : null,
-    isLoading: !current || state.isLoading,
+    isLoading: enabled && (!current || state.isLoading),
     isLoadingMore: current && state.isLoadingMore,
     hasMore: current && state.nextCursor !== null,
+    accessDenied: current && state.accessDenied,
     reload: () => load(),
     loadMore: () => {
       if (!current || !state.nextCursor || pending.current) return Promise.resolve();

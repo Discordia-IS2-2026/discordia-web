@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import { auditActionLabel, serversApi, useServerAuditLog, useUserProfiles } from '@discordia/core';
+import {
+  ApiError,
+  auditActionLabel,
+  serversApi,
+  useServerAuditLog,
+  useUserProfiles,
+} from '@discordia/core';
 import type { AuditLogFilters, AuditLogParticipants } from '@discordia/core';
 
 import { Avatar } from '../../ui/Avatar';
@@ -31,30 +37,61 @@ export function AuditLogTab({ serverId }: { serverId: string }) {
     data: AuditLogParticipants;
   } | null>(null);
   const [participantsError, setParticipantsError] = useState<string | null>(null);
+  const [participantsDenied, setParticipantsDenied] = useState<string | null>(null);
   const [participantsAttempt, setParticipantsAttempt] = useState(0);
   const options = participants?.serverId === serverId ? participants.data : null;
   useEffect(() => {
     const controller = new AbortController();
     setParticipantsError(null);
+    setParticipantsDenied(null);
     void (async () => {
       try {
         const data = await serversApi.getAuditLogParticipants(serverId, controller.signal);
         if (!controller.signal.aborted) setParticipants({ serverId, data });
-      } catch {
-        if (!controller.signal.aborted)
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          if (error instanceof ApiError && [401, 403].includes(error.status)) {
+            setParticipantsDenied(serverId);
+            setParticipants(null);
+          }
           setParticipantsError('No se pudieron cargar los responsables y usuarios afectados.');
+        }
       }
     })();
     return () => controller.abort();
   }, [serverId, participantsAttempt]);
-  const log = useServerAuditLog(serverId, filters);
-  const profiles = useUserProfiles([
-    ...log.entries.flatMap((entry) => [entry.userId, ...(entry.actorId ? [entry.actorId] : [])]),
-    ...(options?.actorIds.filter((id): id is string => id !== null) ?? []),
-    ...(options?.userIds ?? []),
-  ]);
+  const log = useServerAuditLog(serverId, filters, participantsDenied !== serverId);
+  const accessDenied = log.accessDenied || participantsDenied === serverId;
+  const profiles = useUserProfiles(
+    accessDenied
+      ? []
+      : [
+          ...log.entries.flatMap((entry) => [
+            entry.userId,
+            ...(entry.actorId ? [entry.actorId] : []),
+          ]),
+          ...(options?.actorIds.filter((id): id is string => id !== null) ?? []),
+          ...(options?.userIds ?? []),
+        ],
+  );
   const nameOf = (id: string | null) =>
     id ? (profiles[id]?.name ?? `Usuario ${id}`) : 'No registrado';
+
+  if (accessDenied)
+    return (
+      <section aria-label="Registro de auditoría">
+        <AdminSectionHeader
+          title="Registro de auditoría"
+          description="Acceso restringido a miembros con permisos de moderación."
+        />
+        <p
+          role="alert"
+          className="rounded-xl border border-danger-400/20 bg-danger-500/5 p-4 text-sm text-danger-300"
+        >
+          No tenés permiso para consultar el registro de auditoría.
+        </p>
+      </section>
+    );
 
   return (
     <section aria-label="Registro de auditoría">

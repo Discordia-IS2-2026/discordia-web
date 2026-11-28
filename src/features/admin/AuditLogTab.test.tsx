@@ -186,6 +186,7 @@ it('keeps the filters in the table header and shows square avatars in the menu a
 
 it('does not mount or fetch audit records for a member without moderation permissions', async () => {
   const api = vi.spyOn(serversApi, 'listAuditLog');
+  const participants = vi.spyOn(serversApi, 'getAuditLogParticipants');
   vi.spyOn(serversApi, 'getDefaultPermissions').mockResolvedValue({
     serverId: 'server',
     permissions: [],
@@ -199,8 +200,54 @@ it('does not mount or fetch audit records for a member without moderation permis
     />,
   );
   expect(await screen.findByRole('tabpanel', { name: 'General' })).toBeVisible();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'No tenés permiso para consultar el registro de auditoría.',
+  );
   expect(
     within(screen.getByRole('tablist')).queryByRole('tab', { name: 'Registro de auditoría' }),
   ).not.toBeInTheDocument();
   expect(api).not.toHaveBeenCalled();
+  expect(participants).not.toHaveBeenCalled();
+});
+
+it('removes history, participant names, menus and filters when a new query returns forbidden', async () => {
+  vi.spyOn(serversApi, 'listAuditLog')
+    .mockResolvedValueOnce({ data: [row], nextCursor: null })
+    .mockRejectedValueOnce(new ApiError('forbidden', 403, null));
+  render(<AuditLogTab serverId="server" />);
+  await screen.findByRole('cell', { name: 'Nicolás Fernández' });
+  await chooseFilter('Acción', 'Baneo de servidor');
+  expect(await screen.findByRole('alert')).toHaveTextContent('No tenés permiso');
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /^Filtrar/ })).not.toBeInTheDocument();
+  expect(screen.queryByText('Nicolás Fernández')).not.toBeInTheDocument();
+});
+
+it('blocks history and public profile lookups when the participant endpoint denies access', async () => {
+  vi.spyOn(serversApi, 'getAuditLogParticipants').mockRejectedValueOnce(
+    new ApiError('forbidden', 403, null),
+  );
+  const api = vi.spyOn(serversApi, 'listAuditLog').mockImplementation(() => new Promise(() => {}));
+  render(<AuditLogTab serverId="server" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('No tenés permiso');
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(api.mock.calls[0][2]!.aborted).toBe(true);
+  expect(usersApi.getByIds).not.toHaveBeenCalled();
+});
+
+it('unmounts the audit and hides its entry when moderation capabilities are revoked', async () => {
+  vi.spyOn(serversApi, 'listAuditLog').mockResolvedValue({ data: [row], nextCursor: null });
+  vi.spyOn(serversApi, 'getDefaultPermissions').mockResolvedValue({
+    serverId: 'server',
+    permissions: [],
+    canManage: false,
+  });
+  const server = { id: 'server', ownerId: 'owner', name: 'Comunidad', iconUrl: null };
+  const { rerender } = render(<AdminPanelHarness server={server} tab="audit-log" canModerate />);
+  await screen.findByRole('cell', { name: 'Nicolás Fernández' });
+  rerender(<AdminPanelHarness server={server} tab="audit-log" canModerate={false} />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('No tenés permiso');
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(screen.queryByRole('tab', { name: 'Registro de auditoría' })).not.toBeInTheDocument();
 });

@@ -1,3 +1,4 @@
+import { getAuthHeaders } from '../api/authHeaders';
 import { apiClient } from '../api/client';
 import type { BoostMutation, BoostQuote, ServerBoosts } from './types';
 
@@ -21,18 +22,28 @@ const notify = (boosts: BoostMutation): BoostMutation => {
 };
 
 export const boostsApi = {
-  get: (serverId: string, signal?: AbortSignal) =>
-    apiClient.get<ServerBoosts>(boostsPath(serverId), { signal }),
+  get: async (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<ServerBoosts>(boostsPath(serverId), { headers: getAuthHeaders(), signal }),
   /** Gasta puntos del saldo: el precio lo decide billing. */
   boost: async (serverId: string) =>
-    notify(await apiClient.post<BoostMutation>(boostsPath(serverId))),
+    notify(
+      await apiClient.post<BoostMutation>(boostsPath(serverId), undefined, {
+        headers: getAuthHeaders(),
+      }),
+    ),
   /** Retira un boost propio. No reembolsa los puntos. */
   withdraw: async (serverId: string, boostId: string) =>
     notify(
       await apiClient.delete<BoostMutation>(
         `${boostsPath(serverId)}/${encodeURIComponent(boostId)}`,
+        { headers: getAuthHeaders() },
       ),
     ),
   quote: async (signal?: AbortSignal): Promise<BoostQuote> =>
-    (await apiClient.get<{ data: BoostQuote }>('/billing/me/boost-quote', { signal })).data,
+    (
+      await apiClient.get<{ data: BoostQuote }>('/billing/me/boost-quote', {
+        headers: getAuthHeaders(),
+        signal,
+      })
+    ).data,
 };

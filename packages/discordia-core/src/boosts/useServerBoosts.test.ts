@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiClient } from '../api/client';
+import { removeStoredSession, storeSession } from '../auth/authStorage';
 import { boostsApi } from './api';
 import type { BoostMutation, ServerBoosts } from './types';
 import { useServerBoosts } from './useServerBoosts';
@@ -17,7 +18,19 @@ const summary = (serverId: string, boostCount: number, level: ServerBoosts['leve
     myBoosts: [],
   }) satisfies ServerBoosts;
 
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() =>
+  storeSession({
+    access_token: 'access-token',
+    refresh_token: 'refresh-token',
+    expires_in: 3600,
+    user: { id: 'me', name: 'Me', email: 'me@discordia.test', role: 'user', created_at: '' },
+  } as Parameters<typeof storeSession>[0]),
+);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  removeStoredSession();
+});
 
 describe('useServerBoosts', () => {
   it('loads the level and follows boosts made from anywhere in the app', async () => {

@@ -24,6 +24,14 @@ export const boostBenefitLines = (level: BoostLevel, emojiCapacity: number): str
   return lines;
 };
 
+/** CA1: beneficios que el servidor tiene desbloqueados hoy (vacío en el nivel 0). */
+export const unlockedBenefitLines = (boosts: ServerBoosts): string[] =>
+  boosts.level === 0 ? [] : boostBenefitLines(boosts.level, boosts.benefits.emojiCapacity);
+
+/** Resumen corto para la información del servidor: "Nivel 1 · 7 boosts". */
+export const boostLevelSummary = (boosts: ServerBoosts): string =>
+  `${BOOST_LEVEL_NAMES[boosts.level]} · ${boostCountLabel(boosts.boostCount)}`;
+
 /** "Faltan 3 boosts para el nivel 2" o el aviso de nivel máximo. */
 export const nextLevelLabel = (boosts: ServerBoosts): string => {
   if (!boosts.nextLevel) return 'El servidor alcanzó el nivel máximo';

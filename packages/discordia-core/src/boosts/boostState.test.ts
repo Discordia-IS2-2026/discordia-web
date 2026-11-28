@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { ApiError } from '../api/client';
 import {
+  boostLevelSummary,
+  unlockedBenefitLines,
   boostErrorMessage,
   boostProgress,
   boostSuccessMessage,
@@ -39,6 +41,18 @@ describe('boostState', () => {
     expect(boostProgress(summary(10, 1))).toBe(0.5);
     expect(boostProgress(summary(0, 0))).toBe(0);
     expect(boostProgress(summary(31, 3))).toBe(1);
+  });
+
+  it('US nivel CA1: summarizes the level and its unlocked benefits', () => {
+    expect(boostLevelSummary(summary(7, 1))).toBe('Nivel 1 · 7 boosts');
+    expect(boostLevelSummary(summary(1, 0))).toBe('Sin nivel · 1 boost');
+    expect(unlockedBenefitLines(summary(3, 0))).toEqual([]);
+    expect(
+      unlockedBenefitLines({
+        ...summary(16, 2),
+        benefits: { emojiCapacity: 150, customBanner: true },
+      }),
+    ).toEqual(['Hasta 150 emojis personalizados', 'Banner personalizado del servidor']);
   });
 
   it('CA2: reads the missing points of a 402', () => {

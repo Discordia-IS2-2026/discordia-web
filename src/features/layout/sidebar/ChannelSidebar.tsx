@@ -19,6 +19,7 @@ import { handleArrowNavigation } from '../../../ui/arrowNavigation';
 import { UserPanel } from '../UserPanel';
 import { ChannelCategory } from './ChannelCategory';
 import { ChannelRow } from './ChannelRow';
+import { BoostStatusCard } from '../../boosts/BoostStatusCard';
 import { SidebarHeader } from './SidebarHeader';
 import { useSidebarReorder } from './useSidebarReorder';
 
@@ -232,10 +233,10 @@ export function ChannelSidebar({
                   Invitar bot de música
                 </SidebarAction>
               )}
-              {onOpenBoosts && (
-                <SidebarAction icon="sparkles" onClick={onOpenBoosts}>
-                  Boostear servidor
-                </SidebarAction>
+              {onOpenBoosts && serverId && (
+                <li>
+                  <BoostStatusCard onOpen={onOpenBoosts} serverId={serverId} />
+                </li>
               )}
               {onCreateCategory && (
                 <SidebarAction

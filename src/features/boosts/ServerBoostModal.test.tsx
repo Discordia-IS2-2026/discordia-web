@@ -75,6 +75,10 @@ describe('ServerBoostModal', () => {
     expect(await screen.findByText('4 boosts')).toBeTruthy();
     expect(screen.getByText('Falta 1 boost para el nivel 1')).toBeTruthy();
     expect(screen.getAllByText('Banner personalizado del servidor')).toHaveLength(2);
+    // Nivel 0: ningún beneficio desbloqueado todavía.
+    expect(
+      screen.getByText(/Todavía ninguno: el servidor desbloquea el nivel 1 con 5 boosts/),
+    ).toBeTruthy();
     expect(screen.getByText('Hasta 250 emojis personalizados')).toBeTruthy();
     expect(screen.getByText('100 puntos')).toBeTruthy();
   });
@@ -128,6 +132,19 @@ describe('ServerBoostModal', () => {
       ).length,
     ).toBeGreaterThan(0);
     expect(api.boost).toHaveBeenCalledTimes(1);
+  });
+
+  it('US nivel CA1: lists the benefits the server has unlocked', async () => {
+    setup({
+      get: vi.fn().mockResolvedValue({
+        ...summary(16, 2),
+        benefits: { emojiCapacity: 150, customBanner: true },
+      }),
+    });
+    const section = await screen.findByRole('region', { name: 'Beneficios desbloqueados' });
+    expect(section.textContent).toContain('Hasta 150 emojis personalizados');
+    expect(section.textContent).toContain('Banner personalizado del servidor');
+    expect(screen.getByText('Faltan 14 boosts para el nivel 3')).toBeTruthy();
   });
 
   it('CA4: withdraws an own boost without refund and reports the lost level', async () => {

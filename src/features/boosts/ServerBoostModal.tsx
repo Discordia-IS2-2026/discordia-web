@@ -15,6 +15,7 @@ import {
   insufficientPointsMessage,
   nextLevelLabel,
   pointsLabel,
+  unlockedBenefitLines,
   withdrawSuccessMessage,
 } from '@discordia/core';
 import type { BoostMutation, BoostQuote, ServerBoosts } from '@discordia/core';
@@ -132,7 +133,7 @@ export function ServerBoostModal({
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-bold" id="server-boost-title">
-              Boostear {serverName}
+              Boosts de {serverName}
             </h2>
             <p className="text-sm text-fg-subtle">
               Gastá puntos para que el servidor suba de nivel y todos los miembros disfruten sus
@@ -195,6 +196,22 @@ export function ServerBoostModal({
                 />
               </div>
               <span className="text-xs text-fg-subtle">{nextLevelLabel(boosts)}</span>
+            </section>
+
+            <section aria-label="Beneficios desbloqueados" className="grid gap-1 text-sm">
+              <h3 className="font-bold">Beneficios desbloqueados</h3>
+              {unlockedBenefitLines(boosts).length > 0 ? (
+                <ul className="list-disc pl-5 text-fg-subtle">
+                  {unlockedBenefitLines(boosts).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-fg-subtle">
+                  Todavía ninguno: el servidor desbloquea el nivel 1 con{' '}
+                  {boostCountLabel(boosts.levels[0]?.requiredBoosts ?? 5)}.
+                </p>
+              )}
             </section>
 
             <ul aria-label="Niveles y beneficios" className="grid gap-2">

@@ -17,10 +17,6 @@ Servers, no solo sobre las filas visibles.
 Si un perfil no está disponible, conserva el ID para identificar a la persona.
 Usa `GET /servers/:id/audit-log`; no requiere acceso al backoffice ni rol staff.
 
-Para probar con los datos locales, entrar como Nicolás, abrir **Auditoría - Demo**
-y seleccionar esa pestaña. Tiene las cinco acciones registradas contra Lucía,
-quien no tiene acceso de moderación.
-
 React + TypeScript frontend for Discordia, built with Vite.
 
 ## Public Premium badge

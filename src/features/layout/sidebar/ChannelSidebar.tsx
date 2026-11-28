@@ -41,6 +41,8 @@ export interface ChannelSidebarProps {
   onMoveCategory?: (category: Category, position: number) => Promise<void>;
   onInvitePeople?: () => void;
   onInviteBot?: () => void;
+  /** Boosts del servidor: lo ve cualquier miembro. */
+  onOpenBoosts?: () => void;
   onOpenSettings?: () => void;
   onOpenRoles?: () => void;
   onOpenAdmin?: () => void;
@@ -70,6 +72,7 @@ export function ChannelSidebar({
   onMoveCategory,
   onInvitePeople,
   onInviteBot,
+  onOpenBoosts,
   onOpenSettings,
   onOpenRoles,
   onOpenAdmin,
@@ -227,6 +230,11 @@ export function ChannelSidebar({
               {onInviteBot && (
                 <SidebarAction icon="volume" onClick={onInviteBot}>
                   Invitar bot de música
+                </SidebarAction>
+              )}
+              {onOpenBoosts && (
+                <SidebarAction icon="sparkles" onClick={onOpenBoosts}>
+                  Boostear servidor
                 </SidebarAction>
               )}
               {onCreateCategory && (

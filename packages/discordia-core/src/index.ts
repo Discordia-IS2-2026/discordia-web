@@ -101,6 +101,7 @@ export {
   pollWinners,
 } from './polls/pollState';
 export { pinErrorMessage } from './pins/pinErrors';
+export * from './boosts';
 export {
   FORWARDED_LABEL,
   buildForwardInput,

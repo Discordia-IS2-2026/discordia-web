@@ -33,6 +33,8 @@ interface MessageListProps {
   welcome?: ReactNode;
   /** Aislado temporalmente: sin editar ni sumar reacciones (ver MessageItem). */
   restrictedNotice?: string | null;
+  /** Con MANAGE_MESSAGES: eliminar también los mensajes de otros. */
+  canManageMessages?: boolean;
   /** Solo canales: "Responder" en cada mensaje. */
   onReply?: (message: Message) => void;
   /** Solo canales: crear un hilo a partir de un mensaje. */
@@ -83,6 +85,7 @@ export function MessageList({
   variant = 'channel',
   welcome,
   restrictedNotice = null,
+  canManageMessages = false,
   onReply,
   onCreateThread,
   onTogglePin,
@@ -363,6 +366,7 @@ export function MessageList({
                   replying={message.messageId === replyingToId}
                   replyPreview={bubble ? undefined : replyPreviewFor(message.replyTo)}
                   restrictedNotice={restrictedNotice}
+                  canManageMessages={canManageMessages}
                   roleNames={roleNames}
                   threadCard={thread ? <MessageThreadCard thread={thread} /> : undefined}
                   variant={variant}

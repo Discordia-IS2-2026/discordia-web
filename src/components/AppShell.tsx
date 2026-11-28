@@ -70,6 +70,7 @@ import { EditChannelModal } from './EditChannelModal';
 import { InviteBotModal } from './InviteBotModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
+import { ServerBoostModal } from '../features/boosts/ServerBoostModal';
 import { MentionToaster } from './MentionToaster';
 import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { PlatformStatusBanner } from './PlatformStatusBanner';
@@ -359,6 +360,7 @@ function AppShellContent() {
   const deleteChannel = findModal(ui, 'deleteChannel');
   const invite = findModal(ui, 'invite');
   const inviteBot = findModal(ui, 'inviteBot');
+  const serverBoosts = findModal(ui, 'serverBoosts');
   const joinServer = findModal(ui, 'joinServer');
   const createCategory = findModal(ui, 'createCategory');
   const createChannel = findModal(ui, 'createChannel');
@@ -483,6 +485,19 @@ function AppShellContent() {
                       type: 'open',
                       modal: {
                         type: 'inviteBot',
+                        serverId,
+                        serverName: displayedServer?.name ?? 'Servidor de Discordia',
+                      },
+                    })
+                : undefined
+            }
+            onOpenBoosts={
+              serverId
+                ? () =>
+                    dispatch({
+                      type: 'open',
+                      modal: {
+                        type: 'serverBoosts',
                         serverId,
                         serverName: displayedServer?.name ?? 'Servidor de Discordia',
                       },
@@ -902,6 +917,16 @@ function AppShellContent() {
             joinBot={(code) => musicApi.join(code)}
             onClose={() => dispatch({ type: 'closeType', modal: 'inviteBot' })}
             serverName={inviteBot.serverName}
+          />
+        )}
+
+        {serverBoosts && serverBoosts.serverId === serverId && (
+          <ServerBoostModal
+            onClose={() => dispatch({ type: 'closeType', modal: 'serverBoosts' })}
+            // Perder el nivel 2 puede quitar el banner: se recarga el servidor.
+            onLevelChanged={() => void serverList.reload()}
+            serverId={serverBoosts.serverId}
+            serverName={serverBoosts.serverName}
           />
         )}
 

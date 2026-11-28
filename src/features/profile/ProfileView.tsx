@@ -72,7 +72,7 @@ export function ProfileView({
         />
       </div>
       <div className="relative px-6 pb-7">
-        <div className="-mt-10 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="-mt-10 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 sm:flex-nowrap">
           {profile?.avatar_url ? (
             <img
               alt={`Avatar de ${name}`}
@@ -90,7 +90,8 @@ export function ProfileView({
               tone="tone-self"
             />
           )}
-          <div className="mb-3 ml-auto flex max-w-full flex-wrap justify-end gap-2.5">
+          {/* Desde sm, centrados sobre el borde del banner (fila arranca 40px arriba; botones de 40px → mt-5). */}
+          <div className="mb-3 ml-auto flex max-w-full flex-wrap justify-end gap-2.5 sm:mt-5 sm:mb-0 sm:self-start">
             <PremiumProfileButton className="min-h-10 flex-1 whitespace-nowrap" />
             <Button className="min-h-10 flex-1 whitespace-nowrap" onClick={onEdit}>
               Editar perfil

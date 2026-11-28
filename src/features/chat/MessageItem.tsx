@@ -2,10 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
+  ApiError,
   FORWARDED_LABEL,
   canForwardMessage,
+  deletedMessageText,
   emojiErrorMessage,
   forwardedSourceLabel,
+  getUserErrorMessage,
   memberTimedOutMessage,
   mentionsUser,
   parseCustomEmojiToken,
@@ -97,6 +100,8 @@ export interface MessageItemProps {
    * sí borrar sus mensajes y quitar sus reacciones.
    */
   restrictedNotice?: string | null;
+  /** Solo canales, con MANAGE_MESSAGES: eliminar también los mensajes de otros. */
+  canManageMessages?: boolean;
   /** Solo canales: botón "Responder" en la barra del mensaje. */
   onReply?: (message: Message) => void;
   /** Solo canales: crear un hilo a partir de este mensaje. */
@@ -137,6 +142,7 @@ export function MessageItem({
   isNew = false,
   focused = false,
   restrictedNotice = null,
+  canManageMessages = false,
   onReply,
   onCreateThread,
   onTogglePin,
@@ -200,7 +206,11 @@ export function MessageItem({
       await onRemove(message.messageId);
       setIsConfirmingDelete(false);
     } catch (error) {
-      setDeleteError(errorMessage(error, 'No se pudo eliminar.'));
+      setDeleteError(
+        error instanceof ApiError && error.status === 403
+          ? getUserErrorMessage(error, 'No se pudo eliminar.')
+          : errorMessage(error, 'No se pudo eliminar.'),
+      );
     } finally {
       setIsDeleting(false);
     }
@@ -211,7 +221,7 @@ export function MessageItem({
     <>
       {message.deleted ? (
         <p className={cx('text-fg-faint italic', bubble ? 'text-sm' : 'text-[16px]')}>
-          Este mensaje fue eliminado.
+          {bubble ? 'Este mensaje fue eliminado.' : deletedMessageText(message)}
         </p>
       ) : isEditing ? (
         <MessageEditor
@@ -304,7 +314,8 @@ export function MessageItem({
 
   const toolbar = !message.deleted && (
     <MessageToolbar
-      canDelete={isOwn}
+      // Editar es siempre solo del autor.
+      canDelete={isOwn || canManageMessages}
       // Las encuestas y los reenviados no se editan (como en Discord).
       canEdit={isOwn && !restricted && !message.poll && !message.forwarded}
       canReact={!restricted}
@@ -433,14 +444,18 @@ export function MessageItem({
       {isConfirmingDelete && (
         <ConfirmDialog
           confirmLabel="Eliminar"
-          description="El mensaje va a quedar como eliminado para todos."
+          description={
+            isOwn
+              ? 'El mensaje va a quedar como eliminado para todos.'
+              : `Es un mensaje de ${name}. Va a quedar como eliminado por un moderador para todos.`
+          }
           error={deleteError}
           icon="x"
           onClose={() => setIsConfirmingDelete(false)}
           onConfirm={() => void confirmDelete()}
           pending={isDeleting}
           pendingLabel="Eliminando..."
-          title="¿Eliminar este mensaje?"
+          title={isOwn ? '¿Eliminar este mensaje?' : '¿Eliminar el mensaje de otra persona?'}
         />
       )}
     </article>

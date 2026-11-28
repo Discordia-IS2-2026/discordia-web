@@ -19,6 +19,7 @@ import { handleArrowNavigation } from '../../../ui/arrowNavigation';
 import { UserPanel } from '../UserPanel';
 import { ChannelCategory } from './ChannelCategory';
 import { ChannelRow } from './ChannelRow';
+import { BoostStatusCard } from '../../boosts/BoostStatusCard';
 import { SidebarHeader } from './SidebarHeader';
 import { useSidebarReorder } from './useSidebarReorder';
 
@@ -41,6 +42,8 @@ export interface ChannelSidebarProps {
   onMoveCategory?: (category: Category, position: number) => Promise<void>;
   onInvitePeople?: () => void;
   onInviteBot?: () => void;
+  /** Boosts del servidor: lo ve cualquier miembro. */
+  onOpenBoosts?: () => void;
   onOpenSettings?: () => void;
   onOpenRoles?: () => void;
   onOpenAdmin?: () => void;
@@ -70,6 +73,7 @@ export function ChannelSidebar({
   onMoveCategory,
   onInvitePeople,
   onInviteBot,
+  onOpenBoosts,
   onOpenSettings,
   onOpenRoles,
   onOpenAdmin,
@@ -228,6 +232,11 @@ export function ChannelSidebar({
                 <SidebarAction icon="volume" onClick={onInviteBot}>
                   Invitar bot de música
                 </SidebarAction>
+              )}
+              {onOpenBoosts && serverId && (
+                <li>
+                  <BoostStatusCard onOpen={onOpenBoosts} serverId={serverId} />
+                </li>
               )}
               {onCreateCategory && (
                 <SidebarAction

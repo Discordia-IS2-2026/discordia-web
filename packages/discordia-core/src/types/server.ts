@@ -78,7 +78,8 @@ export interface ServerMembersPage {
 /**
  * Rol de un servidor (`GET /servers/{serverId}/roles`). `permissions` es el
  * catálogo de servidores (ADMINISTRATOR, MANAGE_ROLES, CREATE_INVITES, VIEW_CHANNEL, SEND_MESSAGES,
- * CONNECT_VOICE, MENTION_ROLES, MENTION_EVERYONE, PIN_MESSAGES, MANAGE_EMOJIS).
+ * CONNECT_VOICE, MENTION_ROLES, MENTION_EVERYONE, PIN_MESSAGES, MANAGE_MESSAGES,
+ * MANAGE_EMOJIS).
  */
 export interface ServerRole {
   id: string;
@@ -100,6 +101,7 @@ export const SERVER_PERMISSIONS = [
   'MENTION_ROLES',
   'MENTION_EVERYONE',
   'PIN_MESSAGES',
+  'MANAGE_MESSAGES',
   'MANAGE_EMOJIS',
 ] as const;
 export type ServerPermission = (typeof SERVER_PERMISSIONS)[number];

@@ -15,6 +15,7 @@ export type ModalState =
   | { type: 'createChannel'; channelType: CreatableChannelType; categoryId: string | null }
   | { type: 'invite'; serverId: string; serverName: string }
   | { type: 'inviteBot'; serverId: string; serverName: string }
+  | { type: 'serverBoosts'; serverId: string; serverName: string }
   | { type: 'transferOwnership'; recipient: ServerMember }
   | { type: 'banMember'; member: ServerMember }
   | { type: 'kickMember'; member: ServerMember }

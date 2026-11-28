@@ -108,6 +108,7 @@ export {
   pollWinners,
 } from './polls/pollState';
 export { pinErrorMessage } from './pins/pinErrors';
+export * from './boosts';
 export {
   FORWARDED_LABEL,
   buildForwardInput,
@@ -331,6 +332,7 @@ export {
   foldBlockedWord,
   normalizeBlockedWord,
 } from './moderation/blockedWords';
+export { canManageMessages, deletedMessageText } from './moderation/messageModeration';
 export { getPlatformStatus } from './api/platformStatus';
 
 // Mensajería en tiempo real (REST + Socket.IO).

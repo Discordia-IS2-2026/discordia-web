@@ -28,7 +28,12 @@ it('loads pages without duplicates, retains data on transient failure and clears
   await waitFor(() => expect(result.current.entries).toHaveLength(1));
   await act(() => result.current.loadMore());
   expect(result.current.entries.map(({ id }) => id)).toEqual(['a', 'b']);
-  expect(api).toHaveBeenLastCalledWith('server', 'next', expect.any(AbortSignal));
+  expect(api).toHaveBeenLastCalledWith('server', 'next', expect.any(AbortSignal), {
+    action: '',
+    actorId: '',
+    userId: '',
+    order: 'desc',
+  });
   api.mockRejectedValueOnce(new ApiError('unavailable', 503, null));
   await act(() => result.current.reload());
   expect(result.current.entries).toHaveLength(2);
@@ -37,6 +42,41 @@ it('loads pages without duplicates, retains data on transient failure and clears
   await act(() => result.current.reload());
   expect(result.current.entries).toEqual([]);
   expect(result.current.error).toContain('No tenés permiso');
+});
+
+it('aborts old filters, clears their cursor and never merges their records into new results', async () => {
+  let resolveOld!: (page: AuditLogPage) => void;
+  const api = vi
+    .spyOn(serversApi, 'listAuditLog')
+    .mockResolvedValueOnce({ data: [entry('old')], nextCursor: 'old-cursor' })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ data: [entry('filtered')], nextCursor: null });
+  const { result, rerender } = renderHook(
+    ({ action, order }) => useServerAuditLog('server', { action, order }),
+    { initialProps: { action: '', order: 'desc' as 'asc' | 'desc' } },
+  );
+  await waitFor(() => expect(result.current.hasMore).toBe(true));
+  act(() => {
+    void result.current.loadMore();
+  });
+  const oldSignal = api.mock.calls[1][2]!;
+  rerender({ action: 'SERVER_KICKED', order: 'asc' });
+  expect(oldSignal.aborted).toBe(true);
+  await waitFor(() => expect(result.current.entries[0]?.id).toBe('filtered'));
+  expect(api).toHaveBeenLastCalledWith('server', undefined, expect.any(AbortSignal), {
+    action: 'SERVER_KICKED',
+    actorId: '',
+    userId: '',
+    order: 'asc',
+  });
+  await act(async () => resolveOld({ data: [entry('stale')], nextCursor: 'stale-cursor' }));
+  expect(result.current.entries.map((item) => item.id)).toEqual(['filtered']);
+  expect(result.current.hasMore).toBe(false);
 });
 
 it('aborts requests on server changes/unmount and ignores stale responses', async () => {

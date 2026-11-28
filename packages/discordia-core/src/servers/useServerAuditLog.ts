@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError } from '../api/client';
 import { serversApi } from '../api/servers';
-import type { AuditLogEntry } from '../types/auditLog';
+import type { AuditLogEntry, AuditLogFilters } from '../types/auditLog';
 
 const labels: Record<string, string> = {
   SERVER_BANNED: 'Baneo de servidor',
@@ -22,9 +22,11 @@ function errorMessage(error: unknown) {
   return 'No se pudo cargar el registro de auditoría.';
 }
 
-export function useServerAuditLog(serverId: string) {
+export function useServerAuditLog(serverId: string, filters: AuditLogFilters = {}) {
+  const { action = '', actorId = '', userId = '', order = 'desc' } = filters;
+  const scope = JSON.stringify([serverId, action, actorId, userId, order]);
   const [state, setState] = useState({
-    serverId,
+    scope,
     entries: [] as AuditLogEntry[],
     nextCursor: null as string | null,
     isLoading: true,
@@ -45,13 +47,18 @@ export function useServerAuditLog(serverId: string) {
         isLoadingMore: Boolean(cursor),
       }));
       try {
-        const page = await serversApi.listAuditLog(serverId, cursor, controller.signal);
+        const page = await serversApi.listAuditLog(serverId, cursor, controller.signal, {
+          action,
+          actorId,
+          userId,
+          order,
+        });
         if (controller.signal.aborted) return;
         setState((current) => {
-          const previous = cursor && current.serverId === serverId ? current.entries : [];
+          const previous = cursor && current.scope === scope ? current.entries : [];
           const ids = new Set(previous.map((entry) => entry.id));
           return {
-            serverId,
+            scope,
             entries: [...previous, ...page.data.filter((entry) => !ids.has(entry.id))],
             nextCursor: page.nextCursor,
             isLoading: false,
@@ -64,9 +71,9 @@ export function useServerAuditLog(serverId: string) {
         // Revoked permissions must also remove records already visible on screen.
         const denied = error instanceof ApiError && [401, 403, 404].includes(error.status);
         setState((current) => ({
-          serverId,
-          entries: denied || current.serverId !== serverId ? [] : current.entries,
-          nextCursor: denied || current.serverId !== serverId ? null : current.nextCursor,
+          scope,
+          entries: denied || current.scope !== scope ? [] : current.entries,
+          nextCursor: denied || current.scope !== scope ? null : current.nextCursor,
           isLoading: false,
           isLoadingMore: false,
           error: errorMessage(error),
@@ -75,7 +82,7 @@ export function useServerAuditLog(serverId: string) {
         if (pending.current === controller) pending.current = null;
       }
     },
-    [serverId],
+    [serverId, action, actorId, userId, order, scope],
   );
 
   useEffect(() => {
@@ -83,7 +90,7 @@ export function useServerAuditLog(serverId: string) {
     return () => pending.current?.abort();
   }, [load]);
 
-  const current = state.serverId === serverId;
+  const current = state.scope === scope;
   return {
     entries: current ? state.entries : [],
     error: current ? state.error : null,

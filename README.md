@@ -7,6 +7,11 @@ con `ADMINISTRATOR` ve baneos, expulsiones y aislamientos con sus levantamientos
 responsable, destinatario, fecha y motivo. Incluye miembros que ya salieron.
 La lista carga 50 acciones por página y ofrece **Cargar más**. Consulta los datos
 al abrir el apartado y permite reintentar si falla la carga.
+Los selectores **Acción**, **Responsable**, **Afectado** y **Orden** permiten
+combinar filtros y elegir recientes o antiguos primero. Los responsables y
+afectados provienen del historial completo, incluidos quienes ya no son miembros.
+Cambiar un filtro reinicia la paginación; el filtrado y el orden se aplican en
+Servers, no solo sobre las filas visibles.
 Si un perfil no está disponible, conserva el ID para identificar a la persona.
 Usa `GET /servers/:id/audit-log`; no requiere acceso al backoffice ni rol staff.
 

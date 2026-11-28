@@ -1,22 +1,5 @@
 # discordia-web
 
-## Registro de auditoría de moderación (CA1)
-
-En **Administrar servidor → Registro de auditoría**, el propietario o un miembro
-con `ADMINISTRATOR` ve baneos, expulsiones y aislamientos con sus levantamientos,
-responsable, destinatario, fecha y motivo. Incluye miembros que ya salieron.
-La lista carga 50 acciones por página y ofrece **Cargar más**. Consulta los datos
-al abrir el apartado y permite reintentar si falla la carga.
-Los filtros están en la primera fila de la tabla: **Acción**, **Responsable**,
-**Afectado** y **Fecha y hora** (recientes o antiguos primero). Los menús de usuarios
-y la selección muestran los mismos avatares cuadrados de las filas. Se pueden
-combinar los filtros. Los responsables y
-afectados provienen del historial completo, incluidos quienes ya no son miembros.
-Cambiar un filtro reinicia la paginación; el filtrado y el orden se aplican en
-Servers, no solo sobre las filas visibles.
-Si un perfil no está disponible, conserva el ID para identificar a la persona.
-Usa `GET /servers/:id/audit-log`; no requiere acceso al backoffice ni rol staff.
-
 React + TypeScript frontend for Discordia, built with Vite.
 
 ## Public Premium badge

@@ -1,10 +1,20 @@
 import { auditActionLabel, useServerAuditLog, useUserProfiles } from '@discordia/core';
 
+import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
+import { Icon } from '../../ui/Icon';
+import type { IconName } from '../../ui/Icon';
 import { AdminSectionHeader, ListStatus, LoadMore } from './AdminSection';
 
 const dates = new Intl.DateTimeFormat('es-AR', { dateStyle: 'medium', timeStyle: 'short' });
+const actionIcons: Record<string, IconName> = {
+  SERVER_BANNED: 'ban',
+  SERVER_UNBANNED: 'check',
+  SERVER_KICKED: 'userMinus',
+  TIMEOUT_APPLIED: 'micOff',
+  TIMEOUT_REMOVED: 'mic',
+};
 
 export function AuditLogTab({ serverId }: { serverId: string }) {
   const log = useServerAuditLog(serverId);
@@ -65,7 +75,13 @@ export function AuditLogTab({ serverId }: { serverId: string }) {
               {log.entries.map((entry) => (
                 <tr className="border-t border-white/5 align-top" key={entry.id}>
                   <td className="p-3">
-                    {auditActionLabel(entry.action)}
+                    <span className="flex items-center gap-2">
+                      <Icon
+                        className="shrink-0 text-fg-subtle"
+                        name={actionIcons[entry.action] ?? 'shield'}
+                      />
+                      <span>{auditActionLabel(entry.action)}</span>
+                    </span>
                     {entry.until && (
                       <p className="mt-1 text-xs text-fg-subtle">
                         Hasta {dates.format(new Date(entry.until))}
@@ -73,10 +89,28 @@ export function AuditLogTab({ serverId }: { serverId: string }) {
                     )}
                   </td>
                   <td className="p-3 break-words" title={entry.actorId ?? undefined}>
-                    {nameOf(entry.actorId)}
+                    <span className="flex items-center gap-3">
+                      {entry.actorId && (
+                        <Avatar
+                          id={entry.actorId}
+                          name={nameOf(entry.actorId)}
+                          src={profiles[entry.actorId]?.avatar_url}
+                          tone="tone-brand"
+                        />
+                      )}
+                      <span className="font-semibold">{nameOf(entry.actorId)}</span>
+                    </span>
                   </td>
                   <td className="p-3 break-words" title={entry.userId}>
-                    {nameOf(entry.userId)}
+                    <span className="flex items-center gap-3">
+                      <Avatar
+                        id={entry.userId}
+                        name={nameOf(entry.userId)}
+                        src={profiles[entry.userId]?.avatar_url}
+                        tone="tone-brand"
+                      />
+                      <span className="font-semibold">{nameOf(entry.userId)}</span>
+                    </span>
                   </td>
                   <td className="p-3">
                     <time dateTime={entry.occurredAt}>

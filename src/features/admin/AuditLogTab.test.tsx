@@ -39,6 +39,13 @@ it('shows actor, target, time and reason; loads older records and refreshes', as
   render(<AuditLogTab serverId="server" />);
   expect(await screen.findByText('Nicolás Fernández')).toBeVisible();
   expect(await screen.findByText('Lucía Gómez')).toBeVisible();
+  expect(
+    within(screen.getByRole('cell', { name: 'Nicolás Fernández' })).getByText('N'),
+  ).toBeVisible();
+  expect(within(screen.getByRole('cell', { name: 'Lucía Gómez' })).getByText('L')).toBeVisible();
+  expect(
+    screen.getByRole('cell', { name: /^Aislamiento aplicado/ }).querySelector('svg'),
+  ).toHaveAttribute('aria-hidden', 'true');
   expect(screen.getByText('Aislamiento aplicado')).toBeVisible();
   expect(screen.getByText('Convivencia')).toBeVisible();
   expect(screen.getByRole('table').querySelector('time')).toHaveAttribute(

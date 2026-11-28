@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError, clearUserProfilesCache, serversApi, usersApi } from '@discordia/core';
@@ -27,18 +27,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('shows actor, target, time and reason; loads older records and refreshes', async () => {
+it('shows actor, target, time and reason; loads older records without a refresh button', async () => {
   const api = vi
     .spyOn(serversApi, 'listAuditLog')
     .mockResolvedValueOnce({ data: [row], nextCursor: 'next' })
     .mockResolvedValueOnce({
       data: [{ ...row, id: 'two', action: 'TIMEOUT_REMOVED', reason: null, until: null }],
       nextCursor: null,
-    })
-    .mockResolvedValue({ data: [row], nextCursor: null });
+    });
   render(<AuditLogTab serverId="server" />);
   expect(await screen.findByText('Nicolás Fernández')).toBeVisible();
   expect(await screen.findByText('Lucía Gómez')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Actualizar' })).not.toBeInTheDocument();
   expect(
     within(screen.getByRole('cell', { name: 'Nicolás Fernández' })).getByText('N'),
   ).toBeVisible();
@@ -54,9 +54,7 @@ it('shows actor, target, time and reason; loads older records and refreshes', as
   );
   await userEvent.click(screen.getByRole('button', { name: 'Cargar más' }));
   expect(await screen.findByText('Aislamiento levantado')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
-  await waitFor(() => expect(screen.queryByText('Aislamiento levantado')).not.toBeInTheDocument());
-  expect(api).toHaveBeenCalledTimes(3);
+  expect(api).toHaveBeenCalledTimes(2);
 });
 
 it('offers retry, a clear empty state and identifiers for unavailable profiles', async () => {
@@ -65,11 +63,11 @@ it('offers retry, a clear empty state and identifiers for unavailable profiles',
     .mockRejectedValueOnce(new ApiError('unavailable', 503, null))
     .mockResolvedValueOnce({ data: [], nextCursor: null })
     .mockResolvedValueOnce({ data: [{ ...row, actorId: null }], nextCursor: null });
-  render(<AuditLogTab serverId="server" />);
+  const { rerender } = render(<AuditLogTab serverId="server" />);
   expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar');
   await userEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
   expect(await screen.findByText('No hay acciones de moderación registradas.')).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  rerender(<AuditLogTab serverId="other-server" />);
   expect(await screen.findByText('Usuario target')).toBeVisible();
   expect(screen.getByText('No registrado')).toBeVisible();
 });

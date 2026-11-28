@@ -5,7 +5,8 @@
 En **Administrar servidor → Registro de auditoría**, el propietario o un miembro
 con `ADMINISTRATOR` ve baneos, expulsiones y aislamientos con sus levantamientos,
 responsable, destinatario, fecha y motivo. Incluye miembros que ya salieron.
-La lista carga 50 acciones por página y ofrece **Cargar más** y **Actualizar**.
+La lista carga 50 acciones por página y ofrece **Cargar más**. Consulta los datos
+al abrir el apartado y permite reintentar si falla la carga.
 Si un perfil no está disponible, conserva el ID para identificar a la persona.
 Usa `GET /servers/:id/audit-log`; no requiere acceso al backoffice ni rol staff.
 

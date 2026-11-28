@@ -1,5 +1,18 @@
 # discordia-web
 
+## Registro de auditoría de moderación (CA1)
+
+En **Administrar servidor → Registro de auditoría**, el propietario o un miembro
+con `ADMINISTRATOR` ve baneos, expulsiones y aislamientos con sus levantamientos,
+responsable, destinatario, fecha y motivo. Incluye miembros que ya salieron.
+La lista carga 50 acciones por página y ofrece **Cargar más** y **Actualizar**.
+Si un perfil no está disponible, conserva el ID para identificar a la persona.
+Usa `GET /servers/:id/audit-log`; no requiere acceso al backoffice ni rol staff.
+
+Para probar con los datos locales, entrar como Nicolás, abrir **Auditoría - Demo**
+y seleccionar esa pestaña. Tiene las cinco acciones registradas contra Lucía,
+quien no tiene acceso de moderación.
+
 React + TypeScript frontend for Discordia, built with Vite.
 
 ## Public Premium badge

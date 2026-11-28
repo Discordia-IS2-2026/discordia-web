@@ -5,6 +5,7 @@ export const ADMIN_TABS = [
   { id: 'bans', label: 'Baneados' },
   { id: 'ownership', label: 'Ownership' },
   { id: 'reports', label: 'Reportes' },
+  { id: 'audit-log', label: 'Registro de auditoría' },
   { id: 'words', label: 'Palabras prohibidas' },
   { id: 'activity', label: 'Actividad' },
 ] as const;
@@ -23,7 +24,9 @@ export interface AdminCapabilities {
 
 export function visibleTabs({ canModerate }: AdminCapabilities): AdminTab[] {
   return ADMIN_TABS.filter(
-    (tab) => canModerate || !['members', 'bans', 'reports', 'words', 'activity'].includes(tab.id),
+    (tab) =>
+      canModerate ||
+      !['members', 'bans', 'reports', 'audit-log', 'words', 'activity'].includes(tab.id),
   ).map((tab) => tab.id);
 }
 

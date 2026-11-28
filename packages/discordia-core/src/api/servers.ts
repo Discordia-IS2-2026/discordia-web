@@ -1,5 +1,6 @@
 import { apiClient } from './client';
 import { getAuthHeaders } from './authHeaders';
+import type { AuditLogPage } from '../types/auditLog';
 import { withChannelAccessRefresh } from '../servers/channelAccessChanges';
 import type { ServerActivityMetrics, ServerActivityPeriod } from '../types/serverActivity';
 import type { MemberGrowth } from '../types/memberGrowth';
@@ -411,6 +412,14 @@ export const serversApi = {
       { userId, ...(reason ? { reason } : {}) },
       { headers: getAuthHeaders() },
     ),
+  listAuditLog: (serverId: string, cursor?: string, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ limit: '50' });
+    if (cursor) query.set('cursor', cursor);
+    return apiClient.get<AuditLogPage>(
+      `/servers/${encodeURIComponent(serverId)}/audit-log?${query}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    );
+  },
   listBans: (serverId: string, cursor?: string, signal?: AbortSignal) => {
     const searchParams = new URLSearchParams({ limit: '50' });
     if (cursor) searchParams.set('cursor', cursor);

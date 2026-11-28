@@ -12,6 +12,7 @@ import { AdminTabNav } from './AdminTabNav';
 import { visibleTabs } from './adminTabs';
 import type { AdminCapabilities, AdminTab } from './adminTabs';
 import { BansTab } from './BansTab';
+import { AuditLogTab } from './AuditLogTab';
 import { GeneralTab } from './GeneralTab';
 import { MembersTab } from './MembersTab';
 import { OwnershipTab } from './OwnershipTab';
@@ -152,6 +153,9 @@ export function AdminPanel({
                 <ServerRolesSettings leaveGuard={rolesLeaveGuard} serverId={server.id} />
               )}
               {activeTab === 'bans' && <BansTab server={server} />}
+              {activeTab === 'audit-log' && capabilities.canModerate && (
+                <AuditLogTab serverId={server.id} />
+              )}
               {activeTab === 'ownership' && (
                 <OwnershipTab
                   currentUserId={currentUserId}

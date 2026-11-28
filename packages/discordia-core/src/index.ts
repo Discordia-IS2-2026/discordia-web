@@ -1,5 +1,7 @@
 // Configuración platform-agnostic (web: import.meta.env; mobile: constants/AsyncStorage).
 export { configureDiscordia, getDiscordiaConfig } from './config';
+export { auditActionLabel, useServerAuditLog } from './servers/useServerAuditLog';
+export type { AuditLogEntry, AuditLogPage } from './types/auditLog';
 export {
   notifyChannelAccessChanged,
   subscribeChannelAccessChanges,

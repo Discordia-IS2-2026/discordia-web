@@ -289,6 +289,7 @@ export {
   ATTACHMENT_RULES,
   AttachmentRejectedError,
   attachmentErrorFromApi,
+  attachmentNeedsPremium,
   attachmentProblem,
   attachmentSendFailure,
   createAttachmentUploader,

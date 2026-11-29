@@ -82,10 +82,10 @@ describe('adjuntos en el composer', () => {
 
   it('CA2: un formato no permitido se rechaza con un error descriptivo', async () => {
     const { pick } = setup();
-    pick(fakeFile('datos.zip', 100, 'application/zip'));
+    pick(fakeFile('datos.exe', 100, 'application/x-msdownload'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se puede adjuntar "datos.zip": solo se permiten imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF.',
+      'No se puede adjuntar "datos.exe": solo se permiten imágenes JPG, PNG, WebP o GIF, videos MP4, WebM o MOV, y archivos PDF, TXT, ZIP, DOCX o XLSX.',
     );
     expect(screen.queryByRole('list', { name: 'Archivos adjuntos' })).not.toBeInTheDocument();
   });
@@ -100,18 +100,39 @@ describe('adjuntos en el composer', () => {
     expect(screen.queryByRole('list', { name: 'Archivos adjuntos' })).not.toBeInTheDocument();
   });
 
-  it('CA3: el límite de 10 MB es el mismo con Premium (media no habilita más)', async () => {
-    const { pick } = setup({ isPremium: true });
+  it('CA3: sin Premium el aviso ofrece hacerse Premium', async () => {
+    const { pick } = setup();
     pick(fakeFile('video.pdf', 20 * MB));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('el máximo es 10 MB');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Premium');
+  });
+
+  it('CA3: con Premium se aceptan archivos de hasta 50 MB y se rechaza lo mayor', async () => {
+    const { pick } = setup({ isPremium: true });
+    pick(fakeFile('grande.pdf', 20 * MB), fakeFile('enorme.pdf', 51 * MB));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('el máximo es 50 MB');
+    expect(screen.getByRole('list', { name: 'Archivos adjuntos' })).toHaveTextContent('grande.pdf');
+  });
+
+  it('acepta los formatos extra: GIF, TXT, ZIP, DOCX y XLSX', async () => {
+    const { pick } = setup();
+    pick(
+      fakeFile('a.gif', 10, 'image/gif'),
+      fakeFile('b.txt', 10, 'text/plain'),
+      fakeFile('c.zip', 10, 'application/zip'),
+    );
+
+    const tray = await screen.findByRole('list', { name: 'Archivos adjuntos' });
+    expect(tray).toHaveTextContent('a.gif');
+    expect(tray).toHaveTextContent('c.zip');
   });
 
   it('los válidos entran aunque otro del mismo lote se rechace', async () => {
     const { pick } = setup();
-    pick(fakeFile('ok.pdf', 10), fakeFile('mal.gif', 10, 'image/gif'));
+    pick(fakeFile('ok.pdf', 10), fakeFile('mal.exe', 10, 'application/x-msdownload'));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('mal.gif');
+    expect(await screen.findByRole('alert')).toHaveTextContent('mal.exe');
     expect(screen.getByRole('list', { name: 'Archivos adjuntos' })).toHaveTextContent('ok.pdf');
   });
 

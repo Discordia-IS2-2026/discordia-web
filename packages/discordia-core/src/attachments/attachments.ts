@@ -21,25 +21,34 @@ export interface AttachmentFile {
 
 const MB = 1024 * 1024;
 
-/** Mismas reglas que discordia-media y messaging para el purpose "attachment" (videos: 10 MB por ahora). */
+/** Mismas reglas que discordia-media y messaging para el purpose "attachment". */
 export const ATTACHMENT_RULES = {
   types: [
     'image/jpeg',
     'image/png',
     'image/webp',
+    'image/gif',
     'application/pdf',
+    'text/plain',
+    'application/zip',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     'video/mp4',
     'video/webm',
     'video/quicktime',
   ] as readonly string[],
+  /** Tope por archivo para quien no es Premium. */
   maxBytes: 10 * MB,
+  /** Tope por archivo con Premium (es el tope absoluto). */
+  premiumMaxBytes: 50 * MB,
   maxCount: 10,
 } as const;
 
 /** Lo que va en el `accept` de un input de archivos. */
 export const ATTACHMENT_ACCEPT = ATTACHMENT_RULES.types.join(',');
 
-const ALLOWED_LABEL = 'imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF';
+const ALLOWED_LABEL =
+  'imágenes JPG, PNG, WebP o GIF, videos MP4, WebM o MOV, y archivos PDF, TXT, ZIP, DOCX o XLSX';
 
 export const isImageAttachment = (contentType: string): boolean => contentType.startsWith('image/');
 
@@ -58,20 +67,31 @@ export const normalizeAttachmentType = (contentType: string | null | undefined):
   return type === 'image/jpg' ? 'image/jpeg' : type;
 };
 
+const premiumHint = (): string =>
+  ` Con Premium podés subir archivos de hasta ${formatFileSize(ATTACHMENT_RULES.premiumMaxBytes)}.`;
+
+/** El archivo entra en el tope de Premium pero no en el estándar: con Premium se podría subir. */
+export const attachmentNeedsPremium = (file: { sizeBytes: number }, isPremium: boolean): boolean =>
+  !isPremium &&
+  file.sizeBytes > ATTACHMENT_RULES.maxBytes &&
+  file.sizeBytes <= ATTACHMENT_RULES.premiumMaxBytes;
+
 /**
- * Motivo para no aceptar el archivo, o null si sirve (CA2 formato, CA3 tamaño).
- * Se usa al elegirlo, antes de pedir nada al servidor.
+ * Motivo para no aceptar el archivo, o null si sirve (CA2 formato, CA3 tamaño: 10 MB, o
+ * 50 MB con Premium). Se usa al elegirlo, antes de pedir nada al servidor.
  */
-export const attachmentProblem = (file: {
-  name: string;
-  contentType: string;
-  sizeBytes: number;
-}): string | null => {
+export const attachmentProblem = (
+  file: { name: string; contentType: string; sizeBytes: number },
+  isPremium = false,
+): string | null => {
   if (!ATTACHMENT_RULES.types.includes(normalizeAttachmentType(file.contentType))) {
     return `No se puede adjuntar "${file.name}": solo se permiten ${ALLOWED_LABEL}.`;
   }
-  if (file.sizeBytes > ATTACHMENT_RULES.maxBytes) {
-    return `"${file.name}" pesa ${formatFileSize(file.sizeBytes)}: el máximo es ${formatFileSize(ATTACHMENT_RULES.maxBytes)} por archivo.`;
+  const limit = isPremium ? ATTACHMENT_RULES.premiumMaxBytes : ATTACHMENT_RULES.maxBytes;
+  if (file.sizeBytes > limit) {
+    return `"${file.name}" pesa ${formatFileSize(file.sizeBytes)}: el máximo es ${formatFileSize(limit)} por archivo.${
+      attachmentNeedsPremium(file, isPremium) ? premiumHint() : ''
+    }`;
   }
   return null;
 };
@@ -112,7 +132,7 @@ export const attachmentErrorFromApi = (
       };
     case 'attachment_too_large':
       return {
-        message: `Un archivo supera el máximo de ${formatFileSize(ATTACHMENT_RULES.maxBytes)}.`,
+        message: `Un archivo supera el máximo de ${formatFileSize(ATTACHMENT_RULES.premiumMaxBytes)}.`,
         rejected: true,
       };
     case 'invalid_attachments':
@@ -136,8 +156,12 @@ export const attachmentErrorFromApi = (
       };
     }
     if (detail.includes('supera el máximo')) {
+      // media informa el máximo de su plan ("... máximo de 10 MB ... Con Premium ... 50 MB").
+      const limit = /máximo de (\d+) MB/.exec(detail)?.[1];
       return {
-        message: `Un archivo supera el máximo de ${formatFileSize(ATTACHMENT_RULES.maxBytes)}.`,
+        message: `Un archivo supera el máximo de ${limit ?? 10} MB.${
+          detail.includes('Con Premium') ? premiumHint() : ''
+        }`,
         rejected: true,
       };
     }
@@ -151,7 +175,9 @@ export const attachmentErrorFromApi = (
  */
 export const uploadAttachment = async (file: AttachmentFile): Promise<AttachmentRef> => {
   const contentType = normalizeAttachmentType(file.contentType);
-  const problem = attachmentProblem({ ...file, contentType });
+  // Acá solo se frena lo que ningún plan permite (formato o más de 50 MB): el límite del
+  // plan (10 MB, o 50 MB con Premium) lo avisa el composer al elegir y lo aplica media.
+  const problem = attachmentProblem({ ...file, contentType }, true);
   if (problem) throw new AttachmentRejectedError(problem);
   let presign;
   try {

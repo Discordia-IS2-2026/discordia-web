@@ -13,6 +13,7 @@ import type { Message } from '../types/message';
 import {
   ATTACHMENT_RULES,
   attachmentErrorFromApi,
+  attachmentNeedsPremium,
   attachmentProblem,
   createAttachmentUploader,
   formatFileSize,
@@ -67,7 +68,7 @@ const sent = (overrides: Partial<Message> = {}): Message => ({
 });
 
 describe('attachmentProblem (validación al elegir el archivo)', () => {
-  it('acepta JPG, PNG, WebP y PDF de hasta 10 MB', () => {
+  it('acepta todos los formatos permitidos de hasta 10 MB', () => {
     for (const contentType of ATTACHMENT_RULES.types) {
       expect(
         attachmentProblem({ name: 'a', contentType, sizeBytes: ATTACHMENT_RULES.maxBytes }),
@@ -78,9 +79,13 @@ describe('attachmentProblem (validación al elegir el archivo)', () => {
 
   it('CA2: un formato no permitido da un error descriptivo con el nombre del archivo', () => {
     expect(
-      attachmentProblem({ name: 'datos.zip', contentType: 'application/zip', sizeBytes: 1 }),
+      attachmentProblem({
+        name: 'virus.exe',
+        contentType: 'application/x-msdownload',
+        sizeBytes: 1,
+      }),
     ).toBe(
-      'No se puede adjuntar "datos.zip": solo se permiten imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF.',
+      'No se puede adjuntar "virus.exe": solo se permiten imágenes JPG, PNG, WebP o GIF, videos MP4, WebM o MOV, y archivos PDF, TXT, ZIP, DOCX o XLSX.',
     );
   });
 
@@ -91,7 +96,31 @@ describe('attachmentProblem (validación al elegir el archivo)', () => {
         contentType: 'image/png',
         sizeBytes: 12 * 1024 * 1024,
       }),
-    ).toBe('"video.png" pesa 12 MB: el máximo es 10 MB por archivo.');
+    ).toBe(
+      '"video.png" pesa 12 MB: el máximo es 10 MB por archivo. Con Premium podés subir archivos de hasta 50 MB.',
+    );
+  });
+
+  it('con Premium acepta hasta 50 MB y rechaza más, sin ofrecer Premium', () => {
+    const file = (mb: number) => ({
+      name: 'grande.zip',
+      contentType: 'application/zip',
+      sizeBytes: mb * 1024 * 1024,
+    });
+    expect(attachmentProblem(file(20), true)).toBeNull();
+    expect(attachmentProblem(file(50), true)).toBeNull();
+    expect(attachmentProblem(file(51), true)).toBe(
+      '"grande.zip" pesa 51 MB: el máximo es 50 MB por archivo.',
+    );
+    expect(attachmentProblem(file(51), false)).not.toContain('Premium');
+  });
+
+  it('attachmentNeedsPremium solo avisa si Premium resolvería el problema', () => {
+    const mb = (n: number) => ({ sizeBytes: n * 1024 * 1024 });
+    expect(attachmentNeedsPremium(mb(20), false)).toBe(true);
+    expect(attachmentNeedsPremium(mb(20), true)).toBe(false);
+    expect(attachmentNeedsPremium(mb(5), false)).toBe(false);
+    expect(attachmentNeedsPremium(mb(60), false)).toBe(false);
   });
 });
 
@@ -109,12 +138,12 @@ describe('errores del servidor', () => {
     });
     expect(attachmentErrorFromApi(error)).toEqual({
       message:
-        'Formato no soportado: solo se permiten imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF.',
+        'Formato no soportado: solo se permiten imágenes JPG, PNG, WebP o GIF, videos MP4, WebM o MOV, y archivos PDF, TXT, ZIP, DOCX o XLSX.',
       rejected: true,
     });
     expect(
       attachmentErrorFromApi(new ApiError('x', 422, { error: { code: 'attachment_too_large' } })),
-    ).toEqual({ message: 'Un archivo supera el máximo de 10 MB.', rejected: true });
+    ).toEqual({ message: 'Un archivo supera el máximo de 50 MB.', rejected: true });
   });
 
   it('traduce el 422 de media sin mostrar el purpose crudo', () => {
@@ -122,6 +151,18 @@ describe('errores del servidor', () => {
       detail: "El archivo supera el máximo de 10 MB permitido para 'attachment'",
     });
     expect(attachmentErrorFromApi(error)?.message).not.toContain("'attachment'");
+  });
+
+  it('el 422 de media sugiere Premium cuando el archivo entraba en el límite Premium', () => {
+    const error = new ApiError('x', 422, {
+      detail:
+        "El archivo supera el máximo de 10 MB permitido para 'attachment'. Con Premium podés subir archivos de hasta 50 MB",
+    });
+    expect(attachmentErrorFromApi(error)).toEqual({
+      message:
+        'Un archivo supera el máximo de 10 MB. Con Premium podés subir archivos de hasta 50 MB.',
+      rejected: true,
+    });
   });
 
   it('otros errores no son de adjuntos', () => {
@@ -150,8 +191,8 @@ describe('uploadAttachment', () => {
   it('un archivo inválido no hace ningún request', async () => {
     const presign = presignOk();
     await expect(
-      uploadAttachment(file({ contentType: 'text/plain', name: 'a.txt' })),
-    ).rejects.toThrow('No se puede adjuntar "a.txt"');
+      uploadAttachment(file({ contentType: 'application/x-msdownload', name: 'a.exe' })),
+    ).rejects.toThrow('No se puede adjuntar "a.exe"');
     expect(presign).not.toHaveBeenCalled();
   });
 
@@ -223,7 +264,7 @@ describe('useChannelConversation con adjuntos', () => {
       status: 'failed',
       blocked: true,
       error:
-        'Formato no soportado: solo se permiten imágenes JPG, PNG o WebP, videos MP4, WebM o MOV y archivos PDF.',
+        'Formato no soportado: solo se permiten imágenes JPG, PNG, WebP o GIF, videos MP4, WebM o MOV, y archivos PDF, TXT, ZIP, DOCX o XLSX.',
     });
   });
 

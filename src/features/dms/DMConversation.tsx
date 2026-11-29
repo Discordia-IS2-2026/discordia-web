@@ -137,7 +137,7 @@ export function DMConversation({
       userName={name}
     />
   );
-  // Llamada de voz privada (1 a 1). La videollamada todavia no existe.
+  // Llamada privada (1 a 1): de voz, o videollamada (la misma llamada con la camara encendida).
   const voice = useVoice();
   // Sin conversación todavía (chat nuevo) no hay llamada "de este chat": undefined === undefined engañaba.
   const inThisCall = Boolean(conversationId && voice.activeCall?.conversationId === conversationId);
@@ -146,19 +146,16 @@ export function DMConversation({
   const noConversation = !conversationId;
   const callDisabled =
     sendingUnavailable || voice.activeCall !== null || voice.status === 'connecting';
-  const startCall = () => {
+  const startCall = (video = false) => {
     if (!conversationId) {
       toast.show(NO_CONVERSATION_HINT, { key: 'dm-call' });
       return;
     }
-    void voice.startCall(conversationId, {
-      id: recipientId,
-      name,
-      avatarUrl: profile?.avatar_url ?? null,
-    });
+    const callPeer = { id: recipientId, name, avatarUrl: profile?.avatar_url ?? null };
+    void (video
+      ? voice.startCall(conversationId, callPeer, { video: true })
+      : voice.startCall(conversationId, callPeer));
   };
-  const notAvailable = (what: string) =>
-    toast.show(`${what} todavía no están disponibles.`, { key: 'dm-call' });
 
   return (
     <section
@@ -195,7 +192,7 @@ export function DMConversation({
           disabled={callDisabled}
           icon="phone"
           label={inThisCall ? 'Llamada en curso' : 'Llamar'}
-          onClick={startCall}
+          onClick={() => startCall()}
           title={noConversation ? NO_CONVERSATION_HINT : undefined}
           variant="soft"
         />
@@ -209,9 +206,13 @@ export function DMConversation({
           variant="soft"
         />
         <IconButton
+          aria-disabled={noConversation || undefined}
+          className={noConversation ? 'opacity-50' : undefined}
+          disabled={callDisabled}
           icon="video"
           label="Videollamada"
-          onClick={() => notAvailable('Las videollamadas')}
+          onClick={() => startCall(true)}
+          title={noConversation ? NO_CONVERSATION_HINT : undefined}
           variant="soft"
         />
         {block.canSend && (

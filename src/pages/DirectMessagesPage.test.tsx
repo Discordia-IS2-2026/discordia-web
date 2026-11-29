@@ -390,6 +390,32 @@ describe('first Web version of direct messages', () => {
     );
   });
 
+  it('Videollamada inicia la llamada con la cámara encendida', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Primer mensaje privado');
+    await user.click(await screen.findByRole('button', { name: 'Videollamada' }));
+    expect(voiceMock.value.startCall).toHaveBeenCalledWith(
+      CHAT,
+      expect.objectContaining({ id: B, name: 'Juan' }),
+      { video: true },
+    );
+    expect(toastMock.show).not.toHaveBeenCalled();
+  });
+
+  it('en un chat nuevo Videollamada avisa que hay que escribir primero y no llama', async () => {
+    inbox = [];
+    messages = [];
+    const user = userEvent.setup();
+    open(`/messages/new/${B}`);
+    await enabledComposer();
+    await user.click(screen.getByRole('button', { name: 'Videollamada' }));
+    expect(toastMock.show).toHaveBeenCalledWith('Enviá un mensaje para poder llamar.', {
+      key: 'dm-call',
+    });
+    expect(voiceMock.value.startCall).not.toHaveBeenCalled();
+  });
+
   it('en un chat nuevo (sin conversación) Llamar avisa que hay que escribir primero y no llama', async () => {
     inbox = [];
     messages = [];

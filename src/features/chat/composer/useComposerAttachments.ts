@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   ATTACHMENT_RULES,
+  attachmentNeedsPremium,
   attachmentProblem,
   isImageAttachment,
   newUUID,
@@ -11,6 +12,7 @@ import {
 import type { AttachmentFile } from '@discordia/core';
 
 import { useToast } from '../../../state/ToastContext';
+import { usePremium } from '../../premium/PremiumContext';
 
 const revokePreview = (url: string) => {
   try {
@@ -49,6 +51,7 @@ const toAttachment = (file: File): AttachmentFile => {
  */
 export function useComposerAttachments() {
   const toast = useToast();
+  const { isPremium, openPremium } = usePremium();
   const [attachments, setAttachments] = useState<AttachmentFile[]>([]);
   const attachmentsRef = useRef(attachments);
   attachmentsRef.current = attachments;
@@ -66,15 +69,21 @@ export function useComposerAttachments() {
     (files: Iterable<File>) => {
       const accepted: AttachmentFile[] = [];
       const problems: string[] = [];
+      let needsPremium = false;
       let room = ATTACHMENT_RULES.maxCount - attachmentsRef.current.length;
       for (const file of files) {
-        const problem = attachmentProblem({
-          name: file.name,
-          contentType: normalizeAttachmentType(file.type),
-          sizeBytes: file.size,
-        });
+        // CA2 y CA3: formato no soportado, o más de 10 MB (50 MB con Premium).
+        const problem = attachmentProblem(
+          {
+            name: file.name,
+            contentType: normalizeAttachmentType(file.type),
+            sizeBytes: file.size,
+          },
+          isPremium,
+        );
         if (problem) {
           problems.push(problem);
+          needsPremium ||= attachmentNeedsPremium({ sizeBytes: file.size }, isPremium);
           continue;
         }
         if (room <= 0) {
@@ -85,11 +94,16 @@ export function useComposerAttachments() {
         room -= 1;
       }
       if (problems.length > 0) {
-        toast.show(problems[0], { tone: 'error', key: 'attachment-rejected', duration: 6000 });
+        toast.show(problems[0], {
+          tone: 'error',
+          key: 'attachment-rejected',
+          duration: 6000,
+          ...(needsPremium ? { action: { label: 'Hacete Premium', onClick: openPremium } } : {}),
+        });
       }
       if (accepted.length > 0) setAttachments((current) => [...current, ...accepted]);
     },
-    [toast],
+    [toast, isPremium, openPremium],
   );
 
   const remove = useCallback((id: string) => {

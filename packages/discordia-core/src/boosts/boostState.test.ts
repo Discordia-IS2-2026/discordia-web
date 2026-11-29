@@ -8,6 +8,8 @@ import {
   boostProgress,
   boostSuccessMessage,
   canAffordBoost,
+  MAX_BOOSTS_PER_BATCH,
+  maxAffordableBoosts,
   insufficientPointsFrom,
   nextLevelLabel,
   withdrawSuccessMessage,
@@ -81,5 +83,14 @@ describe('boostState', () => {
   it('explains a charge that billing did not confirm', () => {
     const error = new ApiError('no', 503, { code: 'BOOST_CHARGE_UNAVAILABLE' });
     expect(boostErrorMessage(error, 'x')).toMatch(/No pudimos cobrar los puntos/);
+  });
+
+  it('counts how many boosts the balance can pay, capped per batch', () => {
+    const q = (balance: string) => ({ pricePoints: '100', balance, missingPoints: '0' });
+    expect(maxAffordableBoosts(null)).toBe(0);
+    expect(maxAffordableBoosts(q('99'))).toBe(0);
+    expect(maxAffordableBoosts(q('350'))).toBe(3);
+    expect(maxAffordableBoosts(q('49100'))).toBe(MAX_BOOSTS_PER_BATCH);
+    expect(maxAffordableBoosts({ pricePoints: '0', balance: '5', missingPoints: '0' })).toBe(0);
   });
 });

@@ -101,6 +101,53 @@ describe('ServerBoostModal', () => {
     expect(screen.getByText('Tus boosts en este servidor (1)')).toBeTruthy();
   });
 
+  it('boosts several times in one go, capped by the balance', async () => {
+    const after = (count: number): BoostMutation => ({
+      ...summary(4 + count, count >= 1 ? 1 : 0),
+      boostId: `boost-${count}`,
+      levelChanged: count === 1,
+    });
+    const boost = vi
+      .fn()
+      .mockResolvedValueOnce(after(1))
+      .mockResolvedValueOnce(after(2))
+      .mockResolvedValueOnce(after(3));
+    const { props } = setup({ boost, quote: vi.fn().mockResolvedValue(quote(350)) });
+    const user = userEvent.setup();
+    const more = await screen.findByRole('button', { name: 'Un boost más' });
+    await user.click(screen.getByRole('button', { name: 'Máx (3)' }));
+    expect((more as HTMLButtonElement).disabled).toBe(true);
+    await user.click(screen.getByRole('button', { name: /Boostear ×3/ }));
+    expect(screen.getByText(/Gastar 300 puntos para sumar 3 boosts a Discordia/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Confirmar 3 boosts' }));
+    expect(
+      await screen.findByText('¡Gracias por los 3 boosts! El servidor subió al nivel 1.'),
+    ).toBeTruthy();
+    expect(boost).toHaveBeenCalledTimes(3);
+    expect(screen.getByText('7 boosts')).toBeTruthy();
+    expect(props.onLevelChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the boosts already charged when one of the batch fails', async () => {
+    const boost = vi
+      .fn()
+      .mockResolvedValueOnce({ ...summary(5, 1), boostId: 'b1', levelChanged: true })
+      .mockRejectedValueOnce(
+        new ApiError('Payment Required', 402, {
+          code: 'BOOST_INSUFFICIENT_POINTS',
+          missingPoints: 40,
+        }),
+      );
+    setup({ boost, quote: vi.fn().mockResolvedValue(quote(260)) });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Un boost más' }));
+    await user.click(screen.getByRole('button', { name: /Boostear ×2/ }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar 2 boosts' }));
+    expect(await screen.findByText('Se aplicaron 1 de 2 boosts.')).toBeTruthy();
+    expect(screen.getByText('5 boosts')).toBeTruthy();
+    expect(boost).toHaveBeenCalledTimes(2);
+  });
+
   it('CA2: without enough points the button is disabled and the missing balance is shown', async () => {
     setup({ quote: vi.fn().mockResolvedValue(quote(30)) });
     expect(await screen.findByText(/Te faltan 70 puntos/)).toBeTruthy();

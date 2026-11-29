@@ -52,14 +52,30 @@ export const boostProgress = (boosts: ServerBoosts): number => {
 export const canAffordBoost = (quote: BoostQuote | null): boolean =>
   quote !== null && quote.missingPoints === '0';
 
+/** Tope de boosts por tanda, para no disparar decenas de cobros de un clic. */
+export const MAX_BOOSTS_PER_BATCH = 30;
+
+/** Cuántos boosts alcanza a pagar el saldo (con el tope por tanda). */
+export const maxAffordableBoosts = (quote: BoostQuote | null): number => {
+  if (!quote) return 0;
+  const price = Number(quote.pricePoints);
+  const balance = Number(quote.balance);
+  if (!Number.isFinite(price) || !Number.isFinite(balance) || price <= 0) return 0;
+  return Math.min(MAX_BOOSTS_PER_BATCH, Math.max(0, Math.floor(balance / price)));
+};
+
 export const insufficientPointsMessage = (missingPoints: number | string) =>
   `Te faltan ${pointsLabel(missingPoints)} para boostear este servidor.`;
 
 /** Mensaje de éxito; avisa si el boost subió el nivel (CA3). */
-export const boostSuccessMessage = (result: BoostMutation): string =>
-  result.levelChanged
-    ? `¡Gracias! El servidor subió al ${BOOST_LEVEL_NAMES[result.level].toLowerCase()}.`
-    : '¡Gracias por boostear el servidor!';
+export const boostSuccessMessage = (result: BoostMutation, count = 1): string => {
+  const thanks = count > 1 ? `¡Gracias por los ${count} boosts!` : '¡Gracias!';
+  return result.levelChanged
+    ? `${thanks} El servidor subió al ${BOOST_LEVEL_NAMES[result.level].toLowerCase()}.`
+    : count > 1
+      ? thanks
+      : '¡Gracias por boostear el servidor!';
+};
 
 export const withdrawSuccessMessage = (result: BoostMutation): string =>
   result.levelChanged

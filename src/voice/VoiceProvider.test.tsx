@@ -867,6 +867,33 @@ describe('VoiceProvider — llamada privada: iniciar (CA1)', () => {
     });
   });
 
+  it('una videollamada enciende la cámara apenas conecta; una llamada común, no', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO, { video: true }));
+
+    const room = lk.instances[0];
+    expect(result.current.status).toBe('connected');
+    expect(room.localParticipant.setCameraEnabled).toHaveBeenCalledWith(true);
+    expect(room.localParticipant.isCameraEnabled).toBe(true);
+  });
+
+  it('una llamada de voz común no enciende la cámara', async () => {
+    const { result } = setup();
+    await act(() => result.current.startCall('conv-1', BETO));
+
+    expect(lk.instances[0].localParticipant.setCameraEnabled).not.toHaveBeenCalled();
+  });
+
+  it('si la cámara de la videollamada falla, avisa y la llamada sigue', async () => {
+    const { result } = setup();
+    lk.behavior.cameraFails = new Error('NotAllowedError');
+    await act(() => result.current.startCall('conv-1', BETO, { video: true }));
+
+    expect(result.current.status).toBe('connected');
+    expect(result.current.activeCall).toMatchObject({ id: 'call-1', phase: 'ringing' });
+    expect(result.current.cameraError).toMatch(/cámara/);
+  });
+
   it('cuando el otro atiende pasa a "en curso" (CA2)', async () => {
     const { result } = setup();
     await act(() => result.current.startCall('conv-1', BETO));

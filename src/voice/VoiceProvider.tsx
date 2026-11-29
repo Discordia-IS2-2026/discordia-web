@@ -569,7 +569,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
   );
 
   const startCall = useCallback(
-    async (conversationId: string, peer: CallPeer) => {
+    async (conversationId: string, peer: CallPeer, options?: { video?: boolean }) => {
       if (joiningRef.current || activeCallRef.current) return;
       joiningRef.current = true;
       setError(null);
@@ -592,6 +592,8 @@ export function VoiceProvider({ children }: PropsWithChildren) {
           return;
         }
         setStatus('connected');
+        // Videollamada: la camara se enciende apenas conecta. Si el permiso falla, avisa y la llamada sigue.
+        if (options?.video) await toggleCamera();
       } catch (caught) {
         console.error('[voz] fallo al iniciar la llamada', caught);
         if (callId) await callsApi.end(callId).catch(() => undefined);
@@ -604,7 +606,7 @@ export function VoiceProvider({ children }: PropsWithChildren) {
         joiningRef.current = false;
       }
     },
-    [connectAudio, enterCall, teardown],
+    [connectAudio, enterCall, teardown, toggleCamera],
   );
 
   const acceptCall = useCallback(async () => {

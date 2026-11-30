@@ -150,19 +150,67 @@ describe('notification settings menus', () => {
     );
   });
 
-  it('voice channels never show the muted icon nor notification options', async () => {
+  it('voice channels (their chat) offer the same notification options, even without edit rights', async () => {
     const { api } = setup({
       servers: [],
       channels: [{ serverId: 'server', channelId: 'sala', level: null, muted: true }],
     });
     await waitFor(() => expect(api.list).toHaveBeenCalled());
     const voice = screen.getByRole('button', { name: 'Unirse al canal de voz sala' });
-    expect(within(voice).queryByRole('img', { name: 'Silenciado' })).not.toBeInTheDocument();
+    // Silenciado se ve igual que en uno de texto: solo el ícono.
+    await waitFor(() =>
+      expect(within(voice).getByRole('img', { name: 'Silenciado' })).toBeInTheDocument(),
+    );
+    expect(voice.className).not.toMatch(/opacity|grayscale/);
 
-    // Sin permisos de edición no hay nada que ofrecer: ni menú ni botón de opciones.
+    // Sin permisos de edición: solo las opciones de notificación, con clic derecho o el botón.
     fireEvent.contextMenu(voice);
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Opciones de sala' })).not.toBeInTheDocument();
+    const menu = screen.getByRole('menu', { name: 'Opciones de sala' });
+    expect(within(menu).queryByRole('menuitem', { name: 'Editar canal' })).toBeNull();
+    expect(within(menu).getByRole('menuitemcheckbox', { name: 'Silenciar canal' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(menu).getByRole('menuitem', { name: /Notificaciones/ })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    openChannelMenu('sala');
+    expect(screen.getByRole('menu', { name: 'Opciones de sala' })).toBeInTheDocument();
+  });
+
+  it('mutes and unmutes a voice channel', async () => {
+    const { api } = setup();
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+    const voice = screen.getByRole('button', { name: 'Unirse al canal de voz sala' });
+
+    openChannelMenu('sala');
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Silenciar canal' }));
+    expect(api.putChannel).toHaveBeenCalledWith('server', 'sala', { level: null, muted: true });
+    expect(within(voice).getByRole('img', { name: 'Silenciado' })).toBeInTheDocument();
+
+    openChannelMenu('sala');
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Silenciar canal' }));
+    // Sin nivel propio, quitar el silencio vuelve a heredar del servidor.
+    await waitFor(() => expect(api.deleteChannel).toHaveBeenCalledWith('sala'));
+    expect(within(voice).queryByRole('img', { name: 'Silenciado' })).toBeNull();
+  });
+
+  it('picks a level for a voice channel', async () => {
+    const { api } = setup({
+      servers: [{ serverId: 'server', level: 'mentions', muted: false }],
+      channels: [],
+    });
+    await waitFor(() => expect(api.list).toHaveBeenCalled());
+
+    openChannelMenu('sala');
+    openLevels();
+    expect(screen.getAllByRole('menuitemradio').map((item) => item.textContent)).toEqual([
+      'Todos',
+      'Solo menciones',
+      'Ninguno',
+      'Usar la del servidor (Solo menciones)●',
+    ]);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Todos' }));
+    expect(api.putChannel).toHaveBeenCalledWith('server', 'sala', { level: 'all', muted: false });
   });
 
   it('picks a level for the channel, or goes back to the server one', async () => {

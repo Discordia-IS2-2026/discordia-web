@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import type { Category, Channel } from '@discordia/core';
@@ -196,13 +196,10 @@ describe('channel settings menu', () => {
       item.focus();
       fireEvent.contextMenu(item, { clientX: 100, clientY: 100 });
       expect(voiceActions.join).not.toHaveBeenCalled();
-      // Editar canal y Editar permisos; los de texto suman Notificaciones (y "Silenciar
-      // canal", checkbox). Los de voz no notifican: sin esas opciones.
-      const isVoice = name === 'Sala de voz';
-      expect(screen.getAllByRole('menuitem')).toHaveLength(isVoice ? 2 : 3);
-      expect(Boolean(screen.queryByRole('menuitemcheckbox', { name: 'Silenciar canal' }))).toBe(
-        !isVoice,
-      );
+      // Editar canal, Editar permisos y Notificaciones (y "Silenciar canal", checkbox),
+      // también en los de voz: su chat avisa igual que un canal de texto.
+      expect(screen.getAllByRole('menuitem')).toHaveLength(3);
+      expect(screen.getByRole('menuitemcheckbox', { name: 'Silenciar canal' })).toBeInTheDocument();
       expect(screen.getByRole('menuitem', { name: 'Editar canal' })).toHaveFocus();
       fireEvent.click(screen.getByRole('menuitem', { name: 'Editar permisos' }));
       expect(onEditChannel).toHaveBeenCalledWith(expect.objectContaining({ name }), 'permissions');
@@ -257,15 +254,16 @@ describe('channel settings menu', () => {
     expect(screen.getByRole('button', { name: 'Opciones de Channel 0' })).toBeInTheDocument();
   });
 
-  it('gives voice channels no menu without the editing capability (nothing to offer)', () => {
+  it('without the editing capability voice channels still offer their notification options', () => {
     open(false);
     fireEvent.contextMenu(
       screen.getByRole('button', { name: 'Unirse al canal de voz Sala de voz' }),
     );
-    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: 'Opciones de Sala de voz' }),
-    ).not.toBeInTheDocument();
+    expect(voiceActions.join).not.toHaveBeenCalled();
+    const menu = screen.getByRole('menu', { name: 'Opciones de Sala de voz' });
+    expect(within(menu).queryByRole('menuitem', { name: 'Editar canal' })).toBeNull();
+    expect(within(menu).getByRole('menuitemcheckbox', { name: 'Silenciar canal' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Opciones de Sala de voz' })).toBeInTheDocument();
   });
 
   it('clamps the menu at viewport edges, closes on outside click, drag and server changes', () => {

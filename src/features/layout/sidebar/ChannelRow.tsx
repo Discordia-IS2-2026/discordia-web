@@ -18,8 +18,6 @@ interface ChannelRowProps {
   channel: Channel;
   serverId: string;
   reorder: SidebarReorder;
-  /** Puede editar canales: los de voz tienen menú solo para eso. */
-  canEdit: boolean;
   participants: VoiceParticipant[];
   onOpenMenu: (channel: Channel, origin: HTMLElement, x: number, y: number) => void;
   onCloseMenu: () => void;
@@ -35,7 +33,6 @@ export function ChannelRow({
   channel,
   serverId,
   reorder,
-  canEdit,
   participants,
   onOpenMenu,
   onCloseMenu,
@@ -55,10 +52,8 @@ export function ChannelRow({
   // isChannelUnread ya excluye el canal abierto en ChannelView.
   const unread = isChannelUnread(channel.id);
   const mentions = channelMentionCount(channel.id);
-  // Solo si ESTE canal de texto está silenciado; los de voz no notifican.
-  const muted = !isVoice && Boolean(channelSetting(channel.id)?.muted);
-  // Los de voz no tienen opciones de notificación: sin edición, no hay menú.
-  const hasMenu = !isVoice || canEdit;
+  // Solo si ESTE canal está silenciado (también uno de voz, por su chat).
+  const muted = Boolean(channelSetting(channel.id)?.muted);
   const drop = reorder.dropHint?.kind === 'channel' && reorder.dropHint.id === channel.id;
 
   const dragProps = {
@@ -96,8 +91,7 @@ export function ChannelRow({
   );
 
   const openMenuFromKeyboard = (event: KeyboardEvent<HTMLElement>) => {
-    if (!hasMenu || !(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')))
-      return;
+    if (!(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) return;
     event.preventDefault();
     const origin = event.target as HTMLElement;
     const bounds = origin.getBoundingClientRect();
@@ -119,7 +113,6 @@ export function ChannelRow({
         data-channel-row=""
         onClickCapture={onCloseMenu}
         onContextMenu={(event: MouseEvent<HTMLDivElement>) => {
-          if (!hasMenu) return;
           event.preventDefault();
           onOpenMenu(
             channel,
@@ -204,19 +197,17 @@ export function ChannelRow({
             onClick={() => onViewTopic(channel)}
             variant="soft"
           />
-          {hasMenu && (
-            <IconButton
-              aria-haspopup="menu"
-              icon="more"
-              iconSize={14}
-              label={`Opciones de ${channel.name}`}
-              onClick={(event) => {
-                const bounds = event.currentTarget.getBoundingClientRect();
-                onOpenMenu(channel, event.currentTarget, bounds.left, bounds.bottom);
-              }}
-              variant="soft"
-            />
-          )}
+          <IconButton
+            aria-haspopup="menu"
+            icon="more"
+            iconSize={14}
+            label={`Opciones de ${channel.name}`}
+            onClick={(event) => {
+              const bounds = event.currentTarget.getBoundingClientRect();
+              onOpenMenu(channel, event.currentTarget, bounds.left, bounds.bottom);
+            }}
+            variant="soft"
+          />
         </div>
       </div>
       {/* Quienes están conectados, en tiempo real, debajo del canal de voz. */}

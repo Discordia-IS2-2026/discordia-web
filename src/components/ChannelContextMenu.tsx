@@ -8,8 +8,8 @@ export type ChannelSettingsSection = 'general' | 'permissions';
 
 /**
  * Opciones de un canal: las de edición solo para quien puede editarlo (onSelect);
- * silenciar y el nivel de notificaciones, para cualquier miembro y solo en canales de
- * texto (onNotificationChange).
+ * silenciar y el nivel de notificaciones, para cualquier miembro (onNotificationChange),
+ * también en los canales de voz: su chat de texto avisa igual que un canal de texto.
  */
 export function ChannelContextMenu({
   name,
@@ -28,7 +28,7 @@ export function ChannelContextMenu({
   y: number;
   onClose: (restoreFocus?: boolean) => void;
   onSelect?: (section: ChannelSettingsSection) => void;
-  /** Solo canales de texto: los de voz no generan notificaciones. */
+  /** Silenciar y nivel de notificaciones del canal (de texto o el chat de uno de voz). */
   onNotificationChange?: (setting: NotificationSettingInput) => void;
 }) {
   const { channelSetting, effectiveLevel } = useNotificationSettings();

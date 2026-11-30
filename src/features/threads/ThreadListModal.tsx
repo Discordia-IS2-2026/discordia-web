@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 
+import { useThreadUnread } from '@discordia/core';
 import type { ThreadChannel } from '@discordia/core';
 
 import { Button } from '../../ui/Button';
@@ -7,6 +8,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { Icon } from '../../ui/Icon';
 import { Modal } from '../../ui/Modal';
 import { Spinner } from '../../ui/Spinner';
+import { ThreadUnreadIndicator } from './ThreadUnread';
 
 interface ThreadListModalProps {
   channelName: string;
@@ -117,13 +119,14 @@ export function ThreadListModal({
                     <Icon name={thread.resolved ? 'check' : 'thread'} size={18} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">{thread.name}</span>
+                    <ThreadName name={thread.name} threadId={thread.id} />
                     <span className="block text-[11px] text-fg-faint">
                       Creado el {new Date(thread.createdAt).toLocaleDateString()}
                       {thread.archived ? ' · Archivado' : ''}
                       {thread.resolved && <span className="text-success-300"> · Resuelto</span>}
                     </span>
                   </span>
+                  <ThreadUnreadIndicator threadId={thread.id} />
                 </button>
               </li>
             ))}
@@ -137,5 +140,17 @@ export function ThreadListModal({
         </Button>
       </div>
     </Modal>
+  );
+}
+
+/** Nombre del hilo; en negrita fuerte si tiene mensajes sin leer, como un canal. */
+function ThreadName({ threadId, name }: { threadId: string; name: string }) {
+  const { unread } = useThreadUnread(threadId);
+  return (
+    <span
+      className={`block truncate text-sm ${unread ? 'font-extrabold text-fg' : 'font-semibold'}`}
+    >
+      {name}
+    </span>
   );
 }

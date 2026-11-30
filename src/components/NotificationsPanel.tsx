@@ -2,9 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 
-import { directMessagesApi, getUserErrorMessage, useAuth, useUnread } from '@discordia/core';
-import type { Channel, ServerSummary } from '@discordia/core';
-import { useChannelNames } from '../hooks/useChannelNames';
+import {
+  directMessagesApi,
+  formatChannelPlace,
+  getUserErrorMessage,
+  useAuth,
+  useChannelPlaces,
+  useUnread,
+} from '@discordia/core';
+import type { Channel, ChannelPlace, ServerSummary } from '@discordia/core';
 import { directPeerId, directPeerName, useDirectPeerProfiles } from '../hooks/useDirectPeers';
 import { DirectAvatar } from './DirectAvatar';
 import { MentionBadge } from './MentionBadge';
@@ -119,7 +125,7 @@ function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsP
       ),
     [unreadByServer],
   );
-  const channelName = useChannelNames(channels, unreadChannels);
+  const placeOf = useChannelPlaces(unreadChannels, channels);
 
   // Participantes de las conversaciones sin leer: el read-state solo trae el id.
   const missingConversationIds = unreadDirects
@@ -234,11 +240,13 @@ function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsP
                       onClick={onClose}
                       to={`/servers/${server.serverId}/channels/${channel.channelId}`}
                     >
-                      <span aria-hidden="true" className="channel-symbol">
-                        #
-                      </span>
+                      {!isThreadPlace(placeOf(channel.channelId)) && (
+                        <span aria-hidden="true" className="channel-symbol">
+                          #
+                        </span>
+                      )}
                       <span className="notifications-channel-name">
-                        {channelName(channel.channelId) ?? 'canal'}
+                        {unreadChannelLabel(placeOf(channel.channelId))}
                       </span>
                       <time dateTime={channel.lastMessageAt}>
                         {formatTime(channel.lastMessageAt)}
@@ -253,4 +261,14 @@ function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsP
       )}
     </>
   );
+}
+
+const isThreadPlace = (place: ChannelPlace | undefined) =>
+  place?.kind === 'thread' || place?.kind === 'unknown-thread';
+
+/** El canal (después del "#"), o "Hilo · #padre" en un hilo, como el historial. */
+function unreadChannelLabel(place: ChannelPlace | undefined): string {
+  if (place?.kind === 'channel') return place.channelName;
+  if (isThreadPlace(place)) return formatChannelPlace(place);
+  return 'canal';
 }

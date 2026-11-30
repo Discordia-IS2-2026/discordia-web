@@ -1,8 +1,10 @@
+import { useThreadUnread } from '@discordia/core';
 import type { PublicUser } from '@discordia/core';
 
 import { Icon } from '../../ui/Icon';
 import type { ChannelSystemEvent, MessageThreadLink } from '../chat/systemEvents';
 import { formatTime } from '../chat/messageFormat';
+import { ThreadUnreadIndicator } from './ThreadUnread';
 
 interface ThreadSystemNoticeProps {
   event: ChannelSystemEvent;
@@ -100,6 +102,7 @@ export function ThreadSystemNotice({ event, actor, onJump }: ThreadSystemNoticeP
 
 /** Tarjeta del hilo que nació de un mensaje, debajo del mensaje original. */
 export function MessageThreadCard({ thread }: { thread: MessageThreadLink }) {
+  const { unread } = useThreadUnread(thread.id);
   return (
     <button
       className="mt-2 flex max-w-md items-center gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-left transition-colors hover:bg-white/[0.06]"
@@ -116,12 +119,17 @@ export function MessageThreadCard({ thread }: { thread: MessageThreadLink }) {
         <Icon name={thread.resolved ? 'check' : 'thread'} size={16} />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-fg">{thread.name}</span>
+        <span
+          className={`block truncate text-sm text-fg ${unread ? 'font-extrabold' : 'font-semibold'}`}
+        >
+          {thread.name}
+        </span>
         <span className="block text-[11px] text-fg-faint">
           {thread.archived ? 'Hilo archivado' : 'Ver hilo'}
           {thread.resolved && <span className="text-success-300"> · Resuelto</span>}
         </span>
       </span>
+      <ThreadUnreadIndicator threadId={thread.id} />
     </button>
   );
 }

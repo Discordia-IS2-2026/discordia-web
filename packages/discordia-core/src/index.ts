@@ -274,6 +274,13 @@ export { useServerMedia } from './gallery/useServerMedia';
 export { directMessagesApi } from './api/directMessages';
 export { readStatesApi } from './api/readStates';
 export { useNotificationHistory } from './notifications/useNotificationHistory';
+export {
+  clearThreadCache,
+  formatChannelPlace,
+  getThreadCached,
+  useChannelPlaces,
+} from './notifications/channelPlaces';
+export type { ChannelPlace, ChannelRef } from './notifications/channelPlaces';
 export type { NotificationHistoryState } from './notifications/useNotificationHistory';
 export { pushApi } from './api/push';
 export { notificationSettingsApi } from './api/notificationSettings';
@@ -432,6 +439,7 @@ export type { UnreadProviderProps } from './realtime/UnreadProvider';
 export { UnreadContext } from './realtime/UnreadContext';
 export type { UnreadContextValue } from './realtime/UnreadContext';
 export { useUnread } from './realtime/useUnread';
+export { useThreadUnread } from './realtime/useThreadUnread';
 export { useMembershipEvents } from './realtime/useMembershipEvents';
 export { applyServerUpdate, serverUpdateFrom, useServerUpdates } from './servers/serverUpdates';
 export {

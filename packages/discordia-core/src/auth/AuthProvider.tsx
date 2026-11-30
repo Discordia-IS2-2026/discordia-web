@@ -5,6 +5,7 @@ import { getDiscordiaConfig } from '../config';
 import { authApi, isMfaChallenge } from '../api/auth';
 import { setUnauthorizedHandler } from '../api/client';
 import { AuthContext } from './AuthContext';
+import { clearThreadCache } from '../notifications/channelPlaces';
 import { AUTH_SESSION_KEY, getStoredSession, removeStoredSession, storeSession } from './authStorage';
 import {
   getStoredRecoveryCodeNotice,
@@ -61,6 +62,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setAccessToken(session?.access_token ?? null);
     });
   }, [storage]);
+
+  // Los hilos resueltos (nombre y padre) dependen de lo que ve cada usuario.
+  const userId = user?.id ?? null;
+  useEffect(() => clearThreadCache(), [userId]);
 
   // Si cualquier llamada autenticada vuelve con 401 (el access token ya no
   // es valido - expiro o se reviso desde otra pestaña/navegador), limpiamos

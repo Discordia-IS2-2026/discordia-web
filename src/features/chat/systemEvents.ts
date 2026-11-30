@@ -39,6 +39,8 @@ export type ChannelSystemEvent =
 
 /** Hilo creado a partir de un mensaje: se muestra debajo de ese mensaje. */
 export interface MessageThreadLink {
+  /** Id del hilo: su estado de no leídos. */
+  id: string;
   name: string;
   archived: boolean;
   /** Hilo resuelto (estilo Stack Overflow). */

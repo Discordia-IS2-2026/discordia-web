@@ -75,6 +75,22 @@ const renderPanel = (
 };
 
 describe('ThreadPanel', () => {
+  it('opens the thread on the message of a notification (scroll and ack up to it)', () => {
+    mocks.userId = 'creator';
+    render(
+      <ThreadPanel
+        initialMessageId="m-1"
+        onClose={vi.fn()}
+        onUpdated={vi.fn()}
+        parentChannel={parent}
+        serverId="server"
+        thread={thread}
+      />,
+    );
+    expect(mocks.channelViewProps.channelId).toBe('thread');
+    expect(mocks.channelViewProps.initialMessageId).toBe('m-1');
+  });
+
   it('quien inició el hilo puede renombrarlo y archivarlo', () => {
     renderPanel('creator');
     expect(screen.getAllByRole('button', { name: 'Renombrar hilo' }).length).toBeGreaterThan(0);

@@ -5,8 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 
 import {
+  ApiError,
   UnreadContext,
+  clearThreadCache,
   clearUserProfilesCache,
+  serversApi,
   removeStoredSession,
   storeSession,
 } from '@discordia/core';
@@ -723,5 +726,126 @@ describe('ChannelView ack', () => {
     expect(value.markChannelRead).toHaveBeenNthCalledWith(1, 'c1', 'm1');
     expect(value.markChannelRead).toHaveBeenNthCalledWith(2, 'c1', 'm2');
     expect(value.markChannelRead).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ServerSidebar: a channel adds the unread state of its threads', () => {
+  const channels = [makeChannel('c1', 'general'), makeChannel('c2', 'random')];
+  const threadOf = (id: string, parentChannelId: string) =>
+    ({ ...makeChannel(id, `hilo ${id}`), type: 'THREAD', parentChannelId }) as never;
+  /** Entradas sin leer del servidor s1 (los hilos tienen la suya, por id). */
+  const entries = (list: Array<[string, number]>): UnreadServer[] => [
+    {
+      serverId: 's1',
+      channels: list.map(([channelId, mentionCount]) => ({
+        channelId,
+        lastMessageId: 'm',
+        lastMessageAt: '2026-11-30T10:00:00.000Z',
+        mentionCount,
+      })),
+    },
+  ];
+  /** Como UnreadProvider: el canal abierto (activo) no figura. */
+  const valueFor = (list: Array<[string, number]>, active: string | null = null) => {
+    const visible = list.filter(([id]) => id !== active);
+    const byId = new Map(visible);
+    return unreadValue({
+      unreadByServer: entries(visible),
+      isChannelUnread: (id) => byId.has(id),
+      channelMentionCount: (id) => byId.get(id) ?? 0,
+    });
+  };
+  const sidebar = (
+    <ServerSidebar
+      categories={[]}
+      channels={channels}
+      error={null}
+      isLoading={false}
+      onCreateChannel={vi.fn()}
+      onRetry={vi.fn()}
+      server={{ name: 'Alpha' }}
+      serverId="s1"
+    />
+  );
+  const general = () => screen.getByRole('link', { name: /general/ });
+
+  beforeEach(() => {
+    clearThreadCache();
+    vi.spyOn(serversApi, 'getThread').mockImplementation(async (_server, id) => {
+      if (id === 't1' || id === 't2') return threadOf(id, 'c1');
+      throw new ApiError('thread not found', 404, null);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('mentions in a thread: red counter on its parent with the sum', async () => {
+    renderWith(
+      valueFor([
+        ['t1', 2],
+        ['t2', 1],
+      ]),
+      sidebar,
+    );
+
+    expect(await within(general()).findByRole('img', { name: '3 menciones' })).toHaveTextContent(
+      '3',
+    );
+    expect(general()).toHaveAttribute('data-unread');
+    expect(screen.getByRole('link', { name: /random/ })).not.toHaveAttribute('data-unread');
+  });
+
+  it('only messages in a thread: the parent is unread (bold and dot), without a counter', async () => {
+    renderWith(valueFor([['t1', 0]]), sidebar);
+
+    expect(
+      await within(general()).findByRole('img', { name: 'tiene mensajes sin leer' }),
+    ).toBeInTheDocument();
+    expect(general()).toHaveClass('font-semibold');
+    expect(within(general()).queryByRole('img', { name: /menci/ })).toBeNull();
+  });
+
+  it('the open channel still shows what its threads have, but not its own', async () => {
+    renderWith(
+      valueFor(
+        [
+          ['c1', 4],
+          ['t1', 2],
+        ],
+        'c1',
+      ),
+      sidebar,
+      '/servers/s1/channels/c1',
+    );
+    expect(await within(general()).findByRole('img', { name: '2 menciones' })).toBeInTheDocument();
+  });
+
+  it('updates live and drops when the thread is opened or read; one getThread per thread', async () => {
+    const { rerender } = renderWith(valueFor([['t1', 1]]), sidebar);
+    await within(general()).findByRole('img', { name: '1 mención' });
+
+    const rerenderWith = (value: UnreadContextValue) =>
+      rerender(
+        <UnreadContext.Provider value={value}>
+          <MemoryRouter initialEntries={['/servers/s1']}>
+            <Routes>
+              <Route path="*" element={sidebar} />
+            </Routes>
+          </MemoryRouter>
+        </UnreadContext.Provider>,
+      );
+    // Llega otra mención en el mismo hilo.
+    rerenderWith(valueFor([['t1', 2]]));
+    expect(await within(general()).findByRole('img', { name: '2 menciones' })).toBeInTheDocument();
+    // Se abre el hilo (canal activo) y después se lee: ya no suma.
+    rerenderWith(valueFor([['t1', 2]], 't1'));
+    expect(within(general()).queryByRole('img')).toBeNull();
+    expect(general()).not.toHaveAttribute('data-unread');
+    expect(serversApi.getThread).toHaveBeenCalledTimes(1);
+  });
+
+  it('an unread id that is not a thread (private or deleted channel) is ignored', async () => {
+    renderWith(valueFor([['oculto', 3]]), sidebar);
+    await vi.waitFor(() => expect(serversApi.getThread).toHaveBeenCalledWith('s1', 'oculto'));
+    expect(within(general()).queryByRole('img')).toBeNull();
   });
 });

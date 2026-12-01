@@ -278,9 +278,11 @@ export {
   clearThreadCache,
   formatChannelPlace,
   getThreadCached,
+  peekThread,
   useChannelPlaces,
+  useThreadLookup,
 } from './notifications/channelPlaces';
-export type { ChannelPlace, ChannelRef } from './notifications/channelPlaces';
+export type { ChannelPlace, ChannelRef, ThreadLookupStatus } from './notifications/channelPlaces';
 export type { NotificationHistoryState } from './notifications/useNotificationHistory';
 export { pushApi } from './api/push';
 export { notificationSettingsApi } from './api/notificationSettings';
@@ -440,6 +442,11 @@ export { UnreadContext } from './realtime/UnreadContext';
 export type { UnreadContextValue } from './realtime/UnreadContext';
 export { useUnread } from './realtime/useUnread';
 export { useThreadUnread } from './realtime/useThreadUnread';
+export { useChannelUnreadWithThreads } from './realtime/useChannelUnreadWithThreads';
+export type {
+  ChannelUnreadWithThreads,
+  UnreadSummary,
+} from './realtime/useChannelUnreadWithThreads';
 export { useMembershipEvents } from './realtime/useMembershipEvents';
 export { applyServerUpdate, serverUpdateFrom, useServerUpdates } from './servers/serverUpdates';
 export {

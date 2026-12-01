@@ -38,6 +38,11 @@ const isPermanent = (error: unknown) =>
   error instanceof ApiError && error.status >= 400 && error.status < 500;
 
 const threadCache = new Map<string, Promise<ThreadChannel | null>>();
+/**
+ * Lo ya confirmado por id: el hilo, o null si getThread confirmó que no es un hilo
+ * (4xx o sin parentChannelId). Sin entrada: sin pedir, en curso o falló la red.
+ */
+const threadResults = new Map<string, ThreadChannel | null>();
 
 /**
  * getThread con caché por id, compartida por toda la app (web y mobile): cada hilo
@@ -54,9 +59,15 @@ export function getThreadCached(
   const cached = threadCache.get(key);
   if (cached && !refresh) return cached;
   const request: Promise<ThreadChannel | null> = api.getThread(serverId, threadId).then(
-    (thread) => (thread.parentChannelId ? thread : null),
+    (thread) => {
+      const result = thread.parentChannelId ? thread : null;
+      if (threadCache.get(key) === request) threadResults.set(key, result);
+      return result;
+    },
     (error: unknown) => {
-      if (!isPermanent(error) && threadCache.get(key) === request) threadCache.delete(key);
+      if (threadCache.get(key) !== request) return null;
+      if (isPermanent(error)) threadResults.set(key, null);
+      else threadCache.delete(key);
       return null;
     },
   );
@@ -67,6 +78,61 @@ export function getThreadCached(
 /** Vacía la caché de hilos (tests y cambio de usuario). */
 export function clearThreadCache(): void {
   threadCache.clear();
+  threadResults.clear();
+}
+
+/**
+ * Lo que la caché ya sabe de un id, sin pedir nada: el hilo, null si se confirmó
+ * que no es un hilo, o undefined si no se sabe todavía (sin pedir, en curso o error
+ * de red).
+ */
+export function peekThread(threadId: string): ThreadChannel | null | undefined {
+  return threadResults.get(threadId.toLowerCase());
+}
+
+/**
+ * Estado de un id como posible hilo, con la misma caché que getThreadCached (si
+ * otro ya lo está pidiendo, no se repite):
+ * - `pending`: getThread en curso (o por empezar);
+ * - `thread`: es un hilo;
+ * - `not-thread`: getThread confirmó que no lo es (4xx o sin parentChannelId);
+ * - `failed`: no se pudo saber (error de red).
+ * undefined si `enabled` es false o faltan ids. Lo ya confirmado se devuelve en el
+ * mismo render, sin esperar un efecto.
+ */
+export type ThreadLookupStatus = 'pending' | 'thread' | 'not-thread' | 'failed';
+
+export function useThreadLookup(
+  serverId: string | undefined,
+  channelId: string | undefined,
+  { enabled = true, api = serversApi }: { enabled?: boolean; api?: ThreadsApi } = {},
+): ThreadLookupStatus | undefined {
+  const active = enabled && Boolean(serverId) && Boolean(channelId);
+  const key = active ? `${serverId}:${channelId}` : '';
+  // Resultado de la última consulta de este hook, por id (para no mezclar ids).
+  const [settled, setSettled] = useState<{ key: string; status: ThreadLookupStatus } | null>(null);
+
+  useEffect(() => {
+    if (!active || !serverId || !channelId) return;
+    if (peekThread(channelId) !== undefined) return;
+    let current = true;
+    void getThreadCached(serverId, channelId, { api }).then((thread) => {
+      if (!current) return;
+      const confirmed = peekThread(channelId);
+      setSettled({
+        key: `${serverId}:${channelId}`,
+        status: thread ? 'thread' : confirmed === null ? 'not-thread' : 'failed',
+      });
+    });
+    return () => {
+      current = false;
+    };
+  }, [active, api, serverId, channelId]);
+
+  if (!active || !channelId) return undefined;
+  const known = peekThread(channelId);
+  if (known !== undefined) return known ? 'thread' : 'not-thread';
+  return settled?.key === key ? settled.status : 'pending';
 }
 
 /**

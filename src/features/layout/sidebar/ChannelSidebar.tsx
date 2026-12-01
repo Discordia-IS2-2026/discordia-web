@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { getUserErrorMessage, useNotificationSettings, useVoicePresence } from '@discordia/core';
+import {
+  getUserErrorMessage,
+  useChannelUnreadWithThreads,
+  useNotificationSettings,
+  useVoicePresence,
+} from '@discordia/core';
 import type { Category, Channel, CreatableChannelType, ServerSummary } from '@discordia/core';
 
 import { ChannelContextMenu } from '../../../components/ChannelContextMenu';
@@ -128,6 +133,9 @@ export function ChannelSidebar({
     [channels],
   );
   const { presence: voicePresence } = useVoicePresence(voiceChannelIds);
+  // Una vez para toda la lista: cada canal suma lo de sus hilos (un getThread por hilo
+  // con no leídos, con caché).
+  const channelUnread = useChannelUnreadWithThreads(serverId, channels);
 
   // Optimista: el cambio ya se ve; si el backend lo rechaza vuelve atrás y se avisa.
   const saveNotificationSetting = (save: () => Promise<void>) => {
@@ -355,6 +363,7 @@ export function ChannelSidebar({
                         participants={voicePresence[channel.id] ?? []}
                         reorder={reorder}
                         serverId={serverId}
+                        unreadState={channelUnread(channel.id)}
                       />
                     ))}
                   </ChannelCategory>

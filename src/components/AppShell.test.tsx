@@ -12,6 +12,7 @@ import {
   serversApi,
   usersApi,
   ApiError,
+  clearThreadCache,
 } from '@discordia/core';
 import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import type * as CoreNamespace from '@discordia/core';
@@ -123,6 +124,7 @@ function LocationProbe({ accessProbe = false }: { accessProbe?: boolean }) {
   return (
     <>
       <span data-testid="location">{location.pathname}</span>
+      <span data-testid="location-search">{location.search}</span>
       {accessProbe && (
         <>
           <button onClick={() => onChannelAccessDenied?.(server.id, channel.id)}>
@@ -337,6 +339,69 @@ describe('server leave flow', () => {
       vi.mocked(messagesApi.getHistory).mock.calls.some((call) => call.includes('private-channel')),
     ).toBe(false);
     expect(screen.queryByRole('link', { name: 'private-channel' })).not.toBeInTheDocument();
+  });
+
+  // Producción: Historial → mención en un hilo de #general terminaba en
+  // /servers/S/channels/<general> sin ?thread=: AppShell sacaba al servidor (el id
+  // del hilo no está en la lista) antes de que ThreadRedirect resolviera el hilo.
+  it('a thread id in the URL (notification, push, search) opens its parent with the thread, not the default channel', async () => {
+    prepareConversation();
+    clearThreadCache();
+    vi.spyOn(serversApi, 'listChannels').mockResolvedValue([channel]);
+    vi.spyOn(serversApi, 'listThreads').mockResolvedValue([]);
+    // Como en producción, getThread tarda (una consulta real): se resuelve a mano
+    // después de que la lista de canales ya llegó.
+    let resolveThread!: (thread: never) => void;
+    const getThread = vi.spyOn(serversApi, 'getThread').mockReturnValue(
+      new Promise((done) => {
+        resolveThread = done;
+      }),
+    );
+
+    renderApp(`/servers/${server.id}/channels/thread-1?threadMessage=m1`, false, true);
+
+    await waitFor(() => expect(getThread).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 50));
+    });
+    await act(async () =>
+      resolveThread({
+        ...channel,
+        id: 'thread-1',
+        name: 'Plan',
+        type: 'THREAD',
+        parentChannelId: channel.id,
+      } as never),
+    );
+
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('location-search').textContent).toBe(
+          '?thread=thread-1&threadMessage=m1',
+        ),
+      { timeout: 3000 },
+    );
+    expect(screen.getByTestId('location').textContent).toBe(
+      `/servers/${server.id}/channels/${channel.id}`,
+    );
+    // AppShell y ThreadRedirect comparten la consulta.
+    expect(getThread).toHaveBeenCalledTimes(1);
+  });
+
+  it('an absent id that getThread confirms is not a thread still leaves to the default channel', async () => {
+    prepareConversation();
+    clearThreadCache();
+    vi.spyOn(serversApi, 'listChannels').mockResolvedValue([channel]);
+    vi.spyOn(serversApi, 'getThread').mockRejectedValue(new ApiError('not found', 404, null));
+
+    renderApp(`/servers/${server.id}/channels/deleted-channel`, false, true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(
+        `/servers/${server.id}/channels/${channel.id}`,
+      ),
+    );
+    expect(screen.getByTestId('location-search').textContent).toBe('');
   });
 
   it('updates SEND_MESSAGES on foreground, preserves the draft through network errors, and removes revoked history', async () => {

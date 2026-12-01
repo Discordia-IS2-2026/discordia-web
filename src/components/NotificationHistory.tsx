@@ -1,9 +1,19 @@
 import { useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 
-import { useNotificationHistory, useUserProfiles } from '@discordia/core';
-import type { Channel, NotificationHistoryItem, ServerSummary } from '@discordia/core';
-import { useChannelNames } from '../hooks/useChannelNames';
+import {
+  formatChannelPlace,
+  useChannelPlaces,
+  useNotificationHistory,
+  useUserProfiles,
+} from '@discordia/core';
+import type {
+  Channel,
+  ChannelPlace,
+  NotificationHistoryItem,
+  ServerSummary,
+} from '@discordia/core';
+import { notificationPath } from './notificationPath';
 import { formatRelativeTime } from './relativeTime';
 
 interface NotificationHistoryProps {
@@ -14,9 +24,9 @@ interface NotificationHistoryProps {
 }
 
 /** Rutas reales del front: src/routes/AppRoutes.tsx. */
-const itemPath = (item: NotificationHistoryItem): string =>
+const itemPath = (item: NotificationHistoryItem, place: ChannelPlace | undefined): string =>
   item.type === 'mention'
-    ? `/servers/${item.serverId}/channels/${item.channelId}`
+    ? notificationPath(item.serverId, item.channelId, item.messageId, place)
     : `/messages/${item.conversationId}`;
 
 /**
@@ -42,14 +52,15 @@ export function NotificationHistory({ servers, channels, onClose }: Notification
     () => items.flatMap((item) => (item.type === 'mention' ? [item] : [])),
     [items],
   );
-  const channelName = useChannelNames(channels, mentionChannels);
+  // Nombre del canal o, en un hilo, "Hilo · #padre" (los hilos no están en la lista).
+  const placeOf = useChannelPlaces(mentionChannels, channels);
   const serverName = (serverId: string) =>
     servers.find((server) => server.id === serverId)?.name ?? 'Servidor';
 
   const describe = (item: NotificationHistoryItem): string => {
     if (item.type === 'mention') {
       const author = profiles[item.authorId]?.name ?? 'Alguien';
-      return `${author} te mencionó en #${channelName(item.channelId) ?? 'canal'}`;
+      return `${author} te mencionó en ${formatChannelPlace(placeOf(item.channelId))}`;
     }
     return `${profiles[item.senderId]?.name ?? 'Alguien'} te mandó un mensaje directo`;
   };
@@ -84,7 +95,7 @@ export function NotificationHistory({ servers, channels, onClose }: Notification
               <Link
                 className={`notifications-history-item${item.read ? '' : ' unread'}`}
                 onClick={onClose}
-                to={itemPath(item)}
+                to={itemPath(item, item.type === 'mention' ? placeOf(item.channelId) : undefined)}
               >
                 {!item.read && (
                   <span aria-label="sin leer" className="notifications-history-dot" role="img" />

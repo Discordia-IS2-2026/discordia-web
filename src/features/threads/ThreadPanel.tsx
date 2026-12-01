@@ -16,6 +16,8 @@ interface ThreadPanelProps {
   thread: ThreadChannel;
   onClose: () => void;
   onUpdated: (thread: ThreadChannel) => void;
+  /** Mensaje del hilo al que hacer scroll al abrir (notificaciones, búsqueda). */
+  initialMessageId?: string;
 }
 
 /**
@@ -29,6 +31,7 @@ export function ThreadPanel({
   thread,
   onClose,
   onUpdated,
+  initialMessageId,
 }: ThreadPanelProps) {
   const { user } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
@@ -242,7 +245,8 @@ export function ThreadPanel({
         <ChannelView
           channel={thread}
           channelId={thread.id}
-          key={`${serverId}:${thread.id}`}
+          initialMessageId={initialMessageId}
+          key={`${serverId}:${thread.id}:${initialMessageId ?? ''}`}
           serverId={serverId}
           serverName={serverName}
           systemEvents={threadEvents}

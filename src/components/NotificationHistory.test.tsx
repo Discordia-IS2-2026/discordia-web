@@ -7,6 +7,7 @@ import type { MockInstance } from 'vitest';
 import {
   ApiError,
   AuthContext,
+  clearThreadCache,
   clearUserProfilesCache,
   readStatesApi,
   serversApi,
@@ -115,6 +116,7 @@ const respond = (...pages: Array<NotificationHistoryResponse | Error>) =>
 
 beforeEach(() => {
   clearUserProfilesCache();
+  clearThreadCache();
   history = vi.spyOn(readStatesApi, 'history');
   vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
     { id: 'ana', name: 'Ana', avatar_url: null },
@@ -317,5 +319,46 @@ describe('formatRelativeTime', () => {
 
   it('falls back to the date beyond 30 days', () => {
     expect(formatRelativeTime(ago(40 * 86400), now)).toMatch(/\d+ \w+/);
+  });
+});
+
+describe('notification history: mentions in threads', () => {
+  const threadMention: NotificationHistoryItem = {
+    ...mention,
+    id: 'mention:t',
+    channelId: 't1',
+    messageId: 'mt',
+  };
+  const thread = {
+    ...channel('t1', 'Plan de release', 's1'),
+    type: 'THREAD' as const,
+    parentChannelId: 'c1',
+  };
+
+  it('says which thread and parent, and links to the parent with the thread and the message', async () => {
+    vi.mocked(serversApi.listChannels).mockResolvedValue([channel('c1', 'general', 's1')]);
+    const getThread = vi.spyOn(serversApi, 'getThread').mockResolvedValue(thread as never);
+    respond({ items: [threadMention], nextCursor: null });
+    const { user } = renderPanel();
+
+    const panel = await openHistory(user);
+    const link = await within(panel).findByRole('link', {
+      name: /Ana te mencionó en Plan de release · #general/,
+    });
+    expect(link).toHaveAttribute('href', '/servers/s1/channels/c1?thread=t1&threadMessage=mt');
+    expect(getThread).toHaveBeenCalledWith('s1', 't1');
+  });
+
+  it('a thread that cannot be resolved says "un hilo" and keeps the route that ServerPage resolves', async () => {
+    vi.mocked(serversApi.listChannels).mockResolvedValue([channel('c1', 'general', 's1')]);
+    vi.spyOn(serversApi, 'getThread').mockRejectedValue(
+      new ApiError('thread not found', 404, null),
+    );
+    respond({ items: [threadMention], nextCursor: null });
+    const { user } = renderPanel();
+
+    const panel = await openHistory(user);
+    const link = await within(panel).findByRole('link', { name: /Ana te mencionó en un hilo/ });
+    expect(link).toHaveAttribute('href', '/servers/s1/channels/t1?threadMessage=mt');
   });
 });

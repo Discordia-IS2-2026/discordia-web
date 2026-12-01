@@ -1,8 +1,13 @@
 import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { NavLink, useMatch, useNavigate } from 'react-router-dom';
 
-import { useNotificationSettings, useUnread } from '@discordia/core';
-import type { Channel, VoiceParticipant } from '@discordia/core';
+import { useNotificationSettings } from '@discordia/core';
+import type {
+  Channel,
+  ChannelUnreadWithThreads,
+  UnreadSummary,
+  VoiceParticipant,
+} from '@discordia/core';
 
 import { BellOffIcon } from '../../../components/BellOffIcon';
 import { MentionBadge } from '../../../components/MentionBadge';
@@ -19,6 +24,8 @@ interface ChannelRowProps {
   serverId: string;
   reorder: SidebarReorder;
   participants: VoiceParticipant[];
+  /** No leídos del canal más los de sus hilos (useChannelUnreadWithThreads). */
+  unreadState: ChannelUnreadWithThreads;
   onOpenMenu: (channel: Channel, origin: HTMLElement, x: number, y: number) => void;
   onCloseMenu: () => void;
   onViewTopic: (channel: Channel) => void;
@@ -34,12 +41,12 @@ export function ChannelRow({
   serverId,
   reorder,
   participants,
+  unreadState,
   onOpenMenu,
   onCloseMenu,
   onViewTopic,
   onNavigate,
 }: ChannelRowProps) {
-  const { isChannelUnread, channelMentionCount } = useUnread();
   const { channelSetting } = useNotificationSettings();
   const voice = useVoice();
   const isVoice = channel.type === 'VOICE';
@@ -49,9 +56,10 @@ export function ChannelRow({
   const chatPath = `/servers/${serverId}/channels/${channel.id}`;
   const isChatOpen = Boolean(useMatch(chatPath));
   const navigate = useNavigate();
-  // isChannelUnread ya excluye el canal abierto en ChannelView.
-  const unread = isChannelUnread(channel.id);
-  const mentions = channelMentionCount(channel.id);
+  // Lo del canal (UnreadProvider ya excluye el abierto en ChannelView) más lo de sus hilos.
+  const { unread } = unreadState;
+  // Abierto, lo del canal se está leyendo: solo se muestra lo de sus hilos.
+  const shownFor = (isOpen: boolean): UnreadSummary => (isOpen ? unreadState.threads : unreadState);
   // Solo si ESTE canal está silenciado (también uno de voz, por su chat).
   const muted = Boolean(channelSetting(channel.id)?.muted);
   const drop = reorder.dropHint?.kind === 'channel' && reorder.dropHint.id === channel.id;
@@ -71,7 +79,7 @@ export function ChannelRow({
     onDragEnd: reorder.endDrag,
   };
 
-  const content = (showUnread: boolean): ReactNode => (
+  const content = ({ unread: showUnread, mentions }: UnreadSummary): ReactNode => (
     <>
       {showUnread && (
         <span
@@ -152,7 +160,7 @@ export function ChannelRow({
             title={channel.topic ?? undefined}
             type="button"
           >
-            {content(unread && !isChatOpen)}
+            {content(shownFor(isChatOpen))}
           </button>
         ) : (
           <NavLink
@@ -173,7 +181,7 @@ export function ChannelRow({
             title={channel.topic ?? undefined}
             to={`/servers/${serverId}/channels/${channel.id}`}
           >
-            {({ isActive }) => content(unread && !isActive)}
+            {({ isActive }) => content(shownFor(isActive))}
           </NavLink>
         )}
 

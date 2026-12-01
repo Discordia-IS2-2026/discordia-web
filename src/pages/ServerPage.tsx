@@ -8,6 +8,7 @@ import { ChannelView } from '../features/chat/ChannelView';
 import type { ChannelSystemEvent, MessageThreadLink } from '../features/chat/systemEvents';
 import { ThreadListModal } from '../features/threads/ThreadListModal';
 import { ThreadPanel } from '../features/threads/ThreadPanel';
+import { ThreadRedirect } from '../features/threads/ThreadRedirect';
 import { useChannelThreads } from '../features/threads/useChannelThreads';
 import { useAppShell } from '../hooks/useAppShell';
 import { Button } from '../ui/Button';
@@ -21,6 +22,9 @@ export function ServerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const messageId = searchParams.get('messageId') ?? undefined;
   const threadId = searchParams.get('thread') ?? undefined;
+  // Mensaje del hilo al que hacer scroll (notificaciones). Aparte de messageId, que
+  // es del canal: si no, uno de la búsqueda del canal terminaría en el hilo.
+  const threadMessageId = searchParams.get('threadMessage') ?? undefined;
   const {
     channels,
     categories = [],
@@ -55,6 +59,7 @@ export function ServerPage() {
     (id: string) => {
       const next = new URLSearchParams(searchParams);
       next.set('thread', id);
+      next.delete('threadMessage');
       setSearchParams(next);
     },
     [searchParams, setSearchParams],
@@ -80,6 +85,7 @@ export function ServerPage() {
     for (const item of threads)
       if (item.sourceMessageId)
         links[item.sourceMessageId] = {
+          id: item.id,
           name: item.name,
           archived: item.archived,
           resolved: item.resolved,
@@ -91,6 +97,7 @@ export function ServerPage() {
   const closeThread = () => {
     const next = new URLSearchParams(searchParams);
     next.delete('thread');
+    next.delete('threadMessage');
     setSearchParams(next);
   };
 
@@ -140,7 +147,15 @@ export function ServerPage() {
     );
   }
   if (serverId && channelId && !channel) {
-    return <Navigate to={`/servers/${encodeURIComponent(serverId)}`} replace />;
+    // Un hilo no está en la lista de canales (notificaciones, búsqueda, medios):
+    // se abre su canal padre con el hilo. Si no es un hilo, al servidor como siempre.
+    return (
+      <ThreadRedirect
+        channelId={channelId}
+        messageId={threadMessageId ?? messageId}
+        serverId={serverId}
+      />
+    );
   }
 
   if (channelId) {
@@ -193,6 +208,7 @@ export function ServerPage() {
 
         {threadId && thread && serverId && channel && (
           <ThreadPanel
+            initialMessageId={threadMessageId}
             onClose={closeThread}
             onUpdated={handleThreadUpdated}
             parentChannel={channel}

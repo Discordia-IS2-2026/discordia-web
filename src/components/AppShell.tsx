@@ -25,6 +25,7 @@ import {
   useReportNotifications,
   useServerOrderAccess,
   useServerPermissions,
+  useThreadLookup,
   useUnread,
 } from '@discordia/core';
 import { AdminPanel } from '../features/admin/AdminPanel';
@@ -190,13 +191,27 @@ function AppShellContent() {
     dispatch({ type: 'serverChanged' });
   }, [dispatch, serverId]);
 
+  // Un id que no está en la lista puede ser un hilo (notificaciones, push, búsqueda):
+  // ServerPage lo lleva a su canal padre con el hilo. Mientras getThread no confirme
+  // que no es un hilo (misma caché que ThreadRedirect, sin pedirlo dos veces), no
+  // se sale; si lo confirma, o no se puede saber, se sale como siempre.
+  const isSelectedChannelMissing = Boolean(
+    serverId &&
+    selectedChannelId &&
+    hasChannelsSnapshot &&
+    !deniedChannelIds.includes(selectedChannelId) &&
+    !visibleChannels.some((channel) => channel.id === selectedChannelId),
+  );
+  const selectedThreadLookup = useThreadLookup(serverId, selectedChannelId, {
+    enabled: isSelectedChannelMissing,
+  });
   useEffect(() => {
     if (
       serverId &&
       selectedChannelId &&
       (deniedChannelIds.includes(selectedChannelId) ||
-        (hasChannelsSnapshot &&
-          !visibleChannels.some((channel) => channel.id === selectedChannelId)))
+        (isSelectedChannelMissing &&
+          (selectedThreadLookup === 'not-thread' || selectedThreadLookup === 'failed')))
     ) {
       navigate(`/servers/${encodeURIComponent(serverId)}`, { replace: true });
     }
@@ -204,8 +219,8 @@ function AppShellContent() {
     serverId,
     selectedChannelId,
     deniedChannelIds,
-    hasChannelsSnapshot,
-    visibleChannels,
+    isSelectedChannelMissing,
+    selectedThreadLookup,
     navigate,
   ]);
 

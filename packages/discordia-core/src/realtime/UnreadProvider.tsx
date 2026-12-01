@@ -67,6 +67,26 @@ const REJECTED_RETRY_MS = 5_000;
 const defaultIsVisible = (): boolean =>
   typeof document === 'undefined' || document.visibilityState === 'visible';
 
+/** Como mucho un GET /read-states por vuelta a la app en este intervalo. */
+export const RESUME_REFRESH_MIN_INTERVAL_MS = 5_000;
+
+/**
+ * Web: la pestaña vuelve a estar a la vista o la ventana recupera el foco. Sin DOM
+ * (mobile) no hace nada: la plataforma pasa la suya (AppState).
+ */
+const defaultSubscribeResume = (onResume: () => void): (() => void) => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => undefined;
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') onResume();
+  };
+  window.addEventListener('focus', onResume);
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    window.removeEventListener('focus', onResume);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
+};
+
 const logError = (message: string, error: unknown): void => {
   console.warn(`[unread] ${message}`, error);
 };
@@ -129,6 +149,12 @@ export interface UnreadProviderProps extends PropsWithChildren {
   createSocket?: NotificationsSocketFactory;
   /** Si la app está a la vista (web: document.visibilityState). */
   isVisible?: () => boolean;
+  /**
+   * Avisa cuando el usuario vuelve a la app (web: foco o pestaña visible). Ahí se
+   * vuelve a pedir GET /read-states: lo que cambió de permisos mientras tanto (un
+   * canal que ya no ve, H-06) se corrige sin recargar. Devuelve cómo desuscribirse.
+   */
+  subscribeResume?: (onResume: () => void) => () => void;
 }
 
 /**
@@ -150,6 +176,7 @@ export function UnreadProvider({
   api = readStatesApi,
   createSocket = createNotificationsSocket,
   isVisible = defaultIsVisible,
+  subscribeResume = defaultSubscribeResume,
 }: UnreadProviderProps) {
   // Sin AuthProvider (algunos tests de pantallas) queda inactivo: sin
   // sesión no hay GET ni socket, y los indicadores quedan vacíos.
@@ -469,6 +496,20 @@ export function UnreadProvider({
       fetchRef.current?.abort();
     };
   }, [userId, hasSession, createSocket, refresh]);
+
+  // Al volver a la app, el snapshot de nuevo (como mucho uno cada pocos segundos).
+  const subscribeResumeRef = useRef(subscribeResume);
+  subscribeResumeRef.current = subscribeResume;
+  useEffect(() => {
+    if (!userId || !hasSession) return;
+    let lastRefreshAt = Date.now();
+    return subscribeResumeRef.current(() => {
+      const now = Date.now();
+      if (now - lastRefreshAt < RESUME_REFRESH_MIN_INTERVAL_MS) return;
+      lastRefreshAt = now;
+      refresh();
+    });
+  }, [userId, hasSession, refresh]);
 
   const markChannelRead = useCallback(
     (channelId: string, lastMessageId: string) => {

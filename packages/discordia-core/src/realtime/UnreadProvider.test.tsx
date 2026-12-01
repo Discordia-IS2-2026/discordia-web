@@ -5,7 +5,7 @@ import type { PropsWithChildren } from 'react';
 
 import { AuthContext } from '../auth/AuthContext';
 import { removeStoredSession, storeSession } from '../auth/authStorage';
-import { UnreadProvider } from './UnreadProvider';
+import { RESUME_REFRESH_MIN_INTERVAL_MS, UnreadProvider } from './UnreadProvider';
 import { useUnread } from './useUnread';
 import { useMembershipEvents } from './useMembershipEvents';
 import { usePlatformStatusUpdates } from './usePlatformStatusUpdates';
@@ -832,5 +832,88 @@ describe('UnreadProvider', () => {
 
       expect(onMemberRemoved).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('UnreadProvider: back to the app (H-06)', () => {
+  beforeEach(() => {
+    auth = { user, accessToken: 'token-1' };
+    storeSession({ user, access_token: 'token-1', refresh_token: 'r', expires_in: 3600 });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    removeStoredSession();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** Monta, conecta y espera a que terminen los GET del arranque; devuelve cuántos fueron. */
+  const start = async (
+    responses: ReadStatesResponse[],
+    subscribeResume?: UnreadProviderProps['subscribeResume'],
+  ) => {
+    const { sockets, createSocket, api, list } = setup(responses);
+    renderProvider({ api, createSocket, ...(subscribeResume ? { subscribeResume } : {}) });
+    sockets[0]!.emit('connect');
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    return { list, initial: list.mock.calls.length };
+  };
+  const later = () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + RESUME_REFRESH_MIN_INTERVAL_MS + 1);
+  };
+
+  it('refetches /read-states on resume, so a channel the user can no longer see stops counting', async () => {
+    let resume: () => void = () => undefined;
+    // El arranque ve c1 sin leer; al volver, el servidor ya no lo lista (sin VIEW_CHANNEL).
+    const { list, initial } = await start(
+      [unreadResponse, unreadResponse, unreadResponse],
+      (onResume) => {
+        resume = onResume;
+        return () => undefined;
+      },
+    );
+    expect(text('servers')).toBe('s1');
+    list.mockImplementation(async () => ({ servers: [] }));
+
+    later();
+    act(() => resume());
+    await waitFor(() => expect(text('servers')).toBe(''));
+    expect(text('channels')).toBe('');
+    expect(list).toHaveBeenCalledTimes(initial + 1);
+  });
+
+  it('at most one refetch every few seconds, even with many focus events', async () => {
+    let resume: () => void = () => undefined;
+    const { list, initial } = await start([], (onResume) => {
+      resume = onResume;
+      return () => undefined;
+    });
+
+    act(() => {
+      resume();
+      resume();
+    });
+    expect(list).toHaveBeenCalledTimes(initial);
+
+    later();
+    act(() => {
+      resume();
+      resume();
+    });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(initial + 1));
+  });
+
+  it('web default: listens to focus and the tab becoming visible', async () => {
+    const { list, initial } = await start([]);
+
+    later();
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(initial + 1));
   });
 });

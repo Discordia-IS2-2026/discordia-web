@@ -11,6 +11,7 @@ import type { Gif, Message } from '../types/message';
 import { newUUID } from '../uuid';
 import { conversationReducer, initialConversationState } from './conversationReducer';
 import type { SendOptions, UseChannelConversationResult } from './useChannelConversation';
+import { createInFlightEvents } from './inFlightEvents';
 
 export type ConversationView = Pick<
   UseChannelConversationResult,
@@ -80,7 +81,7 @@ export function useDirectConversation(
   const activeRef = useRef<string | null>(null);
   const scope = conversationId ?? `draft:${recipientId}`;
   const [syncError, setSyncError] = useState<string | null>(null);
-  const inFlightLoads = useRef(new Set<DirectEvent[]>());
+  const inFlightLoads = useRef(createInFlightEvents<DirectEvent>());
   const uploaderRef = useRef(createAttachmentUploader());
   const applyEvent = useCallback((event: DirectEvent) => {
     if (event.type === 'dm.pinned') {
@@ -116,7 +117,7 @@ export function useDirectConversation(
           : !event.conversation.participantIds.includes(recipientId)
       )
         return;
-      for (const queue of inFlightLoads.current) queue.push(event);
+      inFlightLoads.current.record(event);
       applyEvent(event);
       if (!conversationId && 'message' in event && event.type !== 'dm.pinned')
         onCreated(event.conversation.conversationId);
@@ -126,9 +127,8 @@ export function useDirectConversation(
   useEffect(() => {
     activeRef.current = scope;
     const controller = new AbortController();
-    const events: DirectEvent[] = [];
     const loads = inFlightLoads.current;
-    loads.add(events);
+    const events = loads.open();
     dispatch({ type: 'load/start' });
     if (!conversationId) {
       dispatch({ type: 'load/success', items: [], nextCursor: null });
@@ -148,19 +148,18 @@ export function useDirectConversation(
           if (!controller.signal.aborted)
             dispatch({ type: 'load/error', error: errorMessage(error) });
         })
-        .finally(() => loads.delete(events));
+        .finally(() => loads.close(events));
     }
     return () => {
       activeRef.current = null;
       controller.abort();
-      loads.delete(events);
+      loads.close(events);
     };
   }, [conversationId, scope, applyEvent]);
 
   const reload = useCallback(async () => {
     if (!conversationId) return;
-    const events: DirectEvent[] = [];
-    inFlightLoads.current.add(events);
+    const events = inFlightLoads.current.open();
     try {
       // Merge the latest snapshot without discarding older loaded pages or failed sends.
       const oldest = stateRef.current.messages[0]?.createdAt;
@@ -197,7 +196,7 @@ export function useDirectConversation(
         throw error;
       }
     } finally {
-      inFlightLoads.current.delete(events);
+      inFlightLoads.current.close(events);
     }
   }, [conversationId, scope, applyEvent]);
   const syncVersion = realtime?.syncVersion ?? 0;

@@ -9,8 +9,9 @@ import { memberTimedOutUntil } from '../servers/memberTimeout';
 import { useAuth } from '../auth/useAuth';
 import { blockedWordsFromError, blockedWordsMessage } from '../moderation/blockedWords';
 import { conversationReducer, initialConversationState } from './conversationReducer';
+import { createInFlightEvents } from './inFlightEvents';
 import { newUUID } from '../uuid';
-import type { PendingMessage, PendingReply } from './conversationReducer';
+import type { ConversationAction, PendingMessage, PendingReply } from './conversationReducer';
 import type {
   CreatePollInput,
   Gif,
@@ -26,6 +27,9 @@ import type {
 const MAX_CONTENT_LENGTH = 2000;
 const HISTORY_PAGE_SIZE = 50;
 const MAX_CATCH_UP_PAGES = 10;
+/** Resync al reconectar: páginas de 100 (el máximo de messaging), hasta 3 (300 mensajes). */
+const RESYNC_PAGE_SIZE = 100;
+const MAX_RESYNC_PAGES = 3;
 
 const toMessage = (error: unknown): string =>
   error instanceof Error ? error.message : 'Ocurrió un error inesperado.';
@@ -112,6 +116,12 @@ export interface UseChannelConversationResult {
   reload: () => Promise<void>;
   /** Resume de reconexión: trae lo posterior a `lastMessageId` (US16 CA2). */
   catchUp: () => Promise<void>;
+  /**
+   * Después de una caída del socket: catchUp y, además, vuelve a pedir la ventana
+   * cargada (hasta 300 mensajes, más `around` del mensaje inicial si hace falta)
+   * para traer ediciones y borrados que pasaron sin socket (H-09).
+   */
+  resync: () => Promise<void>;
   /** Estado de tiempo real (Fase 3): alimenta eventos del WebSocket. */
   applyMessageEvent: (event: MessageEvent) => void;
   applyReactionEvent: (event: ReactionEvent) => void;
@@ -136,6 +146,12 @@ export function useChannelConversation(
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const deniedSendRef = useRef<{ channelId: string; revision: number | undefined } | null>(null);
+  // Acciones de los eventos del socket que llegan durante un resync: se vuelven a
+  // aplicar después de su respuesta (mismo mecanismo que los DMs).
+  const inFlightRef = useRef(createInFlightEvents<ConversationAction>());
+  // Cambia con cada canal (y al desmontar): un resync de otro canal se descarta.
+  const resyncGenerationRef = useRef(0);
+  const resyncAbortRef = useRef<AbortController | null>(null);
   const uploaderRef = useRef(createAttachmentUploader());
 
   const reportReadFailure = useCallback((error: unknown) => {
@@ -178,6 +194,10 @@ export function useChannelConversation(
     return () => {
       cancelled = true;
       controller.abort();
+      // Un resync en curso es del canal que se deja: se cancela y se descarta.
+      resyncGenerationRef.current += 1;
+      resyncAbortRef.current?.abort();
+      resyncAbortRef.current = null;
       if (activeChannelRef.current === channelId) activeChannelRef.current = undefined;
     };
   }, [channelId, initialMessageId, reportReadFailure]);
@@ -654,38 +674,123 @@ export function useChannelConversation(
     }
   }, [reportReadFailure]);
 
-  const applyMessageEvent = useCallback((event: MessageEvent) => {
-    if (event.channelId !== activeChannelRef.current) return;
-    dispatch({ type: 'message/event', event });
-  }, []);
+  const resync = useCallback(async () => {
+    const targetChannel = activeChannelRef.current;
+    if (!targetChannel || stateRef.current.status !== 'ready') return;
+    const generation = resyncGenerationRef.current;
+    // Cambió de canal o de hilo, o se desmontó: la respuesta ya no es de esta vista.
+    const isCurrent = () =>
+      resyncGenerationRef.current === generation && activeChannelRef.current === targetChannel;
+    resyncAbortRef.current?.abort();
+    const controller = new AbortController();
+    resyncAbortRef.current = controller;
+    const events = inFlightRef.current.open();
+    try {
+      // Lo nuevo, como siempre.
+      await catchUp();
+      if (!isCurrent()) return;
+      const known = stateRef.current.messages;
+      if (known.length === 0) return;
+      const oldestKnown = known[0];
 
-  const applyReactionEvent = useCallback((event: ReactionEvent) => {
-    if (event.channelId !== activeChannelRef.current) return;
-    dispatch({ type: 'reaction/event', event });
-  }, []);
+      // La ventana cargada, desde lo más reciente hacia atrás, hasta cubrir el mensaje
+      // más viejo en memoria o el tope.
+      const items: Message[] = [];
+      let cursor: string | null = null;
+      let covered = false;
+      for (let page = 0; page < MAX_RESYNC_PAGES && !covered; page += 1) {
+        const result = await messagesApi.getHistory(
+          targetChannel,
+          { limit: RESYNC_PAGE_SIZE, direction: 'before', ...(cursor ? { cursor } : {}) },
+          controller.signal,
+        );
+        if (!isCurrent()) return;
+        items.push(...result.items);
+        covered =
+          !result.nextCursor ||
+          result.items.some(
+            (item) =>
+              item.createdAt < oldestKnown.createdAt || item.messageId === oldestKnown.messageId,
+          );
+        cursor = result.nextCursor;
+      }
+      // Abierto en un mensaje viejo (búsqueda, notificación) fuera del tope: su zona.
+      const aroundId = optionsRef.current.initialMessageId;
+      if (!covered && aroundId && known.some((message) => message.messageId === aroundId)) {
+        const result = await messagesApi.getHistory(
+          targetChannel,
+          { around: aroundId },
+          controller.signal,
+        );
+        if (!isCurrent()) return;
+        items.push(...result.items);
+      }
 
-  const applyPollEvent = useCallback((event: PollEvent) => {
-    if (event.channelId !== activeChannelRef.current) return;
-    dispatch({ type: 'poll/updated', messageId: event.messageId, poll: event.poll });
-  }, []);
-
-  const applyPinEvent = useCallback((event: PinEvent) => {
-    if (event.channelId !== activeChannelRef.current) return;
-    if (event.type === 'message.pinned') {
-      dispatch({
-        type: 'pin/added',
-        pin: {
-          messageId: event.messageId,
-          pinnedBy: event.userId,
-          pinnedAt: event.pinnedAt,
-          message: event.message,
-        },
-        systemMessage: event.systemMessage ?? null,
-      });
-    } else {
-      dispatch({ type: 'pin/removed', messageId: event.messageId });
+      dispatch({ type: 'resync/success', items });
+      // Lo que llegó por el socket durante el resync es más nuevo que la respuesta.
+      events.forEach(dispatch);
+    } catch (error) {
+      if (!isCurrent() || controller.signal.aborted) return;
+      if (error instanceof ApiError && error.status === 403) {
+        dispatch({ type: 'load/error', error: reportReadFailure(error) });
+      }
+      // Como el catchUp: no rompe la UI; la próxima reconexión lo reintenta.
+    } finally {
+      inFlightRef.current.close(events);
+      if (resyncAbortRef.current === controller) resyncAbortRef.current = null;
     }
+  }, [catchUp, reportReadFailure]);
+
+  /** Aplica la acción de un evento del socket y la anota para un resync en curso. */
+  const applyLive = useCallback((action: ConversationAction) => {
+    inFlightRef.current.record(action);
+    dispatch(action);
   }, []);
+
+  const applyMessageEvent = useCallback(
+    (event: MessageEvent) => {
+      if (event.channelId !== activeChannelRef.current) return;
+      applyLive({ type: 'message/event', event });
+    },
+    [applyLive],
+  );
+
+  const applyReactionEvent = useCallback(
+    (event: ReactionEvent) => {
+      if (event.channelId !== activeChannelRef.current) return;
+      applyLive({ type: 'reaction/event', event });
+    },
+    [applyLive],
+  );
+
+  const applyPollEvent = useCallback(
+    (event: PollEvent) => {
+      if (event.channelId !== activeChannelRef.current) return;
+      applyLive({ type: 'poll/updated', messageId: event.messageId, poll: event.poll });
+    },
+    [applyLive],
+  );
+
+  const applyPinEvent = useCallback(
+    (event: PinEvent) => {
+      if (event.channelId !== activeChannelRef.current) return;
+      if (event.type === 'message.pinned') {
+        applyLive({
+          type: 'pin/added',
+          pin: {
+            messageId: event.messageId,
+            pinnedBy: event.userId,
+            pinnedAt: event.pinnedAt,
+            message: event.message,
+          },
+          systemMessage: event.systemMessage ?? null,
+        });
+      } else {
+        applyLive({ type: 'pin/removed', messageId: event.messageId });
+      }
+    },
+    [applyLive],
+  );
 
   const lastMessageId = useMemo(
     () => (state.messages.length > 0 ? state.messages[state.messages.length - 1].messageId : null),
@@ -719,6 +824,7 @@ export function useChannelConversation(
     loadReactions,
     reload,
     catchUp,
+    resync,
     applyMessageEvent,
     applyReactionEvent,
     applyPollEvent,

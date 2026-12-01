@@ -72,6 +72,8 @@ export type ConversationAction =
   | { type: 'load/success'; items: Message[]; nextCursor: string | null }
   | { type: 'load/error'; error: string }
   | { type: 'resume/success'; items: Message[] }
+  /** Resync al reconectar: actualiza solo los mensajes que ya están en memoria. */
+  | { type: 'resync/success'; items: Message[] }
   | { type: 'older/start' }
   | { type: 'older/success'; items: Message[]; nextCursor: string | null }
   | { type: 'older/error'; error: string }
@@ -300,6 +302,22 @@ const reduceConversation = (
 
     case 'resume/success':
       return { ...state, messages: mergeMessages(state.messages, action.items) };
+
+    case 'resync/success': {
+      // Lo que dice el servidor de los ids ya cargados: contenido, edited, deleted,
+      // byModerator... Sin agregar mensajes (no mueve el scroll) ni tocar los
+      // pendientes; un borrado nunca vuelve a estar vivo (como isStale).
+      const fresh = new Map(action.items.map((message) => [message.messageId, message]));
+      let changed = false;
+      const messages = state.messages.map((message) => {
+        const update = fresh.get(message.messageId);
+        if (!update || (message.deleted && !update.deleted)) return message;
+        if (JSON.stringify(update) === JSON.stringify(message)) return message;
+        changed = true;
+        return update;
+      });
+      return changed ? { ...state, messages } : state;
+    }
 
     case 'older/start':
       return { ...state, isLoadingOlder: true, olderError: null };

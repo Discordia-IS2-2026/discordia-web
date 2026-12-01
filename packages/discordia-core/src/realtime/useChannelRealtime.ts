@@ -36,8 +36,11 @@ const PIN_EVENTS = ['message.pinned', 'message.unpinned'] as const;
  * Un socket = un canal (el server exige `channelId` en el handshake), por lo que
  * el socket se recrea al cambiar de canal.
  *
- * Reconexión (US16 CA2): al reconectar y con la carga inicial resuelta, se llama
- * a `catchUp()` para traer lo posterior a `lastMessageId` y cerrar el hueco.
+ * Reconexión (US16 CA2): al conectar y con la carga inicial resuelta, se llama
+ * a `catchUp()` para traer lo posterior a `lastMessageId` y cerrar el hueco. Si
+ * el socket se había caído (red, pestaña o app en segundo plano), en lugar de eso
+ * `resync()`: además vuelve a pedir la ventana cargada, para las ediciones y los
+ * borrados que pasaron sin socket (H-09). Sin caída no hay pedidos extra.
  *
  * Token: el socket NO se recrea cuando se renueva el access token (solo depende de que
  * haya sesión). Cada reintento usa el último guardado y, si vence, se renueva solo
@@ -61,11 +64,15 @@ export function useChannelRealtime(
     applyPollEvent,
     applyPinEvent,
     catchUp,
+    resync,
     isLoading,
   } = conversation;
 
   const [isConnected, setIsConnected] = useState(false);
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  // El socket de este canal estuvo conectado y se cayó: la próxima conexión resincroniza.
+  const wasConnectedRef = useRef(false);
+  const missedEventsRef = useRef(false);
   const typing = useTypingUsers();
   const { started: typingStarted, stopped: typingStopped, clear: clearTyping } = typing;
   const notifierRef = useRef<ReturnType<typeof createTypingNotifier> | null>(null);
@@ -87,12 +94,16 @@ export function useChannelRealtime(
       autoConnect: false,
     });
     const stopTokenRefresh = keepSocketTokenFresh(socket, () => accessTokenRef.current);
+    wasConnectedRef.current = false;
+    missedEventsRef.current = false;
 
     const handleConnect = () => {
+      wasConnectedRef.current = true;
       setIsConnected(true);
       setConnectionError(null);
     };
     const handleDisconnect = () => {
+      if (wasConnectedRef.current) missedEventsRef.current = true;
       setIsConnected(false);
       // Sin socket no llegan avisos nuevos: no dejar a nadie "escribiendo".
       clearTyping();
@@ -154,10 +165,14 @@ export function useChannelRealtime(
   ]);
 
   useEffect(() => {
-    if (isConnected && !isLoading) {
+    if (!isConnected || isLoading) return;
+    if (missedEventsRef.current) {
+      missedEventsRef.current = false;
+      void resync();
+    } else {
       void catchUp();
     }
-  }, [isConnected, isLoading, catchUp]);
+  }, [isConnected, isLoading, catchUp, resync]);
 
   const notifyTyping = useCallback(() => {
     if (channelId) notifierRef.current?.notify(channelId);

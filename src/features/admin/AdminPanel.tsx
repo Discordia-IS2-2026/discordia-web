@@ -12,6 +12,7 @@ import { AdminTabNav } from './AdminTabNav';
 import { visibleTabs } from './adminTabs';
 import type { AdminCapabilities, AdminTab } from './adminTabs';
 import { BansTab } from './BansTab';
+import { AuditLogTab } from './AuditLogTab';
 import { GeneralTab } from './GeneralTab';
 import { MembersTab } from './MembersTab';
 import { OwnershipTab } from './OwnershipTab';
@@ -131,6 +132,14 @@ export function AdminPanel({
               key={activeTab}
               role="tabpanel"
             >
+              {tab === 'audit-log' && !capabilities.canModerate && (
+                <p
+                  role="alert"
+                  className="mb-6 rounded-xl border border-danger-400/20 bg-danger-500/5 p-4 text-sm text-danger-300"
+                >
+                  No tenés permiso para consultar el registro de auditoría.
+                </p>
+              )}
               {activeTab === 'general' && (
                 <GeneralTab
                   isOwner={capabilities.isOwner}
@@ -152,6 +161,9 @@ export function AdminPanel({
                 <ServerRolesSettings leaveGuard={rolesLeaveGuard} serverId={server.id} />
               )}
               {activeTab === 'bans' && <BansTab server={server} />}
+              {activeTab === 'audit-log' && capabilities.canModerate && (
+                <AuditLogTab serverId={server.id} />
+              )}
               {activeTab === 'ownership' && (
                 <OwnershipTab
                   currentUserId={currentUserId}

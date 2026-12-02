@@ -27,6 +27,8 @@ import type { AttachmentFile, Gif } from '@discordia/core';
 import { ComposerShell } from './ComposerShell';
 import { TypingIndicator } from './TypingIndicator';
 import { filesFromClipboard, useComposerAttachments } from './useComposerAttachments';
+import { MessageLengthCounter } from './MessageLengthCounter';
+import { useTooLongNotice } from './useTooLongNotice';
 import {
   buildChip,
   buildRoleChip,
@@ -157,7 +159,11 @@ export function MessageInput({
   const files = useComposerAttachments();
   const trimmed = text.trim();
   const hasContent = trimmed.length > 0 || files.attachments.length > 0;
-  const canSend = !disabled && hasContent && trimmed.length <= MESSAGE_MAX_LENGTH;
+  // Pasado del largo máximo no se envía (CA4); intentarlo avisa. Aislado (disabled), el
+  // aviso que corresponde es el del aislamiento, que tiene prioridad.
+  const tooLong = !disabled && trimmed.length > MESSAGE_MAX_LENGTH;
+  const canSend = !disabled && hasContent && !tooLong;
+  const showTooLong = useTooLongNotice(tooLong);
   const suggestions: MentionSuggestion[] = mention
     ? [
         ...filterMentionCandidates(mentionCandidates, mention.query).map(
@@ -235,6 +241,10 @@ export function MessageInput({
   };
 
   const send = async () => {
+    if (tooLong) {
+      showTooLong();
+      return;
+    }
     if (!canSend) return;
     const editor = editorRef.current;
     const content = serializeEditor(editor).trim();
@@ -351,16 +361,13 @@ export function MessageInput({
             </span>
           )}
           {error && <span className="mr-auto text-danger-300">{error}</span>}
-          {text.length > MESSAGE_MAX_LENGTH * 0.8 && (
-            <span className={text.length > MESSAGE_MAX_LENGTH ? 'text-danger-300' : undefined}>
-              {text.length}/{MESSAGE_MAX_LENGTH}
-            </span>
-          )}
+          <MessageLengthCounter length={text.length} />
         </>
       }
       hasText={hasContent}
       locked={disabled && Boolean(disabledPlaceholder)}
       onBlockedAttempt={blockedNotice?.onAttempt}
+      onBlockedSend={tooLong ? showTooLong : undefined}
       typing={typingNames && <TypingIndicator names={typingNames} />}
       attachments={files.attachments}
       onAddFiles={files.add}

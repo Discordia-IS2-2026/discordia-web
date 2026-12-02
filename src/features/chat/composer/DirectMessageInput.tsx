@@ -7,6 +7,8 @@ import { ComposerShell } from './ComposerShell';
 import { MarkdownPreview } from './MarkdownPreview';
 import { TypingIndicator } from './TypingIndicator';
 import { filesFromClipboard, useComposerAttachments } from './useComposerAttachments';
+import { MessageLengthCounter } from './MessageLengthCounter';
+import { useTooLongNotice } from './useTooLongNotice';
 
 const MAX_HEIGHT = 112;
 
@@ -44,7 +46,10 @@ export function DirectMessageInput({
   const files = useComposerAttachments();
   const trimmed = value.trim();
   const hasContent = trimmed.length > 0 || files.attachments.length > 0;
-  const canSend = !disabled && hasContent && trimmed.length <= MESSAGE_MAX_LENGTH;
+  // Pasado del largo máximo no se envía (CA4); intentarlo (botón o Enter) avisa.
+  const tooLong = !disabled && trimmed.length > MESSAGE_MAX_LENGTH;
+  const canSend = !disabled && hasContent && !tooLong;
+  const showTooLong = useTooLongNotice(tooLong);
 
   const resize = useCallback(() => {
     const element = textareaRef.current;
@@ -64,6 +69,10 @@ export function DirectMessageInput({
   }, [restoredDraft, resize]);
 
   const send = async () => {
+    if (tooLong) {
+      showTooLong();
+      return;
+    }
     if (!canSend) return;
     setValue('');
     setError(null);
@@ -92,7 +101,12 @@ export function DirectMessageInput({
     <ComposerShell
       canSend={canSend}
       disabled={disabled}
-      footer={error && <span className="mr-auto text-danger-300">{error}</span>}
+      footer={
+        <>
+          {error && <span className="mr-auto text-danger-300">{error}</span>}
+          <MessageLengthCounter length={value.length} />
+        </>
+      }
       typing={typingNames && <TypingIndicator names={typingNames} />}
       hasText={hasContent}
       attachments={files.attachments}
@@ -108,6 +122,7 @@ export function DirectMessageInput({
         })
       }
       locked={disabled && Boolean(disabledPlaceholder)}
+      onBlockedSend={tooLong ? showTooLong : undefined}
       onInsertEmoji={insertEmoji}
       onSubmit={() => void send()}
       preview={<MarkdownPreview text={value} />}
@@ -116,7 +131,6 @@ export function DirectMessageInput({
         aria-label={recipientName ? `Mensaje para ${recipientName}` : 'Mensaje'}
         className="block max-h-28 min-h-9 w-full resize-none bg-transparent py-2 text-sm text-fg outline-none placeholder:text-fg-faint disabled:cursor-not-allowed"
         disabled={disabled}
-        maxLength={MESSAGE_MAX_LENGTH + 1}
         onChange={(event) => {
           setValue(event.target.value);
           resize();

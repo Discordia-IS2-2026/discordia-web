@@ -40,6 +40,13 @@ interface ComposerShellProps {
    * no hacer nada. Los botones quedan deshabilitados (aria-disabled).
    */
   onBlockedAttempt?: () => void;
+  /**
+   * Hay algo escrito pero no se puede enviar por el contenido (p. ej. pasado del largo
+   * máximo): el botón Enviar queda con aria-disabled y se ve deshabilitado, pero tocarlo
+   * (o enviar el formulario) llama a esta función, que avisa por qué, en vez de enviar.
+   * Como onBlockedAttempt, pero solo para enviar: adjuntar y emojis siguen igual.
+   */
+  onBlockedSend?: () => void;
   onInsertEmoji: (emoji: string) => void;
   /** Encima del campo (autocompletado de menciones). */
   overlay?: ReactNode;
@@ -126,6 +133,7 @@ export function ComposerShell({
   disabled,
   locked,
   onBlockedAttempt,
+  onBlockedSend,
   onInsertEmoji,
   overlay,
   banner,
@@ -228,7 +236,8 @@ export function ComposerShell({
         onDrop={onDrop}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          onSubmit();
+          if (!canSend && onBlockedSend) onBlockedSend();
+          else onSubmit();
         }}
       >
         {locked ? (
@@ -341,11 +350,13 @@ export function ComposerShell({
           // Re-monta al aparecer para que el botón haga "pop".
           key={hasText ? 'ready' : 'idle'}
           aria-label="Enviar"
+          aria-disabled={!canSend && onBlockedSend ? true : undefined}
           className={cx(
-            'grid h-9 w-9 shrink-0 animate-pop place-items-center rounded-xl bg-primary-500 text-fg shadow-lg shadow-primary-500/20 transition-colors hover:bg-primary-400 disabled:opacity-50',
+            'grid h-9 w-9 shrink-0 animate-pop place-items-center rounded-xl bg-primary-500 text-fg shadow-lg shadow-primary-500/20 transition-colors hover:bg-primary-400 disabled:opacity-50 aria-disabled:opacity-50 aria-disabled:hover:bg-primary-500',
             !hasText && 'sr-only',
           )}
-          disabled={!canSend}
+          // Con onBlockedSend sigue tocable: el submit avisa en vez de enviar.
+          disabled={!canSend && !onBlockedSend}
           type="submit"
         >
           <Icon name="send" size={18} />

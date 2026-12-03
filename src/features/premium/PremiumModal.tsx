@@ -7,6 +7,7 @@ import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import { Modal } from '../../ui/Modal';
 import { Spinner } from '../../ui/Spinner';
+import { CheckoutWindowError, reserveCheckoutWindow } from '../../lib/checkoutWindow';
 import { usePremium } from './PremiumContext';
 import { PREMIUM_BENEFITS } from './premiumBenefits';
 import { PremiumRenewalActions } from './PremiumRenewalActions';
@@ -36,7 +37,7 @@ const defaultPlan = (plans: PremiumPlan[]) =>
 
 interface PremiumModalProps {
   onClose: () => void;
-  /** Redirección al checkout; en los tests se reemplaza. */
+  /** Transporte del checkout; en los tests se reemplaza sin abrir pestañas. */
   navigateTo?: (url: string) => void;
 }
 
@@ -45,10 +46,7 @@ interface PremiumModalProps {
  * plan y pago con Mercado Pago. Billing crea el checkout y devuelve su URL; el
  * front solo redirige. Al volver, /premium/* consulta el estado real.
  */
-export function PremiumModal({
-  onClose,
-  navigateTo = (url) => window.location.assign(url),
-}: PremiumModalProps) {
+export function PremiumModal({ onClose, navigateTo }: PremiumModalProps) {
   const premium = usePremium();
   const titleId = useId();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -61,6 +59,15 @@ export function PremiumModal({
   const attempt = useRef<{ planId: string; key: string } | null>(null);
   // El estado de React tarda un render: el ref corta el segundo clic en el acto.
   const inFlight = useRef(false);
+  const mounted = useRef(true);
+  const reservedWindow = useRef<ReturnType<typeof reserveCheckoutWindow> | null>(null);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      reservedWindow.current?.close();
+    };
+  }, []);
 
   const { refresh } = premium;
   useEffect(() => {
@@ -79,10 +86,20 @@ export function PremiumModal({
     setStep('error');
   }
 
-  function redirect(url: string) {
-    if (!isSafeCheckoutUrl(url)) return fail(checkoutErrorMessage(null));
-    setStep('redirecting');
-    navigateTo(url);
+  function redirect(url: string, reserved?: ReturnType<typeof reserveCheckoutWindow>) {
+    let checkout = reserved;
+    try {
+      if (!isSafeCheckoutUrl(url)) throw new Error('Invalid checkout URL');
+      checkout ??= reserveCheckoutWindow(navigateTo);
+      checkout.navigate(url);
+      if (!reserved) setStep('checkout');
+      return true;
+    } catch (caught) {
+      fail(caught instanceof CheckoutWindowError ? caught.message : checkoutErrorMessage(caught));
+      return false;
+    } finally {
+      checkout?.close();
+    }
   }
 
   async function pay() {
@@ -92,27 +109,41 @@ export function PremiumModal({
     setStep('redirecting');
     if (attempt.current?.planId !== selected.id)
       attempt.current = { planId: selected.id, key: newIdempotencyKey() };
+    let checkout: ReturnType<typeof reserveCheckoutWindow> | undefined;
     try {
+      checkout = reserveCheckoutWindow(navigateTo);
+      reservedWindow.current = checkout;
       const subscription = await premium.startCheckout(selected.id, attempt.current.key);
+      if (!mounted.current) return;
       if (subscription.checkoutUrl) {
-        // inFlight queda en true: la página se va a Mercado Pago.
-        redirect(subscription.checkoutUrl);
+        if (!redirect(subscription.checkoutUrl, checkout)) return;
+        await refresh().catch(() => {});
+        if (mounted.current) setStep('checkout');
         return;
       }
       // 202: billing todavía confirma con MP. No se crea otro: se reintenta la misma clave.
       fail(CONFIRMATION_PENDING_MESSAGE);
     } catch (caught) {
+      if (!mounted.current) return;
       if (billingCode(caught) === 'PREMIUM_SUBSCRIPTION_EXISTS') {
         // Ya hay un intento abierto (otra pestaña, o volvió sin pagar): se retoma ese.
         const snapshot = await refresh().catch(() => null);
+        if (!mounted.current) return;
         const url = snapshot?.subscription?.checkoutUrl;
         inFlight.current = false;
-        if (snapshot?.phase === 'pending' && url) return redirect(url);
+        if (snapshot?.phase === 'pending' && url) {
+          if (redirect(url, checkout)) setStep('checkout');
+          return;
+        }
         setStep('checkout');
         return;
       }
       if (needsNewIdempotencyKey(caught)) attempt.current = null;
-      fail(checkoutErrorMessage(caught));
+      fail(caught instanceof CheckoutWindowError ? caught.message : checkoutErrorMessage(caught));
+    } finally {
+      checkout?.close();
+      if (reservedWindow.current === checkout) reservedWindow.current = null;
+      inFlight.current = false;
     }
   }
 

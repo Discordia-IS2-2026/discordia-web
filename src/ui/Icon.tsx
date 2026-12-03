@@ -2,6 +2,11 @@ import type { ReactNode } from 'react';
 
 /** Trazos de los íconos del prototipo de Figma (24×24, línea de 2px). */
 const glyphs = {
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2" />
+    </>
+  ),
   coins: (
     <>
       <ellipse cx="12" cy="5" rx="8" ry="3" />

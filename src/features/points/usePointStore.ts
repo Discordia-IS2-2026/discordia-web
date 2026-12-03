@@ -16,8 +16,10 @@ import {
   savePointIntent,
 } from './pointStoreState';
 import type { PointIntent } from './pointStoreState';
+import { CheckoutWindowError, reserveCheckoutWindow } from '../../lib/checkoutWindow';
+import { onAppResume } from '../../lib/onAppResume';
 
-export function usePointStore(actor: string, navigateTo: (url: string) => void) {
+export function usePointStore(actor: string, navigateTo?: (url: string) => void) {
   const initial = useRef<{ intent: PointIntent | null; error: string | null } | null>(null);
   if (!initial.current) {
     try {
@@ -38,7 +40,10 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
   const [movements, setMovements] = useState<PointMovement[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [purchase, setPurchase] = useState<PointPurchase | null>(null);
+  const latestPurchase = useRef<PointPurchase | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [checkoutWindowError, setCheckoutWindowError] = useState(false);
+  const reservedWindow = useRef<ReturnType<typeof reserveCheckoutWindow> | null>(null);
   const [readErrors, setReadErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -106,7 +111,8 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
     [actor],
   );
   const failure = useCallback((caught: unknown) => {
-    setError(pointErrorMessage(caught));
+    setCheckoutWindowError(caught instanceof CheckoutWindowError);
+    setError(caught instanceof CheckoutWindowError ? caught.message : pointErrorMessage(caught));
     if (caught instanceof ApiError && [429, 503].includes(caught.status))
       setRetryAt(Date.now() + Math.min(86400, Math.max(1, caught.retryAfterSeconds ?? 5)) * 1000);
     if (
@@ -123,11 +129,13 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
         intentRef.current = latest;
         setIntent(latest);
         setPurchase(null);
+        latestPurchase.current = null;
         setError('La compra cambió en otra pestaña. Consultá su estado antes de continuar.');
         return false;
       }
       store({ ...current, purchaseId: result.id });
       setPurchase(result);
+      latestPurchase.current = result;
       setExpiredAttempt(false);
       setError(null);
       if (credited(result)) void refresh();
@@ -173,8 +181,12 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
       action.current = true;
       setBusy(true);
       setError(null);
+      setCheckoutWindowError(false);
       const signal = session.current.signal;
+      let checkout: ReturnType<typeof reserveCheckoutWindow> | undefined;
       try {
+        checkout = reserveCheckoutWindow(navigateTo);
+        reservedWindow.current = checkout;
         let usedKey = '';
         // Persist BEFORE the POST. Ambiguous errors and reloads must reuse this key.
         const start = async () => {
@@ -187,7 +199,10 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
             current = { packageId, key: `points-${crypto.randomUUID()}` };
           if (current.packageId !== packageId) throw new Error('Ya existe otra compra pendiente');
           store(current);
-          if (current.key !== previous?.key) setPurchase(null);
+          if (current.key !== previous?.key) {
+            setPurchase(null);
+            latestPurchase.current = null;
+          }
           usedKey = current.key;
           return pointsApi.start(packageId, current.key, signal);
         };
@@ -205,10 +220,12 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
           Date.parse(result.expiresAt) > Date.now() &&
           isPointCheckoutUrl(url)
         )
-          navigateTo(url);
+          checkout.navigate(url);
       } catch (caught) {
         if (!signal.aborted) failure(caught);
       } finally {
+        checkout?.close();
+        if (reservedWindow.current === checkout) reservedWindow.current = null;
         if (!signal.aborted) {
           action.current = false;
           setBusy(false);
@@ -224,6 +241,7 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
       intentRef.current = null;
       setIntent(null);
       setPurchase(null);
+      latestPurchase.current = null;
       setExpiredAttempt(false);
       setError(null);
     } catch {
@@ -260,12 +278,11 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
     }
     void refresh();
     void check();
-    const visible = () => {
-      if (document.visibilityState === 'visible') {
-        void refresh();
-        void check();
-      }
-    };
+    const stopResume = onAppResume(async () => {
+      const previous = latestPurchase.current;
+      const result = !previous || !canStartAnother(previous) ? await check() : null;
+      if (!result || !credited(result)) await refresh();
+    });
     const storage = (event: StorageEvent) => {
       if (event.key !== `discordia.points.intent.v1:${actor}` || action.current) return;
       try {
@@ -273,18 +290,17 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
         intentRef.current = next;
         setIntent(next);
         setPurchase(null);
+        latestPurchase.current = null;
         void check();
       } catch {
         setError('No pudimos recuperar la compra de otra pestaña.');
       }
     };
-    document.addEventListener('visibilitychange', visible);
-    window.addEventListener('focus', visible);
     window.addEventListener('storage', storage);
     return () => {
       session.current.abort();
-      document.removeEventListener('visibilitychange', visible);
-      window.removeEventListener('focus', visible);
+      reservedWindow.current?.close();
+      stopResume();
       window.removeEventListener('storage', storage);
     };
   }, [actor, check, refresh]);
@@ -296,6 +312,7 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
     purchase,
     intent,
     error: storageError ?? error,
+    checkoutWindowError,
     readErrors,
     loading,
     busy,

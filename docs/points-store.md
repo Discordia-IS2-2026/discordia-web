@@ -38,7 +38,10 @@ La protección normal de doble clic/refresh/reintentos no depende de Web Locks.
 
 Solo abre URLs HTTPS del checkout de Mercado Pago Argentina en
 `/checkout/v1/redirect?order_id=...`, sin credenciales, puerto ni fragmento. Navega
-en la misma pestaña, evitando bloqueadores de popups. No se aceptan URLs arbitrarias.
+en una nueva pestaña reservada durante el clic, antes del POST, y sin `window.opener`.
+Si el navegador bloquea la apertura no se crea una compra; se informa cómo reintentar.
+La pestaña vacía se cierra ante errores, respuestas sin enlace o cambio de cuenta.
+Discordia conserva la intención y su clave. No se aceptan URLs arbitrarias.
 
 Una intención incierta no se elimina ni se cambia silenciosamente de paquete.
 Para continuar una compra con ID se puede consultar mediante GET; si se necesita
@@ -53,6 +56,13 @@ desde el frontend. Ante almacenamiento inaccesible/corrupto se impide crear otra
 intención: no borrar los datos del sitio mientras haya pagos pendientes.
 
 ## Presentación del catálogo e historial
+
+La tienda se centra dentro del área de contenido de AppShell, sin compensar
+manualmente el ancho de las barras laterales. El historial es un acordeón cerrado
+por defecto, activable con teclado. Conserva su expansión durante los refrescos;
+el encabezado no se desplaza y el cuerpo usa altura natural hasta 400 px. La
+consulta inicial sigue pidiendo 20 movimientos y **Cargar más** utiliza el cursor
+de Billing, sin descargar todo el historial al abrir el acordeón.
 
 El saldo conserva sus datos durante el refresco y el icono Actualizar indica la
 consulta sin agregar bloques de carga. Los paquetes se ordenan por importe menor
@@ -83,9 +93,13 @@ Configurar en Billing (no cambiado por esta entrega) la back URL de Puntos:
 El retorno ignora parámetros de pago/estado de la URL y recupera únicamente la
 intención local de esa cuenta. Consulta Billing con GET y hace hasta ocho consultas
 adicionales, separadas por 3 s, hasta un estado terminal/revisión o un error.
-No consulta sin ID propio guardado y no ejecuta POST por retornar. Siempre ofrece
-reintento manual. Al salir se cancela el seguimiento; foco/visibilidad refrescan
-saldo, primera página de movimientos y estado sin polling permanente.
+No consulta sin ID propio guardado y no ejecuta POST por retornar. Ofrece reintento
+manual mientras falta la acreditación. `/points/return` se abre en la pestaña del
+checkout; la original permanece en Discordia. No necesita `window.opener` ni confía
+en mensajes de la pestaña externa. Al salir se cancela el seguimiento; foco y
+visibilidad se agrupan en una actualización. Primero se consulta la compra pendiente;
+si confirma acreditación, esa misma lectura dispara un solo refresco del saldo e
+historial, sin un segundo refresco redundante. No hay polling permanente.
 
 Solo `PAYMENT_CONFIRMED` **y** `creditedAt` informado por Billing muestran éxito.
 Tras ello se actualizan wallet e historial; no se agrega ningún movimiento ficticio.

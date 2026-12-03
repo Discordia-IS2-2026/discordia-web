@@ -14,10 +14,9 @@ import {
   pointPurchaseMessage,
 } from '../features/points/pointStoreState';
 
-const goToCheckout = (url: string) => window.location.assign(url);
 export function PointsPage({
   returning = false,
-  navigateTo = goToCheckout,
+  navigateTo,
   pollDelay = 3000,
 }: {
   returning?: boolean;
@@ -42,7 +41,7 @@ function PointStore({
   pollDelay,
 }: {
   actor: string;
-  navigateTo: (url: string) => void;
+  navigateTo?: (url: string) => void;
   returning: boolean;
   pollDelay: number;
 }) {
@@ -51,6 +50,7 @@ function PointStore({
   const [polling, setPolling] = useState(false);
   const [pollRun, setPollRun] = useState(0);
   const [dismissedNotice, setDismissedNotice] = useState<string | null>(null);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (store.retryAt <= Date.now()) return;
@@ -118,7 +118,7 @@ function PointStore({
   return (
     <section
       aria-label="Tienda de puntos"
-      className="mx-auto min-h-0 w-full max-w-5xl flex-1 overflow-y-auto p-4 text-fg md:p-8"
+      className="min-h-0 w-full min-w-0 max-w-5xl flex-1 self-center overflow-y-auto p-4 text-fg [scrollbar-gutter:stable_both-edges] md:p-8"
     >
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -336,7 +336,7 @@ function PointStore({
                     store.busy ||
                     store.retryAt > now ||
                     store.loading ||
-                    Boolean(store.error && !store.intent)
+                    Boolean(store.error && !store.intent && !store.checkoutWindowError)
                   }
                   onClick={() => void store.buy(pack.id)}
                   aria-label={`Comprar ${pack.name}`}
@@ -354,81 +354,103 @@ function PointStore({
       </section>
       <section
         aria-labelledby="point-movements-title"
-        className="mt-6 rounded-sheet border border-white/10 bg-surface-sunken p-4"
+        className="mt-6 rounded-sheet border border-white/10 bg-surface-sunken"
       >
-        <h2 className="mb-4 text-lg font-bold" id="point-movements-title">
-          Movimientos
-        </h2>
-        {store.cursor && (
-          <p className="mb-3 text-xs text-fg-subtle">
-            Los más recientes de los movimientos cargados aparecen primero. Cargá más para consultar
-            el resto del historial.
-          </p>
-        )}
-        {!store.movements.length &&
-          !store.loading &&
-          !store.readErrors.some((e) => e.includes('movimientos')) && (
-            <p className="text-sm text-fg-subtle">Todavía no tenés movimientos.</p>
-          )}
-        <ul className="divide-y divide-white/10">
-          {movements.map((m) => (
-            <li key={m.id} className="flex items-start justify-between gap-3 py-3 text-sm">
-              <div className="flex min-w-0 items-start gap-3">
-                <span className="mt-0.5 shrink-0 text-fg-subtle">
-                  <Icon
-                    name={
-                      m.type === 'POINT_PURCHASE'
-                        ? 'coins'
-                        : m.type === 'BOOST_PURCHASE'
-                          ? 'sparkles'
-                          : m.type === 'EMOJI_PURCHASE'
-                            ? 'smile'
-                            : m.type === 'PREMIUM_REWARD'
-                              ? 'gift'
-                              : 'settings'
-                    }
-                    size={18}
-                  />
-                </span>
-                <div>
-                  <p className="font-semibold">{labels[m.type] ?? 'Movimiento de puntos'}</p>
-                  <time className="text-xs text-fg-subtle" dateTime={m.createdAt}>
-                    {new Date(m.createdAt).toLocaleDateString('es-AR', {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    })}{' '}
-                    ·{' '}
-                    {new Date(m.createdAt).toLocaleTimeString('es-AR', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </time>
-                </div>
-              </div>
-              <div className="shrink-0 text-right tabular-nums">
-                <p
-                  className={`font-bold ${BigInt(m.delta) > 0n ? 'text-success-300' : 'text-danger-300'}`}
-                >
-                  {BigInt(m.delta) > 0n ? '+' : ''}
-                  {pointNumber(m.delta)} puntos
-                </p>
-                <p className="text-xs text-fg-subtle">Saldo: {pointNumber(m.balanceAfter)}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
-        {store.cursor && (
-          <Button
-            className="mt-3"
-            disabled={store.loading}
-            loading={store.paging}
-            onClick={() => void store.more()}
-            variant="secondary"
+        <h2 className="text-lg font-bold">
+          <button
+            type="button"
+            id="point-movements-title"
+            aria-expanded={historyExpanded}
+            aria-controls="point-movements-panel"
+            className="flex w-full items-center justify-between gap-3 rounded-sheet p-4 text-left transition-colors hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-300"
+            onClick={() => setHistoryExpanded((expanded) => !expanded)}
           >
-            Cargar más movimientos
-          </Button>
-        )}
+            <span className="flex items-center gap-2">
+              <Icon name="history" className="shrink-0 text-fg-subtle" />
+              Historial de movimientos
+            </span>
+            <Icon
+              name="chevron"
+              className={`shrink-0 transition-transform motion-reduce:transition-none ${historyExpanded ? 'rotate-180' : ''}`}
+            />
+          </button>
+        </h2>
+        <div
+          id="point-movements-panel"
+          hidden={!historyExpanded}
+          className="max-h-[400px] overflow-y-auto px-4 pb-4 [scrollbar-gutter:stable]"
+        >
+          {store.cursor && (
+            <p className="mb-3 text-xs text-fg-subtle">
+              Los más recientes de los movimientos cargados aparecen primero. Cargá más para
+              consultar el resto del historial.
+            </p>
+          )}
+          {!store.movements.length &&
+            !store.loading &&
+            !store.readErrors.some((e) => e.includes('movimientos')) && (
+              <p className="text-sm text-fg-subtle">Todavía no tenés movimientos.</p>
+            )}
+          <ul className="divide-y divide-white/10">
+            {movements.map((m) => (
+              <li key={m.id} className="flex items-start justify-between gap-3 py-3 text-sm">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="mt-0.5 shrink-0 text-fg-subtle">
+                    <Icon
+                      name={
+                        m.type === 'POINT_PURCHASE'
+                          ? 'coins'
+                          : m.type === 'BOOST_PURCHASE'
+                            ? 'sparkles'
+                            : m.type === 'EMOJI_PURCHASE'
+                              ? 'smile'
+                              : m.type === 'PREMIUM_REWARD'
+                                ? 'gift'
+                                : 'settings'
+                      }
+                      size={18}
+                    />
+                  </span>
+                  <div>
+                    <p className="font-semibold">{labels[m.type] ?? 'Movimiento de puntos'}</p>
+                    <time className="text-xs text-fg-subtle" dateTime={m.createdAt}>
+                      {new Date(m.createdAt).toLocaleDateString('es-AR', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                      })}{' '}
+                      ·{' '}
+                      {new Date(m.createdAt).toLocaleTimeString('es-AR', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </time>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right tabular-nums">
+                  <p
+                    className={`font-bold ${BigInt(m.delta) > 0n ? 'text-success-300' : 'text-danger-300'}`}
+                  >
+                    {BigInt(m.delta) > 0n ? '+' : ''}
+                    {pointNumber(m.delta)} puntos
+                  </p>
+                  <p className="text-xs text-fg-subtle">Saldo: {pointNumber(m.balanceAfter)}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {store.cursor && (
+            <Button
+              className="mt-3"
+              disabled={store.loading}
+              loading={store.paging}
+              onClick={() => void store.more()}
+              variant="secondary"
+            >
+              Cargar más movimientos
+            </Button>
+          )}
+        </div>
       </section>
     </section>
   );

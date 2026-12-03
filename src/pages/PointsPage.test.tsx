@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@discordia/core';
 import type * as Core from '@discordia/core';
@@ -55,6 +56,16 @@ const mount = (props: Parameters<typeof PointsPage>[0] = {}) =>
     </MemoryRouter>,
   );
 beforeEach(() => {
+  vi.spyOn(window, 'open').mockImplementation(
+    () =>
+      ({
+        opener: window,
+        document: { title: '' },
+        location: { replace: vi.fn() },
+        closed: false,
+        close: vi.fn(),
+      }) as unknown as Window,
+  );
   identity.id = 'alice';
   localStorage.clear();
   vi.spyOn(pointsApi, 'packages').mockResolvedValue([
@@ -76,6 +87,97 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+it('reserves a detached checkout tab before POST and closes it after an ambiguous failure', async () => {
+  vi.mocked(pointsApi.start).mockImplementation(async () => {
+    expect(window.open).toHaveBeenCalledOnce();
+    expect(vi.mocked(window.open).mock.results[0].value.opener).toBeNull();
+    throw new Error('timeout');
+  });
+  const original = window.location.href;
+  mount();
+  const buy = await screen.findByRole('button', { name: 'Comprar Oferta dinámica' });
+  await waitFor(() => expect(buy).toBeEnabled());
+  fireEvent.click(buy);
+  await screen.findByText(/No pudimos confirmar el resultado/);
+  const tab = vi.mocked(window.open).mock.results[0].value as Window;
+  expect(tab.close).toHaveBeenCalledOnce();
+  expect(tab.location.replace).not.toHaveBeenCalled();
+  expect(readPointIntent('alice')).not.toBeNull();
+  expect(window.location.href).toBe(original);
+});
+
+it('allows retrying a blocked popup without creating a purchase until opening succeeds', async () => {
+  vi.mocked(window.open).mockReturnValueOnce(null);
+  mount();
+  const buy = await screen.findByRole('button', { name: 'Comprar Oferta dinámica' });
+  await waitFor(() => expect(buy).toBeEnabled());
+  fireEvent.click(buy);
+  await screen.findByText(/Permití abrir nuevas pestañas/);
+  expect(pointsApi.start).not.toHaveBeenCalled();
+  expect(buy).toBeEnabled();
+  fireEvent.click(buy);
+  await waitFor(() => expect(pointsApi.start).toHaveBeenCalledOnce());
+  const tab = vi.mocked(window.open).mock.results[1].value as Window;
+  await waitFor(() =>
+    expect(tab.location.replace).toHaveBeenCalledWith(pending.checkout!.checkoutUrl),
+  );
+  expect(tab.opener).toBeNull();
+  expect(tab.close).not.toHaveBeenCalled();
+});
+
+it('checks a pending purchase once on resume and refreshes the credited wallet once', async () => {
+  savePointIntent('alice', { packageId, key: 'existing', purchaseId: id });
+  mount();
+  await screen.findByRole('button', { name: 'Consultar estado de compra' });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Actualizar' })).toBeEnabled());
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Consultar estado de compra' })).toBeEnabled(),
+  );
+  vi.mocked(pointsApi.purchase).mockClear().mockResolvedValue(paid);
+  vi.mocked(pointsApi.wallet).mockClear().mockResolvedValue({ balance: '550', version: '1' });
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  await screen.findByText('¡Compra exitosa!');
+  await within(screen.getByRole('region', { name: 'Tu saldo' })).findByText('550');
+  expect(pointsApi.purchase).toHaveBeenCalledOnce();
+  expect(pointsApi.wallet).toHaveBeenCalledOnce();
+  expect(pointsApi.start).not.toHaveBeenCalled();
+});
+it('starts history collapsed, supports keyboard activation and keeps its state and scroll on refresh', async () => {
+  const user = userEvent.setup();
+  vi.mocked(pointsApi.movements).mockResolvedValue({ data: [movement], nextCursor: null });
+  mount();
+  const header = screen.getByRole('button', { name: 'Historial de movimientos' });
+  expect(header).toHaveAttribute('aria-expanded', 'false');
+  const panel = document.getElementById(header.getAttribute('aria-controls')!)!;
+  expect(panel).not.toBeVisible();
+  expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+  expect(panel).toHaveClass('max-h-[400px]', 'overflow-y-auto');
+  expect(panel).not.toContainElement(header);
+  await screen.findByRole('button', { name: 'Comprar Oferta dinámica' });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Actualizar' })).toBeEnabled());
+  header.focus();
+  await user.keyboard('{Enter}');
+  expect(header).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('listitem')).toBeVisible();
+  panel.scrollTop = 40;
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Actualizar' })).toBeEnabled());
+  expect(header).toHaveAttribute('aria-expanded', 'true');
+  expect(document.getElementById('point-movements-panel')).toBe(panel);
+  expect(panel.scrollTop).toBe(40);
+  header.focus();
+  await user.keyboard(' ');
+  expect(header).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Actualizar' })).toBeEnabled());
+  expect(header).toHaveAttribute('aria-expanded', 'false');
+  expect(panel).not.toBeVisible();
+});
+
 it('sorts the catalog by price, renders real bonuses and keeps purchase buttons uniform', async () => {
   const base = {
     id: packageId,
@@ -250,6 +352,7 @@ it('renders newest loaded movements first with signed colors and unchanged histo
     nextCursor: null,
   });
   mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Historial de movimientos' }));
   await screen.findByText('Ajuste de puntos');
   const rows = screen.getAllByRole('listitem');
   expect(within(rows[0]).getByText('-25 puntos')).toHaveClass('text-danger-300');
@@ -321,6 +424,7 @@ it('return ignores forged payment parameters and polls GET until Billing confirm
     .mockResolvedValue({ data: [movement], nextCursor: null });
   mount({ returning: true, pollDelay: 5 });
   await screen.findByText('¡Compra exitosa!');
+  fireEvent.click(screen.getByRole('button', { name: 'Historial de movimientos' }));
   await screen.findByText('Compra de puntos');
   expect(
     within(screen.getByRole('region', { name: 'Tu saldo' })).getByText('550'),
@@ -463,6 +567,7 @@ it('paginates ledger using the backend cursor without replacing the first page',
       nextCursor: null,
     });
   mount();
+  fireEvent.click(screen.getByRole('button', { name: 'Historial de movimientos' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Cargar más movimientos' }));
   await waitFor(() => expect(screen.getAllByText('Compra de puntos')).toHaveLength(2));
   expect(pointsApi.movements).toHaveBeenLastCalledWith('1', expect.any(AbortSignal));

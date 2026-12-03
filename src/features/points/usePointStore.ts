@@ -166,7 +166,10 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
     async (packageId: string) => {
       if (storageError || action.current || retryAt > Date.now()) return;
       const previous = intentRef.current;
-      if (previous && previous.packageId !== packageId) return;
+      const completed = Boolean(
+        previous && purchase && purchase.id === previous.purchaseId && canStartAnother(purchase),
+      );
+      if (previous && previous.packageId !== packageId && !completed) return;
       action.current = true;
       setBusy(true);
       setError(null);
@@ -176,10 +179,15 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
         // Persist BEFORE the POST. Ambiguous errors and reloads must reuse this key.
         const start = async () => {
           if (signal.aborted) throw new Error('Sesión finalizada');
-          const current = readPointIntent(actor) ??
+          let current = readPointIntent(actor) ??
             previous ?? { packageId, key: `points-${crypto.randomUUID()}` };
+          // Only a known terminal result can release its key. Recheck it inside
+          // the cross-tab lock so an intervening purchase is never discarded.
+          if (completed && current.key === previous?.key && current.purchaseId === purchase?.id)
+            current = { packageId, key: `points-${crypto.randomUUID()}` };
           if (current.packageId !== packageId) throw new Error('Ya existe otra compra pendiente');
           store(current);
+          if (current.key !== previous?.key) setPurchase(null);
           usedKey = current.key;
           return pointsApi.start(packageId, current.key, signal);
         };
@@ -207,7 +215,7 @@ export function usePointStore(actor: string, navigateTo: (url: string) => void) 
         }
       }
     },
-    [accept, actor, failure, navigateTo, retryAt, storageError, store],
+    [accept, actor, failure, navigateTo, purchase, retryAt, storageError, store],
   );
   const newPurchase = () => {
     if (action.current || !(expiredAttempt || (purchase && canStartAnother(purchase)))) return;

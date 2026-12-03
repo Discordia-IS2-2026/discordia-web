@@ -4,6 +4,7 @@ import {
   clearPointIntent,
   credited,
   pointNumber,
+  pointPackageBonus,
   pointPrice,
   pointPurchaseMessage,
   readPointIntent,
@@ -24,6 +25,23 @@ it('formats points and cents without losing integer precision', () => {
   expect(pointNumber('1200')).toBe('1.200');
   expect(pointPrice('100000', 'ARS')).toBe('ARS 1.000,00');
   expect(pointPrice('9223372036854775807', 'ARS')).toContain(',07');
+});
+it('derives bonus percentages from the real base rate, without mixing currencies or dividing by zero', () => {
+  const base = {
+    id,
+    code: 'base',
+    name: 'Base',
+    points: '100',
+    amountMinor: '100000',
+    currency: 'ARS',
+  };
+  expect(pointPackageBonus(base, base)).toBeNull();
+  expect(pointPackageBonus({ ...base, points: '550', amountMinor: '500000' }, base)).toBe('10');
+  expect(pointPackageBonus({ ...base, points: '1200', amountMinor: '1000000' }, base)).toBe('20');
+  expect(pointPackageBonus({ ...base, points: '2600', amountMinor: '2000000' }, base)).toBe('30');
+  expect(pointPackageBonus({ ...base, points: '50' }, base)).toBeNull();
+  expect(pointPackageBonus({ ...base, amountMinor: '0' }, base)).toBeNull();
+  expect(pointPackageBonus({ ...base, currency: 'USD' }, base)).toBeNull();
 });
 it('only confirmed accreditation is success; uncertain/review states never invite a duplicate', () => {
   const p = {

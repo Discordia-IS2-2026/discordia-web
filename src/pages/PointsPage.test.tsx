@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, cleanup, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@discordia/core';
@@ -76,6 +76,188 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
+it('sorts the catalog by price, renders real bonuses and keeps purchase buttons uniform', async () => {
+  const base = {
+    id: packageId,
+    code: 'base',
+    name: 'Básico',
+    points: '100',
+    amountMinor: '100000',
+    currency: 'ARS',
+  };
+  vi.mocked(pointsApi.packages).mockResolvedValue([
+    { ...base, id, name: 'Máximo', points: '2600', amountMinor: '2000000' },
+    {
+      ...base,
+      id: '33333333-3333-4333-8333-333333333333',
+      name: 'Popular',
+      points: '550',
+      amountMinor: '500000',
+    },
+    base,
+  ]);
+  mount();
+  await screen.findByRole('heading', { name: 'Básico' });
+  const cards = screen.getAllByRole('article');
+  expect(cards.map((card) => within(card).getByRole('heading').textContent)).toEqual([
+    'Básico',
+    'Popular',
+    'Máximo',
+  ]);
+  expect(cards.map((card) => within(card).getByRole('button').textContent)).toEqual([
+    'Comprar',
+    'Comprar',
+    'Comprar',
+  ]);
+  expect(within(cards[1]).getByText('+10 % de puntos extra')).toBeInTheDocument();
+  expect(within(cards[2]).getByText('+30 % de puntos extra')).toBeInTheDocument();
+  expect(within(cards[0]).queryByText(/puntos extra/)).not.toBeInTheDocument();
+});
+
+it('dismisses confirmed success and can buy the same package again using a fresh key, once only', async () => {
+  savePointIntent('alice', { packageId, key: 'paid-key', purchaseId: id });
+  vi.mocked(pointsApi.purchase).mockResolvedValue(paid);
+  const navigate = vi.fn();
+  mount({ navigateTo: navigate });
+  await screen.findByText('¡Compra exitosa!');
+  expect(screen.getByText('550 puntos acreditados en tu cuenta.')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: 'Consultar estado de compra' }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso de compra' }));
+  expect(screen.queryByLabelText('Estado de tu compra')).not.toBeInTheDocument();
+  const buy = screen.getByRole('button', { name: 'Comprar Oferta dinámica' });
+  await waitFor(() => expect(buy).toBeEnabled());
+  fireEvent.click(buy);
+  fireEvent.click(buy);
+  await waitFor(() => expect(pointsApi.start).toHaveBeenCalledTimes(1));
+  expect(vi.mocked(pointsApi.start).mock.calls[0][1]).not.toBe('paid-key');
+  await waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+  expect(readPointIntent('alice')?.key).not.toBe('paid-key');
+});
+
+it('allows choosing another package after an authoritative terminal purchase', async () => {
+  savePointIntent('alice', { packageId, key: 'finished-key', purchaseId: id });
+  vi.mocked(pointsApi.purchase).mockResolvedValue({ ...pending, status: 'EXPIRED' });
+  const another = '33333333-3333-4333-8333-333333333333';
+  vi.mocked(pointsApi.packages).mockResolvedValue([
+    {
+      id: another,
+      code: 'other',
+      name: 'Otro paquete',
+      points: '100',
+      amountMinor: '100000',
+      currency: 'ARS',
+    },
+  ]);
+  vi.mocked(pointsApi.start).mockResolvedValue({ ...pending, id: another, packageId: another });
+  mount({ navigateTo: vi.fn() });
+  const buy = await screen.findByRole('button', { name: 'Comprar Otro paquete' });
+  await waitFor(() => expect(buy).toBeEnabled());
+  fireEvent.click(buy);
+  await waitFor(() => expect(pointsApi.start).toHaveBeenCalledOnce());
+  expect(vi.mocked(pointsApi.start).mock.calls[0][0]).toBe(another);
+  expect(vi.mocked(pointsApi.start).mock.calls[0][1]).not.toBe('finished-key');
+});
+
+it.each([
+  { ...paid, creditedAt: null },
+  { ...paid, reviewRequired: true },
+  { ...paid, checkout: { status: 'REVIEW_REQUIRED' as const, checkoutUrl: null } },
+])(
+  'does not invite another purchase while accreditation or review remains unresolved ($creditedAt/$reviewRequired)',
+  async (purchase) => {
+    savePointIntent('alice', { packageId, key: 'original', purchaseId: id });
+    vi.mocked(pointsApi.purchase).mockResolvedValue(purchase);
+    mount();
+    await waitFor(() => expect(pointsApi.purchase).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Comprar Oferta dinámica' })).toBeDisabled(),
+    );
+    expect(screen.queryByText('¡Compra exitosa!')).not.toBeInTheDocument();
+    expect(pointsApi.start).not.toHaveBeenCalled();
+    expect(readPointIntent('alice')?.key).toBe('original');
+  },
+);
+
+it('refreshes the balance in place without replacing previous data with a loading message', async () => {
+  vi.mocked(pointsApi.wallet).mockResolvedValue({ balance: '123', version: '1' });
+  mount();
+  const balance = await screen.findByRole('region', { name: 'Tu saldo' });
+  await within(balance).findByText('123');
+  let resolve!: (value: { balance: string; version: string }) => void;
+  vi.mocked(pointsApi.wallet).mockReturnValueOnce(
+    new Promise((r) => {
+      resolve = r;
+    }),
+  );
+  const refresh = within(balance).getByRole('button', { name: 'Actualizar' });
+  fireEvent.click(refresh);
+  expect(refresh).toBeDisabled();
+  expect(balance).toHaveAttribute('aria-busy', 'true');
+  expect(within(balance).getByText('123')).toBeInTheDocument();
+  expect(within(balance).queryByText('Consultando…')).not.toBeInTheDocument();
+  expect(refresh.querySelector('svg')).toHaveClass('animate-spin');
+  await act(async () => resolve({ balance: '150', version: '2' }));
+  expect(within(balance).getByText('150')).toBeInTheDocument();
+  expect(refresh).toBeEnabled();
+});
+
+it('does not reuse a previous success when a new purchase times out', async () => {
+  savePointIntent('alice', { packageId, key: 'paid-key', purchaseId: id });
+  vi.mocked(pointsApi.purchase).mockResolvedValue(paid);
+  vi.mocked(pointsApi.start).mockRejectedValue(new Error('offline'));
+  mount();
+  await screen.findByText('¡Compra exitosa!');
+  const buy = screen.getByRole('button', { name: 'Comprar Oferta dinámica' });
+  await waitFor(() => expect(buy).toBeEnabled());
+  fireEvent.click(buy);
+  await screen.findByText(/No pudimos confirmar el resultado/);
+  expect(screen.queryByText('¡Compra exitosa!')).not.toBeInTheDocument();
+  expect(buy).toBeDisabled();
+  const nextKey = readPointIntent('alice')!.key;
+  expect(nextKey).not.toBe('paid-key');
+  fireEvent.click(screen.getByRole('button', { name: 'Retomar pago' }));
+  await waitFor(() => expect(pointsApi.start).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(pointsApi.start).mock.calls.map((call) => call[1])).toEqual([nextKey, nextKey]);
+});
+
+it('keeps pending checks recoverable after hiding the notice and does not enable a second purchase', async () => {
+  savePointIntent('alice', { packageId, key: 'pending-key', purchaseId: id });
+  mount();
+  await screen.findByRole('button', { name: 'Consultar estado de compra' });
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso de compra' }));
+  expect(screen.getByRole('button', { name: 'Comprar Oferta dinámica' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Ver compra pendiente' }));
+  expect(screen.getByRole('button', { name: 'Consultar estado de compra' })).toBeInTheDocument();
+  expect(readPointIntent('alice')?.key).toBe('pending-key');
+  expect(pointsApi.start).not.toHaveBeenCalled();
+});
+
+it('renders newest loaded movements first with signed colors and unchanged historical balances', async () => {
+  vi.mocked(pointsApi.movements).mockResolvedValue({
+    data: [
+      movement,
+      {
+        ...movement,
+        id: packageId,
+        version: '2',
+        delta: '-25',
+        balanceAfter: '525',
+        type: 'COMPENSATION',
+      },
+    ],
+    nextCursor: null,
+  });
+  mount();
+  await screen.findByText('Ajuste de puntos');
+  const rows = screen.getAllByRole('listitem');
+  expect(within(rows[0]).getByText('-25 puntos')).toHaveClass('text-danger-300');
+  expect(within(rows[0]).getByText('Saldo: 525')).toBeInTheDocument();
+  expect(within(rows[1]).getByText('+550 puntos')).toHaveClass('text-success-300');
+  expect(within(rows[1]).getByText('Saldo: 550')).toBeInTheDocument();
+});
+
 it('renders an empty server catalog without inventing offers or a purchase', async () => {
   vi.mocked(pointsApi.packages).mockResolvedValue([]);
   mount();
@@ -120,11 +302,11 @@ it('reuses the persisted key after timeout and remount instead of creating a sec
   const buy = await screen.findByRole('button', { name: 'Comprar Oferta dinámica' });
   await waitFor(() => expect(buy).toBeEnabled());
   fireEvent.click(buy);
-  await screen.findByRole('button', { name: 'Recuperar checkout' });
+  await screen.findByRole('button', { name: 'Retomar pago' });
   const key = readPointIntent('alice')!.key;
   view.unmount();
   mount({ navigateTo: navigate });
-  fireEvent.click(await screen.findByRole('button', { name: 'Recuperar checkout' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Retomar pago' }));
   await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
   expect(vi.mocked(pointsApi.start).mock.calls.map((c) => c[1])).toEqual([key, key]);
 });
@@ -138,9 +320,11 @@ it('return ignores forged payment parameters and polls GET until Billing confirm
     .mockResolvedValueOnce({ data: [], nextCursor: null })
     .mockResolvedValue({ data: [movement], nextCursor: null });
   mount({ returning: true, pollDelay: 5 });
-  await screen.findByText('¡Tus puntos fueron acreditados!');
+  await screen.findByText('¡Compra exitosa!');
   await screen.findByText('Compra de puntos');
-  expect(screen.getByText('550')).toBeInTheDocument();
+  expect(
+    within(screen.getByRole('region', { name: 'Tu saldo' })).getByText('550'),
+  ).toBeInTheDocument();
   expect(pointsApi.start).not.toHaveBeenCalled();
 });
 it('a return with no saved purchase does not manufacture success or create purchases', async () => {
@@ -182,7 +366,7 @@ it('503 preserves the intent and does not automatically repeat a POST', async ()
   await screen.findByText(/tienda no está disponible temporalmente/);
   expect(readPointIntent('alice')).not.toBeNull();
   expect(pointsApi.start).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole('button', { name: 'Recuperar checkout' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Retomar pago' })).toBeDisabled();
 });
 
 it('failed return polling preserves the purchase and permits a manual GET retry', async () => {
@@ -194,7 +378,7 @@ it('failed return polling preserves the purchase and permits a manual GET retry'
   await waitFor(() => expect(retry).toBeEnabled());
   vi.mocked(pointsApi.purchase).mockResolvedValue(paid);
   fireEvent.click(retry);
-  await screen.findByText('¡Tus puntos fueron acreditados!');
+  await screen.findByText('¡Compra exitosa!');
   expect(pointsApi.start).not.toHaveBeenCalled();
   expect(readPointIntent('alice')!.key).toBe('original');
 });
@@ -227,7 +411,7 @@ it('pending return polling is bounded and never treats returning as payment', as
   await waitFor(() => expect(pointsApi.purchase).toHaveBeenCalledTimes(9));
   await waitFor(() => expect(retry).toBeEnabled());
   expect(pointsApi.start).not.toHaveBeenCalled();
-  expect(screen.queryByText('¡Tus puntos fueron acreditados!')).not.toBeInTheDocument();
+  expect(screen.queryByText('¡Compra exitosa!')).not.toBeInTheDocument();
 });
 it('preserves balance and purchase after connectivity failure and respects Retry-After', async () => {
   vi.mocked(pointsApi.wallet).mockResolvedValue({ balance: '100', version: '1' });
@@ -239,10 +423,10 @@ it('preserves balance and purchase after connectivity failure and respects Retry
   await waitFor(() => expect(buy).toBeEnabled());
   fireEvent.click(buy);
   await screen.findByText(/Demasiados intentos/);
-  expect(screen.getByRole('button', { name: 'Recuperar checkout' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Retomar pago' })).toBeDisabled();
   expect(readPointIntent('alice')).not.toBeNull();
   vi.mocked(pointsApi.wallet).mockRejectedValue(new Error('offline'));
-  fireEvent.click(screen.getByRole('button', { name: 'Actualizar saldo e historial' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
   await screen.findByText(/No pudimos actualizar el saldo/);
   expect(screen.getByText('100')).toBeInTheDocument();
 });
@@ -296,6 +480,6 @@ it.each(['UNCERTAIN', 'REVIEW_REQUIRED', 'EXPIRED', 'REJECTED'] as const)(
     await waitFor(() => expect(pointsApi.purchase).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByText('Tu compra en curso')).not.toBeInTheDocument());
     expect(pointsApi.start).not.toHaveBeenCalled();
-    expect(screen.queryByText('¡Tus puntos fueron acreditados!')).not.toBeInTheDocument();
+    expect(screen.queryByText('¡Compra exitosa!')).not.toBeInTheDocument();
   },
 );

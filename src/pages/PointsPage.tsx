@@ -7,6 +7,8 @@ import { Spinner } from '../ui/Spinner';
 import { usePointStore } from '../features/points/usePointStore';
 import {
   canStartAnother,
+  credited,
+  pointPackageBonus,
   pointNumber,
   pointPrice,
   pointPurchaseMessage,
@@ -48,6 +50,7 @@ function PointStore({
   const { check } = store;
   const [polling, setPolling] = useState(false);
   const [pollRun, setPollRun] = useState(0);
+  const [dismissedNotice, setDismissedNotice] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (store.retryAt <= Date.now()) return;
@@ -90,6 +93,28 @@ function PointStore({
     PREMIUM_REWARD: 'Recompensa Premium',
     COMPENSATION: 'Ajuste de puntos',
   };
+  const currentPurchase = store.purchase?.id === store.intent?.purchaseId ? store.purchase : null;
+  const confirmed = currentPurchase ? credited(currentPurchase) : false;
+  const needsReview = Boolean(
+    currentPurchase?.reviewRequired || currentPurchase?.checkout?.status === 'REVIEW_REQUIRED',
+  );
+  const completed = currentPurchase ? canStartAnother(currentPurchase) : false;
+  const noticeKey = store.purchase
+    ? `${store.purchase.id}:${store.purchase.status}:${store.purchase.creditedAt}:${store.purchase.reviewRequired}:${store.purchase.checkout?.status}`
+    : store.intent?.key;
+  const packages = [...store.packages].sort((a, b) =>
+    BigInt(a.amountMinor) < BigInt(b.amountMinor)
+      ? -1
+      : BigInt(a.amountMinor) > BigInt(b.amountMinor)
+        ? 1
+        : 0,
+  );
+  const basePackage = packages.find(
+    (pack) => BigInt(pack.points) > 0n && BigInt(pack.amountMinor) > 0n,
+  );
+  const movements = [...store.movements].sort((a, b) =>
+    BigInt(a.version) > BigInt(b.version) ? -1 : BigInt(a.version) < BigInt(b.version) ? 1 : 0,
+  );
   return (
     <section
       aria-label="Tienda de puntos"
@@ -109,28 +134,43 @@ function PointStore({
       </header>
       <section
         aria-label="Tu saldo"
-        className="mb-6 rounded-sheet border border-white/10 bg-surface-sunken p-5"
+        aria-busy={store.loading}
+        className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-sheet border border-white/10 bg-surface-sunken px-4 py-3"
       >
-        <p className="text-sm text-fg-subtle">Tus puntos</p>
-        <p className="text-3xl font-extrabold" aria-live="polite">
-          {store.wallet
-            ? pointNumber(store.wallet.balance)
-            : store.loading
-              ? 'Consultando…'
-              : 'Saldo no disponible'}
-        </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="rounded-xl bg-primary-500/10 p-2.5 text-primary-300">
+            <Icon name="coins" size={24} />
+          </span>
+          <div>
+            <p className="text-xs text-fg-subtle">Tus puntos</p>
+            <p className="min-h-8 text-2xl font-extrabold tabular-nums" aria-live="polite">
+              {store.wallet
+                ? pointNumber(store.wallet.balance)
+                : store.loading
+                  ? 'Consultando…'
+                  : 'Saldo no disponible'}
+            </p>
+          </div>
+        </div>
         <Button
-          className="mt-3"
+          size="sm"
           disabled={store.loading}
+          icon={
+            <Icon
+              name="refresh"
+              size={16}
+              className={store.loading ? 'animate-spin motion-reduce:animate-none' : undefined}
+            />
+          }
           onClick={() => void store.refresh()}
           variant="secondary"
         >
-          Actualizar saldo e historial
+          Actualizar
         </Button>
       </section>
-      {returning && (
+      {returning && !confirmed && (
         <p className="mb-4 text-sm text-fg-subtle">
-          Volviste de Mercado Pago. Solo Billing puede confirmar el pago y la acreditación.
+          Estamos consultando tu compra. Los puntos aparecerán cuando se confirme el pago.
         </p>
       )}
       {store.readErrors.map((message) => (
@@ -154,50 +194,93 @@ function PointStore({
           Podés reintentar en {Math.ceil((store.retryAt - now) / 1000)} segundos.
         </p>
       )}
-      {store.intent && (
+      {store.intent && dismissedNotice !== noticeKey && (
         <section
           aria-label="Estado de tu compra"
-          className="mb-6 rounded-sheet border border-primary-400/30 bg-surface-sunken p-5"
+          className={`mb-5 flex items-start gap-3 rounded-xl border p-3 ${confirmed && !needsReview ? 'border-success-500/30 bg-success-500/10' : 'border-primary-400/30 bg-surface-sunken'}`}
         >
-          <h2 className="font-bold">{store.purchase?.packageName ?? 'Tu compra en curso'}</h2>
-          <p className="my-3 text-sm text-fg-subtle" role="status">
-            {store.purchase
-              ? pointPurchaseMessage(store.purchase)
-              : 'Conservamos el intento de compra. Recuperalo con la misma clave antes de iniciar otro pago.'}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {store.intent.purchaseId && (
-              <Button loading={store.busy || polling} onClick={verify} variant="secondary">
-                Consultar estado de compra
-              </Button>
-            )}
-            {(!store.purchase ||
-              (store.purchase.status === 'PENDING_PAYMENT' &&
-                !store.purchase.reviewRequired &&
-                !['REJECTED', 'REVIEW_REQUIRED', 'EXPIRED'].includes(
-                  store.purchase.checkout?.status ?? '',
-                ))) && (
-              <Button
-                disabled={store.retryAt > now || polling}
-                loading={store.busy}
-                onClick={() => void store.buy(store.intent!.packageId)}
-              >
-                {store.purchase?.checkout?.checkoutUrl
-                  ? 'Continuar en Mercado Pago'
-                  : 'Recuperar checkout'}
-              </Button>
-            )}
-            {(store.expiredAttempt || (store.purchase && canStartAnother(store.purchase))) && (
-              <Button
-                disabled={store.busy || polling}
-                onClick={store.newPurchase}
-                variant="secondary"
-              >
-                Comprar otro paquete
-              </Button>
-            )}
+          <Icon
+            name={confirmed && !needsReview ? 'check' : 'coins'}
+            className={
+              confirmed && !needsReview
+                ? 'mt-0.5 shrink-0 text-success-300'
+                : 'mt-0.5 shrink-0 text-primary-300'
+            }
+          />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-sm font-bold">
+              {needsReview
+                ? 'Tu compra necesita revisión'
+                : confirmed
+                  ? '¡Compra exitosa!'
+                  : (store.purchase?.packageName ?? 'Tu compra en curso')}
+            </h2>
+            <p className="mt-1 text-sm text-fg-subtle" role="status">
+              {confirmed && !needsReview && store.purchase
+                ? `${pointNumber(store.purchase.points)} puntos acreditados en tu cuenta.`
+                : store.purchase
+                  ? pointPurchaseMessage(store.purchase)
+                  : 'Tu compra está guardada. Podés continuar el mismo pago sin iniciar otra compra.'}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {store.intent.purchaseId && !confirmed && (
+                <Button
+                  size="sm"
+                  loading={store.busy || polling}
+                  onClick={verify}
+                  variant="secondary"
+                >
+                  Consultar estado de compra
+                </Button>
+              )}
+              {(!store.purchase ||
+                (store.purchase.status === 'PENDING_PAYMENT' &&
+                  !store.purchase.reviewRequired &&
+                  !['REJECTED', 'REVIEW_REQUIRED', 'EXPIRED'].includes(
+                    store.purchase.checkout?.status ?? '',
+                  ))) && (
+                <Button
+                  size="sm"
+                  disabled={store.retryAt > now || polling}
+                  loading={store.busy}
+                  onClick={() => void store.buy(store.intent!.packageId)}
+                >
+                  {store.purchase?.checkout?.checkoutUrl
+                    ? 'Continuar en Mercado Pago'
+                    : 'Retomar pago'}
+                </Button>
+              )}
+              {!confirmed && (store.expiredAttempt || completed) && (
+                <Button
+                  size="sm"
+                  disabled={store.busy || polling}
+                  onClick={store.newPurchase}
+                  variant="secondary"
+                >
+                  Comprar otro paquete
+                </Button>
+              )}
+            </div>
           </div>
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label="Cerrar aviso de compra"
+            onClick={() => setDismissedNotice(noticeKey ?? null)}
+          >
+            <Icon name="x" size={16} />
+          </Button>
         </section>
+      )}
+      {store.intent && !completed && dismissedNotice === noticeKey && (
+        <Button
+          className="mb-4"
+          size="sm"
+          variant="secondary"
+          onClick={() => setDismissedNotice(null)}
+        >
+          Ver compra pendiente
+        </Button>
       )}
       {returning && !store.intent && !store.loading && (
         <p className="mb-4 text-sm text-warning-300" role="status">
@@ -217,29 +300,52 @@ function PointStore({
           <p className="text-fg-subtle">No hay paquetes disponibles por el momento.</p>
         ) : null}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {store.packages.map((pack) => (
-            <article
-              key={pack.id}
-              className="flex flex-col gap-3 rounded-sheet border border-white/10 bg-surface-sunken p-5"
-            >
-              <h3 className="break-words font-bold">{pack.name}</h3>
-              <p className="text-xl font-extrabold">{pointNumber(pack.points)} puntos</p>
-              <p className="text-fg-subtle">{pointPrice(pack.amountMinor, pack.currency)}</p>
-              <Button
-                className="mt-auto"
-                disabled={
-                  Boolean(store.intent) ||
-                  store.busy ||
-                  store.retryAt > now ||
-                  store.loading ||
-                  Boolean(store.error && !store.intent)
-                }
-                onClick={() => void store.buy(pack.id)}
+          {packages.map((pack, index) => {
+            const bonus = basePackage ? pointPackageBonus(pack, basePackage) : null;
+            return (
+              <article
+                key={pack.id}
+                className="flex flex-col gap-4 rounded-sheet border border-white/10 bg-surface-sunken p-5 transition-colors hover:border-primary-400/40"
               >
-                Comprar {pack.name}
-              </Button>
-            </article>
-          ))}
+                <h3 className="break-words text-sm font-bold text-fg-subtle">{pack.name}</h3>
+                <div aria-hidden="true" className="flex h-12 items-end gap-0.5 text-primary-300">
+                  {Array.from({ length: Math.min(index + 1, 4) }, (_, coin) => (
+                    <Icon key={coin} name="coins" size={24 + coin * 4} />
+                  ))}
+                </div>
+                <div>
+                  <p className="text-3xl font-extrabold tabular-nums">{pointNumber(pack.points)}</p>
+                  <p className="text-xs text-fg-subtle">puntos</p>
+                </div>
+                <p className="min-h-5 text-xs font-bold text-success-300">
+                  {bonus ? (
+                    `+${pointNumber(bonus)} % de puntos extra`
+                  ) : (
+                    <span className="text-fg-subtle">
+                      Tarifa {pack.id === basePackage?.id ? 'básica' : 'del paquete'}
+                    </span>
+                  )}
+                </p>
+                <p className="text-lg font-bold tabular-nums">
+                  {pointPrice(pack.amountMinor, pack.currency)}
+                </p>
+                <Button
+                  className="mt-auto"
+                  disabled={
+                    (Boolean(store.intent) && !completed) ||
+                    store.busy ||
+                    store.retryAt > now ||
+                    store.loading ||
+                    Boolean(store.error && !store.intent)
+                  }
+                  onClick={() => void store.buy(pack.id)}
+                  aria-label={`Comprar ${pack.name}`}
+                >
+                  Comprar
+                </Button>
+              </article>
+            );
+          })}
         </div>
         <p className="mt-3 text-xs text-fg-subtle">
           El pago se completa en Mercado Pago. Los puntos se acreditan únicamente después de la
@@ -248,27 +354,62 @@ function PointStore({
       </section>
       <section
         aria-labelledby="point-movements-title"
-        className="mt-8 rounded-sheet border border-white/10 bg-surface-sunken p-5"
+        className="mt-6 rounded-sheet border border-white/10 bg-surface-sunken p-4"
       >
         <h2 className="mb-4 text-lg font-bold" id="point-movements-title">
           Movimientos
         </h2>
+        {store.cursor && (
+          <p className="mb-3 text-xs text-fg-subtle">
+            Los más recientes de los movimientos cargados aparecen primero. Cargá más para consultar
+            el resto del historial.
+          </p>
+        )}
         {!store.movements.length &&
           !store.loading &&
           !store.readErrors.some((e) => e.includes('movimientos')) && (
             <p className="text-sm text-fg-subtle">Todavía no tenés movimientos.</p>
           )}
         <ul className="divide-y divide-white/10">
-          {store.movements.map((m) => (
-            <li key={m.id} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
-              <div>
-                <p>{labels[m.type] ?? 'Movimiento de puntos'}</p>
-                <time className="text-xs text-fg-subtle" dateTime={m.createdAt}>
-                  {new Date(m.createdAt).toLocaleString('es-AR')}
-                </time>
+          {movements.map((m) => (
+            <li key={m.id} className="flex items-start justify-between gap-3 py-3 text-sm">
+              <div className="flex min-w-0 items-start gap-3">
+                <span className="mt-0.5 shrink-0 text-fg-subtle">
+                  <Icon
+                    name={
+                      m.type === 'POINT_PURCHASE'
+                        ? 'coins'
+                        : m.type === 'BOOST_PURCHASE'
+                          ? 'sparkles'
+                          : m.type === 'EMOJI_PURCHASE'
+                            ? 'smile'
+                            : m.type === 'PREMIUM_REWARD'
+                              ? 'gift'
+                              : 'settings'
+                    }
+                    size={18}
+                  />
+                </span>
+                <div>
+                  <p className="font-semibold">{labels[m.type] ?? 'Movimiento de puntos'}</p>
+                  <time className="text-xs text-fg-subtle" dateTime={m.createdAt}>
+                    {new Date(m.createdAt).toLocaleDateString('es-AR', {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    })}{' '}
+                    ·{' '}
+                    {new Date(m.createdAt).toLocaleTimeString('es-AR', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </time>
+                </div>
               </div>
-              <div className="text-right">
-                <p>
+              <div className="shrink-0 text-right tabular-nums">
+                <p
+                  className={`font-bold ${BigInt(m.delta) > 0n ? 'text-success-300' : 'text-danger-300'}`}
+                >
                   {BigInt(m.delta) > 0n ? '+' : ''}
                   {pointNumber(m.delta)} puntos
                 </p>

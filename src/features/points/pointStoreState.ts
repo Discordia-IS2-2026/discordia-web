@@ -1,6 +1,6 @@
 import { ApiError } from '@discordia/core';
 import { isPointUuid } from '../../services/api/points';
-import type { PointPurchase } from '../../services/api/points';
+import type { PointPackage, PointPurchase } from '../../services/api/points';
 
 export interface PointIntent {
   packageId: string;
@@ -35,6 +35,7 @@ export const credited = (p: PointPurchase) =>
   p.status === 'PAYMENT_CONFIRMED' && p.creditedAt !== null;
 export const canStartAnother = (p: PointPurchase) =>
   !p.reviewRequired &&
+  p.checkout?.status !== 'REVIEW_REQUIRED' &&
   (credited(p) ||
     ['EXPIRED', 'FAILED', 'CANCELED'].includes(p.status) ||
     p.checkout?.status === 'REJECTED');
@@ -45,14 +46,14 @@ export function pointPurchaseMessage(p: PointPurchase) {
   if (p.status === 'PAYMENT_CONFIRMED')
     return 'El pago está confirmado. Estamos esperando la acreditación de tus puntos.';
   if (p.status === 'EXPIRED' || p.checkout?.status === 'EXPIRED')
-    return 'El checkout venció. Si ya pagaste, consultá nuevamente: un pago tardío todavía puede confirmarse.';
+    return 'El enlace de pago venció. Si ya pagaste, consultá nuevamente: un pago tardío todavía puede confirmarse.';
   if (p.status === 'FAILED' || p.checkout?.status === 'REJECTED')
     return 'No se pudo completar la compra. Consultá el estado antes de iniciar otra.';
   if (p.status === 'CANCELED') return 'Esta compra está cancelada.';
   if (p.checkout?.status === 'UNCERTAIN')
-    return 'Estamos verificando el resultado del checkout. No inicies otro pago.';
+    return 'Estamos verificando tu compra. No vuelvas a pagar mientras esperamos la confirmación.';
   if (!p.checkout || ['PREPARED', 'CREATING'].includes(p.checkout.status))
-    return 'Estamos preparando tu checkout. Conservamos la misma compra.';
+    return 'Estamos preparando tu enlace de pago. Tu compra sigue guardada.';
   return 'La compra está pendiente de pago o confirmación. Volver de Mercado Pago no confirma la acreditación.';
 }
 export function pointErrorMessage(error: unknown) {
@@ -68,4 +69,14 @@ export const pointNumber = (v: string) => new Intl.NumberFormat('es-AR').format(
 export function pointPrice(amount: string, currency: string) {
   const cents = BigInt(amount);
   return `${currency} ${pointNumber(String(cents / 100n))},${String(cents % 100n).padStart(2, '0')}`;
+}
+
+/** Catalog-only presentation; never changes the purchased commercial snapshot. */
+export function pointPackageBonus(pack: PointPackage, base: PointPackage): string | null {
+  if (pack.currency !== base.currency) return null;
+  const denominator = BigInt(base.points) * BigInt(pack.amountMinor);
+  if (denominator <= 0n || BigInt(base.amountMinor) <= 0n) return null;
+  const extra = BigInt(pack.points) * BigInt(base.amountMinor) - denominator;
+  const percent = (extra * 100n) / denominator;
+  return percent > 0n ? String(percent) : null;
 }

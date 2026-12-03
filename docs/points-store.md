@@ -43,11 +43,35 @@ en la misma pestaña, evitando bloqueadores de popups. No se aceptan URLs arbitr
 Una intención incierta no se elimina ni se cambia silenciosamente de paquete.
 Para continuar una compra con ID se puede consultar mediante GET; si se necesita
 recuperar el checkout, el botón explícito repite POST con la misma clave.
-Solo estados terminales/acreditados habilitan **Comprar otro paquete**, o errores
-autoritativos `POINT_PURCHASE_EXPIRED`/`POINT_PACKAGE_NOT_FOUND`. Se conservan los
+Solo estados terminales/acreditados habilitan comprar directamente otro paquete
+(también el mismo), reemplazando la clave únicamente al presionar **Comprar** y
+tras releer la intención dentro de Web Locks cuando está disponible. Los errores
+autoritativos `POINT_PURCHASE_EXPIRED`/`POINT_PACKAGE_NOT_FOUND` mantienen la acción
+explícita para iniciar otra compra. Se conservan los
 estados en revisión sin invitar a otro pago. Nunca se renueva un checkout vencido
 desde el frontend. Ante almacenamiento inaccesible/corrupto se impide crear otra
 intención: no borrar los datos del sitio mientras haya pagos pendientes.
+
+## Presentación del catálogo e historial
+
+El saldo conserva sus datos durante el refresco y el icono Actualizar indica la
+consulta sin agregar bloques de carga. Los paquetes se ordenan por importe menor
+a mayor; los extras se calculan con enteros contra la tarifa del paquete más
+económico válido de la misma moneda, sin modificar importes ni puntos comprados.
+Se muestran porcentajes enteros redondeados hacia abajo, solo si son positivos.
+
+El aviso de compra se puede cerrar sin borrar su intención. Una compra pendiente
+puede volver a abrirse para consultar/recuperar su pago y sigue bloqueando otro
+intento. Una acreditación confirmada muestra la cantidad del snapshot de compra,
+no ofrece consultas redundantes y no impide comprar nuevamente.
+
+Los movimientos cargados se presentan por versión descendente, conservando cada
+`balanceAfter` original. **Limitación del contrato:** Billing entrega páginas por
+versión ascendente, empezando por las más antiguas. Invertir las filas cargadas no
+permite obtener primero los últimos movimientos de toda la cuenta. La interfaz
+lo aclara mientras quedan páginas; no descarga el ledger completo ni inventa un
+cursor descendente. Para un historial global reciente primero se requiere una
+variante de paginación descendente en Billing en una tarea independiente.
 
 ## Retorno y actualización
 

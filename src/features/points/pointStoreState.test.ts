@@ -11,9 +11,29 @@ import {
   pointPurchaseMessage,
   readPointIntent,
   savePointIntent,
+  observePointNotice,
+  registerPointNoticeIntent,
+  dismissSuccessPointNotice,
+  isSuccessPointNoticeDismissed,
+  latestPointNotice,
+  pointNoticeStartedAt,
 } from './pointStoreState';
 import type { PointPurchase } from '../../services/api/points';
 const id = '11111111-1111-4111-8111-111111111111';
+const purchase: PointPurchase = {
+  id,
+  packageId: id,
+  packageName: 'Paquete',
+  points: '100',
+  amountMinor: '100000',
+  currency: 'ARS',
+  status: 'PENDING_PAYMENT',
+  createdAt: '2026-01-01T00:00:00Z',
+  expiresAt: '2099-01-01T00:00:00Z',
+  creditedAt: null,
+  reviewRequired: false,
+  checkout: null,
+};
 beforeEach(() => localStorage.clear());
 it('persists visual dismissal per account and purchase without changing the financial intent', () => {
   const intent = { packageId: id, key: 'points-original', purchaseId: id };
@@ -33,6 +53,76 @@ it('intents survive reload, remain actor scoped and are not expired by client ti
   expect(readPointIntent('bob')).toBeNull();
   clearPointIntent('alice');
   expect(readPointIntent('alice')).toBeNull();
+});
+it('tracks new and historical successes separately, without resurrecting either dismissal on stale snapshots', () => {
+  const paid = {
+    ...purchase,
+    status: 'PAYMENT_CONFIRMED' as const,
+    creditedAt: '2026-01-02T00:00:00Z',
+  };
+  expect(observePointNotice('alice', 'historical', paid)).toBe(false);
+  expect(observePointNotice('alice', 'historical', purchase)).toBe(false);
+  expect(observePointNotice('alice', 'historical', paid)).toBe(false);
+  expect(observePointNotice('bob', 'observed-pending', purchase)).toBe(false);
+  dismissPendingPointNotice('bob', id);
+  expect(observePointNotice('bob', 'observed-pending', paid)).toBe(true);
+  expect(isSuccessPointNoticeDismissed('bob', id)).toBe(false);
+  dismissSuccessPointNotice('bob', id);
+  observePointNotice('bob', 'observed-pending', purchase);
+  expect(observePointNotice('bob', 'observed-pending', paid)).toBe(true);
+  expect(isSuccessPointNoticeDismissed('bob', id)).toBe(true);
+  expect(isPendingPointNoticeDismissed('bob', id)).toBe(true);
+  expect(isSuccessPointNoticeDismissed('alice', id)).toBe(false);
+  expect(pointNoticeStartedAt('alice', 'historical')).toBe(Date.parse(purchase.createdAt));
+  registerPointNoticeIntent('charlie', 'issued');
+  expect(observePointNotice('charlie', 'issued', paid)).toBe(true);
+});
+it('does not fall back to an older pending when the latest intention expires by time or is terminal', () => {
+  const intent = { packageId: id, key: 'old', purchaseId: id };
+  const old = { intent, purchase };
+  const newest = {
+    intent: { ...intent, key: 'new' },
+    purchase: {
+      ...purchase,
+      createdAt: '2026-01-02T00:00:00Z',
+      expiresAt: '2026-01-03T00:00:00Z',
+    },
+  };
+  expect(latestPointNotice([old, newest], 'pending', Date.parse('2026-01-02T12:00:00Z'))).toBe(
+    newest,
+  );
+  expect(
+    latestPointNotice([old, newest], 'pending', Date.parse('2026-01-04T00:00:00Z')),
+  ).toBeUndefined();
+  for (const status of ['EXPIRED', 'FAILED', 'CANCELED', 'PAYMENT_CONFIRMED'] as const) {
+    expect(
+      latestPointNotice(
+        [
+          old,
+          {
+            ...newest,
+            purchase: { ...newest.purchase, status, creditedAt: '2026-01-03T00:00:00Z' },
+          },
+        ],
+        'pending',
+      ),
+    ).toBeUndefined();
+  }
+});
+it('retains intention order across reload even if the latest detail fails to load', () => {
+  const newest = {
+    ...purchase,
+    id: '22222222-2222-4222-8222-222222222222',
+    createdAt: '2026-01-02T00:00:00Z',
+  };
+  observePointNotice('alice', 'new', newest);
+  const older = { intent: { packageId: id, key: 'old', purchaseId: id }, purchase };
+  const reloaded = {
+    intent: { packageId: id, key: 'new', purchaseId: newest.id },
+    noticeStartedAt: pointNoticeStartedAt('alice', 'new'),
+    error: 'offline',
+  };
+  expect(latestPointNotice([older, reloaded], 'pending')).toBe(reloaded);
 });
 it('formats points and cents without losing integer precision', () => {
   expect(pointNumber('1200')).toBe('1.200');

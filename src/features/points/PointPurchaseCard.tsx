@@ -13,12 +13,10 @@ export function PointPurchaseCard({
   onRetry,
   onContinue,
   onDismiss,
-  archived = false,
 }: {
   row: PointOperation;
   now: number;
   checkoutBusy: boolean;
-  archived?: boolean;
   onCheck: () => void;
   onRetry: () => void;
   onContinue: () => void;
@@ -36,7 +34,7 @@ export function PointPurchaseCard({
   const retryBlocked = (row.retryAt ?? 0) > now;
   return (
     <section
-      aria-label={archived ? 'Compra guardada' : 'Estado de tu compra'}
+      aria-label="Estado de tu compra"
       className={
         'mb-4 flex items-start gap-3 rounded-xl border p-3 ' +
         (confirmed && !review
@@ -147,7 +145,7 @@ export function PointPurchaseCard({
           </div>
         </div>
       </div>
-      {!archived && (!pending || row.intent.purchaseId) && (
+      {(!pending || row.intent.purchaseId) && (
         <Button
           size="sm"
           variant="secondary"

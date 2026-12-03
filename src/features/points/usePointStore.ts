@@ -13,6 +13,9 @@ import {
   pointIntentPrefix,
   readPointIntents,
   saveIndependentPointIntent,
+  observePointNotice,
+  registerPointNoticeIntent,
+  pointNoticeStartedAt,
 } from './pointStoreState';
 import type { PointIntent } from './pointStoreState';
 import { CheckoutWindowError, reserveCheckoutWindow } from '../../lib/checkoutWindow';
@@ -25,6 +28,8 @@ export interface PointOperation {
   checking?: boolean;
   creating?: boolean;
   retryAt?: number;
+  noticeStartedAt?: number;
+  successNotice?: boolean;
 }
 const payable = (p?: PointPurchase) =>
   p?.status === 'PENDING_PAYMENT' &&
@@ -46,7 +51,10 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
   if (!initial.current) {
     try {
       initial.current = {
-        rows: readPointIntents(actor).map((intent) => ({ intent })),
+        rows: readPointIntents(actor).map((intent) => ({
+          intent,
+          noticeStartedAt: pointNoticeStartedAt(actor, intent.key),
+        })),
         error: null,
       };
     } catch {
@@ -173,7 +181,7 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
               ? { ...intent, purchaseId: known.intent.purchaseId }
               : intent,
           }
-        : { intent };
+        : { intent, noticeStartedAt: pointNoticeStartedAt(actor, intent.key) };
     });
     // Never drop an in-flight/local operation because another tab changed storage.
     for (const row of rows.current)
@@ -200,7 +208,8 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
       if (row.purchase && credited(row.purchase) && !credited(result)) return row.purchase;
       const intent = { ...row.intent, purchaseId: result.id };
       saveIndependentPointIntent(actor, intent);
-      update(key, { intent, purchase: result, error: undefined });
+      const successNotice = observePointNotice(actor, key, result);
+      update(key, { intent, purchase: result, successNotice, error: undefined });
       readVersions.current.set(key, ++readSequence.current);
       return result;
     },
@@ -385,8 +394,12 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
       const intent = previous?.intent ?? { packageId, key: 'points-' + crypto.randomUUID() };
       key = intent.key;
       saveIndependentPointIntent(actor, intent); // Durable BEFORE dispatch, including timeouts.
+      registerPointNoticeIntent(actor, key);
       if (!previous) {
-        rows.current = [...rows.current, { intent }];
+        rows.current = [
+          ...rows.current,
+          { intent, noticeStartedAt: pointNoticeStartedAt(actor, key) },
+        ];
         setOperations(rows.current);
       }
       update(key, { creating: true, error: undefined });

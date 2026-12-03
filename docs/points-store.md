@@ -61,8 +61,8 @@ Revalida localmente identidad, estado, vencimiento y URL antes de abrir, incluye
 que otra pestaña no haya reemplazado la intención. Si se necesita recuperar un
 checkout en preparación o incierto, Retomar pago repite POST con la misma clave.
 Una compra pendiente o en revisión no impide iniciar otra intención, ni siquiera
-del mismo paquete. Eso no resuelve ni reemplaza la anterior: sus advertencias
-siguen disponibles. No se ofrece retomar un checkout vencido ni uno en revisión.
+del mismo paquete. Eso no resuelve ni reemplaza la anterior: sigue recuperándose
+internamente, aunque no tenga aviso visible. No se ofrece retomar un checkout vencido ni uno en revisión.
 Ante almacenamiento inaccesible/corrupto se bloquea crear nuevas intenciones;
 no borrar los datos del sitio mientras haya pagos pendientes.
 
@@ -84,12 +84,18 @@ Se muestran porcentajes enteros redondeados hacia abajo, solo si son positivos.
 La compra pendiente permanece en una tarjeta desplegable amarilla con reloj,
 nombre, puntos y precio del snapshot (no del catálogo actualizado). Se abre por
 defecto y puede plegarse con mouse o teclado; los refrescos conservan su expansión
-y sus datos. La X descarta únicamente el aviso pendiente: se guarda una preferencia
-en localStorage por cuenta e ID de compra, sin modificar la intención, clave ni
-estado financiero. Recargar, volver a la tienda o iniciar sesión nuevamente no lo
-reactiva. La operación queda accesible en **Compras pendientes**, cerrada por defecto;
-las consultas al recuperar foco siguen ejecutándose. Una acreditación confirmada
-puede mostrar el aviso de éxito y cada nueva compra tiene una preferencia distinta.
+y sus datos. Se muestra como máximo un pendiente, exclusivamente de la **última
+intención entre todas las compras**, no la última que aún siga pendiente. Si se
+acredita, vence, termina o se descarta, no se recupera un aviso de una anterior.
+No hay acordeón Compras pendientes ni acumulación de avisos históricos o vencidos.
+Las operaciones, claves y consultas al recuperar foco se conservan internamente.
+
+La X guarda una preferencia en localStorage por cuenta, compra y tipo de aviso:
+el pendiente conserva `discordia.points.dismissed-pending.v1:<actor>:<purchaseId>`;
+el éxito usa `discordia.points.notices.v1:<actor>:dismissed-success:<purchaseId>`.
+Recargar, volver a la tienda o iniciar sesión no reactiva ninguno de esos descartes.
+Descartar un pendiente permite mostrar su acreditación posterior como éxito;
+descartar ese éxito evita que reaparezca. Cada nueva compra tiene sus propios avisos.
 El descarte es local a ese navegador/origen; borrar sus datos elimina la preferencia.
 Si no se puede guardar, se informa y el aviso no se oculta como si se hubiera persistido.
 Consultar estado mantiene
@@ -105,10 +111,18 @@ superpone sin desplazar el texto. Estas acciones no usan la transformación de
 pulsación que se interrumpía al deshabilitarse; conservan colores y foco accesible.
 No hay botón Cancelar compra: no se cancela, reembolsa ni invalida ningún checkout.
 El [plan anterior](points-cancellation-plan.md) quedó descartado como decisión de producto.
-Cada intención tiene su tarjeta, indicadores y errores independientes. Los avisos
-pendientes descartados se agrupan en **Compras pendientes**, cerrada por defecto
-y con contador: consultar o continuar una fila no afecta las otras. Los descartes
-se sincronizan entre pestañas. Una respuesta pendiente no degrada una acreditación
+Solo se muestra un éxito, el de la acreditación nueva más reciente; cerrarlo no
+destapa éxitos anteriores. Los recibos visuales `discordia.points.notices.v1:<actor>:...`
+distinguen una intención iniciada localmente o antes observada sin acreditar de una
+compra recuperada por primera vez ya pagada. Esta última se considera histórica
+y no genera un aviso de éxito. Una acreditación tardía de cualquier compra antes
+pendiente sí puede hacerlo. Estos metadatos nunca se usan como verdad financiera.
+También conservan la fecha de creación para no promover una intención anterior
+si falla la consulta de la última tras recargar. El vencimiento oculta el aviso
+con un timer local; no cancela la compra ni hace consultas financieras.
+La selección inicial espera la recuperación de compras para no mostrar una anterior
+mientras llega el último snapshot. Los refrescos posteriores conservan los datos.
+Los descartes se sincronizan entre pestañas. Una respuesta pendiente no degrada una acreditación
 confirmada. La interfaz distingue expresamente Comprar (nuevo pago) de recuperar
 uno existente. Ninguna de esas acciones acredita puntos por sí misma.
 Una acreditación confirmada muestra la cantidad del snapshot de compra,
@@ -183,9 +197,10 @@ de creación no equivale a acreditación.
 3. Comprar un paquete: observar un POST con una clave; abrir el checkout alojado.
 4. Completar manualmente el pago sandbox y volver a `/points/return` en el mismo
    navegador/origen. Debe esperar la confirmación de Billing, no del query string.
-5. Dejar dos compras pendientes, del mismo paquete o distintos. Cerrar sus avisos,
-   abrir Compras pendientes y operar cada fila. Recargar: deben conservarse claves,
-   IDs y descartes. Al confirmar Billing, comprobar saldo y movimiento. Probar
+5. Dejar dos compras pendientes, del mismo paquete o distintos: solo debe verse
+   la última. Cerrar su aviso y recargar: no debe aparecer una anterior y deben
+   conservarse claves, IDs y descartes. Al confirmar Billing una compra anterior,
+   comprobar éxito, saldo y movimiento. Cerrar el éxito y recargar: no reaparece. Probar
    retorno sin pagar, varias pestañas, desconexión y Retomar pago tras un timeout.
 6. Consultar historial de más de 20 movimientos y cambiar de cuenta: no deben
    mezclarse páginas, intención, saldo ni respuestas de la cuenta anterior.

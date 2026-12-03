@@ -9,6 +9,9 @@ import {
   credited,
   dismissPendingPointNotice,
   isPendingPointNoticeDismissed,
+  dismissSuccessPointNotice,
+  isSuccessPointNoticeDismissed,
+  latestPointNotice,
   pointPackageBonus,
   pointNumber,
   pointPrice,
@@ -48,24 +51,21 @@ function PointStore({
   const store = usePointStore(actor, navigateTo);
   const { checkNext, checkAll, refresh } = store;
   const [historyExpanded, setHistoryExpanded] = useState(false);
-  const [archivedExpanded, setArchivedExpanded] = useState(false);
-  const [dismissedNotices, setDismissedNotices] = useState<Set<string>>(new Set());
-  const [dismissedPendingIds, setDismissedPendingIds] = useState<Set<string>>(new Set());
+  const [noticesReady, setNoticesReady] = useState(false);
+  useEffect(() => {
+    if (!store.discovering) setNoticesReady(true);
+  }, [store.discovering]);
+  const [, invalidateNotices] = useState(0);
   const [noticeStorageError, setNoticeStorageError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
-    const prefix = `discordia.points.dismissed-pending.v1:${encodeURIComponent(actor)}:`;
+    const prefixes = [
+      `discordia.points.dismissed-pending.v1:${encodeURIComponent(actor)}:`,
+      `discordia.points.notices.v1:${encodeURIComponent(actor)}:`,
+    ];
     const syncDismissal = (event: StorageEvent) => {
-      if (event.key === null) setDismissedPendingIds(new Set());
-      else if (event.key.startsWith(prefix)) {
-        const id = event.key.slice(prefix.length);
-        setDismissedPendingIds((old) => {
-          const next = new Set(old);
-          if (isPendingPointNoticeDismissed(actor, id)) next.add(id);
-          else next.delete(id);
-          return next;
-        });
-      }
+      if (event.key === null || prefixes.some((prefix) => event.key!.startsWith(prefix)))
+        invalidateNotices((value) => value + 1);
     };
     window.addEventListener('storage', syncDismissal);
     return () => window.removeEventListener('storage', syncDismissal);
@@ -99,51 +99,39 @@ function PointStore({
       wake?.();
     };
   }, [returning, checkNext, checkAll, pollDelay, refresh]);
-  const noticeKey = (row: (typeof store.operations)[number]) =>
-    row.intent.key +
-    ':' +
-    row.purchase?.status +
-    ':' +
-    row.purchase?.creditedAt +
-    ':' +
-    row.purchase?.reviewRequired +
-    ':' +
-    row.purchase?.checkout?.status;
-  const isArchived = (row: (typeof store.operations)[number]) =>
-    Boolean(
-      row.intent.purchaseId &&
-      (!row.purchase ||
-        row.purchase.status === 'PENDING_PAYMENT' ||
-        (row.purchase.status === 'PAYMENT_CONFIRMED' && !credited(row.purchase))) &&
-      !row.purchase?.reviewRequired &&
-      row.purchase?.checkout?.status !== 'REVIEW_REQUIRED' &&
-      (dismissedPendingIds.has(row.intent.purchaseId) ||
-        isPendingPointNoticeDismissed(actor, row.intent.purchaseId)),
+  const pendingNotice = noticesReady ? latestPointNotice(store.operations, 'pending') : undefined;
+  const successNotice = noticesReady ? latestPointNotice(store.operations, 'success') : undefined;
+  useEffect(() => {
+    const purchase = pendingNotice?.purchase;
+    if (purchase?.status !== 'PENDING_PAYMENT') return;
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(2147483647, Math.max(0, Date.parse(purchase.expiresAt) - Date.now())),
     );
-  const archived = store.operations.filter(isArchived);
+    return () => clearTimeout(timer);
+  }, [pendingNotice?.purchase]);
+  const dismissed = (row: (typeof store.operations)[number], type: 'pending' | 'success') =>
+    row.intent.purchaseId &&
+    (type === 'pending'
+      ? isPendingPointNoticeDismissed(actor, row.intent.purchaseId)
+      : isSuccessPointNoticeDismissed(actor, row.intent.purchaseId));
   const dismissNotice = (row: (typeof store.operations)[number]) => {
-    if (
-      row.intent.purchaseId &&
-      (!row.purchase ||
-        row.purchase.status === 'PENDING_PAYMENT' ||
-        (row.purchase.status === 'PAYMENT_CONFIRMED' && !credited(row.purchase)))
-    ) {
-      try {
-        dismissPendingPointNotice(actor, row.intent.purchaseId);
-        setDismissedPendingIds((old) => new Set([...old, row.intent.purchaseId!]));
-        setArchivedExpanded(false);
-        setNoticeStorageError(null);
-      } catch {
-        setNoticeStorageError('No pudimos guardar tu preferencia. El aviso sigue visible.');
-      }
-    } else setDismissedNotices((old) => new Set([...old, noticeKey(row)]));
+    const purchaseId = row.intent.purchaseId;
+    if (!purchaseId) return;
+    try {
+      if (row.purchase && credited(row.purchase)) dismissSuccessPointNotice(actor, purchaseId);
+      else dismissPendingPointNotice(actor, purchaseId);
+      invalidateNotices((value) => value + 1);
+      setNoticeStorageError(null);
+    } catch {
+      setNoticeStorageError('No pudimos guardar tu preferencia. El aviso sigue visible.');
+    }
   };
-  const card = (row: (typeof store.operations)[number], hidden = false) => (
+  const card = (row: (typeof store.operations)[number]) => (
     <PointPurchaseCard
       key={row.intent.key}
       row={{ ...row, retryAt: Math.max(row.retryAt ?? 0, store.retryAt) }}
       now={now}
-      archived={hidden}
       checkoutBusy={store.creatingKey !== null}
       onCheck={() => {
         void store.check(row.intent.key).then((result) => {
@@ -266,45 +254,12 @@ function PointStore({
             {noticeStorageError}
           </p>
         )}
-        {store.operations
-          .filter((row) => !isArchived(row) && !dismissedNotices.has(noticeKey(row)))
-          .map((row) => card(row))}
-        {archived.length > 0 && (
-          <section
-            aria-label="Compras pendientes"
-            className="mb-5 rounded-xl border border-warning-500/30 bg-surface-sunken"
-          >
-            <h2>
-              <button
-                className="flex w-full items-center justify-between gap-3 rounded-xl p-3 text-left text-sm font-bold focus-visible:outline-2 focus-visible:outline-primary-300"
-                aria-expanded={archivedExpanded}
-                aria-controls="archived-point-purchases"
-                onClick={() => setArchivedExpanded((v) => !v)}
-              >
-                <span className="flex items-center gap-2">
-                  <Icon name="clock" size={18} className="text-warning-300" />
-                  Compras pendientes <span className="text-fg-subtle">({archived.length})</span>
-                </span>
-                <Icon
-                  name="chevron"
-                  size={16}
-                  className={archivedExpanded ? 'rotate-180' : undefined}
-                />
-              </button>
-            </h2>
-            <div
-              id="archived-point-purchases"
-              hidden={!archivedExpanded}
-              className="max-h-[400px] overflow-y-auto px-3 [scrollbar-gutter:stable]"
-            >
-              {archived.map((row) => card(row, true))}
-            </div>
-          </section>
-        )}
+        {pendingNotice && !dismissed(pendingNotice, 'pending') && card(pendingNotice)}
+        {successNotice && !dismissed(successNotice, 'success') && card(successNotice)}
         {store.operations.length > 0 && (
           <p id="point-new-purchase-help" className="mb-4 text-xs text-fg-subtle">
-            Comprar inicia una compra nueva e independiente. Para recuperar una operación anterior,
-            usá Consultar estado, Continuar en Mercado Pago o Retomar pago en esa compra.
+            Comprar inicia una compra nueva e independiente. Ocultar un aviso no cancela el pago ni
+            interrumpe su verificación.
           </p>
         )}
         {returning &&

@@ -105,6 +105,89 @@ export function dismissPendingPointNotice(actor: string, purchaseId: string) {
   if (!isPointUuid(purchaseId)) throw new Error('Compra inválida');
   localStorage.setItem(pendingNoticeKey(actor, purchaseId), '1');
 }
+const noticePrefix = (actor: string) => `discordia.points.notices.v1:${encodeURIComponent(actor)}:`;
+export function registerPointNoticeIntent(actor: string, key: string) {
+  const entry = noticePrefix(actor) + 'intent:' + key;
+  if (localStorage.getItem(entry) === null) localStorage.setItem(entry, String(Date.now()));
+}
+export function pointNoticeStartedAt(actor: string, key: string) {
+  return Number(
+    localStorage.getItem(noticePrefix(actor) + 'created:' + key) ??
+      localStorage.getItem(noticePrefix(actor) + 'intent:' + key) ??
+      0,
+  );
+}
+/** Notification receipt, never financial truth. First-seen paid snapshots are historical. */
+export function observePointNotice(actor: string, key: string, purchase: PointPurchase) {
+  const entry = noticePrefix(actor) + 'purchase:' + purchase.id;
+  const previous = localStorage.getItem(entry);
+  const paid = credited(purchase);
+  const eligible =
+    previous === 'waiting' ||
+    previous === 'success' ||
+    Number(localStorage.getItem(noticePrefix(actor) + 'intent:' + key)) > 0;
+  const next = paid ? (eligible ? 'success' : 'historical') : (previous ?? 'waiting');
+  if (previous !== next) localStorage.setItem(entry, next);
+  // Chronology only, so a failed detail read after reload cannot promote an older intention.
+  const created = noticePrefix(actor) + 'created:' + key;
+  if (localStorage.getItem(created) === null)
+    localStorage.setItem(created, String(Date.parse(purchase.createdAt)));
+  return paid && next === 'success';
+}
+export function isSuccessPointNoticeDismissed(actor: string, purchaseId: string) {
+  try {
+    return localStorage.getItem(noticePrefix(actor) + 'dismissed-success:' + purchaseId) === '1';
+  } catch {
+    return false;
+  }
+}
+export function dismissSuccessPointNotice(actor: string, purchaseId: string) {
+  if (!isPointUuid(purchaseId)) throw new Error('Compra inválida');
+  localStorage.setItem(noticePrefix(actor) + 'dismissed-success:' + purchaseId, '1');
+}
+
+interface NoticeCandidate {
+  intent: PointIntent;
+  purchase?: PointPurchase;
+  error?: string;
+  noticeStartedAt?: number;
+  successNotice?: boolean;
+}
+/** Pending belongs to the newest intention, even if it is already terminal or dismissed. */
+export function latestPointNotice<T extends NoticeCandidate>(
+  rows: T[],
+  type: 'pending' | 'success',
+  now = Date.now(),
+): T | undefined {
+  const candidates =
+    type === 'success'
+      ? rows.filter((row) => row.purchase && credited(row.purchase) && row.successNotice)
+      : rows;
+  const time = (row: T) =>
+    type === 'success'
+      ? Date.parse(row.purchase!.creditedAt!)
+      : row.purchase
+        ? Date.parse(row.purchase.createdAt)
+        : (row.noticeStartedAt ?? 0);
+  const latest = candidates.reduce<T | undefined>(
+    (latest, row) =>
+      !latest ||
+      time(row) > time(latest) ||
+      (time(row) === time(latest) &&
+        (row.purchase?.id ?? row.intent.purchaseId ?? row.intent.key) >
+          (latest.purchase?.id ?? latest.intent.purchaseId ?? latest.intent.key))
+        ? row
+        : latest,
+    undefined,
+  );
+  if (!latest || type === 'success') return latest;
+  const p = latest.purchase;
+  const waiting = p
+    ? (p.status === 'PENDING_PAYMENT' && Date.parse(p.expiresAt) > now) ||
+      (p.status === 'PAYMENT_CONFIRMED' && !credited(p))
+    : !latest.intent.purchaseId || !!latest.error;
+  return waiting ? latest : undefined;
+}
 export const credited = (p: PointPurchase) =>
   p.status === 'PAYMENT_CONFIRMED' && p.creditedAt !== null;
 export const canStartAnother = (p: PointPurchase) =>

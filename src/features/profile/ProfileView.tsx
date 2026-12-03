@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-import { formatCustomStatus, usePresenceControls } from '@discordia/core';
+import { formatCustomStatus, useFriends, usePresenceControls } from '@discordia/core';
 import type { PresenceChoice, RegisteredUser, UserProfile } from '@discordia/core';
 
 import { LogoutButton } from '../../components/LogoutButton';
@@ -51,6 +51,7 @@ export function ProfileView({
   onClose,
 }: ProfileViewProps) {
   const { choice, setChoice } = usePresenceControls();
+  const { friends, loading: friendsLoading } = useFriends();
   const status = STATUS_OPTIONS.find((option) => option.value === choice) ?? STATUS_OPTIONS[0];
   const customStatus = formatCustomStatus(profile);
   const name = profile?.name ?? user.name;
@@ -166,12 +167,10 @@ export function ProfileView({
           </div>
         </fieldset>
 
-        <div className="mt-6 grid grid-cols-3 gap-3">
-          {/* TODO(backend): no hay amigos ni un contador de mensajes por usuario. */}
+        <div className="mt-6 grid grid-cols-2 gap-3">
           {[
-            ['—', 'Amigos'],
+            [friendsLoading ? '—' : String(friends.length), 'Amigos'],
             [String(serverCount), 'Servidores'],
-            ['—', 'Mensajes'],
           ].map(([value, label]) => (
             <div
               className="rounded-2xl border border-white/5 bg-white/[0.03] p-3 text-center"

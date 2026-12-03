@@ -25,8 +25,13 @@ function UserProfileMenu() {
 }
 import { storeSession, removeStoredSession } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
-import { PresenceContext } from '@discordia/core';
-import type { PresenceContextValue, RegisteredUser } from '@discordia/core';
+import { FriendsContext, PresenceContext } from '@discordia/core';
+import type {
+  FriendEntry,
+  FriendsContextValue,
+  PresenceContextValue,
+  RegisteredUser,
+} from '@discordia/core';
 
 const fakeUser: RegisteredUser = {
   id: 'user-1',
@@ -93,6 +98,36 @@ describe('UserProfileMenu', () => {
     expect(screen.getByRole('heading', { name: 'Ana Perez' })).toBeInTheDocument();
     expect(screen.getByText('ana@discordia.com')).toBeInTheDocument();
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+  });
+
+  it('muestra la cantidad de amigos del FriendsProvider', async () => {
+    const user = userEvent.setup();
+    mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
+    const friend = (id: string) =>
+      ({ user: { id, name: id }, since: '2026-01-01T00:00:00Z' }) as FriendEntry;
+    const friends: FriendsContextValue = {
+      friends: [friend('f1'), friend('f2'), friend('f3')],
+      incoming: [],
+      outgoing: [],
+      loading: false,
+      loadError: false,
+      pendingCount: 0,
+      relationshipOf: () => 'friends',
+      isBusy: () => false,
+      sendRequest: vi.fn(),
+      accept: vi.fn(),
+      remove: vi.fn(),
+      reload: vi.fn(),
+      onIncomingRequest: () => () => undefined,
+    };
+    render(
+      <FriendsContext.Provider value={friends}>
+        <UserProfileMenu />
+      </FriendsContext.Provider>,
+      { wrapper: MemoryRouter },
+    );
+    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
+    expect(screen.getByText('Amigos').previousElementSibling).toHaveTextContent('3');
   });
 
   it('el link "Seguridad" lleva a /settings/security y cierra el popover', async () => {

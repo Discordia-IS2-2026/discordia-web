@@ -12,6 +12,10 @@ No usa el catálogo mock de Premium, no requiere variables VITE con credenciales
   tarjetas ni precios en el código. Puede estar vacío o cambiar administrativamente.
 - POST `/billing/me/point-purchases`, `{packageId}`, `Idempotency-Key`.
 - GET `/billing/me/point-purchases/:purchaseId`: compra de la cuenta autenticada.
+- GET `/billing/me/point-purchases?limit=100&cursor=...`: listado propio por lotes,
+  orden descendente por fecha/ID. Incluye el snapshot, enlace vigente y clave
+  original de cada intención. El adaptador admite el filtro opcional `status`;
+  la recuperación usa todos los estados para detectar también acreditaciones tardías.
 - GET `/billing/me/wallet`: saldo/version como strings enteros.
 - GET `/billing/me/wallet/movements?limit=20&cursor=...`: orden ascendente y cursor
   exclusivo del servidor; botón Cargar más, sin descargar todo el historial.
@@ -23,18 +27,24 @@ Cada consulta tiene timeout de 20 s y cancelación al salir/cambiar de cuenta.
 
 ## Checkout e idempotencia
 
-La intención `{packageId,key,purchaseId?}` se guarda en localStorage bajo
-`discordia.points.intent.v1:<actor>`, **antes** del POST. No almacena tokens MP,
-datos financieros ni URLs. Refresh/remontaje/reintento mantienen la misma clave;
-un ref bloquea doble clic inmediatamente. No se reintenta POST automáticamente.
-El historial/cuenta se aíslan por identidad y respuestas abortadas se descartan.
+Cada intención `{packageId,key,purchaseId?}` se persiste antes del POST en una
+entrada independiente `discordia.points.intents.v2:<actor>:<key>`. Se migra la
+intención v1 con la misma clave e ID; solo después de persistirla se retira v1.
+No se guardan tokens, URLs ni estados financieros. No hay un índice mutable compartido
+que pueda sobrescribir compras creadas simultáneamente desde pestañas distintas.
 
-En navegadores con Web Locks se serializa también la preparación/POST entre
-pestañas del mismo origen. Se relee la intención persistida antes de enviar y se
-descartan resultados si otra pestaña cambió la clave. Sin Web Locks, la exclusión
-entre dos pestañas que crean exactamente a la vez no es atómica; Billing sigue
-garantizando idempotencia **por clave**, pero admite múltiples compras por usuario.
-La protección normal de doble clic/refresh/reintentos no depende de Web Locks.
+**Comprar** inicia una intención nueva, aunque existan otras pendientes. **Retomar
+pago** recupera exclusivamente la operación elegida, con su clave original.
+Un ref evita doble clic antes del primer await; mientras hay un POST local se
+bloquean otras creaciones. Web Locks serializa POSTs de la misma intención entre
+pestañas si está disponible. Billing garantiza idempotencia por usuario y clave.
+Dos compras explícitas en pestañas distintas son operaciones independientes.
+
+Recargar, recuperar foco y recibir eventos storage nunca hace POST. Las intenciones
+sin ID tras un timeout siguen guardadas: solo Retomar pago reenvía la misma clave.
+Los eventos storage incorporan operaciones nuevas incluso durante un barrido activo.
+Una compra nueva no invalida respuestas de otra; las respuestas de sesiones
+abortadas se descartan. Las compras se aíslan por usuario.
 
 Solo abre URLs HTTPS del checkout de Mercado Pago Argentina en
 `/checkout/v1/redirect?order_id=...`, sin credenciales, puerto ni fragmento. Navega
@@ -50,14 +60,11 @@ checkout en una pestaña segura: no hace POST ni crea una operación o clave nue
 Revalida localmente identidad, estado, vencimiento y URL antes de abrir, incluyendo
 que otra pestaña no haya reemplazado la intención. Si se necesita recuperar un
 checkout en preparación o incierto, Retomar pago repite POST con la misma clave.
-Solo estados terminales/acreditados habilitan comprar directamente otro paquete
-(también el mismo), reemplazando la clave únicamente al presionar **Comprar** y
-tras releer la intención dentro de Web Locks cuando está disponible. Los errores
-autoritativos `POINT_PURCHASE_EXPIRED`/`POINT_PACKAGE_NOT_FOUND` mantienen la acción
-explícita para iniciar otra compra. Se conservan los
-estados en revisión sin invitar a otro pago. Nunca se renueva un checkout vencido
-desde el frontend. Ante almacenamiento inaccesible/corrupto se impide crear otra
-intención: no borrar los datos del sitio mientras haya pagos pendientes.
+Una compra pendiente o en revisión no impide iniciar otra intención, ni siquiera
+del mismo paquete. Eso no resuelve ni reemplaza la anterior: sus advertencias
+siguen disponibles. No se ofrece retomar un checkout vencido ni uno en revisión.
+Ante almacenamiento inaccesible/corrupto se bloquea crear nuevas intenciones;
+no borrar los datos del sitio mientras haya pagos pendientes.
 
 ## Presentación del catálogo e historial
 
@@ -98,12 +105,12 @@ superpone sin desplazar el texto. Estas acciones no usan la transformación de
 pulsación que se interrumpía al deshabilitarse; conservan colores y foco accesible.
 No hay botón Cancelar compra: no se cancela, reembolsa ni invalida ningún checkout.
 El [plan anterior](points-cancellation-plan.md) quedó descartado como decisión de producto.
-La API ya admite varias compras por cuenta, pero Web todavía guarda una única
-intención activa: este ajuste no habilita nuevas intenciones mientras otra esté
-pendiente ni implementa un listado global de compras (ese endpoint no existe).
-La sección recupera la operación que conserva el almacenamiento actual, no compras
-de otros dispositivos ni IDs que Web haya perdido. El soporte multicompras requiere
-evolucionar por separado el registro de intenciones y el retorno del checkout.
+Cada intención tiene su tarjeta, indicadores y errores independientes. Los avisos
+pendientes descartados se agrupan en **Compras pendientes**, cerrada por defecto
+y con contador: consultar o continuar una fila no afecta las otras. Los descartes
+se sincronizan entre pestañas. Una respuesta pendiente no degrada una acreditación
+confirmada. La interfaz distingue expresamente Comprar (nuevo pago) de recuperar
+uno existente. Ninguna de esas acciones acredita puntos por sí misma.
 Una acreditación confirmada muestra la cantidad del snapshot de compra,
 no ofrece consultas redundantes y no impide comprar nuevamente.
 
@@ -122,16 +129,36 @@ Configurar en Billing (no cambiado por esta entrega) la back URL de Puntos:
 `BILLING_MERCADOPAGO_POINTS_BACK_URL`. La URL debe conservarse en despliegues SPA
 (fallback a index.html de Cloudflare Pages/hosting existente).
 
-El retorno ignora parámetros de pago/estado de la URL y recupera únicamente la
-intención local de esa cuenta. Consulta Billing con GET y hace hasta ocho consultas
-adicionales, separadas por 3 s, hasta un estado terminal/revisión o un error.
-No consulta sin ID propio guardado y no ejecuta POST por retornar. Ofrece reintento
-manual mientras falta la acreditación. `/points/return` se abre en la pestaña del
-checkout; la original permanece en Discordia. No necesita `window.opener` ni confía
-en mensajes de la pestaña externa. Al salir se cancela el seguimiento; foco y
-visibilidad se agrupan en una actualización. Primero se consulta la compra pendiente;
-si confirma acreditación, esa misma lectura dispara un solo refresco del saldo e
-historial, sin un segundo refresco redundante. No hay polling permanente.
+Al entrar o recuperar foco se recuperan las compras propias desde Billing,
+incluyendo las creadas desde otros dispositivos. Un barrido compartido agrupa
+foco/storage y recorre páginas de hasta 100 compras, secuencialmente, sin polling
+permanente ni consultas individuales al proveedor. Las compras incluidas en las
+páginas no generan GET individuales redundantes; los IDs locales ausentes aún
+pueden consultarse con el endpoint de detalle (máximo dos lecturas simultáneas).
+Una ausencia o error de página no elimina intenciones locales ni preferencias.
+Los intentos inciertos sin ID se vinculan por su clave original si aparecen en el
+listado; si todavía no aparecen, solo Retomar pago repite el POST con esa misma
+clave. No se generan POST al descubrir operaciones en el listado.
+
+Se conservan los descartes locales por cuenta/ID y el estado de expansión. Una
+lista atrasada no reemplaza un detalle o POST más reciente ni degrada una
+acreditación. Las respuestas de sesiones cerradas se descartan antes de escribir
+en el almacenamiento. No se persisten estados financieros ni enlaces como fuente
+de verdad: se actualizan desde Billing. Las acreditaciones nuevas refrescan
+saldo/historial al terminar el barrido. 429/503 establecen cooldown; los errores
+del listado conservan las compras y ofrecen un reintento de consulta independiente.
+
+El retorno ignora parámetros de pago/estado de la URL. La URL compartida no
+identifica cuál de los checkouts abiertos terminó: nunca se atribuye el retorno
+a la compra más reciente. Tras el barrido inicial hay hasta **ocho lecturas
+adicionales en total**, separadas por 3 s, rotando entre las operaciones conocidas
+no acreditadas (no ocho por compra). Termina si no hay operaciones consultables o
+ante error/cooldown. No hace POST ni consulta sin ID; en ese caso Retomar pago
+recupera el resultado con la clave original.
+
+`/points/return` se abre en la pestaña del checkout; la original sigue en Discordia.
+No se usa window.opener ni mensajes de la pestaña externa. Al salir se cancela
+el seguimiento y foco/visibilidad se agrupan. No hay polling permanente.
 
 Solo `PAYMENT_CONFIRMED` **y** `creditedAt` informado por Billing muestran éxito.
 Tras ello se actualizan wallet e historial; no se agrega ningún movimiento ficticio.
@@ -156,13 +183,21 @@ de creación no equivale a acreditación.
 3. Comprar un paquete: observar un POST con una clave; abrir el checkout alojado.
 4. Completar manualmente el pago sandbox y volver a `/points/return` en el mismo
    navegador/origen. Debe esperar la confirmación de Billing, no del query string.
-5. Cuando Billing acredite, comprobar nuevo saldo/movimiento. Refrescar no debe
-   crear otra compra. Probar también retorno sin pagar, sin red y reintento.
+5. Dejar dos compras pendientes, del mismo paquete o distintos. Cerrar sus avisos,
+   abrir Compras pendientes y operar cada fila. Recargar: deben conservarse claves,
+   IDs y descartes. Al confirmar Billing, comprobar saldo y movimiento. Probar
+   retorno sin pagar, varias pestañas, desconexión y Retomar pago tras un timeout.
 6. Consultar historial de más de 20 movimientos y cambiar de cuenta: no deben
    mezclarse páginas, intención, saldo ni respuestas de la cuenta anterior.
 
-Si el retorno ocurre en otro dispositivo/origen, se borró el almacenamiento o se
-perdió la intención, la API actual no permite listar compras propias: la pantalla
-solo puede refrescar wallet/ledger e indicar que no se repita un pago. Recuperación
-global de compras requeriría un contrato backend adicional; no se inventó uno.
+7. Abrir la tienda en otro navegador/dispositivo autenticado con la misma cuenta,
+   sin copiar localStorage: debe recuperar las compras desde Billing, conservar
+   las claves originales y permitir continuar un enlace vigente sin otro POST.
+   Probar error de una página y reintentar: no debe borrar intentos inciertos ni
+   volver a mostrar avisos descartados en ese navegador. Los descartes no se
+   sincronizan entre dispositivos, solo entre pestañas del mismo origen.
+
+El retorno espera la recuperación inicial del listado antes de su seguimiento
+acotado. Ni el listado ni los detalles consultan Mercado Pago: observan el estado
+persistido por los workers y webhooks de Billing. No hay cancelaciones ni reembolsos.
 No se agregan gastos de puntos, boosts, emojis ni recompensas.

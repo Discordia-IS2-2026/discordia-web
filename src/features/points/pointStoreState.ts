@@ -8,22 +8,82 @@ export interface PointIntent {
   purchaseId?: string;
 }
 const storageKey = (actor: string) => `discordia.points.intent.v1:${actor}`;
+export const pointIntentPrefix = (actor: string) =>
+  `discordia.points.intents.v2:${encodeURIComponent(actor)}:`;
+const intentKey = (actor: string, key: string) =>
+  `${pointIntentPrefix(actor)}${encodeURIComponent(key)}`;
+export function saveIndependentPointIntent(actor: string, intent: PointIntent) {
+  if (!validIntent(intent)) throw new Error('Intención inválida');
+  const previous = localStorage.getItem(intentKey(actor, intent.key));
+  if (previous) {
+    const saved = parseIntent(previous);
+    if (
+      saved.key !== intent.key ||
+      saved.packageId !== intent.packageId ||
+      (saved.purchaseId && intent.purchaseId && saved.purchaseId !== intent.purchaseId)
+    )
+      throw new Error('Intención inconsistente');
+    if (saved.purchaseId && !intent.purchaseId)
+      intent = { ...intent, purchaseId: saved.purchaseId };
+  }
+  const key = intentKey(actor, intent.key),
+    serialized = JSON.stringify(intent);
+  if (localStorage.getItem(key) !== serialized) localStorage.setItem(key, serialized);
+}
+/** Independent records avoid lost updates when different tabs create purchases. */
+export function readPointIntents(actor: string): PointIntent[] {
+  const legacy = localStorage.getItem(storageKey(actor));
+  if (legacy !== null) {
+    const old = parseIntent(legacy);
+    const existing = localStorage.getItem(intentKey(actor, old.key));
+    if (existing === null) saveIndependentPointIntent(actor, old);
+    else {
+      const saved = parseIntent(existing);
+      if (
+        saved.packageId !== old.packageId ||
+        (saved.purchaseId && old.purchaseId && saved.purchaseId !== old.purchaseId)
+      )
+        throw new Error('Intención inconsistente');
+      if (!saved.purchaseId && old.purchaseId) saveIndependentPointIntent(actor, old);
+    }
+    localStorage.removeItem(storageKey(actor));
+  }
+  const records: PointIntent[] = [];
+  const prefix = pointIntentPrefix(actor);
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (!key?.startsWith(prefix)) continue;
+    const value: unknown = JSON.parse(localStorage.getItem(key)!);
+    if (!validIntent(value) || key !== intentKey(actor, value.key))
+      throw new Error('Intención inválida');
+    records.push(value);
+  }
+  return records;
+}
+const validIntent = (v: unknown): v is PointIntent =>
+  Boolean(
+    v &&
+    typeof v === 'object' &&
+    'packageId' in v &&
+    isPointUuid(v.packageId) &&
+    'key' in v &&
+    typeof v.key === 'string' &&
+    /^[a-zA-Z0-9._:-]{1,128}$/.test(v.key) &&
+    (!('purchaseId' in v) || isPointUuid(v.purchaseId)),
+  );
+function parseIntent(raw: string): PointIntent {
+  const value: unknown = JSON.parse(raw);
+  if (!validIntent(value)) throw new Error('No se pudo recuperar el intento de compra');
+  return value;
+}
+/** Legacy compatibility view. The store uses readPointIntents, never an active pointer. */
 export function readPointIntent(actor: string): PointIntent | null {
   const raw = localStorage.getItem(storageKey(actor));
-  if (!raw) return null;
-  const v: unknown = JSON.parse(raw);
-  if (
-    !v ||
-    typeof v !== 'object' ||
-    !('packageId' in v) ||
-    !isPointUuid(v.packageId) ||
-    !('key' in v) ||
-    typeof v.key !== 'string' ||
-    !/^[a-zA-Z0-9._:-]{1,128}$/.test(v.key) ||
-    ('purchaseId' in v && !isPointUuid(v.purchaseId))
-  )
-    throw new Error('No se pudo recuperar el intento de compra');
-  return v as PointIntent;
+  if (!raw) {
+    const records = readPointIntents(actor);
+    return records.at(-1) ?? null;
+  }
+  return parseIntent(raw);
 }
 export function savePointIntent(actor: string, intent: PointIntent) {
   localStorage.setItem(storageKey(actor), JSON.stringify(intent));

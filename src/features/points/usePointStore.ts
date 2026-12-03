@@ -46,7 +46,8 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
   const reservedWindow = useRef<ReturnType<typeof reserveCheckoutWindow> | null>(null);
   const [readErrors, setReadErrors] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [operation, setOperation] = useState<'check' | 'checkout' | null>(null);
+  const busy = operation !== null;
   const [paging, setPaging] = useState(false);
   const [retryAt, setRetryAt] = useState(0);
   const [expiredAttempt, setExpiredAttempt] = useState(false);
@@ -149,7 +150,7 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
     if (!current?.purchaseId || action.current) return Promise.resolve(null);
     const purchaseId = current.purchaseId;
     action.current = true;
-    setBusy(true);
+    setOperation('check');
     const signal = session.current.signal;
     const work = (async () => {
       try {
@@ -163,7 +164,7 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
         if (!signal.aborted) {
           checking.current = null;
           action.current = false;
-          setBusy(false);
+          setOperation(null);
         }
       }
     })();
@@ -179,7 +180,7 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
       );
       if (previous && previous.packageId !== packageId && !completed) return;
       action.current = true;
-      setBusy(true);
+      setOperation('checkout');
       setError(null);
       setCheckoutWindowError(false);
       const signal = session.current.signal;
@@ -228,12 +229,47 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
         if (reservedWindow.current === checkout) reservedWindow.current = null;
         if (!signal.aborted) {
           action.current = false;
-          setBusy(false);
+          setOperation(null);
         }
       }
     },
     [accept, actor, failure, navigateTo, purchase, retryAt, storageError, store],
   );
+  const continuePayment = () => {
+    if (storageError || action.current || retryAt > Date.now() || session.current.signal.aborted)
+      return;
+    let checkout: ReturnType<typeof reserveCheckoutWindow> | undefined;
+    try {
+      const current = intentRef.current;
+      const saved = readPointIntent(actor);
+      const result = latestPurchase.current;
+      if (
+        !current ||
+        saved?.key !== current.key ||
+        saved.packageId !== current.packageId ||
+        saved.purchaseId !== current.purchaseId ||
+        !result ||
+        result.id !== current.purchaseId ||
+        result.packageId !== current.packageId ||
+        result.status !== 'PENDING_PAYMENT' ||
+        result.reviewRequired ||
+        result.checkout?.status !== 'READY' ||
+        Date.parse(result.expiresAt) <= Date.now() ||
+        !isPointCheckoutUrl(result.checkout.checkoutUrl)
+      ) {
+        setError('Consultá el estado de tu compra antes de continuar el pago.');
+        return;
+      }
+      checkout = reserveCheckoutWindow(navigateTo);
+      checkout.navigate(result.checkout.checkoutUrl);
+      setError(null);
+      setCheckoutWindowError(false);
+    } catch (caught) {
+      failure(caught);
+    } finally {
+      checkout?.close();
+    }
+  };
   const newPurchase = () => {
     if (action.current || !(expiredAttempt || (purchase && canStartAnother(purchase)))) return;
     try {
@@ -316,10 +352,13 @@ export function usePointStore(actor: string, navigateTo?: (url: string) => void)
     readErrors,
     loading,
     busy,
+    checkingPurchase: operation === 'check',
+    creatingCheckout: operation === 'checkout',
     paging,
     retryAt,
     expiredAttempt,
     buy,
+    continuePayment,
     check,
     refresh,
     more,

@@ -54,7 +54,7 @@ export function pointPurchaseMessage(p: PointPurchase) {
     return 'Estamos verificando tu compra. No vuelvas a pagar mientras esperamos la confirmación.';
   if (!p.checkout || ['PREPARED', 'CREATING'].includes(p.checkout.status))
     return 'Estamos preparando tu enlace de pago. Tu compra sigue guardada.';
-  return 'La compra está pendiente de pago o confirmación. Volver de Mercado Pago no confirma la acreditación.';
+  return 'Tu compra está pendiente. Los puntos se acreditarán cuando se confirme el pago.';
 }
 export function pointErrorMessage(error: unknown) {
   if (error instanceof ApiError && error.status === 429)

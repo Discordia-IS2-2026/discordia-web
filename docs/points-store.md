@@ -44,8 +44,12 @@ La pestaña vacía se cierra ante errores, respuestas sin enlace o cambio de cue
 Discordia conserva la intención y su clave. No se aceptan URLs arbitrarias.
 
 Una intención incierta no se elimina ni se cambia silenciosamente de paquete.
-Para continuar una compra con ID se puede consultar mediante GET; si se necesita
-recuperar el checkout, el botón explícito repite POST con la misma clave.
+Para continuar una compra con ID se puede consultar mediante GET. Con enlace
+vigente confirmado por Billing, **Continuar en Mercado Pago** abre directamente ese
+checkout en una pestaña segura: no hace POST ni crea una operación o clave nueva.
+Revalida localmente identidad, estado, vencimiento y URL antes de abrir, incluyendo
+que otra pestaña no haya reemplazado la intención. Si se necesita recuperar un
+checkout en preparación o incierto, Retomar pago repite POST con la misma clave.
 Solo estados terminales/acreditados habilitan comprar directamente otro paquete
 (también el mismo), reemplazando la clave únicamente al presionar **Comprar** y
 tras releer la intención dentro de Web Locks cuando está disponible. Los errores
@@ -70,9 +74,24 @@ a mayor; los extras se calculan con enteros contra la tarifa del paquete más
 económico válido de la misma moneda, sin modificar importes ni puntos comprados.
 Se muestran porcentajes enteros redondeados hacia abajo, solo si son positivos.
 
-El aviso de compra se puede cerrar sin borrar su intención. Una compra pendiente
-puede volver a abrirse para consultar/recuperar su pago y sigue bloqueando otro
-intento. Una acreditación confirmada muestra la cantidad del snapshot de compra,
+La compra pendiente permanece en una tarjeta desplegable amarilla con reloj,
+nombre, puntos y precio del snapshot (no del catálogo actualizado). Se abre por
+defecto y puede plegarse con mouse o teclado; los refrescos conservan su expansión
+y sus datos. No se oculta mediante un aviso descartable. Consultar estado mantiene
+su tamaño durante la consulta; Continuar en Mercado Pago solo se ofrece habilitado cuando
+Billing entrega un enlace válido. Si la intención todavía no tiene un snapshot o
+el checkout está en preparación/creación/resultado incierto, Retomar pago conserva
+la misma clave para recuperar la operación existente. Un checkout READY sin enlace
+no ofrece retomar: puede corresponder a una orden que ya está procesándose.
+La actualización de catálogo/saldo/historial no cambia los botones Comprar. La
+consulta de compra y la creación de checkout tienen indicadores independientes:
+el icono de consulta ocupa siempre el mismo espacio y el spinner de Comprar se
+superpone sin desplazar el texto. Estas acciones no usan la transformación de
+pulsación que se interrumpía al deshabilitarse; conservan colores y foco accesible.
+Cancelar compra permanece deshabilitado y explicado: **no existe contrato backend
+de cancelación**. No se borra la intención ni se simula una cancelación local.
+El plan de implementación está en [points-cancellation-plan.md](points-cancellation-plan.md).
+Una acreditación confirmada muestra la cantidad del snapshot de compra,
 no ofrece consultas redundantes y no impide comprar nuevamente.
 
 Los movimientos cargados se presentan por versión descendente, conservando cada

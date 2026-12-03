@@ -51,6 +51,7 @@ function PointStore({
   const [pollRun, setPollRun] = useState(0);
   const [dismissedNotice, setDismissedNotice] = useState<string | null>(null);
   const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [pendingExpanded, setPendingExpanded] = useState(true);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (store.retryAt <= Date.now()) return;
@@ -99,6 +100,13 @@ function PointStore({
     currentPurchase?.reviewRequired || currentPurchase?.checkout?.status === 'REVIEW_REQUIRED',
   );
   const completed = currentPurchase ? canStartAnother(currentPurchase) : false;
+  const pendingPurchase = Boolean(store.intent && !completed && !needsReview);
+  const recoverableCheckout = Boolean(
+    currentPurchase?.status === 'PENDING_PAYMENT' &&
+    !needsReview &&
+    (!currentPurchase.checkout ||
+      ['PREPARED', 'CREATING', 'UNCERTAIN'].includes(currentPurchase.checkout.status)),
+  );
   const noticeKey = store.purchase
     ? `${store.purchase.id}:${store.purchase.status}:${store.purchase.creditedAt}:${store.purchase.reviewRequired}:${store.purchase.checkout?.status}`
     : store.intent?.key;
@@ -194,93 +202,177 @@ function PointStore({
           Podés reintentar en {Math.ceil((store.retryAt - now) / 1000)} segundos.
         </p>
       )}
-      {store.intent && dismissedNotice !== noticeKey && (
+      {store.intent && (pendingPurchase || dismissedNotice !== noticeKey) && (
         <section
           aria-label="Estado de tu compra"
-          className={`mb-5 flex items-start gap-3 rounded-xl border p-3 ${confirmed && !needsReview ? 'border-success-500/30 bg-success-500/10' : 'border-primary-400/30 bg-surface-sunken'}`}
+          className={`mb-5 flex items-start gap-3 rounded-xl border p-3 ${pendingPurchase ? 'border-warning-500/30 bg-warning-500/5' : confirmed && !needsReview ? 'border-success-500/30 bg-success-500/10' : 'border-primary-400/30 bg-surface-sunken'}`}
         >
           <Icon
-            name={confirmed && !needsReview ? 'check' : 'coins'}
+            name={pendingPurchase ? 'clock' : confirmed && !needsReview ? 'check' : 'coins'}
             className={
-              confirmed && !needsReview
-                ? 'mt-0.5 shrink-0 text-success-300'
-                : 'mt-0.5 shrink-0 text-primary-300'
+              pendingPurchase
+                ? 'mt-0.5 shrink-0 text-warning-300'
+                : confirmed && !needsReview
+                  ? 'mt-0.5 shrink-0 text-success-300'
+                  : 'mt-0.5 shrink-0 text-primary-300'
             }
           />
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-bold">
-              {needsReview
-                ? 'Tu compra necesita revisión'
-                : confirmed
-                  ? '¡Compra exitosa!'
-                  : (store.purchase?.packageName ?? 'Tu compra en curso')}
-            </h2>
-            <p className="mt-1 text-sm text-fg-subtle" role="status">
-              {confirmed && !needsReview && store.purchase
-                ? `${pointNumber(store.purchase.points)} puntos acreditados en tu cuenta.`
-                : store.purchase
-                  ? pointPurchaseMessage(store.purchase)
-                  : 'Tu compra está guardada. Podés continuar el mismo pago sin iniciar otra compra.'}
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {store.intent.purchaseId && !confirmed && (
-                <Button
-                  size="sm"
-                  loading={store.busy || polling}
-                  onClick={verify}
-                  variant="secondary"
+            {pendingPurchase && (
+              <h2>
+                <button
+                  className="flex w-full items-center justify-between gap-3 rounded text-left text-sm focus-visible:outline-2 focus-visible:outline-primary-300"
+                  aria-expanded={pendingExpanded}
+                  aria-controls="pending-purchase-actions"
+                  onClick={() => setPendingExpanded((expanded) => !expanded)}
                 >
-                  Consultar estado de compra
-                </Button>
+                  <span>
+                    <span className="block font-bold text-warning-300">Compra pendiente</span>
+                    <span className="mt-1 block text-fg-subtle">
+                      {currentPurchase ? (
+                        <>
+                          {currentPurchase.packageName} · {pointNumber(currentPurchase.points)}{' '}
+                          puntos
+                          {' · '}
+                          {pointPrice(currentPurchase.amountMinor, currentPurchase.currency)}
+                        </>
+                      ) : (
+                        'Los detalles de tu compra todavía no están disponibles.'
+                      )}
+                    </span>
+                  </span>
+                  <Icon
+                    name="chevron"
+                    size={16}
+                    className={pendingExpanded ? 'shrink-0 rotate-180' : 'shrink-0'}
+                  />
+                </button>
+              </h2>
+            )}
+            <div id="pending-purchase-actions" hidden={pendingPurchase && !pendingExpanded}>
+              {!pendingPurchase && (
+                <h2 className="text-sm font-bold">
+                  {needsReview
+                    ? 'Tu compra necesita revisión'
+                    : confirmed
+                      ? '¡Compra exitosa!'
+                      : (store.purchase?.packageName ?? 'Tu compra en curso')}
+                </h2>
               )}
-              {(!store.purchase ||
-                (store.purchase.status === 'PENDING_PAYMENT' &&
-                  !store.purchase.reviewRequired &&
-                  !['REJECTED', 'REVIEW_REQUIRED', 'EXPIRED'].includes(
-                    store.purchase.checkout?.status ?? '',
-                  ))) && (
-                <Button
-                  size="sm"
-                  disabled={store.retryAt > now || polling}
-                  loading={store.busy}
-                  onClick={() => void store.buy(store.intent!.packageId)}
-                >
-                  {store.purchase?.checkout?.checkoutUrl
-                    ? 'Continuar en Mercado Pago'
-                    : 'Retomar pago'}
-                </Button>
-              )}
-              {!confirmed && (store.expiredAttempt || completed) && (
-                <Button
-                  size="sm"
-                  disabled={store.busy || polling}
-                  onClick={store.newPurchase}
-                  variant="secondary"
-                >
-                  Comprar otro paquete
-                </Button>
+              <p className="mt-1 text-sm text-fg-subtle" role="status">
+                {confirmed && !needsReview && store.purchase
+                  ? `${pointNumber(store.purchase.points)} puntos acreditados en tu cuenta.`
+                  : store.purchase
+                    ? pointPurchaseMessage(store.purchase)
+                    : 'Tu compra está guardada. Podés continuar el mismo pago sin iniciar otra compra.'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {store.intent.purchaseId && !confirmed && (
+                  <Button
+                    size="sm"
+                    className="transform-none!"
+                    disabled={store.busy || polling || store.retryAt > now}
+                    aria-busy={store.checkingPurchase || polling || undefined}
+                    icon={
+                      <Icon
+                        name="refresh"
+                        size={16}
+                        className={
+                          store.checkingPurchase || polling
+                            ? 'animate-spin motion-reduce:animate-none'
+                            : undefined
+                        }
+                      />
+                    }
+                    onClick={verify}
+                    variant="secondary"
+                  >
+                    Consultar estado
+                  </Button>
+                )}
+                {(!currentPurchase ||
+                  recoverableCheckout ||
+                  (currentPurchase.status === 'PENDING_PAYMENT' &&
+                    Boolean(currentPurchase.checkout?.checkoutUrl) &&
+                    !currentPurchase.reviewRequired &&
+                    !['REJECTED', 'REVIEW_REQUIRED', 'EXPIRED'].includes(
+                      currentPurchase.checkout?.status ?? '',
+                    ))) && (
+                  <Button
+                    size="sm"
+                    className="transform-none!"
+                    disabled={store.retryAt > now || polling || store.busy}
+                    aria-busy={store.creatingCheckout || undefined}
+                    icon={
+                      <Icon
+                        name="refresh"
+                        size={16}
+                        className={
+                          store.creatingCheckout
+                            ? 'animate-spin motion-reduce:animate-none'
+                            : undefined
+                        }
+                      />
+                    }
+                    onClick={() =>
+                      currentPurchase?.checkout?.checkoutUrl
+                        ? store.continuePayment()
+                        : void store.buy(store.intent!.packageId)
+                    }
+                  >
+                    {currentPurchase?.checkout?.checkoutUrl
+                      ? 'Continuar en Mercado Pago'
+                      : 'Retomar pago'}
+                  </Button>
+                )}
+                {pendingPurchase &&
+                  currentPurchase &&
+                  !currentPurchase.checkout?.checkoutUrl &&
+                  !recoverableCheckout && (
+                    <Button size="sm" disabled icon={<Icon name="refresh" size={16} />}>
+                      Continuar en Mercado Pago
+                    </Button>
+                  )}
+                {pendingPurchase && (
+                  <Button
+                    size="sm"
+                    variant="danger-soft"
+                    disabled
+                    aria-describedby="point-cancel-unavailable"
+                  >
+                    Cancelar compra
+                  </Button>
+                )}
+                {!confirmed && (store.expiredAttempt || completed) && (
+                  <Button
+                    size="sm"
+                    disabled={store.busy || polling}
+                    onClick={store.newPurchase}
+                    variant="secondary"
+                  >
+                    Comprar otro paquete
+                  </Button>
+                )}
+              </div>
+              {pendingPurchase && (
+                <p id="point-cancel-unavailable" className="mt-2 text-xs text-fg-subtle">
+                  Todavía no se puede cancelar desde Discordia. Consultá el estado antes de volver a
+                  pagar.
+                </p>
               )}
             </div>
           </div>
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-label="Cerrar aviso de compra"
-            onClick={() => setDismissedNotice(noticeKey ?? null)}
-          >
-            <Icon name="x" size={16} />
-          </Button>
+          {!pendingPurchase && (
+            <Button
+              size="sm"
+              variant="secondary"
+              aria-label="Cerrar aviso de compra"
+              onClick={() => setDismissedNotice(noticeKey ?? null)}
+            >
+              <Icon name="x" size={16} />
+            </Button>
+          )}
         </section>
-      )}
-      {store.intent && !completed && dismissedNotice === noticeKey && (
-        <Button
-          className="mb-4"
-          size="sm"
-          variant="secondary"
-          onClick={() => setDismissedNotice(null)}
-        >
-          Ver compra pendiente
-        </Button>
       )}
       {returning && !store.intent && !store.loading && (
         <p className="mb-4 text-sm text-warning-300" role="status">
@@ -330,18 +422,23 @@ function PointStore({
                   {pointPrice(pack.amountMinor, pack.currency)}
                 </p>
                 <Button
-                  className="mt-auto"
+                  className="relative mt-auto transform-none!"
+                  aria-busy={
+                    (store.creatingCheckout && store.intent?.packageId === pack.id) || undefined
+                  }
                   disabled={
                     (Boolean(store.intent) && !completed) ||
                     store.busy ||
                     store.retryAt > now ||
-                    store.loading ||
                     Boolean(store.error && !store.intent && !store.checkoutWindowError)
                   }
                   onClick={() => void store.buy(pack.id)}
                   aria-label={`Comprar ${pack.name}`}
                 >
                   Comprar
+                  {store.creatingCheckout && store.intent?.packageId === pack.id && (
+                    <Spinner className="absolute right-2" />
+                  )}
                 </Button>
               </article>
             );

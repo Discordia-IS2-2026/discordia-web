@@ -239,6 +239,14 @@ export function ProfileView({
             <Icon name="volume" size={16} />
             Sonidos
           </Link>
+          <Link
+            className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
+            onClick={onClose}
+            to="/points"
+          >
+            <Icon name="gift" size={16} />
+            Comprar puntos
+          </Link>
           <LogoutButton className="ml-auto rounded-xl p-2.5 text-fg-muted hover:bg-white/5 hover:text-danger-400" />
         </div>
         <PushNotificationsToggle />

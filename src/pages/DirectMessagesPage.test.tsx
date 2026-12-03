@@ -449,17 +449,12 @@ describe('first Web version of direct messages', () => {
     expect(screen.getByRole('button', { name: 'Colgar' })).toBeInTheDocument();
   });
 
-  it('logs out from the same icon button used in servers', async () => {
-    const user = userEvent.setup();
-    vi.mocked(auth.logout).mockClear();
+  it('keeps logout and premium out of the side user panel', async () => {
     open();
     await screen.findByText('Primer mensaje privado');
 
-    const button = screen.getByRole('button', { name: 'Cerrar sesión' });
-    expect(button.querySelector('svg')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: 'Salir' })).toBeNull();
-    await user.click(button);
-    expect(auth.logout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Premium/ })).toBeNull();
   });
 
   it('shows the own-block notice and locks sending until confirmed unblocking', async () => {

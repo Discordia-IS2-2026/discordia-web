@@ -8,6 +8,8 @@ import { usePointStore } from '../features/points/usePointStore';
 import {
   canStartAnother,
   credited,
+  dismissPendingPointNotice,
+  isPendingPointNoticeDismissed,
   pointPackageBonus,
   pointNumber,
   pointPrice,
@@ -52,6 +54,9 @@ function PointStore({
   const [dismissedNotice, setDismissedNotice] = useState<string | null>(null);
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const [pendingExpanded, setPendingExpanded] = useState(true);
+  const [archivedExpanded, setArchivedExpanded] = useState(false);
+  const [dismissedPendingId, setDismissedPendingId] = useState<string | null>(null);
+  const [noticeStorageError, setNoticeStorageError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (store.retryAt <= Date.now()) return;
@@ -101,6 +106,28 @@ function PointStore({
   );
   const completed = currentPurchase ? canStartAnother(currentPurchase) : false;
   const pendingPurchase = Boolean(store.intent && !completed && !needsReview);
+  const pendingId = store.intent?.purchaseId;
+  const pendingDismissed = Boolean(
+    pendingPurchase &&
+    pendingId &&
+    (dismissedPendingId === pendingId || isPendingPointNoticeDismissed(actor, pendingId)),
+  );
+  const pendingDetailsExpanded = pendingDismissed ? archivedExpanded : pendingExpanded;
+  const dismissNotice = () => {
+    if (!pendingPurchase) {
+      setDismissedNotice(noticeKey ?? null);
+      return;
+    }
+    if (!pendingId) return;
+    try {
+      dismissPendingPointNotice(actor, pendingId);
+      setDismissedPendingId(pendingId);
+      setArchivedExpanded(false);
+      setNoticeStorageError(null);
+    } catch {
+      setNoticeStorageError('No pudimos guardar tu preferencia. El aviso sigue visible.');
+    }
+  };
   const recoverableCheckout = Boolean(
     currentPurchase?.status === 'PENDING_PAYMENT' &&
     !needsReview &&
@@ -202,9 +229,14 @@ function PointStore({
           Podés reintentar en {Math.ceil((store.retryAt - now) / 1000)} segundos.
         </p>
       )}
+      {noticeStorageError && (
+        <p role="alert" className="mb-3 text-xs text-fg-subtle">
+          {noticeStorageError}
+        </p>
+      )}
       {store.intent && (pendingPurchase || dismissedNotice !== noticeKey) && (
         <section
-          aria-label="Estado de tu compra"
+          aria-label={pendingDismissed ? 'Compras pendientes' : 'Estado de tu compra'}
           className={`mb-5 flex items-start gap-3 rounded-xl border p-3 ${pendingPurchase ? 'border-warning-500/30 bg-warning-500/5' : confirmed && !needsReview ? 'border-success-500/30 bg-success-500/10' : 'border-primary-400/30 bg-surface-sunken'}`}
         >
           <Icon
@@ -222,34 +254,42 @@ function PointStore({
               <h2>
                 <button
                   className="flex w-full items-center justify-between gap-3 rounded text-left text-sm focus-visible:outline-2 focus-visible:outline-primary-300"
-                  aria-expanded={pendingExpanded}
+                  aria-expanded={pendingDetailsExpanded}
                   aria-controls="pending-purchase-actions"
-                  onClick={() => setPendingExpanded((expanded) => !expanded)}
+                  onClick={() =>
+                    pendingDismissed
+                      ? setArchivedExpanded((expanded) => !expanded)
+                      : setPendingExpanded((expanded) => !expanded)
+                  }
                 >
                   <span>
-                    <span className="block font-bold text-warning-300">Compra pendiente</span>
-                    <span className="mt-1 block text-fg-subtle">
-                      {currentPurchase ? (
-                        <>
-                          {currentPurchase.packageName} · {pointNumber(currentPurchase.points)}{' '}
-                          puntos
-                          {' · '}
-                          {pointPrice(currentPurchase.amountMinor, currentPurchase.currency)}
-                        </>
-                      ) : (
-                        'Los detalles de tu compra todavía no están disponibles.'
-                      )}
+                    <span className="block font-bold text-warning-300">
+                      {pendingDismissed ? 'Compras pendientes' : 'Compra pendiente'}
                     </span>
+                    {(!pendingDismissed || archivedExpanded) && (
+                      <span className="mt-1 block text-fg-subtle">
+                        {currentPurchase ? (
+                          <>
+                            {currentPurchase.packageName} · {pointNumber(currentPurchase.points)}{' '}
+                            puntos
+                            {' · '}
+                            {pointPrice(currentPurchase.amountMinor, currentPurchase.currency)}
+                          </>
+                        ) : (
+                          'Los detalles de tu compra todavía no están disponibles.'
+                        )}
+                      </span>
+                    )}
                   </span>
                   <Icon
                     name="chevron"
                     size={16}
-                    className={pendingExpanded ? 'shrink-0 rotate-180' : 'shrink-0'}
+                    className={pendingDetailsExpanded ? 'shrink-0 rotate-180' : 'shrink-0'}
                   />
                 </button>
               </h2>
             )}
-            <div id="pending-purchase-actions" hidden={pendingPurchase && !pendingExpanded}>
+            <div id="pending-purchase-actions" hidden={pendingPurchase && !pendingDetailsExpanded}>
               {!pendingPurchase && (
                 <h2 className="text-sm font-bold">
                   {needsReview
@@ -333,16 +373,6 @@ function PointStore({
                       Continuar en Mercado Pago
                     </Button>
                   )}
-                {pendingPurchase && (
-                  <Button
-                    size="sm"
-                    variant="danger-soft"
-                    disabled
-                    aria-describedby="point-cancel-unavailable"
-                  >
-                    Cancelar compra
-                  </Button>
-                )}
                 {!confirmed && (store.expiredAttempt || completed) && (
                   <Button
                     size="sm"
@@ -354,20 +384,14 @@ function PointStore({
                   </Button>
                 )}
               </div>
-              {pendingPurchase && (
-                <p id="point-cancel-unavailable" className="mt-2 text-xs text-fg-subtle">
-                  Todavía no se puede cancelar desde Discordia. Consultá el estado antes de volver a
-                  pagar.
-                </p>
-              )}
             </div>
           </div>
-          {!pendingPurchase && (
+          {(!pendingPurchase || (pendingId && !pendingDismissed)) && (
             <Button
               size="sm"
               variant="secondary"
               aria-label="Cerrar aviso de compra"
-              onClick={() => setDismissedNotice(noticeKey ?? null)}
+              onClick={dismissNotice}
             >
               <Icon name="x" size={16} />
             </Button>

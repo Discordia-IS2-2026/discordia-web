@@ -31,6 +31,20 @@ export function savePointIntent(actor: string, intent: PointIntent) {
 export function clearPointIntent(actor: string) {
   localStorage.removeItem(storageKey(actor));
 }
+const pendingNoticeKey = (actor: string, purchaseId: string) =>
+  `discordia.points.dismissed-pending.v1:${encodeURIComponent(actor)}:${purchaseId}`;
+export function isPendingPointNoticeDismissed(actor: string, purchaseId: string): boolean {
+  try {
+    return localStorage.getItem(pendingNoticeKey(actor, purchaseId)) === '1';
+  } catch {
+    return false;
+  }
+}
+/** Presentation only: never removes the intent or changes the purchase. */
+export function dismissPendingPointNotice(actor: string, purchaseId: string) {
+  if (!isPointUuid(purchaseId)) throw new Error('Compra inválida');
+  localStorage.setItem(pendingNoticeKey(actor, purchaseId), '1');
+}
 export const credited = (p: PointPurchase) =>
   p.status === 'PAYMENT_CONFIRMED' && p.creditedAt !== null;
 export const canStartAnother = (p: PointPurchase) =>

@@ -393,6 +393,104 @@ it('does not reuse a previous success when a new purchase times out', async () =
   expect(vi.mocked(pointsApi.start).mock.calls.map((call) => call[1])).toEqual([nextKey, nextKey]);
 });
 
+it('persists dismissal across remount and refresh while retaining access through a closed pending section', async () => {
+  savePointIntent('alice', { packageId, key: 'pending-key', purchaseId: id });
+  const first = mount();
+  await screen.findByRole('button', { name: 'Continuar en Mercado Pago' });
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Consultar estado' })).toBeEnabled(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso de compra' }));
+  expect(screen.queryByRole('region', { name: 'Estado de tu compra' })).not.toBeInTheDocument();
+  const archived = screen.getByRole('button', { name: 'Compras pendientes' });
+  expect(archived).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('button', { name: 'Consultar estado' })).not.toBeInTheDocument();
+  expect(readPointIntent('alice')).toEqual({ packageId, key: 'pending-key', purchaseId: id });
+  first.unmount();
+  mount();
+  await waitFor(() => expect(pointsApi.purchase).toHaveBeenCalledTimes(2));
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  expect(screen.queryByRole('region', { name: 'Estado de tu compra' })).not.toBeInTheDocument();
+  const header = screen.getByRole('button', { name: 'Compras pendientes' });
+  expect(header).toHaveAttribute('aria-expanded', 'false');
+  header.focus();
+  await userEvent.setup().keyboard('{Enter}');
+  expect(screen.getByRole('button', { name: 'Consultar estado' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Continuar en Mercado Pago' })).toBeVisible();
+  expect(pointsApi.start).not.toHaveBeenCalled();
+});
+
+it('retains dismissal after logout and login but never applies it to another account', async () => {
+  savePointIntent('alice', { packageId, key: 'alice-key', purchaseId: id });
+  const first = mount();
+  await screen.findByRole('button', { name: 'Continuar en Mercado Pago' });
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso de compra' }));
+  first.unmount();
+  identity.id = '';
+  const loggedOut = mount();
+  expect(screen.queryByRole('region', { name: 'Tienda de puntos' })).not.toBeInTheDocument();
+  loggedOut.unmount();
+  identity.id = 'bob';
+  savePointIntent('bob', { packageId, key: 'bob-key', purchaseId: id });
+  const other = mount();
+  await screen.findByRole('button', { name: 'Continuar en Mercado Pago' });
+  expect(screen.getByRole('region', { name: 'Estado de tu compra' })).toBeVisible();
+  other.unmount();
+  identity.id = 'alice';
+  mount();
+  await screen.findByRole('button', { name: 'Compras pendientes' });
+  expect(screen.queryByRole('region', { name: 'Estado de tu compra' })).not.toBeInTheDocument();
+});
+
+it('shows late accreditation after dismissal without another POST', async () => {
+  savePointIntent('alice', { packageId, key: 'pending-key', purchaseId: id });
+  mount();
+  await screen.findByRole('button', { name: 'Continuar en Mercado Pago' });
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Consultar estado' })).toBeEnabled(),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso de compra' }));
+  vi.mocked(pointsApi.purchase).mockResolvedValue(paid);
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'));
+  });
+  await screen.findByText('¡Compra exitosa!');
+  expect(screen.queryByRole('button', { name: 'Compras pendientes' })).not.toBeInTheDocument();
+  expect(pointsApi.start).not.toHaveBeenCalled();
+  expect(readPointIntent('alice')?.key).toBe('pending-key');
+});
+
+it('does not inherit an older purchase dismissal for a new purchase of the same package', async () => {
+  savePointIntent('alice', { packageId, key: 'pending-key', purchaseId: id });
+  const first = mount();
+  await screen.findByRole('button', { name: 'Continuar en Mercado Pago' });
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso de compra' }));
+  first.unmount();
+  const nextId = '33333333-3333-4333-8333-333333333333';
+  savePointIntent('alice', { packageId, key: 'new-key', purchaseId: nextId });
+  vi.mocked(pointsApi.purchase).mockResolvedValue({ ...pending, id: nextId });
+  mount();
+  await screen.findByRole('button', { name: 'Continuar en Mercado Pago' });
+  expect(screen.getByRole('region', { name: 'Estado de tu compra' })).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Cerrar aviso de compra' })).toBeVisible();
+});
+
+it('does not pretend dismissal was persisted when local storage rejects the write', async () => {
+  savePointIntent('alice', { packageId, key: 'pending-key', purchaseId: id });
+  mount();
+  await screen.findByRole('button', { name: 'Continuar en Mercado Pago' });
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('quota');
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Cerrar aviso de compra' }));
+  expect(screen.getByText(/No pudimos guardar tu preferencia/)).toBeVisible();
+  expect(screen.getByRole('region', { name: 'Estado de tu compra' })).toBeVisible();
+  expect(readPointIntent('alice')?.key).toBe('pending-key');
+  expect(pointsApi.start).not.toHaveBeenCalled();
+});
+
 it('keeps a pending summary visible when collapsed without enabling cancellation or another purchase', async () => {
   savePointIntent('alice', { packageId, key: 'pending-key', purchaseId: id });
   mount();
@@ -402,12 +500,12 @@ it('keeps a pending summary visible when collapsed without enabling cancellation
   expect(header).toHaveTextContent('Oferta dinámica');
   expect(header).toHaveTextContent('550 puntos');
   expect(header).toHaveTextContent(/5\.000/);
-  expect(within(card).getByRole('button', { name: 'Cancelar compra' })).toBeDisabled();
+  expect(within(card).queryByRole('button', { name: 'Cancelar compra' })).not.toBeInTheDocument();
   fireEvent.click(header);
   expect(header).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByRole('button', { name: 'Consultar estado' })).not.toBeInTheDocument();
   expect(header).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Cerrar aviso de compra' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Cerrar aviso de compra' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Comprar Oferta dinámica' })).toBeDisabled();
   header.focus();
   await userEvent.setup().keyboard('{Enter}');
@@ -460,7 +558,7 @@ it('does not resume a ready checkout when Billing no longer provides a payment U
   await waitFor(() =>
     expect(within(card).getByRole('button', { name: 'Continuar en Mercado Pago' })).toBeDisabled(),
   );
-  expect(within(card).getByRole('button', { name: 'Cancelar compra' })).toBeDisabled();
+  expect(within(card).queryByRole('button', { name: 'Cancelar compra' })).not.toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Comprar Oferta dinámica' })).toBeDisabled();
   expect(pointsApi.start).not.toHaveBeenCalled();
   expect(window.open).not.toHaveBeenCalled();

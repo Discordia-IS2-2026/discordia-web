@@ -77,7 +77,15 @@ Se muestran porcentajes enteros redondeados hacia abajo, solo si son positivos.
 La compra pendiente permanece en una tarjeta desplegable amarilla con reloj,
 nombre, puntos y precio del snapshot (no del catálogo actualizado). Se abre por
 defecto y puede plegarse con mouse o teclado; los refrescos conservan su expansión
-y sus datos. No se oculta mediante un aviso descartable. Consultar estado mantiene
+y sus datos. La X descarta únicamente el aviso pendiente: se guarda una preferencia
+en localStorage por cuenta e ID de compra, sin modificar la intención, clave ni
+estado financiero. Recargar, volver a la tienda o iniciar sesión nuevamente no lo
+reactiva. La operación queda accesible en **Compras pendientes**, cerrada por defecto;
+las consultas al recuperar foco siguen ejecutándose. Una acreditación confirmada
+puede mostrar el aviso de éxito y cada nueva compra tiene una preferencia distinta.
+El descarte es local a ese navegador/origen; borrar sus datos elimina la preferencia.
+Si no se puede guardar, se informa y el aviso no se oculta como si se hubiera persistido.
+Consultar estado mantiene
 su tamaño durante la consulta; Continuar en Mercado Pago solo se ofrece habilitado cuando
 Billing entrega un enlace válido. Si la intención todavía no tiene un snapshot o
 el checkout está en preparación/creación/resultado incierto, Retomar pago conserva
@@ -88,9 +96,14 @@ consulta de compra y la creación de checkout tienen indicadores independientes:
 el icono de consulta ocupa siempre el mismo espacio y el spinner de Comprar se
 superpone sin desplazar el texto. Estas acciones no usan la transformación de
 pulsación que se interrumpía al deshabilitarse; conservan colores y foco accesible.
-Cancelar compra permanece deshabilitado y explicado: **no existe contrato backend
-de cancelación**. No se borra la intención ni se simula una cancelación local.
-El plan de implementación está en [points-cancellation-plan.md](points-cancellation-plan.md).
+No hay botón Cancelar compra: no se cancela, reembolsa ni invalida ningún checkout.
+El [plan anterior](points-cancellation-plan.md) quedó descartado como decisión de producto.
+La API ya admite varias compras por cuenta, pero Web todavía guarda una única
+intención activa: este ajuste no habilita nuevas intenciones mientras otra esté
+pendiente ni implementa un listado global de compras (ese endpoint no existe).
+La sección recupera la operación que conserva el almacenamiento actual, no compras
+de otros dispositivos ni IDs que Web haya perdido. El soporte multicompras requiere
+evolucionar por separado el registro de intenciones y el retorno del checkout.
 Una acreditación confirmada muestra la cantidad del snapshot de compra,
 no ofrece consultas redundantes y no impide comprar nuevamente.
 

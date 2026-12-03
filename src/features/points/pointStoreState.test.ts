@@ -3,6 +3,8 @@ import {
   canStartAnother,
   clearPointIntent,
   credited,
+  dismissPendingPointNotice,
+  isPendingPointNoticeDismissed,
   pointNumber,
   pointPackageBonus,
   pointPrice,
@@ -13,6 +15,17 @@ import {
 import type { PointPurchase } from '../../services/api/points';
 const id = '11111111-1111-4111-8111-111111111111';
 beforeEach(() => localStorage.clear());
+it('persists visual dismissal per account and purchase without changing the financial intent', () => {
+  const intent = { packageId: id, key: 'points-original', purchaseId: id };
+  savePointIntent('alice', intent);
+  dismissPendingPointNotice('alice', id);
+  expect(isPendingPointNoticeDismissed('alice', id)).toBe(true);
+  expect(isPendingPointNoticeDismissed('bob', id)).toBe(false);
+  expect(isPendingPointNoticeDismissed('alice', '22222222-2222-4222-8222-222222222222')).toBe(
+    false,
+  );
+  expect(readPointIntent('alice')).toEqual(intent);
+});
 it('intents survive reload, remain actor scoped and are not expired by client time', () => {
   const intent = { packageId: id, key: 'points-original', purchaseId: id };
   savePointIntent('alice', intent);

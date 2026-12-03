@@ -1,5 +1,11 @@
 # Cancelación de compras de puntos: auditoría y plan (no implementado)
 
+> **Propuesta descartada:** no se implementará cancelación remota para resolver
+> avisos molestos. Se utiliza descarte visual persistente por usuario/compra, sin
+> interrumpir pagos ni reconciliaciones. Las secciones siguientes conservan la
+> auditoría y propuesta histórica; no representan un compromiso de implementación.
+> El soporte de múltiples intenciones en Web es un cambio independiente.
+
 ## Estado comprobado
 
 - Billing `src/modules/points/public.controller.ts`: expone catálogo, inicio y

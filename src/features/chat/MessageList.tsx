@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { extractMentionedUserIds, gifAsAttachment, useUserProfiles } from '@discordia/core';
@@ -13,9 +13,10 @@ import { MessageThreadCard, ThreadSystemNotice } from '../threads/ThreadSystemNo
 import { MessageAttachments } from './MessageAttachments';
 import { MessageContent } from './MessageContent';
 import { MessageItem } from './MessageItem';
+import { dayKey, formatDayDivider } from './messageFormat';
 import { ReplyPreview } from './ReplyPreview';
 import { buildTimeline } from './systemEvents';
-import type { ChannelSystemEvent, MessageThreadLink } from './systemEvents';
+import type { ChannelSystemEvent, MessageThreadLink, TimelineItem } from './systemEvents';
 
 interface MessageListProps {
   conversation: ConversationView;
@@ -236,7 +237,11 @@ export function MessageList({
     return ids;
   }, [messages, pending, currentUserId, systemEvents]);
   const timeline = useMemo(
-    () => buildTimeline(messages, systemEvents, hasMore),
+    () =>
+      // Un aviso del sistema borrado no se dibuja: tampoco cuenta para los separadores.
+      buildTimeline(messages, systemEvents, hasMore).filter(
+        (item) => !(item.type === 'message' && item.message.system && item.message.deleted),
+      ),
     [messages, systemEvents, hasMore],
   );
   const profiles = useUserProfiles(userIds);
@@ -270,6 +275,67 @@ export function MessageList({
 
   const isEmpty = timeline.length === 0 && pending.length === 0;
   const bubble = variant === 'bubble';
+
+  const renderTimelineItem = (item: TimelineItem) => {
+    if (item.type === 'system')
+      return (
+        <ThreadSystemNotice
+          actor={profiles[item.event.actorId]}
+          event={item.event}
+          onJump={jumpTo}
+          key={item.event.id}
+        />
+      );
+    const { message } = item;
+    // Aviso del sistema ("X fijó un mensaje"); uno borrado no se muestra.
+    if (message.system) {
+      return (
+        <PinSystemNotice
+          actor={profiles[message.authorId]}
+          currentUserId={currentUserId}
+          key={message.messageId}
+          message={message}
+          onJump={jumpTo}
+          onOpenPins={onOpenPins}
+          onRemove={remove}
+          scope={pinScope}
+        />
+      );
+    }
+    const thread = messageThreads?.[message.messageId];
+    return (
+      <MessageItem
+        author={profiles[message.authorId]}
+        currentUserId={currentUserId}
+        focused={message.messageId === focusMessageId || message.messageId === flashId}
+        isNew={!initialIds.current?.has(message.messageId)}
+        key={message.messageId}
+        mentionedUsers={profiles}
+        message={message}
+        onEdit={edit}
+        onLoadReactions={loadReactions}
+        onRemove={remove}
+        onReply={onReply}
+        onCreateThread={onCreateThread}
+        onTogglePin={onTogglePin}
+        onForward={onForward}
+        acceptedAnswer={message.messageId === acceptedAnswerId}
+        onToggleAcceptedAnswer={onToggleAcceptedAnswer}
+        onEndPoll={onEndPoll}
+        onReport={onReport}
+        onVotePoll={onVotePoll}
+        onToggleReaction={toggleReaction}
+        reactionDetail={reactionDetails[message.messageId] ?? {}}
+        replying={message.messageId === replyingToId}
+        replyPreview={bubble ? undefined : replyPreviewFor(message.replyTo)}
+        restrictedNotice={restrictedNotice}
+        canManageMessages={canManageMessages}
+        roleNames={roleNames}
+        threadCard={thread ? <MessageThreadCard thread={thread} /> : undefined}
+        variant={variant}
+      />
+    );
+  };
 
   return (
     <div
@@ -308,67 +374,24 @@ export function MessageList({
           </div>
         ) : (
           <div className="space-y-1">
-            {timeline.map((item) => {
-              if (item.type === 'system')
-                return (
-                  <ThreadSystemNotice
-                    actor={profiles[item.event.actorId]}
-                    event={item.event}
-                    onJump={jumpTo}
-                    key={item.event.id}
-                  />
-                );
-              const { message } = item;
-              // Aviso del sistema ("X fijó un mensaje"); uno borrado no se muestra.
-              if (message.system) {
-                if (message.deleted) return null;
-                return (
-                  <PinSystemNotice
-                    actor={profiles[message.authorId]}
-                    currentUserId={currentUserId}
-                    key={message.messageId}
-                    message={message}
-                    onJump={jumpTo}
-                    onOpenPins={onOpenPins}
-                    onRemove={remove}
-                    scope={pinScope}
-                  />
-                );
-              }
-              const thread = messageThreads?.[message.messageId];
+            {timeline.map((item, index) => {
+              const at = timelineDate(item);
+              const newDay =
+                index === 0 || dayKey(at) !== dayKey(timelineDate(timeline[index - 1]));
               return (
-                <MessageItem
-                  author={profiles[message.authorId]}
-                  currentUserId={currentUserId}
-                  focused={message.messageId === focusMessageId || message.messageId === flashId}
-                  isNew={!initialIds.current?.has(message.messageId)}
-                  key={message.messageId}
-                  mentionedUsers={profiles}
-                  message={message}
-                  onEdit={edit}
-                  onLoadReactions={loadReactions}
-                  onRemove={remove}
-                  onReply={onReply}
-                  onCreateThread={onCreateThread}
-                  onTogglePin={onTogglePin}
-                  onForward={onForward}
-                  acceptedAnswer={message.messageId === acceptedAnswerId}
-                  onToggleAcceptedAnswer={onToggleAcceptedAnswer}
-                  onEndPoll={onEndPoll}
-                  onReport={onReport}
-                  onVotePoll={onVotePoll}
-                  onToggleReaction={toggleReaction}
-                  reactionDetail={reactionDetails[message.messageId] ?? {}}
-                  replying={message.messageId === replyingToId}
-                  replyPreview={bubble ? undefined : replyPreviewFor(message.replyTo)}
-                  restrictedNotice={restrictedNotice}
-                  canManageMessages={canManageMessages}
-                  roleNames={roleNames}
-                  threadCard={thread ? <MessageThreadCard thread={thread} /> : undefined}
-                  variant={variant}
-                />
+                // El separador ocupa siempre su lugar (o false) para no remontar el mensaje.
+                <Fragment key={timelineKey(item)}>
+                  {newDay && <DayDivider iso={at} />}
+                  {renderTimelineItem(item)}
+                </Fragment>
               );
             })}
+            {pending.length > 0 &&
+              (timeline.length === 0 ||
+                dayKey(timelineDate(timeline[timeline.length - 1])) !==
+                  dayKey(new Date().toISOString())) && (
+                <DayDivider iso={new Date().toISOString()} />
+              )}
 
             {pending.map((item) => {
               const failed = item.status === 'failed';
@@ -478,6 +501,29 @@ export function MessageList({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const timelineDate = (item: TimelineItem): string =>
+  item.type === 'message' ? item.message.createdAt : item.event.createdAt;
+
+const timelineKey = (item: TimelineItem): string =>
+  item.type === 'message' ? item.message.messageId : item.event.id;
+
+/** Línea con la fecha entre los mensajes de días distintos, como Discord. */
+function DayDivider({ iso }: { iso: string }) {
+  const label = formatDayDivider(iso);
+  return (
+    <div
+      aria-label={label}
+      className="my-4 flex items-center gap-3 text-xs font-semibold text-fg-subtle"
+      data-day-divider=""
+      role="separator"
+    >
+      <span className="h-px flex-1 bg-white/10" />
+      <span>{label}</span>
+      <span className="h-px flex-1 bg-white/10" />
     </div>
   );
 }

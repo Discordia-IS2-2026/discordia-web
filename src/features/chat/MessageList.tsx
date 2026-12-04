@@ -275,16 +275,12 @@ export function MessageList({
     <div
       aria-live="polite"
       aria-relevant="additions"
-      className={cx(
-        'min-h-0 flex-1 overflow-y-auto',
-        bubble ? 'px-4 md:px-8' : 'px-4',
-        bubble ? 'py-6' : 'py-3',
-      )}
+      className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
       onScroll={handleScroll}
       ref={containerRef}
       role="log"
     >
-      <div className={cx(bubble && 'mx-auto max-w-[760px]')}>
+      <div>
         {hasMore ? (
           <div className={cx('flex flex-col items-center gap-1', bubble ? 'mb-4' : 'mb-2')}>
             <Button

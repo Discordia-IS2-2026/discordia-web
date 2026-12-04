@@ -101,6 +101,7 @@ export function DirectMessageInput({
     <ComposerShell
       canSend={canSend}
       disabled={disabled}
+      fullWidth
       footer={
         <>
           {error && <span className="mr-auto text-danger-300">{error}</span>}

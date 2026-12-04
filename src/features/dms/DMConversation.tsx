@@ -284,7 +284,7 @@ export function DMConversation({
 
       {sendingUnavailable && (
         <div
-          className="mx-3 mb-2 grid animate-enter gap-1 rounded-2xl border border-danger-400/20 bg-danger-500/5 p-3 text-sm md:mx-6"
+          className="mx-4 mb-2 grid animate-enter gap-1 rounded-2xl border border-danger-400/20 bg-danger-500/5 p-3 text-sm"
           role="status"
         >
           <strong className="flex items-center gap-2 text-danger-300">

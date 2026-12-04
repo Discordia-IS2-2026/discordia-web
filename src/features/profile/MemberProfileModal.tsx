@@ -6,10 +6,9 @@ import {
   usePublicProfile,
   useUserPresence,
 } from '@discordia/core';
-import type { UserPresenceStatus } from '@discordia/core';
 
+import { PRESENCE_DISPLAY } from '../../presence/presenceDisplay';
 import { Avatar } from '../../ui/Avatar';
-import type { Presence } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { Modal } from '../../ui/Modal';
@@ -18,13 +17,6 @@ import { PremiumBadge } from '../premium/PremiumBadge';
 import { usePublicPremiumBadge } from '../premium/usePublicPremiumBadge';
 import { SpotifyActivityCard } from '../activity/SpotifyActivity';
 import { FriendActions } from '../friends/FriendActions';
-
-const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
-  online: { dot: 'online', label: 'En línea' },
-  idle: { dot: 'away', label: 'Ausente' },
-  dnd: { dot: 'dnd', label: 'No molestar' },
-  offline: { dot: 'offline', label: 'Desconectado' },
-};
 
 interface MemberProfileModalProps {
   userId: string;
@@ -48,7 +40,7 @@ export function MemberProfileModal({
   const servers = useCommonServers(userId, Boolean(profile));
   const { presence, activities } = useUserPresence([userId]);
   const activity = activities[userId];
-  const status = PRESENCE[presence[userId] ?? 'offline'];
+  const status = PRESENCE_DISPLAY[presence[userId] ?? 'offline'];
   const customStatus = formatCustomStatus(profile);
   const badge = usePublicPremiumBadge(
     !isLoading && !notFound && !error && profile?.id === userId ? userId : null,

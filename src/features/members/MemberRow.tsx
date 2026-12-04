@@ -4,18 +4,11 @@ import { formatCustomStatus, memberTimeoutLabel } from '@discordia/core';
 import type { PublicUser, ServerMember, UserActivity, UserPresenceStatus } from '@discordia/core';
 
 import { SpotifyActivityLine } from '../activity/SpotifyActivity';
+import { PRESENCE_DISPLAY } from '../../presence/presenceDisplay';
 import { Avatar } from '../../ui/Avatar';
-import type { Presence } from '../../ui/Avatar';
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import { PremiumBadge } from '../premium/PremiumBadge';
-
-const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
-  online: { dot: 'online', label: 'En línea' },
-  idle: { dot: 'away', label: 'Ausente' },
-  dnd: { dot: 'dnd', label: 'No molestar' },
-  offline: { dot: 'offline', label: 'Desconectado' },
-};
 
 interface MemberRowProps {
   member: ServerMember;
@@ -50,7 +43,7 @@ export function MemberRow({
 }: MemberRowProps) {
   const interactive = hasMenu || Boolean(onOpen);
   const customStatus = formatCustomStatus(profile);
-  const presence = PRESENCE[status];
+  const presence = PRESENCE_DISPLAY[status];
 
   return (
     <li

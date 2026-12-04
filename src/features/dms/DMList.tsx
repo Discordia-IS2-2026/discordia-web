@@ -8,11 +8,17 @@ import {
   useUnread,
   useUserPresence,
 } from '@discordia/core';
-import type { DirectConversation, PublicUser, UserActivity } from '@discordia/core';
+import type {
+  DirectConversation,
+  PublicUser,
+  UserActivity,
+  UserPresenceStatus,
+} from '@discordia/core';
 
 import { MentionBadge } from '../../components/MentionBadge';
 import { friendRequestsLabel, unreadMessagesLabel } from '../../components/mentionCount';
 import { directPeerId, directPeerName, useDirectPeerProfiles } from '../../hooks/useDirectPeers';
+import { PRESENCE_DISPLAY } from '../../presence/presenceDisplay';
 import { useToast } from '../../state/ToastContext';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -189,8 +195,8 @@ export function DMList({
                 conversation={conversation}
                 key={conversation.conversationId}
                 onNavigate={onNavigate}
-                online={peer ? (presence[peer] ?? 'offline') !== 'offline' : false}
                 peerId={peer}
+                presence={peer ? (presence[peer] ?? 'offline') : 'offline'}
                 profile={profile}
                 unreadCount={directUnreadCount(conversation.conversationId)}
               />
@@ -221,7 +227,7 @@ interface DMRowProps {
   conversation: DirectConversation;
   peerId?: string;
   profile?: PublicUser;
-  online: boolean;
+  presence: UserPresenceStatus;
   activity?: UserActivity;
   unreadCount: number;
   onNavigate: () => void;
@@ -231,7 +237,7 @@ function DMRow({
   conversation,
   peerId,
   profile,
-  online,
+  presence,
   activity,
   unreadCount,
   onNavigate,
@@ -240,7 +246,8 @@ function DMRow({
   // La conversación abierta nunca se muestra como sin leer.
   const isOpen = Boolean(useMatch(`/messages/${conversation.conversationId}`));
   const unread = unreadCount > 0 && !isOpen;
-  const status = formatCustomStatus(profile) || (online ? 'En línea' : 'Desconectado');
+  const display = PRESENCE_DISPLAY[presence];
+  const status = formatCustomStatus(profile) || display.label;
   return (
     <NavLink
       className={({ isActive }) =>
@@ -257,7 +264,7 @@ function DMRow({
         className="rounded-avatar-md"
         id={peerId}
         name={name}
-        presence={online ? 'online' : 'offline'}
+        presence={display.dot}
         size="md"
         src={profile?.avatar_url}
       />

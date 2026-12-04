@@ -17,6 +17,7 @@ import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisi
 import { useDirectBlock } from '../../hooks/useDirectBlock';
 import { directPeerName } from '../../hooks/useDirectPeers';
 import { useVoice } from '../../voice/useVoice';
+import { PRESENCE_DISPLAY } from '../../presence/presenceDisplay';
 import { useToast } from '../../state/ToastContext';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -52,7 +53,9 @@ export function DMConversation({
   const ids = useMemo(() => [recipientId], [recipientId]);
   const profile = useUserProfiles(ids)[recipientId];
   const { presence } = useUserPresence(ids);
-  const online = (presence[recipientId] ?? 'offline') !== 'offline';
+  const presenceStatus = presence[recipientId] ?? 'offline';
+  const online = presenceStatus !== 'offline';
+  const presenceDisplay = PRESENCE_DISPLAY[presenceStatus];
   const name = directPeerName(profile);
   const block = useDirectBlock(recipientId, user?.id);
   const [restoredDraft, setRestoredDraft] = useState<{ content: string } | null>(null);
@@ -172,7 +175,7 @@ export function DMConversation({
         <Avatar
           id={recipientId}
           name={name}
-          presence={online ? 'online' : 'offline'}
+          presence={presenceDisplay.dot}
           size="sm"
           src={profile?.avatar_url}
         />
@@ -180,10 +183,12 @@ export function DMConversation({
           <h2 className="truncate text-sm font-bold">{name}</h2>
           <span
             className={
-              online ? 'block text-[10px] text-success-400' : 'block text-[10px] text-fg-subtle'
+              presenceStatus === 'online'
+                ? 'block text-[10px] text-success-400'
+                : 'block text-[10px] text-fg-subtle'
             }
           >
-            {online ? 'En línea' : 'Conversación privada'}
+            {online ? presenceDisplay.label : 'Conversación privada'}
           </span>
         </span>
         <IconButton

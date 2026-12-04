@@ -131,4 +131,39 @@ describe('Points API through authenticated Gateway', () => {
     get.mockResolvedValueOnce({ data: [movement], nextCursor: '99' });
     await expect(pointsApi.movements()).rejects.toThrow();
   });
+  it('lists authenticated own purchases using opaque cursors and validates resumable owner keys', async () => {
+    const item = { ...purchase, idempotencyKey: 'original-key' };
+    const get = vi
+      .spyOn(apiClient, 'get')
+      .mockResolvedValueOnce({ data: [item], nextCursor: 'next_page' });
+    expect(await pointsApi.purchases(null, undefined, 'PENDING_PAYMENT')).toEqual({
+      data: [item],
+      nextCursor: 'next_page',
+    });
+    expect(get.mock.calls[0][0]).toBe(
+      '/billing/me/point-purchases?limit=100&status=PENDING_PAYMENT',
+    );
+    expect(new Headers(get.mock.calls[0][1]?.headers).get('Authorization')).toBe(
+      'Bearer test-access',
+    );
+    get.mockResolvedValueOnce({ data: [], nextCursor: null });
+    await pointsApi.purchases('next_page', undefined, 'PENDING_PAYMENT');
+    expect(get.mock.calls[1][0]).toBe(
+      '/billing/me/point-purchases?limit=100&cursor=next_page&status=PENDING_PAYMENT',
+    );
+    for (const value of [
+      { data: [purchase], nextCursor: null },
+      { data: [{ ...item, idempotencyKey: 'bad key' }], nextCursor: null },
+      { data: [item, item], nextCursor: null },
+      { data: [], nextCursor: 'next_page' },
+      { data: [item], nextCursor: 'next_page' },
+      {
+        data: [{ ...item, checkout: { status: 'READY', checkoutUrl: 'https://evil.example' } }],
+        nextCursor: null,
+      },
+    ]) {
+      get.mockResolvedValueOnce(value);
+      await expect(pointsApi.purchases('next_page')).rejects.toThrow();
+    }
+  });
 });

@@ -33,6 +33,16 @@ suscripción. El email comprador no debe ser la cuenta vendedora del proveedor.
 `BILLING_MERCADOPAGO_BACK_URL` se configura en Infra, nunca desde el formulario,
 con una URL HTTPS controlada por la aplicación hacia `/premium/success`.
 
+El checkout se abre en una nueva pestaña, reservada durante el clic y con
+`window.opener` eliminado antes de navegar a Mercado Pago. Si el navegador la
+bloquea no se envía el POST; si falla la creación, no hay enlace todavía o se
+cambia de sesión, se cierra la pestaña sin uso. La original conserva el modal y
+el intento idempotente. El retorno `/premium/success` (y las rutas pending/failure
+existentes) funciona dentro de la pestaña de pago: siempre consulta Billing y
+nunca habilita beneficios por parámetros de URL. No cambiar la back URL a la API
+ni al webhook. Al volver a la pestaña original, foco/visibilidad disparan una sola
+consulta en curso de suscripción y beneficios, con los planes ya cacheados.
+
 El modal permite cancelar futuras renovaciones con confirmación explícita. No
 acepta IDs de usuario/contrato; el backend identifica al actor por Gateway. Reusa
 la misma clave ante reintentos y bloquea doble envío/cierre durante la operación.

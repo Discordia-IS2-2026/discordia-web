@@ -2,6 +2,24 @@ import type { ReactNode } from 'react';
 
 /** Trazos de los íconos del prototipo de Figma (24×24, línea de 2px). */
 const glyphs = {
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  history: (
+    <>
+      <path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2" />
+    </>
+  ),
+  coins: (
+    <>
+      <ellipse cx="12" cy="5" rx="8" ry="3" />
+      <path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3" />
+    </>
+  ),
+  refresh: <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 6M4 12l2 6a7 7 0 0 0 12-1" />,
   hash: <path d="M5 9h14M4 15h14M10 3 8 21M16 3l-2 18" />,
   search: (
     <>

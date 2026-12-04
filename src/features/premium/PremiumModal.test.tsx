@@ -18,7 +18,7 @@ const user = {
   created_at: '',
 };
 
-function setup(premium: PremiumService) {
+function setup(premium: PremiumService, realWindow = false) {
   const navigateTo = vi.fn();
   const onClose = vi.fn();
   render(
@@ -34,13 +34,61 @@ function setup(premium: PremiumService) {
     >
       <ServicesProvider services={{ premium }}>
         <PremiumProvider>
-          <PremiumModal navigateTo={navigateTo} onClose={onClose} />
+          <PremiumModal navigateTo={realWindow ? undefined : navigateTo} onClose={onClose} />
         </PremiumProvider>
       </ServicesProvider>
     </AuthContext.Provider>,
   );
   return { navigateTo, onClose };
 }
+
+it('keeps Discordia open and dispatches Premium to a detached tab', async () => {
+  const tab = {
+    opener: window as Window | null,
+    closed: false,
+    document: { title: '' },
+    location: { replace: vi.fn() },
+    close: vi.fn(),
+  };
+  vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+  const service = createMockPremiumService({ latencyMs: 20 });
+  const start = vi.spyOn(service, 'startCheckout');
+  setup(service, true);
+  await userEvent.dblClick(await payButton());
+  expect(tab.opener).toBeNull();
+  await waitFor(() => expect(tab.location.replace).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Cerrar Premium' })).toBeEnabled());
+  expect(start).toHaveBeenCalledOnce();
+  expect(tab.close).not.toHaveBeenCalled();
+});
+
+it('does not create Premium when the popup is blocked', async () => {
+  vi.spyOn(window, 'open').mockReturnValue(null);
+  const service = createMockPremiumService();
+  const start = vi.spyOn(service, 'startCheckout');
+  setup(service, true);
+  await userEvent.click(await payButton());
+  expect(await screen.findByRole('alert')).toHaveTextContent(/Permití abrir/);
+  expect(start).not.toHaveBeenCalled();
+});
+
+it('closes an unused Premium tab on a checkout creation error', async () => {
+  const tab = {
+    opener: window as Window | null,
+    closed: false,
+    document: { title: '' },
+    location: { replace: vi.fn() },
+    close: vi.fn(),
+  };
+  vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+  const service = createMockPremiumService();
+  vi.spyOn(service, 'startCheckout').mockRejectedValue(new Error('network'));
+  setup(service, true);
+  await userEvent.click(await payButton());
+  await screen.findByRole('alert');
+  expect(tab.close).toHaveBeenCalled();
+  expect(tab.location.replace).not.toHaveBeenCalled();
+});
 
 const payButton = async () => {
   const button = await screen.findByRole('button', { name: 'Pagar con Mercado Pago' });
@@ -194,7 +242,9 @@ describe('PremiumModal', () => {
       payerEmail: 'luna@example.com',
     });
     expect(navigateTo.mock.calls[0][0]).toContain('/premium/success');
-    expect(screen.getByRole('button', { name: /Redirigiendo a Mercado Pago/ })).toBeDisabled();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Cerrar Premium' })).toBeEnabled(),
+    );
   });
 
   it('si MP rechaza, muestra el error y el reintento usa otra clave', async () => {

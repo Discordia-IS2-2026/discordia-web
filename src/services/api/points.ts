@@ -30,6 +30,13 @@ export interface PointWallet {
   balance: string;
   version: string;
 }
+export interface PointPurchaseListItem extends PointPurchase {
+  idempotencyKey: string;
+}
+export interface PointPurchases {
+  data: PointPurchaseListItem[];
+  nextCursor: string | null;
+}
 export interface PointMovement {
   id: string;
   type: string;
@@ -152,6 +159,49 @@ export const pointsApi = {
       );
       if (result.id.toLowerCase() !== id.toLowerCase()) throw new Error('Compra inválida');
       return result;
+    }, signal),
+  purchases: (
+    cursor: string | null = null,
+    signal?: AbortSignal,
+    status?: PointPurchase['status'],
+  ) =>
+    bounded(async (s) => {
+      const validCursor = (value: unknown): value is string =>
+        typeof value === 'string' && /^[A-Za-z0-9_-]{1,256}$/.test(value);
+      if (cursor !== null && !validCursor(cursor)) throw new Error('Cursor de compras inválido');
+      const query = new URLSearchParams({ limit: '100' });
+      if (cursor) query.set('cursor', cursor);
+      if (status) query.set('status', status);
+      const value: unknown = await apiClient.get(
+        '/billing/me/point-purchases?' + query,
+        options(s),
+      );
+      if (
+        !record(value) ||
+        !Array.isArray(value.data) ||
+        value.data.length > 100 ||
+        !value.data.every(
+          (p: unknown) =>
+            purchase(p) &&
+            record(p) &&
+            typeof p.idempotencyKey === 'string' &&
+            /^[a-zA-Z0-9._:-]{1,128}$/.test(p.idempotencyKey) &&
+            (!status || p.status === status),
+        ) ||
+        !(
+          value.nextCursor === null ||
+          (validCursor(value.nextCursor) && value.nextCursor !== cursor)
+        ) ||
+        (value.nextCursor !== null && value.data.length === 0)
+      )
+        throw new Error('Listado de compras inválido');
+      const page = value as unknown as PointPurchases;
+      if (
+        new Set(page.data.map((p) => p.id)).size !== page.data.length ||
+        new Set(page.data.map((p) => p.idempotencyKey)).size !== page.data.length
+      )
+        throw new Error('Compras duplicadas en el listado');
+      return page;
     }, signal),
   start: (packageId: string, key: string, signal?: AbortSignal) =>
     bounded(async (s) => {

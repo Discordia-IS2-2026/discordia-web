@@ -39,6 +39,20 @@ function setup(premium: PremiumService, getUser: () => typeof user | null = () =
 }
 
 describe('usePremium', () => {
+  it('refreshes benefits once for combined focus and visibility events', async () => {
+    const service = createMockPremiumService();
+    const benefits = vi.spyOn(service, 'getBenefits');
+    const { result } = setup(service);
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    const count = benefits.mock.calls.length;
+    benefits.mockResolvedValue({ active: true, validUntil: '2099-01-01T00:00:00Z' });
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await waitFor(() => expect(result.current.isPremium).toBe(true));
+    expect(benefits).toHaveBeenCalledTimes(count + 1);
+  });
   afterEach(() => vi.unstubAllEnvs());
   it('clears coverage on account change and ignores a late response from the previous account', async () => {
     let actor: typeof user | null = user;

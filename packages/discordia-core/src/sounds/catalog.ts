@@ -125,7 +125,7 @@ export const CALL_RINGTONES: readonly SoundOption[] = [
   {
     id: 'its-my-life',
     label: "It's My Life",
-    artist: 'Bon Jovi',
+    artist: 'No Doubt',
     file: "It's My Life.mp3",
     durationSeconds: 228.5,
   },

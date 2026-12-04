@@ -1,21 +1,12 @@
 import { useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { usePresenceControls } from '@discordia/core';
-import type { PresenceChoice } from '@discordia/core';
-
+import { useOwnPresence } from '../../presence/useOwnPresence';
 import { ACCOUNT_SECURITY_PATH } from '../../routes/paths';
 import { Avatar } from '../../ui/Avatar';
-import type { Presence } from '../../ui/Avatar';
 import { IconButton } from '../../ui/IconButton';
 import { VoiceContext } from '../../voice/VoiceContext';
 import { useCurrentUser } from '../profile/useCurrentUser';
-
-const presenceOf: Record<PresenceChoice, { presence: Presence; label: string }> = {
-  auto: { presence: 'online', label: 'En línea' },
-  dnd: { presence: 'dnd', label: 'No molestar' },
-  invisible: { presence: 'offline', label: 'Invisible' },
-};
 
 /**
  * Pie de los paneles laterales: quién sos (abre el perfil), micrófono de la
@@ -23,12 +14,11 @@ const presenceOf: Record<PresenceChoice, { presence: Presence; label: string }> 
  */
 export function UserPanel({ onOpenProfile }: { onOpenProfile: () => void }) {
   const { user, avatarUrl } = useCurrentUser();
-  const { choice } = usePresenceControls();
+  const status = useOwnPresence();
   // Sin <VoiceProvider> (paneles sueltos) no hay llamada: el micrófono queda deshabilitado.
   const voice = useContext(VoiceContext);
   const navigate = useNavigate();
   if (!user) return null;
-  const status = presenceOf[choice];
   const inCall = voice?.status === 'connected';
 
   return (
@@ -43,7 +33,7 @@ export function UserPanel({ onOpenProfile }: { onOpenProfile: () => void }) {
           className="rounded-avatar-sm"
           id={user.id}
           name={user.name}
-          presence={status.presence}
+          presence={status.dot}
           presenceRing="border-surface-sunken"
           size="sm"
           src={avatarUrl}

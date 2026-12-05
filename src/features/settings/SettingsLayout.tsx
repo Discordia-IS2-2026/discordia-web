@@ -86,7 +86,7 @@ export function SettingsLayout({
           <div className={cx('min-h-0 flex-1 overflow-y-auto', padded && 'p-4 md:p-8')}>
             <div
               aria-labelledby={activeTabId}
-              className={cx('animate-enter', padded && 'mx-auto max-w-[900px]')}
+              className={cx('animate-enter', padded && 'max-w-[900px]')}
               id={panelId}
               key={activeTabId}
               role="tabpanel"

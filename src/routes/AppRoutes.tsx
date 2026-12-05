@@ -19,9 +19,12 @@ import { ServerPage } from '../pages/ServerPage';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { PremiumReturnPage } from '../pages/PremiumReturnPage';
 import { PointsPage } from '../pages/PointsPage';
+import { AccountSettingsLayout } from '../features/settings/AccountSettingsLayout';
 import {
   ACCOUNT_SECURITY_PATH,
   APPEARANCE_PATH,
+  POINTS_PATH,
+  POINTS_RETURN_PATH,
   POST_LOGIN_PATH,
   PREMIUM_RETURN_PATHS,
   SOUNDS_PATH,
@@ -43,8 +46,6 @@ export function AppRoutes() {
         {/* Destino del login (y la URL vieja de Explorar): invitación pendiente o /messages. */}
         <Route path={POST_LOGIN_PATH.slice(1)} element={<PostLoginRedirect />} />
         <Route element={<AppShell />}>
-          <Route path="points" element={<PointsPage />} />
-          <Route path="points/return" element={<PointsPage returning />} />
           <Route path="status" element={<PlatformStatusPage />} />
           <Route path="messages" element={<DirectMessagesPage />} />
           <Route path="friends" element={<DirectMessagesPage view="friends" />} />
@@ -57,9 +58,14 @@ export function AppRoutes() {
           <Route path="servers/:serverId/channels/:channelId" element={<ServerPage />} />
           {/* Administración del servidor: panel a pantalla completa sobre la página del servidor. */}
           <Route path="servers/:serverId/settings/:tab" element={<ServerPage />} />
-          <Route path={ACCOUNT_SECURITY_PATH.slice(1)} element={<AccountSecurityPage />} />
-          <Route path={APPEARANCE_PATH.slice(1)} element={<AppearancePage />} />
-          <Route path={SOUNDS_PATH.slice(1)} element={<SoundsPage />} />
+          {/* Ajustes de la cuenta: pantalla completa como Administrar servidor, mismas URLs. */}
+          <Route element={<AccountSettingsLayout />}>
+            <Route path={ACCOUNT_SECURITY_PATH.slice(1)} element={<AccountSecurityPage />} />
+            <Route path={APPEARANCE_PATH.slice(1)} element={<AppearancePage />} />
+            <Route path={SOUNDS_PATH.slice(1)} element={<SoundsPage />} />
+            <Route path={POINTS_PATH.slice(1)} element={<PointsPage />} />
+            <Route path={POINTS_RETURN_PATH.slice(1)} element={<PointsPage returning />} />
+          </Route>
           {(Object.keys(PREMIUM_RETURN_PATHS) as PremiumReturnKind[]).map((kind) => (
             <Route
               element={<PremiumReturnPage key={kind} kind={kind} />}

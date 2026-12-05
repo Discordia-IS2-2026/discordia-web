@@ -3,6 +3,28 @@ export const ACCOUNT_SECURITY_PATH = '/settings/security';
 /** Tema de la interfaz (temas predefinidos y personalizado). */
 export const APPEARANCE_PATH = '/settings/appearance';
 export const SOUNDS_PATH = '/settings/sounds';
+/** Puntos (compras y canjes). */
+export const POINTS_PATH = '/points';
+/** Vuelta de Mercado Pago al comprar puntos (back_url de billing): no cambiar. */
+export const POINTS_RETURN_PATH = '/points/return';
+
+/**
+ * Secciones de Ajustes de la cuenta, en el orden del menú. Cada una conserva su URL
+ * (links, el modal de perfil y las vueltas de Spotify y Mercado Pago).
+ */
+export const ACCOUNT_SETTINGS_SECTIONS = [
+  { id: 'security', label: 'Seguridad', path: ACCOUNT_SECURITY_PATH },
+  { id: 'appearance', label: 'Apariencia', path: APPEARANCE_PATH },
+  { id: 'sounds', label: 'Sonidos', path: SOUNDS_PATH },
+  { id: 'points', label: 'Puntos', path: POINTS_PATH },
+] as const;
+export type AccountSettingsSection = (typeof ACCOUNT_SETTINGS_SECTIONS)[number]['id'];
+
+/** La sección de Ajustes de la cuenta de una ruta, o null si no es una de ellas. */
+export function accountSettingsSection(pathname: string): AccountSettingsSection | null {
+  if (pathname === POINTS_RETURN_PATH) return 'points';
+  return ACCOUNT_SETTINGS_SECTIONS.find((section) => section.path === pathname)?.id ?? null;
+}
 
 export const LOGIN_PATH = '/login';
 export const REGISTER_PATH = '/register';

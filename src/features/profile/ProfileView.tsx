@@ -6,10 +6,12 @@ import type { PresenceChoice, RegisteredUser, UserProfile } from '@discordia/cor
 import { LogoutButton } from '../../components/LogoutButton';
 import { PushNotificationsToggle } from '../../components/PushNotificationsToggle';
 import { ACCOUNT_SECURITY_PATH, APPEARANCE_PATH, SOUNDS_PATH } from '../../routes/paths';
-import { Avatar } from '../../ui/Avatar';
+import { useOwnPresence } from '../../presence/useOwnPresence';
+import { Avatar, PresenceDot } from '../../ui/Avatar';
 import type { Presence } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
+import { presenceColor } from '../../ui/presenceColor';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
 import { PremiumBadge } from '../premium/PremiumBadge';
@@ -52,7 +54,7 @@ export function ProfileView({
 }: ProfileViewProps) {
   const { choice, setChoice } = usePresenceControls();
   const { friends, loading: friendsLoading } = useFriends();
-  const status = STATUS_OPTIONS.find((option) => option.value === choice) ?? STATUS_OPTIONS[0];
+  const status = useOwnPresence();
   const customStatus = formatCustomStatus(profile);
   const name = profile?.name ?? user.name;
   const joined = joinDate(profile?.created_at ?? user.created_at);
@@ -75,11 +77,14 @@ export function ProfileView({
       <div className="relative px-6 pb-7">
         <div className="-mt-10 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 sm:flex-nowrap">
           {profile?.avatar_url ? (
-            <img
-              alt={`Avatar de ${name}`}
-              className="h-24 w-24 shrink-0 animate-pop-slow rounded-sheet border-[6px] border-surface-sunken object-cover"
-              src={profile.avatar_url}
-            />
+            <span className="relative shrink-0 animate-pop-slow">
+              <img
+                alt={`Avatar de ${name}`}
+                className="h-24 w-24 rounded-sheet border-[6px] border-surface-sunken object-cover"
+                src={profile.avatar_url}
+              />
+              <PresenceDot presence={status.dot} ring="border-surface-sunken" size="xl" />
+            </span>
           ) : (
             <Avatar
               className="shrink-0 animate-pop-slow border-[6px] border-surface-sunken text-2xl font-extrabold"
@@ -151,15 +156,7 @@ export function ProfileView({
                 />
                 <span
                   aria-hidden="true"
-                  className={cx(
-                    'h-2.5 w-2.5 rounded-full',
-                    {
-                      online: 'bg-status-online',
-                      dnd: 'bg-status-dnd',
-                      offline: 'bg-status-offline',
-                      away: 'bg-status-away',
-                    }[option.dot],
-                  )}
+                  className={cx('h-2.5 w-2.5 rounded-full', presenceColor[option.dot])}
                 />
                 {option.label}
               </label>

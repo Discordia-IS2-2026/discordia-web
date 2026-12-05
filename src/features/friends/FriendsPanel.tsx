@@ -11,6 +11,7 @@ import {
 import type { FriendEntry, UserPresenceStatus } from '@discordia/core';
 
 import { MentionBadge } from '../../components/MentionBadge';
+import { PRESENCE_DISPLAY } from '../../presence/presenceDisplay';
 import { useToast } from '../../state/ToastContext';
 import { FriendInviteLink } from './FriendInviteLink';
 import { Avatar } from '../../ui/Avatar';
@@ -25,13 +26,6 @@ import { Spinner } from '../../ui/Spinner';
 import { TextField } from '../../ui/TextField';
 
 export type FriendsTab = 'online' | 'all' | 'pending' | 'add';
-
-const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
-  online: { dot: 'online', label: 'En línea' },
-  idle: { dot: 'away', label: 'Ausente' },
-  dnd: { dot: 'dnd', label: 'No molestar' },
-  offline: { dot: 'offline', label: 'Desconectado' },
-};
 
 const pendingLabel = (count: number) =>
   count === 1 ? '1 solicitud pendiente' : `${count} solicitudes pendientes`;
@@ -219,7 +213,7 @@ function FriendList({ entries, title, presence, emptyState }: FriendListProps) {
       <SectionTitle>{title}</SectionTitle>
       <ul>
         {entries.map((entry) => {
-          const status = PRESENCE[presence[entry.user.id] ?? 'offline'];
+          const status = PRESENCE_DISPLAY[presence[entry.user.id] ?? 'offline'];
           return (
             <FriendRow
               entry={entry}

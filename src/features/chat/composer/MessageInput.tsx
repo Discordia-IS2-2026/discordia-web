@@ -19,6 +19,7 @@ import type {
   RoleMentionCandidate,
 } from '@discordia/core';
 
+import { rememberEmojisInText } from '../../../components/messaging/recentEmojis';
 import { cx } from '../../../ui/cx';
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { CommandAutocomplete } from './CommandAutocomplete';
@@ -259,6 +260,7 @@ export function MessageInput({
     const attachments = files.take();
     try {
       await onSend(content, attachments);
+      rememberEmojisInText(content);
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : 'No se pudo enviar el mensaje.');
     }

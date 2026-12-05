@@ -621,6 +621,40 @@ describe('first Web version of direct messages', () => {
     );
     expect(await screen.findByText('Primer mensaje privado')).toBeVisible();
   });
+  it('separa por día los mensajes de días distintos, como Discord', async () => {
+    messages = [
+      { ...initial },
+      {
+        ...initial,
+        messageId: '581d3c51-bccb-11f1-8de9-0242ac120002',
+        content: 'Mismo día',
+        createdAt: '2026-10-08T16:00:00.000Z',
+      },
+      {
+        ...initial,
+        messageId: '581d3c52-bccb-11f1-8de9-0242ac120002',
+        content: 'Al otro día',
+        createdAt: '2026-10-09T15:00:00.000Z',
+      },
+    ];
+    open();
+    await screen.findByText('Al otro día');
+    const log = screen.getByRole('log');
+    const dividers = within(log).getAllByRole('separator');
+    expect(dividers.map((item) => item.textContent)).toEqual([
+      '8 de octubre de 2026',
+      '9 de octubre de 2026',
+    ]);
+    // El separador va justo antes del primer mensaje del día nuevo.
+    expect(
+      dividers[1]!.compareDocumentPosition(screen.getByText('Al otro día')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      dividers[1]!.compareDocumentPosition(screen.getByText('Mismo día')) &
+        Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
+  });
   it('loads older private messages using the returned cursor', async () => {
     historyMore = true;
     const user = userEvent.setup();

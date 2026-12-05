@@ -2,9 +2,11 @@ import { useState } from 'react';
 
 import { cx } from './cx';
 import { initialsOf, toneFor } from './avatarTone';
+import { presenceColor } from './presenceColor';
 import type { AvatarTone } from './avatarTone';
+import type { Presence } from './presenceColor';
 
-export type Presence = 'online' | 'away' | 'dnd' | 'offline';
+export type { Presence };
 
 const sizes = {
   // Citas y encabezados chicos (p. ej. la cita de una respuesta).
@@ -22,13 +24,6 @@ const dots = {
   lg: 'bottom-0 right-0 h-4 w-4 border-[3px]',
   xl: 'bottom-1 right-1 h-5 w-5 border-4',
 } as const;
-
-const presenceColor: Record<Presence, string> = {
-  online: 'bg-status-online',
-  away: 'bg-status-away',
-  dnd: 'bg-status-dnd',
-  offline: 'bg-status-offline',
-};
 
 interface AvatarProps {
   name: string;
@@ -82,11 +77,25 @@ export function Avatar({
       ) : (
         initialsOf(name, initials)
       )}
-      {presence && (
-        <span
-          className={cx('absolute rounded-full', dots[size], presenceColor[presence], presenceRing)}
-        />
-      )}
+      {presence && <PresenceDot presence={presence} ring={presenceRing} size={size} />}
     </span>
+  );
+}
+
+/** Punto de estado sobre la esquina de una foto (posicionar el contenedor como `relative`). */
+export function PresenceDot({
+  presence,
+  size,
+  ring = 'border-surface',
+}: {
+  presence: Presence;
+  size: keyof typeof dots;
+  ring?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cx('absolute rounded-full', dots[size], presenceColor[presence], ring)}
+    />
   );
 }

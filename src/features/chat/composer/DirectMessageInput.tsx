@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { AttachmentFile, Gif } from '@discordia/core';
 
+import { rememberEmojisInText } from '../../../components/messaging/recentEmojis';
 import { MESSAGE_MAX_LENGTH } from '../messageFormat';
 import { ComposerShell } from './ComposerShell';
 import { MarkdownPreview } from './MarkdownPreview';
@@ -80,6 +81,7 @@ export function DirectMessageInput({
     const attachments = files.take();
     try {
       await onSend(trimmed, attachments);
+      rememberEmojisInText(trimmed);
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : 'No se pudo enviar el mensaje.');
     }
@@ -101,6 +103,7 @@ export function DirectMessageInput({
     <ComposerShell
       canSend={canSend}
       disabled={disabled}
+      fullWidth
       footer={
         <>
           {error && <span className="mr-auto text-danger-300">{error}</span>}

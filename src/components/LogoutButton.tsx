@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useAuth } from '@discordia/core';
 
 import { unsubscribeThisBrowser } from '../hooks/usePushNotifications';
-import { IconButton } from '../ui/IconButton';
+import { Icon } from '../ui/Icon';
 
 /** Cerrar sesión (panel de usuario y perfil). */
 export function LogoutButton({ className }: { className?: string }) {
@@ -19,13 +19,17 @@ export function LogoutButton({ className }: { className?: string }) {
   }
 
   return (
-    <IconButton
-      className={className}
+    <button
+      className={
+        className ??
+        'group inline-flex items-center gap-2 rounded-xl border border-danger-500/30 bg-danger-500/10 px-4 py-2.5 text-sm font-bold text-danger-300 transition-all hover:border-danger-500/60 hover:bg-danger-500 hover:text-white hover:shadow-lg hover:shadow-danger-500/30 disabled:cursor-not-allowed disabled:opacity-60'
+      }
       disabled={isLoggingOut}
-      icon="logout"
-      iconSize={18}
-      label="Cerrar sesión"
       onClick={() => void handleLogout()}
-    />
+      type="button"
+    >
+      <Icon className="transition-transform group-hover:translate-x-0.5" name="logout" size={16} />
+      {isLoggingOut ? 'Cerrando…' : 'Cerrar sesión'}
+    </button>
   );
 }

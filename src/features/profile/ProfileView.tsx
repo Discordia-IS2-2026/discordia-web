@@ -243,9 +243,11 @@ export function ProfileView({
             <Icon name="gift" size={16} />
             Puntos
           </Link>
-          <LogoutButton className="ml-auto rounded-xl p-2.5 text-fg-muted hover:bg-white/5 hover:text-danger-400" />
         </div>
         <PushNotificationsToggle />
+        <div className="mt-6">
+          <LogoutButton />
+        </div>
       </div>
     </>
   );

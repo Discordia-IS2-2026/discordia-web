@@ -16,6 +16,11 @@ export interface AppShellContextValue {
   deniedChannelIds?: string[];
   onChannelAccessDenied?: (serverId: string, channelId: string) => void;
   reloadServers: () => Promise<void>;
+  /**
+   * Dónde estaba el usuario antes de entrar a Ajustes de la cuenta (la X y Esc
+   * vuelven ahí). Sin valor si entró directo por URL.
+   */
+  accountSettingsReturnPath?: string;
 }
 
 export function useAppShell() {

@@ -18,6 +18,7 @@ import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import type * as CoreNamespace from '@discordia/core';
 import type { MembershipEventListeners, ServerSummary, ServerUpdatedEvent } from '@discordia/core';
 import { AppShell } from './AppShell';
+import { AccountSettingsLayout } from '../features/settings/AccountSettingsLayout';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 import { managementContext } from '../test/roleFixtures';
@@ -186,6 +187,17 @@ function renderApp(
                 }
               />
               <Route path="messages/new/:recipientId" element={<LocationProbe />} />
+              <Route element={<AccountSettingsLayout />}>
+                <Route
+                  path="settings/security"
+                  element={
+                    <>
+                      <LocationProbe />
+                      <p>Página de seguridad</p>
+                    </>
+                  }
+                />
+              </Route>
               <Route
                 path="messages"
                 element={
@@ -963,6 +975,30 @@ describe('server leave flow', () => {
     expect(leaveCall).toBeDefined();
     expect(leaveCall?.[0].toString()).toBe(`http://localhost:3000/servers/${server.id}/members/me`);
     expect(new Headers(leaveCall?.[1]?.headers).get('Authorization')).toBe('Bearer access-token');
+  });
+
+  it('account settings open full screen over the shell and the X goes back to the server', async () => {
+    const user = userEvent.setup();
+    renderApp(`/servers/${server.id}/channels/${channel.id}`);
+    await screen.findByRole('link', { name: 'general' });
+
+    await user.click(screen.getByRole('button', { name: 'Ajustes de la cuenta' }));
+
+    const settings = await screen.findByRole('dialog', { name: 'Ajustes de la cuenta' });
+    expect(within(settings).getByText('Página de seguridad')).toBeInTheDocument();
+    expect(within(settings).getByRole('tab', { name: 'Seguridad' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    await user.click(within(settings).getByRole('button', { name: 'Cerrar ajustes de la cuenta' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        `/servers/${server.id}/channels/${channel.id}`,
+      ),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Ajustes de la cuenta' })).toBeNull();
   });
 
   it('does not show the members panel outside a server', async () => {

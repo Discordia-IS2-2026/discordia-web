@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getPlatformStatus } from '@discordia/core';
 import { PlatformStatusBanner } from './PlatformStatusBanner';
@@ -17,12 +18,21 @@ const incident = (id: string) => ({
   createdAt: '2026-01-01', resolvedAt: null, resolvedBy: null,
 });
 
+// El link "Ver estado" necesita el router.
+const renderBanner = () => render(<MemoryRouter><PlatformStatusBanner /></MemoryRouter>);
+
 afterEach(() => vi.useRealTimers());
 
 describe('PlatformStatusBanner', () => {
+  it('lleva al detalle en /status con "Ver estado"', async () => {
+    vi.mocked(getPlatformStatus).mockResolvedValue({ status: 'degraded', incidents: [incident('1')] });
+    renderBanner();
+    expect(await screen.findByRole('link', { name: 'Ver estado' })).toHaveAttribute('href', '/status');
+  });
+
   it('muestra un incidente por vez y permite navegar en ambas direcciones', async () => {
     vi.mocked(getPlatformStatus).mockResolvedValue({ status: 'degraded', incidents: [incident('1'), incident('2')] });
-    render(<PlatformStatusBanner />);
+    renderBanner();
     expect(await screen.findByText('Incidente 1')).toBeInTheDocument();
     expect(screen.queryByText('Incidente 2')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Incidente siguiente' }));
@@ -35,7 +45,7 @@ describe('PlatformStatusBanner', () => {
   it('mantiene los avisos cerrados al refrescar y muestra incidentes nuevos', async () => {
     vi.useFakeTimers();
     vi.mocked(getPlatformStatus).mockResolvedValue({ status: 'degraded', incidents: [incident('1')] });
-    render(<PlatformStatusBanner />);
+    renderBanner();
     await act(async () => {});
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar avisos de incidentes' }));
@@ -50,7 +60,7 @@ describe('PlatformStatusBanner', () => {
     vi.useFakeTimers();
     vi.mocked(getPlatformStatus).mockResolvedValue({ status: 'degraded', incidents: [incident('1')] });
     const calls = vi.mocked(getPlatformStatus).mock.calls.length;
-    render(<PlatformStatusBanner />);
+    renderBanner();
     await act(async () => {});
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(getPlatformStatus).toHaveBeenCalledTimes(calls + 1);

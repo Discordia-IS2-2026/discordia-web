@@ -58,6 +58,7 @@ import { useMediaQuery } from '../ui/useMediaQuery';
 import type { AdminTab } from '../features/admin/adminTabs';
 import type { AppShellContextValue } from '../hooks/useAppShell';
 import { HOME_PATH } from '../routes/paths';
+import { useAccountSettingsReturnPath } from '../features/settings/useAccountSettingsReturnPath';
 import { ToastProvider } from '../state/ToastProvider';
 import { useToast } from '../state/ToastContext';
 import { UiProvider } from '../state/UiProvider';
@@ -363,6 +364,9 @@ function AppShellContent() {
   const closeAdmin = () =>
     navigate(location.state?.from ?? `/servers/${encodeURIComponent(serverId ?? '')}`);
 
+  // A donde vuelven la X y Esc de Ajustes de la cuenta.
+  const accountSettingsReturnPath = useAccountSettingsReturnPath();
+
   const shellContext: AppShellContextValue = {
     servers,
     channels: visibleChannels,
@@ -375,6 +379,7 @@ function AppShellContent() {
     isChannelsRefreshing: channelData.isRefreshing,
     reloadChannels: (afterDenial = false) => channelData.refresh(afterDenial),
     reloadServers: () => serverList.reload(),
+    accountSettingsReturnPath,
   };
 
   const profile = findModal(ui, 'profile');

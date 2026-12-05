@@ -206,14 +206,6 @@ export function ServerRail({
         <Icon name="plus" />
         <span className="sr-only">Crear un servidor</span>
       </button>
-      <NavLink
-        aria-label="Estado de la plataforma"
-        className={cx(railButton, 'rounded-server bg-surface-raised text-fg-subtle hover:rounded-server-active hover:text-fg')}
-        to="/status"
-        {...tooltipHandlers('Estado de la plataforma')}
-      >
-        <Icon name="shield" />
-      </NavLink>
 
       {/* Desde lg el panel de usuario (barra de canales o lista de DMs) siempre está a la
           vista y ya abre el perfil: este acceso solo queda en pantallas chicas, donde

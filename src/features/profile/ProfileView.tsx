@@ -210,9 +210,9 @@ export function ProfileView({
           <ProfileConnections onNavigate={onClose} />
         </div>
 
-        <div className="mt-6 flex items-center gap-2">
+        <div className="mt-6 grid grid-cols-4 gap-2">
           <Link
-            className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
             onClick={onClose}
             to={ACCOUNT_SECURITY_PATH}
           >
@@ -220,7 +220,7 @@ export function ProfileView({
             Seguridad
           </Link>
           <Link
-            className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
             onClick={onClose}
             to={APPEARANCE_PATH}
           >
@@ -228,7 +228,7 @@ export function ProfileView({
             Apariencia
           </Link>
           <Link
-            className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
             onClick={onClose}
             to={SOUNDS_PATH}
           >
@@ -236,7 +236,7 @@ export function ProfileView({
             Sonidos
           </Link>
           <Link
-            className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
             onClick={onClose}
             to="/points"
           >

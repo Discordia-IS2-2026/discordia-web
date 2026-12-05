@@ -19,3 +19,8 @@ export function unreadMessagesLabel(count: number): string {
 export function friendRequestsLabel(count: number): string {
   return count === 1 ? '1 solicitud de amistad' : `${count} solicitudes de amistad`;
 }
+
+/** Texto accesible del contador de la corona: solicitudes de transferencia recibidas. */
+export function ownershipRequestsLabel(count: number): string {
+  return count === 1 ? '1 solicitud de transferencia' : `${count} solicitudes de transferencia`;
+}

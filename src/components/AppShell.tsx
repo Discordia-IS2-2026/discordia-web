@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PropsWithChildren } from 'react';
 import {
   Navigate,
   Outlet,
@@ -14,6 +15,7 @@ import {
   invitesApi,
   musicApi,
   NotificationSettingsProvider,
+  OwnershipTransfersProvider,
   serversApi,
   serverUpdateFrom,
   SoundPreferencesProvider,
@@ -28,6 +30,7 @@ import {
   useThreadLookup,
   useUnread,
 } from '@discordia/core';
+import type { ServerSummary } from '@discordia/core';
 import { AdminPanel } from '../features/admin/AdminPanel';
 import { adminPath, defaultAdminTab, isAdminTab } from '../features/admin/adminTabs';
 import { AppHeader } from '../features/layout/AppHeader';
@@ -119,6 +122,25 @@ export function AppShell() {
         </FriendsProvider>
       </SoundPreferencesProvider>
     </UnreadProvider>
+  );
+}
+
+/**
+ * Providers que dependen de la lista de servidores: el directorio y las transferencias
+ * de propiedad (las solicitudes de un servidor suspendido no cuentan en la corona).
+ */
+function ServerScopedProviders({
+  servers,
+  children,
+}: PropsWithChildren<{ servers: ServerSummary[] }>) {
+  const isServerSuspended = useCallback(
+    (id: string) => servers.some((server) => server.id === id && server.status === 'suspended'),
+    [servers],
+  );
+  return (
+    <OwnershipTransfersProvider isServerSuspended={isServerSuspended}>
+      <ServerDirectoryContext.Provider value={servers}>{children}</ServerDirectoryContext.Provider>
+    </OwnershipTransfersProvider>
   );
 }
 
@@ -380,7 +402,24 @@ function AppShellContent() {
 
   const isWide = useMediaQuery(WIDE_QUERY);
   const isLarge = useMediaQuery(LARGE_QUERY);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // ?ownershipTransfers=open (push o historial de una solicitud): abre el modal de
+  // transferencias filtrado al servidor y saca el parámetro, para que recargar no lo
+  // reabra.
+  const openOwnershipTransfers =
+    Boolean(serverId) && searchParams.get('ownershipTransfers') === 'open';
+  useEffect(() => {
+    if (!openOwnershipTransfers || !serverId) return;
+    dispatch({ type: 'open', modal: { type: 'ownershipTransfers', serverId } });
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('ownershipTransfers');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [openOwnershipTransfers, serverId, dispatch, setSearchParams]);
   // La búsqueda de mensajes ocupa el lugar de los miembros, como en el prototipo.
   const isSearching = Boolean(serverId) && searchParams.get('search') === 'messages';
   // La galería multimedia también ocupa ese lugar (?media=image|video|file).
@@ -410,7 +449,7 @@ function AppShellContent() {
   };
 
   return (
-    <ServerDirectoryContext.Provider value={servers}>
+    <ServerScopedProviders servers={servers}>
       <div
         className="relative flex h-[var(--app-height,100dvh)] overflow-hidden bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-fg"
         data-app-shell=""
@@ -1006,6 +1045,6 @@ function AppShellContent() {
         />
         <InstallAppBanner />
       </div>
-    </ServerDirectoryContext.Provider>
+    </ServerScopedProviders>
   );
 }

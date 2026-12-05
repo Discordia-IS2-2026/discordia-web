@@ -1,10 +1,14 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { useUnread } from '@discordia/core';
+import { useOwnershipTransfers, useUnread } from '@discordia/core';
 import type { Channel, ServerSummary } from '@discordia/core';
 
-import { formatMentionCount, mentionCountLabel } from '../../components/mentionCount';
+import {
+  formatMentionCount,
+  mentionCountLabel,
+  ownershipRequestsLabel,
+} from '../../components/mentionCount';
 import { NotificationsPanel } from '../../components/NotificationsPanel';
 import { ServerDirectoryContext } from '../../state/ServerDirectoryContext';
 import { cx } from '../../ui/cx';
@@ -158,13 +162,32 @@ interface HeaderActionsProps extends Required<NotificationBellProps> {
 
 /** Transferencias pendientes y notificaciones: están en todas las cabeceras de servidor. */
 export function HeaderActions({ onOpenOwnershipTransfers, ...bell }: HeaderActionsProps) {
+  // Solo solicitudes recibidas y pendientes de servidores no suspendidos (ver
+  // OwnershipTransfersProvider): las enviadas no piden nada.
+  const { pendingCount } = useOwnershipTransfers();
   return (
     <>
-      <IconButton
-        icon="crown"
-        label="Transferencias pendientes"
+      <button
+        aria-label={
+          pendingCount > 0
+            ? `Transferencias pendientes, ${ownershipRequestsLabel(pendingCount)}`
+            : 'Transferencias pendientes'
+        }
+        className="relative shrink-0 text-fg-muted transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300"
         onClick={onOpenOwnershipTransfers}
-      />
+        type="button"
+      >
+        <Icon name="crown" />
+        {pendingCount > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-1.5 -right-2 rounded-full bg-danger-500 px-1.5 text-[10px] leading-4 font-bold text-fg"
+            data-ownership-badge=""
+          >
+            {formatMentionCount(pendingCount, 9)}
+          </span>
+        )}
+      </button>
       <NotificationBell {...bell} />
     </>
   );
@@ -191,11 +214,15 @@ export function NotificationBell({
   mentionCount: mentionCountProp,
 }: NotificationBellProps) {
   const { unreadServerIds, totalDirectUnreadCount, totalMentionCount } = useUnread();
+  // Los avisos de transferencia solo prenden el punto: no suman al número de menciones.
+  const { unreadCount: ownershipUnreadCount } = useOwnershipTransfers();
   const directory = useContext(ServerDirectoryContext);
   const servers = serversProp ?? directory;
   const mentionCount = mentionCountProp ?? totalMentionCount;
-  // El punto incluye los DMs; el badge de la campana sigue contando solo menciones.
-  const hasUnread = unreadServerIds.size > 0 || totalDirectUnreadCount > 0;
+  // El punto incluye los DMs y los avisos de transferencia; el badge de la campana
+  // sigue contando solo menciones.
+  const hasUnread =
+    unreadServerIds.size > 0 || totalDirectUnreadCount > 0 || ownershipUnreadCount > 0;
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 

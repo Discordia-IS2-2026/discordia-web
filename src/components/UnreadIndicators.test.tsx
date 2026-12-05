@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 
 import {
   ApiError,
+  OwnershipTransfersContext,
   UnreadContext,
   clearThreadCache,
   clearUserProfilesCache,
@@ -16,6 +17,7 @@ import {
 import type * as CoreNamespace from '@discordia/core';
 import type {
   Channel,
+  OwnershipTransfersContextValue,
   ServerSummary,
   UnreadContextValue,
   UnreadDirect,
@@ -870,5 +872,79 @@ describe('ServerSidebar: a channel adds the unread state of its threads', () => 
     renderWith(valueFor([['oculto', 3]]), sidebar);
     await vi.waitFor(() => expect(serversApi.getThread).toHaveBeenCalledWith('s1', 'oculto'));
     expect(within(general()).queryByRole('img')).toBeNull();
+  });
+});
+
+describe('ownership transfers in the header', () => {
+  const ownershipValue = (
+    overrides: Partial<OwnershipTransfersContextValue> = {},
+  ): OwnershipTransfersContextValue => ({
+    transfers: [],
+    loading: false,
+    loadError: false,
+    pendingCount: 0,
+    unreadCount: 0,
+    reload: vi.fn(),
+    markRead: vi.fn(async () => undefined),
+    onUpdated: () => () => undefined,
+    ...overrides,
+  });
+  const renderHeader = (
+    ownership: Partial<OwnershipTransfersContextValue>,
+    unread: Partial<UnreadContextValue> = {},
+    onOpenOwnershipTransfers = vi.fn(),
+  ) =>
+    renderWith(
+      unreadValue(unread),
+      <OwnershipTransfersContext.Provider value={ownershipValue(ownership)}>
+        <HeaderActions
+          channels={[]}
+          mentionCount={0}
+          onOpenOwnershipTransfers={onOpenOwnershipTransfers}
+          servers={servers}
+        />
+      </OwnershipTransfersContext.Provider>,
+    );
+
+  it('shows the pending requests on the crown, with the bell style and cap', async () => {
+    const onOpen = vi.fn();
+    const { unmount } = renderHeader({ pendingCount: 2 }, {}, onOpen);
+
+    const crown = screen.getByRole('button', {
+      name: 'Transferencias pendientes, 2 solicitudes de transferencia',
+    });
+    const badge = crown.querySelector('[data-ownership-badge]');
+    expect(badge).toHaveTextContent('2');
+    expect(badge).toHaveClass('bg-danger-500');
+    await userEvent.click(crown);
+    expect(onOpen).toHaveBeenCalledOnce();
+    unmount();
+
+    renderHeader({ pendingCount: 1 });
+    expect(
+      screen.getByRole('button', {
+        name: 'Transferencias pendientes, 1 solicitud de transferencia',
+      }),
+    ).toHaveTextContent('1');
+  });
+
+  it('caps the crown at 9+ and hides the badge at 0', () => {
+    const { unmount } = renderHeader({ pendingCount: 12 });
+    expect(
+      screen.getByRole('button', { name: /^Transferencias pendientes, 12/ }),
+    ).toHaveTextContent('9+');
+    unmount();
+
+    renderHeader({ pendingCount: 0 });
+    const crown = screen.getByRole('button', { name: 'Transferencias pendientes' });
+    expect(crown.querySelector('[data-ownership-badge]')).toBeNull();
+  });
+
+  it('unread notices light the bell dot without adding to its mentions badge', () => {
+    renderHeader({ unreadCount: 3, pendingCount: 0 });
+
+    const bell = screen.getByRole('button', { name: 'Notificaciones, tiene mensajes sin leer' });
+    expect(bell.querySelector('[data-unread-dot]')).not.toBeNull();
+    expect(bell).not.toHaveTextContent(/\d/);
   });
 });

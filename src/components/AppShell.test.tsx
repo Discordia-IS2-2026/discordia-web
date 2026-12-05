@@ -986,6 +986,34 @@ describe('server leave flow', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('?ownershipTransfers=open (push or history) opens the server transfers and drops the param', async () => {
+    pendingTransfers = [
+      {
+        id: 'transfer-in',
+        serverId: server.id,
+        serverName: server.name,
+        serverIconUrl: null,
+        fromOwnerId: 'owner-id',
+        toUserId: auth.user.id,
+        status: 'PENDING',
+        createdAt: '2026-12-05T00:00:00.000Z',
+        resolvedAt: null,
+      },
+    ];
+    renderApp(`/servers/${server.id}?ownershipTransfers=open`);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Transferencias del servidor' });
+    expect(await within(dialog).findByRole('button', { name: 'Aceptar' })).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toBe(''));
+    expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`);
+    // La corona cuenta la solicitud recibida.
+    expect(
+      await screen.findByRole('button', {
+        name: 'Transferencias pendientes, 1 solicitud de transferencia',
+      }),
+    ).toBeInTheDocument();
+  });
+
   it('requests ownership transfer for the selected member without changing owner early', async () => {
     const user = userEvent.setup();
     const recipientId = 'recipient-id';

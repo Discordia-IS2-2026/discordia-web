@@ -3,6 +3,9 @@
 // Payload: discordia-notifications docs/contracts/push-notifications.md
 //   { type, title, body, tag, url, ...ids }
 // `call` (llamada privada entrante) además trae callId, conversationId y expiresAt.
+// `ownership_transfer` (kind request|accepted|rejected) trae serverId y transferId; su
+// url ya lleva ?ownershipTransfers=open en una solicitud (AppShell abre el modal) y
+// el tag agrupa las solicitudes en una sola notificación.
 
 const ICON = '/notification-icon.png';
 

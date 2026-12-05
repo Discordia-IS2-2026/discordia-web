@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { usePremium } from '../features/premium/PremiumContext';
 import { PremiumActiveView, PremiumErrorView } from '../features/premium/PremiumModal';
 import type { PremiumSnapshot } from '../features/premium/premiumState';
-import { APP_PATH } from '../routes/paths';
+import { HOME_PATH } from '../routes/paths';
 import type { PremiumReturnKind } from '../routes/paths';
 import { Button } from '../ui/Button';
 import { Icon } from '../ui/Icon';
@@ -53,7 +53,7 @@ export function PremiumReturnPage({ kind }: { kind: PremiumReturnKind }) {
     return () => controller.current?.abort();
   }, [check]);
 
-  const goHome = () => navigate(APP_PATH, { replace: true });
+  const goHome = () => navigate(HOME_PATH, { replace: true });
 
   let content;
   if (view.kind === 'checking') {

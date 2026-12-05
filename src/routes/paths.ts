@@ -6,8 +6,14 @@ export const SOUNDS_PATH = '/settings/sounds';
 
 export const LOGIN_PATH = '/login';
 export const REGISTER_PATH = '/register';
-/** Primera pantalla de la app con sesión iniciada. */
-export const APP_PATH = '/app';
+/** Inicio con sesión iniciada: los mensajes directos (vista de Amigos), como Discord. */
+export const HOME_PATH = '/messages';
+/**
+ * Destino de todos los caminos de login. No es una pantalla: retoma la invitación
+ * pendiente (returnAfterLogin) o lleva a HOME_PATH. También atiende la URL vieja
+ * de Explorar.
+ */
+export const POST_LOGIN_PATH = '/app';
 
 /**
  * Retorno de Mercado Pago (back_url de billing). Las tres consultan el estado

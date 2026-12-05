@@ -174,22 +174,6 @@ export function ServerRail({
         <span className="sr-only">Crear un servidor</span>
       </button>
       <NavLink
-        aria-label="Explorar: unirte o crear un servidor"
-        className={({ isActive }) =>
-          cx(
-            railButton,
-            'bg-surface-raised text-success-400 hover:rounded-server-active hover:bg-success-500 hover:text-fg',
-            isActive ? 'rounded-server-active' : 'rounded-server',
-          )
-        }
-        end
-        to="/app"
-        {...tooltipHandlers('Explorar')}
-      >
-        <Icon name="compass" />
-      </NavLink>
-
-      <NavLink
         aria-label="Estado de la plataforma"
         className={cx(railButton, 'rounded-server bg-surface-raised text-fg-subtle hover:rounded-server-active hover:text-fg')}
         to="/status"

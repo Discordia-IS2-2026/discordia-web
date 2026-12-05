@@ -9,7 +9,7 @@ export function ProtectedRoute() {
   const location = useLocation();
 
   if (!isAuthenticated) {
-    // Un link de invitación abierto sin sesión: /app lo retoma después del login.
+    // Un link de invitación abierto sin sesión: PostLoginRedirect lo retoma después del login.
     rememberInviteForLogin(location.pathname);
     return <Navigate to="/login" replace state={{ from: location }} />;
   }

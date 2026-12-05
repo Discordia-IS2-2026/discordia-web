@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 import { GoogleSignInButton } from '../auth/GoogleSignInButton';
 import { useGoogleLogin } from '../auth/useGoogleLogin';
 import { PageShell } from '../components/PageShell';
+import { POST_LOGIN_PATH } from '../routes/paths';
 import { PasswordRequirements } from '../components/PasswordRequirements';
 import { authApi } from '@discordia/core';
 import { ApiError } from '@discordia/core';
@@ -22,7 +23,7 @@ export function RegisterPage() {
   const google = useGoogleLogin();
 
   if (isAuthenticated) {
-    return <Navigate to="/app" replace />;
+    return <Navigate to={POST_LOGIN_PATH} replace />;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -39,7 +40,7 @@ export function RegisterPage() {
 
       // CA1: el registro deja al usuario logueado de una.
       login(session);
-      navigate('/app', { replace: true });
+      navigate(POST_LOGIN_PATH, { replace: true });
     } catch (caughtError) {
       // ApiError ya trae el `detail` del Problem+json del backend
       // (CA2: email ya registrado; CA3/CA4: formato/fuerza invalidos).

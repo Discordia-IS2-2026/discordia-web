@@ -10,6 +10,7 @@ import {
   BANNED_FROM_SERVER_TITLE,
 } from '../components/banErrorMessages';
 import { useAppShell } from '../hooks/useAppShell';
+import { HOME_PATH } from '../routes/paths';
 import type { InvitePreview } from '@discordia/core';
 
 type InviteErrorKind = 'invalid' | 'banned' | 'generic';
@@ -113,8 +114,8 @@ export function InvitePage() {
           </h1>
           <p>{previewError.message}</p>
           <div className="invite-actions">
-            <Link className="secondary-button" to="/app">
-              Volver a los servidores
+            <Link className="secondary-button" to={HOME_PATH}>
+              Volver al inicio
             </Link>
             {previewError.kind === 'generic' && (
               <button
@@ -158,7 +159,7 @@ export function InvitePage() {
           )}
 
           <div className="invite-actions">
-            <Link className="secondary-button" to="/app">
+            <Link className="secondary-button" to={HOME_PATH}>
               Ahora no
             </Link>
             <button

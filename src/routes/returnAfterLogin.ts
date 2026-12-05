@@ -3,8 +3,9 @@
  *
  * Si alguien sin sesión abre un link de invitación (a un servidor o de amistad),
  * ProtectedRoute lo manda a /login. Todos los caminos de login (email, 2FA,
- * Google, registro, elegir nombre) terminan en /app, así que en vez de tocar cada
- * uno: ProtectedRoute guarda la invitación acá y /app (AppPage) la retoma una vez.
+ * Google, registro, elegir nombre) terminan en /app (POST_LOGIN_PATH), así que en
+ * vez de tocar cada uno: ProtectedRoute guarda la invitación acá y
+ * PostLoginRedirect la retoma una vez (si no hay, va a /messages).
  *
  * Solo se recuerdan invitaciones: volver a cualquier ruta podría dejar a otra
  * cuenta, que inicia sesión en la misma pestaña, en un lugar ajeno. Vive en
@@ -18,7 +19,7 @@ export function rememberInviteForLogin(pathname: string): void {
   try {
     sessionStorage.setItem(KEY, pathname);
   } catch {
-    // Sin almacenamiento: después del login queda en /app.
+    // Sin almacenamiento: después del login va al inicio (/messages).
   }
 }
 

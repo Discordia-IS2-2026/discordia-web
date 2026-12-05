@@ -54,6 +54,7 @@ import { MediaPanelSlot } from '../features/media/MediaPanelSlot';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import type { AdminTab } from '../features/admin/adminTabs';
 import type { AppShellContextValue } from '../hooks/useAppShell';
+import { HOME_PATH } from '../routes/paths';
 import { ToastProvider } from '../state/ToastProvider';
 import { useToast } from '../state/ToastContext';
 import { UiProvider } from '../state/UiProvider';
@@ -162,7 +163,7 @@ function AppShellContent() {
     (id: string) => {
       setServerStatus(id, 'suspended');
       notify('Este servidor está suspendido por el staff de Discordia.');
-      navigate('/app', { replace: true });
+      navigate(HOME_PATH, { replace: true });
     },
     [navigate, notify, setServerStatus],
   );
@@ -173,7 +174,7 @@ function AppShellContent() {
     onSuspended: leaveSuspendedServer,
     onAccessLost: () => {
       notify('Ya no tenés acceso a este servidor.');
-      navigate('/app', { replace: true });
+      navigate(HOME_PATH, { replace: true });
     },
     onChannelDenied: () => notify('No tenés permiso para ver este canal.'),
   });
@@ -250,7 +251,7 @@ function AppShellContent() {
   useEffect(() => {
     if (!isCurrentServerSuspended || !currentServer) return;
     notify(`${currentServer.name} está suspendido por el staff de Discordia.`);
-    navigate('/app', { replace: true });
+    navigate(HOME_PATH, { replace: true });
   }, [currentServer, isCurrentServerSuspended, navigate, notify]);
 
   const isMembersOpen = ui.isMembersOpen;
@@ -287,7 +288,7 @@ function AppShellContent() {
             ? `Fuiste expulsado de ${revokedServer.name}. Podés volver con una invitación.`
             : 'Fuiste expulsado de un servidor. Podés volver con una invitación.',
         );
-      if (event.serverId === serverId) navigate('/app', { replace: true });
+      if (event.serverId === serverId) navigate(HOME_PATH, { replace: true });
     },
     // Si estaba adentro, el efecto de isCurrentServerSuspended lo saca con el aviso.
     onServerSuspended: (event) => setServerStatus(event.serverId, 'suspended'),
@@ -302,7 +303,7 @@ function AppShellContent() {
       const deleted = servers.find((server) => server.id === event.serverId);
       removeServer(event.serverId);
       if (deleted) notify(`${deleted.name} fue eliminado.`);
-      if (event.serverId === serverId) navigate('/app', { replace: true });
+      if (event.serverId === serverId) navigate(HOME_PATH, { replace: true });
     },
     onMemberAdded: (event) => {
       if (event.serverId !== serverId) return;
@@ -326,7 +327,7 @@ function AppShellContent() {
     removeServer(id);
     channelData.clear();
     dispatch({ type: 'closeAll' });
-    navigate('/app', { replace: true });
+    navigate(HOME_PATH, { replace: true });
   };
 
   const adminCapabilities = { isOwner, canModerate: canModerateMembers };
@@ -351,10 +352,6 @@ function AppShellContent() {
     channelsError: channelData.error,
     isChannelsRefreshing: channelData.isRefreshing,
     reloadChannels: (afterDenial = false) => channelData.refresh(afterDenial),
-    isServersLoading: serverList.isLoading,
-    serversError: serverList.error,
-    openCreateServer: () => dispatch({ type: 'open', modal: { type: 'createServer' } }),
-    openJoinServer: () => dispatch({ type: 'open', modal: { type: 'joinServer' } }),
     reloadServers: () => serverList.reload(),
   };
 
@@ -401,7 +398,7 @@ function AppShellContent() {
     <ServerRail
       error={serverList.error}
       isLoading={serverList.isLoading}
-      onCreateServer={shellContext.openCreateServer}
+      onCreateServer={() => dispatch({ type: 'open', modal: { type: 'createServer' } })}
       onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
       onRetry={() => void serverList.reload()}
       servers={servers}

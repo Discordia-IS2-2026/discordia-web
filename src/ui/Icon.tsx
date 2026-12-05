@@ -58,12 +58,6 @@ const glyphs = {
   ),
   send: <path d="m22 2-7 20-4-9-9-4ZM22 2 11 13" />,
   chevron: <path d="m6 9 6 6 6-6" />,
-  compass: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="m15 9-2 4-4 2 2-4Z" />
-    </>
-  ),
   volume: <path d="M11 5 6 9H2v6h4l5 4ZM15.5 8.5a5 5 0 0 1 0 7M18 5a9 9 0 0 1 0 14" />,
   mic: (
     <>

@@ -15,10 +15,6 @@ export interface AppShellContextValue {
   /** Confirmed history denials only; not a complete effective-permission snapshot. */
   deniedChannelIds?: string[];
   onChannelAccessDenied?: (serverId: string, channelId: string) => void;
-  isServersLoading: boolean;
-  serversError: string | null;
-  openCreateServer: () => void;
-  openJoinServer: () => void;
   reloadServers: () => Promise<void>;
 }
 

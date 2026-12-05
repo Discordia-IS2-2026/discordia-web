@@ -50,6 +50,7 @@ function Outside({ name }: { name: string }) {
       <p>{name}</p>
       <Link to="/settings/security">Ir a Seguridad</Link>
       <Link to="/points">Ir a Puntos</Link>
+      <Link to="/status">Ver estado</Link>
     </div>
   );
 }
@@ -68,6 +69,7 @@ const renderAt = (path: string) =>
               <Route path="settings/sounds" element={<h2>Página de sonidos</h2>} />
               <Route path="points" element={<h2>Página de puntos</h2>} />
               <Route path="points/return" element={<h2>Volviendo de Mercado Pago</h2>} />
+              <Route path="status" element={<h2>Página de estado</h2>} />
             </Route>
           </Route>
         </Routes>
@@ -108,7 +110,7 @@ describe('AccountSettingsLayout', () => {
       within(nav)
         .getAllByRole('tab')
         .map((tab) => tab.textContent),
-    ).toEqual(['Seguridad', 'Apariencia', 'Sonidos', 'Puntos']);
+    ).toEqual(['Seguridad', 'Apariencia', 'Sonidos', 'Puntos', 'Estado de la plataforma']);
     expect(within(nav).getByRole('tab', { name: 'Sonidos' })).toHaveAttribute(
       'aria-selected',
       'true',
@@ -185,6 +187,36 @@ describe('AccountSettingsLayout', () => {
     expect(location()).toBe('/messages');
   });
 
+  it('/status opens "Estado de la plataforma" inside settings, under the "Ayuda" title', () => {
+    renderAt('/status');
+
+    const nav = within(panel()).getByRole('tablist', { name: 'Secciones de ajustes de la cuenta' });
+    const status = within(nav).getByRole('tab', { name: 'Estado de la plataforma' });
+    expect(status).toHaveAttribute('aria-selected', 'true');
+    expect(within(panel()).getByRole('tabpanel')).toHaveTextContent('Página de estado');
+    // El título de la sección va entre Puntos y Estado de la plataforma.
+    const help = within(nav).getByText('Ayuda');
+    const points = within(nav).getByRole('tab', { name: 'Puntos' });
+    expect(points.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(help.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('from /status, the X and Esc go back to where the user was', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderAt('/servers/s1');
+
+    await user.click(screen.getByRole('link', { name: 'Ver estado' }));
+    expect(location()).toBe('/status');
+    await user.click(within(panel()).getByRole('button', { name: 'Cerrar ajustes de la cuenta' }));
+    expect(location()).toBe('/servers/s1');
+    unmount();
+
+    renderAt('/messages');
+    await user.click(screen.getByRole('link', { name: 'Ver estado' }));
+    await user.keyboard('{Escape}');
+    expect(location()).toBe('/messages');
+  });
+
   it('on a phone the sections become a row next to the X, like Administrar servidor', () => {
     Object.defineProperty(window, 'matchMedia', {
       configurable: true,
@@ -200,6 +232,9 @@ describe('AccountSettingsLayout', () => {
 
     const nav = within(panel()).getByRole('tablist', { name: 'Secciones de ajustes de la cuenta' });
     expect(nav).toHaveAttribute('aria-orientation', 'horizontal');
+    // Estado de la plataforma, al final de la fila; sin el título "Ayuda", solo un separador.
+    expect(within(nav).getAllByRole('tab').at(-1)).toHaveTextContent('Estado de la plataforma');
+    expect(within(nav).queryByText('Ayuda')).toBeNull();
     // Sin la columna lateral: la identidad no se muestra en el celular.
     expect(within(panel()).queryByText('Luka')).toBeNull();
   });

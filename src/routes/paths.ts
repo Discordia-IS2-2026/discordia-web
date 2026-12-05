@@ -3,6 +3,8 @@ export const ACCOUNT_SECURITY_PATH = '/settings/security';
 /** Tema de la interfaz (temas predefinidos y personalizado). */
 export const APPEARANCE_PATH = '/settings/appearance';
 export const SOUNDS_PATH = '/settings/sounds';
+/** Estado de la plataforma (incidentes activos), en la sección Ayuda de los ajustes. */
+export const PLATFORM_STATUS_PATH = '/status';
 /** Puntos (compras y canjes). */
 export const POINTS_PATH = '/points';
 /** Vuelta de Mercado Pago al comprar puntos (back_url de billing): no cambiar. */
@@ -17,6 +19,7 @@ export const ACCOUNT_SETTINGS_SECTIONS = [
   { id: 'appearance', label: 'Apariencia', path: APPEARANCE_PATH },
   { id: 'sounds', label: 'Sonidos', path: SOUNDS_PATH },
   { id: 'points', label: 'Puntos', path: POINTS_PATH },
+  { id: 'status', label: 'Estado de la plataforma', path: PLATFORM_STATUS_PATH, group: 'Ayuda' },
 ] as const;
 export type AccountSettingsSection = (typeof ACCOUNT_SETTINGS_SECTIONS)[number]['id'];
 

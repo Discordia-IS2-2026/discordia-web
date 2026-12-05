@@ -23,6 +23,7 @@ import { AccountSettingsLayout } from '../features/settings/AccountSettingsLayou
 import {
   ACCOUNT_SECURITY_PATH,
   APPEARANCE_PATH,
+  PLATFORM_STATUS_PATH,
   POINTS_PATH,
   POINTS_RETURN_PATH,
   POST_LOGIN_PATH,
@@ -46,7 +47,6 @@ export function AppRoutes() {
         {/* Destino del login (y la URL vieja de Explorar): invitación pendiente o /messages. */}
         <Route path={POST_LOGIN_PATH.slice(1)} element={<PostLoginRedirect />} />
         <Route element={<AppShell />}>
-          <Route path="status" element={<PlatformStatusPage />} />
           <Route path="messages" element={<DirectMessagesPage />} />
           <Route path="friends" element={<DirectMessagesPage view="friends" />} />
           <Route path="messages/new/:recipientId" element={<DirectMessagesPage />} />
@@ -65,6 +65,7 @@ export function AppRoutes() {
             <Route path={SOUNDS_PATH.slice(1)} element={<SoundsPage />} />
             <Route path={POINTS_PATH.slice(1)} element={<PointsPage />} />
             <Route path={POINTS_RETURN_PATH.slice(1)} element={<PointsPage returning />} />
+            <Route path={PLATFORM_STATUS_PATH.slice(1)} element={<PlatformStatusPage />} />
           </Route>
           {(Object.keys(PREMIUM_RETURN_PATHS) as PremiumReturnKind[]).map((kind) => (
             <Route

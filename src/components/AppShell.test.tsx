@@ -23,7 +23,6 @@ import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealti
 import { managementContext } from '../test/roleFixtures';
 import { useAppShell } from '../hooks/useAppShell';
 import { ServerPage } from '../pages/ServerPage';
-import { AppPage } from '../pages/AppPage';
 
 const auth = vi.hoisted(() => ({
   admin: false,
@@ -186,8 +185,6 @@ function renderApp(
                   </>
                 }
               />
-              <Route path="app" element={<LocationProbe />} />
-              <Route path="home" element={<AppPage />} />
               <Route path="messages/new/:recipientId" element={<LocationProbe />} />
               <Route
                 path="messages"
@@ -556,7 +553,7 @@ describe('server leave flow', () => {
     await screen.findByText(confirmedMessage.content);
     list.mockRejectedValue(new ApiError('forbidden', 403, null));
     fireEvent(window, new Event('focus'));
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app'));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/messages'));
     expect(screen.queryByText(confirmedMessage.content)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
   });
@@ -952,7 +949,7 @@ describe('server leave flow', () => {
     expect(within(confirmation).getByText(server.name)).toBeVisible();
     await user.click(within(confirmation).getByRole('button', { name: 'Abandonar servidor' }));
 
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
     expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
 
@@ -969,7 +966,7 @@ describe('server leave flow', () => {
   });
 
   it('does not show the members panel outside a server', async () => {
-    renderApp('/app');
+    renderApp('/messages');
 
     await screen.findByRole('link', { name: server.name });
     expect(screen.queryByRole('complementary', { name: /miembros de/i })).not.toBeInTheDocument();
@@ -987,6 +984,34 @@ describe('server leave flow', () => {
     expect(
       within(settings).queryByRole('button', { name: 'Abandonar servidor' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('?ownershipTransfers=open (push or history) opens the server transfers and drops the param', async () => {
+    pendingTransfers = [
+      {
+        id: 'transfer-in',
+        serverId: server.id,
+        serverName: server.name,
+        serverIconUrl: null,
+        fromOwnerId: 'owner-id',
+        toUserId: auth.user.id,
+        status: 'PENDING',
+        createdAt: '2026-12-05T00:00:00.000Z',
+        resolvedAt: null,
+      },
+    ];
+    renderApp(`/servers/${server.id}?ownershipTransfers=open`);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Transferencias del servidor' });
+    expect(await within(dialog).findByRole('button', { name: 'Aceptar' })).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toBe(''));
+    expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`);
+    // La corona muestra el punto por la solicitud recibida.
+    expect(
+      await screen.findByRole('button', {
+        name: 'Transferencias pendientes, tiene solicitudes pendientes',
+      }),
+    ).toBeInTheDocument();
   });
 
   it('requests ownership transfer for the selected member without changing owner early', async () => {
@@ -1278,25 +1303,6 @@ describe('server leave flow', () => {
       expect(header('Renamed server').querySelector('img')).toBeNull();
     });
 
-    it('server.updated updates the home cards: name, icon and banner cover', async () => {
-      const { container } = renderApp('/home');
-      expect(await screen.findByRole('heading', { name: server.name })).toBeVisible();
-      await waitFor(() => expect(auth.serverUpdated).not.toBeNull());
-
-      act(() => auth.serverUpdated!(renamed(10)));
-
-      expect(screen.getByRole('heading', { name: 'Renamed server' })).toBeVisible();
-      const card = container.querySelector('.server-card')!;
-      expect(card.querySelector('.server-card-cover img')).toHaveAttribute(
-        'src',
-        'https://media.test/discordia-media/server_banner/new.webp',
-      );
-      expect(card.querySelector('.server-card-avatar img')).toHaveAttribute(
-        'src',
-        'https://media.test/discordia-media/server_icon/new.png',
-      );
-    });
-
     it('the editor sees the saved name and banner right away, without waiting for the socket', async () => {
       const user = userEvent.setup();
       canManagePermissions = true;
@@ -1362,7 +1368,7 @@ describe('server leave flow', () => {
       renderApp(`/servers/${server.id}/channels/${channel.id}`);
       expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
       emitRevoked(server.id, 'KICKED');
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
       expect(
         screen.getByText(`Fuiste expulsado de ${server.name}. Podés volver con una invitación.`),
@@ -1378,7 +1384,7 @@ describe('server leave flow', () => {
 
       emitRevoked(server.id, 'BANNED');
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
       expect(screen.getByText(`Fuiste vetado de ${server.name}.`)).toBeVisible();
 
@@ -1394,7 +1400,7 @@ describe('server leave flow', () => {
 
       act(() => auth.membershipListeners!.onServerDeleted!({ serverId: server.id }));
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       // A diferencia de la suspensión, no queda en la lista: ya no existe.
       expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
       expect(screen.queryByText(`${server.name} (suspendido)`)).not.toBeInTheDocument();
@@ -1421,7 +1427,7 @@ describe('server leave flow', () => {
 
       act(() => auth.membershipListeners!.onServerSuspended!({ serverId: server.id }));
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       expect(
         screen.getByText(`${server.name} está suspendido por el staff de Discordia.`),
       ).toBeVisible();
@@ -1448,7 +1454,7 @@ describe('server leave flow', () => {
       ) as typeof fetch;
       renderApp();
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       expect(
         screen.getByText('Este servidor está suspendido por el staff de Discordia.'),
       ).toBeVisible();
@@ -1466,7 +1472,7 @@ describe('server leave flow', () => {
 
       await act(async () => auth.refreshOrder!());
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
     });
 
     it('removes another server without a notice when the membership was left elsewhere', async () => {

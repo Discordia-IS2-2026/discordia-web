@@ -5,7 +5,6 @@ import { ProtectedRoute } from '../components/ProtectedRoute';
 import { AccountSecurityPage } from '../pages/AccountSecurityPage';
 import { AppearancePage } from '../pages/AppearancePage';
 import { SoundsPage } from '../pages/SoundsPage';
-import { AppPage } from '../pages/AppPage';
 import { PlatformStatusPage } from '../pages/PlatformStatusPage';
 import { ChooseUsernamePage } from '../pages/ChooseUsernamePage';
 import { ForgotPasswordPage } from '../pages/ForgotPasswordPage';
@@ -20,7 +19,14 @@ import { ServerPage } from '../pages/ServerPage';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { PremiumReturnPage } from '../pages/PremiumReturnPage';
 import { PointsPage } from '../pages/PointsPage';
-import { ACCOUNT_SECURITY_PATH, APPEARANCE_PATH, PREMIUM_RETURN_PATHS, SOUNDS_PATH } from './paths';
+import {
+  ACCOUNT_SECURITY_PATH,
+  APPEARANCE_PATH,
+  POST_LOGIN_PATH,
+  PREMIUM_RETURN_PATHS,
+  SOUNDS_PATH,
+} from './paths';
+import { PostLoginRedirect } from './PostLoginRedirect';
 import type { PremiumReturnKind } from './paths';
 
 export function AppRoutes() {
@@ -34,8 +40,9 @@ export function AppRoutes() {
       {/* Primer login con Google: elegir el nombre de usuario antes de crear la cuenta. */}
       <Route path="welcome/username" element={<ChooseUsernamePage />} />
       <Route element={<ProtectedRoute />}>
+        {/* Destino del login (y la URL vieja de Explorar): invitación pendiente o /messages. */}
+        <Route path={POST_LOGIN_PATH.slice(1)} element={<PostLoginRedirect />} />
         <Route element={<AppShell />}>
-          <Route path="app" element={<AppPage />} />
           <Route path="points" element={<PointsPage />} />
           <Route path="points/return" element={<PointsPage returning />} />
           <Route path="status" element={<PlatformStatusPage />} />

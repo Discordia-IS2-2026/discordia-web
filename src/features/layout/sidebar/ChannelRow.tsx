@@ -11,6 +11,7 @@ import type {
 
 import { BellOffIcon } from '../../../components/BellOffIcon';
 import { MentionBadge } from '../../../components/MentionBadge';
+import { useContextMenuGesture } from '../../../hooks/useContextMenuGesture';
 import { VoiceParticipantList } from '../../voice/VoiceParticipantList';
 import { cx } from '../../../ui/cx';
 import { Icon } from '../../../ui/Icon';
@@ -98,6 +99,12 @@ export function ChannelRow({
     </>
   );
 
+  // Click derecho y, en pantallas táctiles (también iPhone, que no dispara
+  // contextmenu), mantener apretado. El menú sale del link del canal.
+  const menuGesture = useContextMenuGesture<HTMLDivElement>((x, y, row) =>
+    onOpenMenu(channel, row.querySelector<HTMLElement>('[data-channel-link]')!, x, y),
+  );
+
   const openMenuFromKeyboard = (event: KeyboardEvent<HTMLElement>) => {
     if (!(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) return;
     event.preventDefault();
@@ -110,7 +117,7 @@ export function ChannelRow({
     <li>
       <div
         className={cx(
-          'group relative mb-1 flex items-center rounded-xl',
+          'group relative mb-1 flex items-center rounded-xl select-none [-webkit-touch-callout:none]',
           reorder.draggedChannel?.id === channel.id && 'opacity-40',
           drop &&
             (reorder.dropHint!.edge === 'before'
@@ -119,16 +126,16 @@ export function ChannelRow({
         )}
         data-drop={drop ? reorder.dropHint!.edge : undefined}
         data-channel-row=""
-        onClickCapture={onCloseMenu}
-        onContextMenu={(event: MouseEvent<HTMLDivElement>) => {
-          event.preventDefault();
-          onOpenMenu(
-            channel,
-            event.currentTarget.querySelector<HTMLElement>('[data-channel-link]')!,
-            event.clientX,
-            event.clientY,
-          );
+        onClickCapture={(event: MouseEvent<HTMLDivElement>) => {
+          // Soltar después de un long press: ni entra al canal ni cierra el menú recién abierto.
+          menuGesture.onClickCapture(event);
+          if (!event.isPropagationStopped()) onCloseMenu();
         }}
+        onContextMenu={menuGesture.onContextMenu}
+        onTouchStart={menuGesture.onTouchStart}
+        onTouchMove={menuGesture.onTouchMove}
+        onTouchEnd={menuGesture.onTouchEnd}
+        onTouchCancel={menuGesture.onTouchCancel}
         onDragOver={(event) => reorder.overChannel(event, channel)}
         onDragStartCapture={onCloseMenu}
         onDrop={(event) => void reorder.dropOnChannel(event, channel)}

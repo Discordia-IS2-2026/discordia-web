@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { notificationPath } from './notificationPath';
+import { notificationPath, ownershipNotificationPath } from './notificationPath';
 
 describe('notificationPath', () => {
   it('a thread opens its parent channel with the thread and the message', () => {
@@ -27,5 +27,22 @@ describe('notificationPath', () => {
     expect(notificationPath('s1', 't1', 'm1', { kind: 'unknown-thread' })).toBe(
       '/servers/s1/channels/t1?threadMessage=m1',
     );
+  });
+});
+
+describe('ownershipNotificationPath', () => {
+  it('a pending request opens the transfers modal of the server; anything else, only the server', () => {
+    expect(ownershipNotificationPath({ kind: 'request', status: 'PENDING', serverId: 's 1' })).toBe(
+      '/servers/s%201?ownershipTransfers=open',
+    );
+    expect(
+      ownershipNotificationPath({ kind: 'request', status: 'CANCELLED', serverId: 's1' }),
+    ).toBe('/servers/s1');
+    expect(
+      ownershipNotificationPath({ kind: 'accepted', status: 'ACCEPTED', serverId: 's1' }),
+    ).toBe('/servers/s1');
+    expect(
+      ownershipNotificationPath({ kind: 'rejected', status: 'REJECTED', serverId: 's1' }),
+    ).toBe('/servers/s1');
   });
 });

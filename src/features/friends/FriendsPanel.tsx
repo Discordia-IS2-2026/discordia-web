@@ -22,6 +22,7 @@ import { cx } from '../../ui/cx';
 import { EmptyState } from '../../ui/EmptyState';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
+import { NotificationBell } from '../layout/AppHeader';
 import { Spinner } from '../../ui/Spinner';
 import { TextField } from '../../ui/TextField';
 
@@ -85,26 +86,30 @@ export function FriendsPanel({ onBack }: FriendsPanelProps) {
 
   return (
     <section aria-label="Amigos" className="flex min-w-0 flex-1 flex-col bg-surface">
-      <header className="flex h-header shrink-0 items-center gap-3 overflow-x-auto border-b border-white/5 px-4">
-        {onBack && (
-          <IconButton
-            className="rotate-90"
-            icon="chevron"
-            label="Conversaciones"
-            onClick={onBack}
-          />
-        )}
-        <span className="flex items-center gap-2 font-bold">
-          <Icon className="text-fg-subtle" name="users" />
-          Amigos
-        </span>
-        <span aria-hidden="true" className="h-6 w-px shrink-0 bg-white/10" />
-        <div aria-label="Secciones de amigos" className="flex shrink-0 gap-1" role="tablist">
-          {tabButton('online', 'En línea')}
-          {tabButton('all', 'Todos')}
-          {tabButton('pending', 'Pendientes', friends.pendingCount)}
-          {tabButton('add', 'Agregar amigo')}
+      <header className="z-10 flex h-header shrink-0 items-center gap-3 border-b border-white/5 px-4">
+        {/* Las pestañas scrollean solas: un overflow en el header recortaría el panel de la campana. */}
+        <div className="flex h-full min-w-0 flex-1 items-center gap-3 overflow-x-auto">
+          {onBack && (
+            <IconButton
+              className="rotate-90"
+              icon="chevron"
+              label="Conversaciones"
+              onClick={onBack}
+            />
+          )}
+          <span className="flex items-center gap-2 font-bold">
+            <Icon className="text-fg-subtle" name="users" />
+            Amigos
+          </span>
+          <span aria-hidden="true" className="h-6 w-px shrink-0 bg-white/10" />
+          <div aria-label="Secciones de amigos" className="flex shrink-0 gap-1" role="tablist">
+            {tabButton('online', 'En línea')}
+            {tabButton('all', 'Todos')}
+            {tabButton('pending', 'Pendientes', friends.pendingCount)}
+            {tabButton('add', 'Agregar amigo')}
+          </div>
         </div>
+        <NotificationBell />
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:px-8">

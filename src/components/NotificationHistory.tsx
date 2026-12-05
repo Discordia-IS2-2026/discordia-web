@@ -3,17 +3,20 @@ import { Link } from 'react-router-dom';
 
 import {
   formatChannelPlace,
+  NOTIFICATION_HISTORY_ALL_TYPES,
   useChannelPlaces,
   useNotificationHistory,
+  useOwnershipTransfers,
   useUserProfiles,
 } from '@discordia/core';
 import type {
+  AnyNotificationHistoryItem,
   Channel,
   ChannelPlace,
-  NotificationHistoryItem,
   ServerSummary,
 } from '@discordia/core';
-import { notificationPath } from './notificationPath';
+import { notificationPath, ownershipNotificationPath } from './notificationPath';
+import { describeOwnershipNotice, ownershipNoticeDetail } from './ownershipNotice';
 import { formatRelativeTime } from './relativeTime';
 
 interface NotificationHistoryProps {
@@ -24,29 +27,34 @@ interface NotificationHistoryProps {
 }
 
 /** Rutas reales del front: src/routes/AppRoutes.tsx. */
-const itemPath = (item: NotificationHistoryItem, place: ChannelPlace | undefined): string =>
+const itemPath = (item: AnyNotificationHistoryItem, place: ChannelPlace | undefined): string =>
   item.type === 'mention'
     ? notificationPath(item.serverId, item.channelId, item.messageId, place)
-    : `/messages/${item.conversationId}`;
+    : item.type === 'ownership'
+      ? ownershipNotificationPath(item)
+      : `/messages/${item.conversationId}`;
+
+/** Nombre de quien aparece en el ítem: autor, remitente o el otro usuario de la transferencia. */
+const actorOf = (item: AnyNotificationHistoryItem): string =>
+  item.type === 'mention' ? item.authorId : item.type === 'dm' ? item.senderId : item.actorId;
 
 /**
- * Pestaña "Historial" del panel de la campana: menciones y DMs de los últimos 30
- * días. El backend no manda nombres: autores y remitentes salen de los perfiles
- * públicos, canales y servidores de lo que el front ya tiene.
+ * Pestaña "Historial" del panel de la campana: menciones, DMs y avisos de
+ * transferencia de propiedad de los últimos 30 días. El backend no manda nombres:
+ * autores, remitentes y dueños salen de los perfiles públicos, canales y servidores
+ * de lo que el front ya tiene.
  */
 export function NotificationHistory({ servers, channels, onClose }: NotificationHistoryProps) {
   const { items, isLoading, isLoadingMore, error, hasMore, hasLoaded, refresh, loadMore, retry } =
-    useNotificationHistory();
+    useNotificationHistory<AnyNotificationHistoryItem>({ types: NOTIFICATION_HISTORY_ALL_TYPES });
+  const { markRead: markOwnershipRead } = useOwnershipTransfers();
 
   // Se monta al abrir la pestaña: cada vez que se abre, primera página fresca.
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  const userIds = useMemo(
-    () => items.map((item) => (item.type === 'mention' ? item.authorId : item.senderId)),
-    [items],
-  );
+  const userIds = useMemo(() => items.map(actorOf), [items]);
   const profiles = useUserProfiles(userIds);
   const mentionChannels = useMemo(
     () => items.flatMap((item) => (item.type === 'mention' ? [item] : [])),
@@ -57,12 +65,23 @@ export function NotificationHistory({ servers, channels, onClose }: Notification
   const serverName = (serverId: string) =>
     servers.find((server) => server.id === serverId)?.name ?? 'Servidor';
 
-  const describe = (item: NotificationHistoryItem): string => {
+  const describe = (item: AnyNotificationHistoryItem): string => {
     if (item.type === 'mention') {
       const author = profiles[item.authorId]?.name ?? 'Alguien';
       return `${author} te mencionó en ${formatChannelPlace(placeOf(item.channelId))}`;
     }
+    if (item.type === 'ownership') {
+      const server = servers.find((candidate) => candidate.id === item.serverId)?.name;
+      return describeOwnershipNotice(item, profiles[item.actorId]?.name, server);
+    }
     return `${profiles[item.senderId]?.name ?? 'Alguien'} te mandó un mensaje directo`;
+  };
+
+  /** Segunda línea: el servidor de una mención; el estado de una solicitud. */
+  const detail = (item: AnyNotificationHistoryItem): string | null => {
+    if (item.type === 'mention') return serverName(item.serverId);
+    if (item.type === 'ownership') return ownershipNoticeDetail(item);
+    return null;
   };
 
   const isEmpty = hasLoaded && !isLoading && !error && items.length === 0;
@@ -94,7 +113,10 @@ export function NotificationHistory({ servers, channels, onClose }: Notification
             <li key={item.id}>
               <Link
                 className={`notifications-history-item${item.read ? '' : ' unread'}`}
-                onClick={onClose}
+                onClick={() => {
+                  if (item.type === 'ownership') void markOwnershipRead();
+                  onClose();
+                }}
                 to={itemPath(item, item.type === 'mention' ? placeOf(item.channelId) : undefined)}
               >
                 {!item.read && (
@@ -104,10 +126,8 @@ export function NotificationHistory({ servers, channels, onClose }: Notification
                   <span className="notifications-history-title" title={describe(item)}>
                     {describe(item)}
                   </span>
-                  {item.type === 'mention' && (
-                    <span className="notifications-history-server">
-                      {serverName(item.serverId)}
-                    </span>
+                  {detail(item) && (
+                    <span className="notifications-history-server">{detail(item)}</span>
                   )}
                 </span>
                 <time

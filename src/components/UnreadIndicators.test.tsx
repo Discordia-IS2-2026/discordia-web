@@ -2,10 +2,12 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import {
   ApiError,
+  OwnershipTransfersContext,
   UnreadContext,
   clearThreadCache,
   clearUserProfilesCache,
@@ -16,6 +18,8 @@ import {
 import type * as CoreNamespace from '@discordia/core';
 import type {
   Channel,
+  OwnershipHistoryItem,
+  OwnershipTransfersContextValue,
   ServerSummary,
   UnreadContextValue,
   UnreadDirect,
@@ -123,6 +127,29 @@ function renderWith(value: UnreadContextValue, ui: ReactNode, path = '/servers/s
 }
 
 describe('ServerRail', () => {
+  it('the profile shortcut opens the profile and hides from lg, where the user panel is always visible', () => {
+    const onOpenProfile = vi.fn();
+    renderWith(
+      unreadValue(),
+      <ServerRail
+        error={null}
+        isLoading={false}
+        onCreateServer={vi.fn()}
+        onOpenProfile={onOpenProfile}
+        onRetry={vi.fn()}
+        servers={servers}
+      />,
+    );
+
+    const profile = screen.getByRole('button', { name: 'Ver perfil' });
+    // jsdom no aplica media queries: se verifica la clase que lo oculta en pantallas grandes.
+    expect(profile).toHaveClass('lg:hidden');
+    // Sigue abajo de todo, como antes.
+    expect(profile).toHaveClass('mt-auto');
+    fireEvent.click(profile);
+    expect(onOpenProfile).toHaveBeenCalledOnce();
+  });
+
   it('shows an accessible dot only on servers with something unread', () => {
     renderWith(
       unreadValue({ unreadServerIds: new Set(['s2']) }),
@@ -645,6 +672,166 @@ describe('notifications panel', () => {
     expect(within(panel).getByRole('link', { name: /general/ })).toBeInTheDocument();
     expect(within(panel).queryByText('No tienes mensajes sin leer.')).toBeNull();
   });
+
+  describe('ownership transfer notices in "No leídos"', () => {
+    const notice = (
+      id: string,
+      overrides: Partial<OwnershipHistoryItem> = {},
+    ): OwnershipHistoryItem => ({
+      id: `ownership:${id}`,
+      type: 'ownership',
+      kind: 'request',
+      createdAt: '2026-12-05T10:00:00.000Z',
+      read: false,
+      serverId: 's1',
+      transferId: id,
+      actorId: 'u-bruno',
+      status: 'PENDING',
+      resolvedAt: null,
+      ...overrides,
+    });
+
+    /** El historial `types=ownership` que devuelve notifications. */
+    let historyItems: OwnershipHistoryItem[];
+    let historyCalls: string[];
+    beforeEach(() => {
+      historyItems = [];
+      historyCalls = [];
+      const base = global.fetch;
+      global.fetch = vi.fn(async (input, init) => {
+        const url = input.toString();
+        if (url.includes('/read-states/history')) {
+          historyCalls.push(url);
+          return new Response(JSON.stringify({ items: historyItems, nextCursor: null }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+          });
+        }
+        return base(input, init);
+      }) as typeof fetch;
+    });
+
+    let setOwnershipUnread: (count: number) => void = () => undefined;
+    let markRead: ReturnType<typeof vi.fn>;
+    /** Provider falso con el contador manejable (el real lo mueven el socket y el ack). */
+    function OwnershipHost({ initial, children }: { initial: number; children: ReactNode }) {
+      const [unreadCount, setUnreadCount] = useState(initial);
+      setOwnershipUnread = setUnreadCount;
+      return (
+        <OwnershipTransfersContext.Provider
+          value={{
+            transfers: [],
+            loading: false,
+            loadError: false,
+            pendingCount: 0,
+            unreadCount,
+            reload: vi.fn(),
+            markRead: markRead as unknown as () => Promise<void>,
+            onUpdated: () => () => undefined,
+          }}
+        >
+          {children}
+        </OwnershipTransfersContext.Provider>
+      );
+    }
+
+    const renderPanel = (unreadCount: number, value: UnreadContextValue = unreadValue()) => {
+      markRead = vi.fn(async () => {
+        act(() => setOwnershipUnread(0));
+      });
+      return renderWith(
+        value,
+        <OwnershipHost initial={unreadCount}>
+          <HeaderActions
+            channels={[makeChannel('c1', 'general')]}
+            mentionCount={0}
+            onOpenOwnershipTransfers={vi.fn()}
+            servers={servers}
+          />
+          <LocationWithSearch />
+        </OwnershipHost>,
+      );
+    };
+
+    function LocationWithSearch() {
+      const location = useLocation();
+      return <span data-testid="location">{`${location.pathname}${location.search}`}</span>;
+    }
+
+    it('lists the unread requests and results with the history texts', async () => {
+      const user = userEvent.setup();
+      historyItems = [
+        notice('t1'),
+        notice('t2', { kind: 'accepted', status: 'ACCEPTED', serverId: 's2' }),
+        // Leído: no va en "No leídos".
+        notice('t3', { read: true, kind: 'rejected', status: 'REJECTED' }),
+      ];
+      renderPanel(2);
+
+      await user.click(
+        screen.getByRole('button', { name: 'Notificaciones, tiene mensajes sin leer' }),
+      );
+      const panel = screen.getByRole('dialog', { name: 'Notificaciones' });
+
+      expect(await within(panel).findByText('Transferencias de propiedad')).toBeInTheDocument();
+      const request = await within(panel).findByRole('link', {
+        name: /Bruno te pidió que aceptes la propiedad de Alpha/,
+      });
+      expect(request).toHaveTextContent('Pendiente');
+      expect(request).toHaveAttribute('href', '/servers/s1?ownershipTransfers=open');
+      expect(
+        within(panel).getByRole('link', { name: /Bruno aceptó la transferencia de Beta/ }),
+      ).toHaveAttribute('href', '/servers/s2');
+      expect(within(panel).queryByRole('link', { name: /rechazó/ })).toBeNull();
+      expect(within(panel).queryByText('No tienes mensajes sin leer.')).toBeNull();
+      expect(within(panel).getByRole('button', { name: 'Marcar todo como leído' })).toBeEnabled();
+      expect(historyCalls[0]).toContain('types=ownership');
+    });
+
+    it('tapping a request opens its server transfers, marks it read and closes the panel', async () => {
+      const user = userEvent.setup();
+      historyItems = [notice('t1')];
+      renderPanel(1);
+
+      await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
+      await user.click(await screen.findByRole('link', { name: /te pidió que aceptes/ }));
+
+      expect(markRead).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        '/servers/s1?ownershipTransfers=open',
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('a notice that becomes read (ack, modal, mark all) leaves the list without reloading', async () => {
+      const user = userEvent.setup();
+      historyItems = [notice('t1')];
+      renderPanel(1);
+      await user.click(screen.getByRole('button', { name: /Notificaciones/ }));
+      const panel = screen.getByRole('dialog', { name: 'Notificaciones' });
+      await within(panel).findByRole('link', { name: /te pidió que aceptes/ });
+      const calls = historyCalls.length;
+
+      act(() => setOwnershipUnread(0));
+
+      expect(within(panel).queryByRole('link', { name: /te pidió que aceptes/ })).toBeNull();
+      expect(within(panel).getByText('No tienes mensajes sin leer.')).toBeInTheDocument();
+      expect(historyCalls).toHaveLength(calls);
+    });
+
+    it('keeps the empty state when there are only read notices', async () => {
+      const user = userEvent.setup();
+      historyItems = [notice('t1', { read: true })];
+      renderPanel(0);
+
+      await user.click(screen.getByRole('button', { name: 'Notificaciones' }));
+
+      expect(screen.getByText('No tienes mensajes sin leer.')).toBeInTheDocument();
+      expect(screen.queryByText('Transferencias de propiedad')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Marcar todo como leído' })).toBeDisabled();
+      expect(historyCalls).toHaveLength(0);
+    });
+  });
 });
 
 describe('ChannelView ack', () => {
@@ -847,5 +1034,74 @@ describe('ServerSidebar: a channel adds the unread state of its threads', () => 
     renderWith(valueFor([['oculto', 3]]), sidebar);
     await vi.waitFor(() => expect(serversApi.getThread).toHaveBeenCalledWith('s1', 'oculto'));
     expect(within(general()).queryByRole('img')).toBeNull();
+  });
+});
+
+describe('ownership transfers in the header', () => {
+  const ownershipValue = (
+    overrides: Partial<OwnershipTransfersContextValue> = {},
+  ): OwnershipTransfersContextValue => ({
+    transfers: [],
+    loading: false,
+    loadError: false,
+    pendingCount: 0,
+    unreadCount: 0,
+    reload: vi.fn(),
+    markRead: vi.fn(async () => undefined),
+    onUpdated: () => () => undefined,
+    ...overrides,
+  });
+  const renderHeader = (
+    ownership: Partial<OwnershipTransfersContextValue>,
+    unread: Partial<UnreadContextValue> = {},
+    onOpenOwnershipTransfers = vi.fn(),
+  ) =>
+    renderWith(
+      unreadValue(unread),
+      <OwnershipTransfersContext.Provider value={ownershipValue(ownership)}>
+        <HeaderActions
+          channels={[]}
+          mentionCount={0}
+          onOpenOwnershipTransfers={onOpenOwnershipTransfers}
+          servers={servers}
+        />
+      </OwnershipTransfersContext.Provider>,
+    );
+
+  it('pending requests show a red dot on the crown, like the bell, without a number', async () => {
+    const onOpen = vi.fn();
+    const { unmount } = renderHeader({ pendingCount: 2 }, {}, onOpen);
+
+    const crown = screen.getByRole('button', {
+      name: 'Transferencias pendientes, tiene solicitudes pendientes',
+    });
+    const dot = crown.querySelector('[data-ownership-dot]');
+    expect(dot).toHaveClass('bg-danger-500', 'h-2', 'w-2', 'rounded-full');
+    expect(crown).not.toHaveTextContent(/\d/);
+    await userEvent.click(crown);
+    expect(onOpen).toHaveBeenCalledOnce();
+    unmount();
+
+    // Con muchas, el mismo punto: nunca un número.
+    renderHeader({ pendingCount: 12 });
+    const many = screen.getByRole('button', {
+      name: 'Transferencias pendientes, tiene solicitudes pendientes',
+    });
+    expect(many.querySelector('[data-ownership-dot]')).not.toBeNull();
+    expect(many).not.toHaveTextContent(/\d/);
+  });
+
+  it('hides the crown dot without pending requests', () => {
+    renderHeader({ pendingCount: 0 });
+    const crown = screen.getByRole('button', { name: 'Transferencias pendientes' });
+    expect(crown.querySelector('[data-ownership-dot]')).toBeNull();
+  });
+
+  it('unread notices light the bell dot without adding to its mentions badge', () => {
+    renderHeader({ unreadCount: 3, pendingCount: 0 });
+
+    const bell = screen.getByRole('button', { name: 'Notificaciones, tiene mensajes sin leer' });
+    expect(bell.querySelector('[data-unread-dot]')).not.toBeNull();
+    expect(bell).not.toHaveTextContent(/\d/);
   });
 });

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { MouseEvent, Ref } from 'react';
 
 import { BellOffIcon } from '../../../components/BellOffIcon';
+import { useContextMenuGesture } from '../../../hooks/useContextMenuGesture';
 import { cx } from '../../../ui/cx';
 import { Icon } from '../../../ui/Icon';
 import { IconButton } from '../../../ui/IconButton';
@@ -13,6 +14,8 @@ interface SidebarHeaderProps {
   isMenuOpen: boolean;
   menuButtonRef: Ref<HTMLButtonElement>;
   onToggleMenu: (event: MouseEvent<HTMLButtonElement>) => void;
+  /** Click derecho o mantener apretado el nombre: el mismo menú, donde se tocó. */
+  onOpenMenuAt: (x: number, y: number) => void;
   onOpenAdmin?: () => void;
   /** Solo en el panel desplegable de móvil. */
   onClose?: () => void;
@@ -29,9 +32,11 @@ export function SidebarHeader({
   isMenuOpen,
   menuButtonRef,
   onToggleMenu,
+  onOpenMenuAt,
   onOpenAdmin,
   onClose,
 }: SidebarHeaderProps) {
+  const menuGesture = useContextMenuGesture<HTMLButtonElement>((x, y) => onOpenMenuAt(x, y));
   // Un banner que no carga (URL vencida o caída del storage) deja la cabecera de siempre.
   const [failedBanner, setFailedBanner] = useState<string | null>(null);
   const banner = bannerUrl && bannerUrl !== failedBanner ? bannerUrl : null;
@@ -59,7 +64,8 @@ export function SidebarHeader({
         aria-expanded={isMenuOpen}
         aria-haspopup="menu"
         aria-label={`Opciones de ${name}`}
-        className="relative flex min-w-0 items-center gap-1.5 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-primary-300"
+        className="relative flex min-w-0 items-center gap-1.5 rounded-lg text-left select-none focus-visible:outline-2 focus-visible:outline-primary-300 [-webkit-touch-callout:none]"
+        {...menuGesture}
         onClick={onToggleMenu}
         ref={menuButtonRef}
         type="button"

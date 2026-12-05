@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
-import { useUnread } from '@discordia/core';
+import { useOwnershipTransfers, useUnread } from '@discordia/core';
 import type { Channel, ServerSummary } from '@discordia/core';
 
 import { formatMentionCount, mentionCountLabel } from '../../components/mentionCount';
 import { NotificationsPanel } from '../../components/NotificationsPanel';
+import { ServerDirectoryContext } from '../../state/ServerDirectoryContext';
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import type { IconName } from '../../ui/Icon';
@@ -151,23 +152,72 @@ export function AppHeader({
   );
 }
 
-interface HeaderActionsProps {
-  servers: ServerSummary[];
-  channels: Channel[];
-  mentionCount: number;
+interface HeaderActionsProps extends Required<NotificationBellProps> {
   onOpenOwnershipTransfers: () => void;
 }
 
-/** Transferencias pendientes y notificaciones: están en todas las cabeceras. */
-export function HeaderActions({
-  servers,
-  channels,
-  mentionCount,
-  onOpenOwnershipTransfers,
-}: HeaderActionsProps) {
-  const { unreadServerIds, totalDirectUnreadCount } = useUnread();
-  // El punto incluye los DMs; el badge de la campana sigue contando solo menciones.
-  const hasUnread = unreadServerIds.size > 0 || totalDirectUnreadCount > 0;
+/** Transferencias pendientes y notificaciones: están en todas las cabeceras de servidor. */
+export function HeaderActions({ onOpenOwnershipTransfers, ...bell }: HeaderActionsProps) {
+  // Solo solicitudes recibidas y pendientes de servidores no suspendidos (ver
+  // OwnershipTransfersProvider): las enviadas no piden nada. Un punto, sin número.
+  const { pendingCount } = useOwnershipTransfers();
+  const hasPending = pendingCount > 0;
+  return (
+    <>
+      <button
+        aria-label={
+          hasPending
+            ? 'Transferencias pendientes, tiene solicitudes pendientes'
+            : 'Transferencias pendientes'
+        }
+        className="relative shrink-0 text-fg-muted transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300"
+        onClick={onOpenOwnershipTransfers}
+        type="button"
+      >
+        <Icon name="crown" />
+        {hasPending && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-danger-500"
+            data-ownership-dot=""
+          />
+        )}
+      </button>
+      <NotificationBell {...bell} />
+    </>
+  );
+}
+
+interface NotificationBellProps {
+  /** Por defecto, los servidores del shell (ServerDirectoryContext). */
+  servers?: ServerSummary[];
+  /** Canales ya cargados (los del servidor abierto): evita pedirlos de nuevo. */
+  channels?: Channel[];
+  /** Por defecto, todas las menciones sin leer. */
+  mentionCount?: number;
+}
+
+const NO_CHANNELS: Channel[] = [];
+
+/**
+ * Campana con el badge de menciones (o un punto si hay algo sin leer) y el panel de
+ * notificaciones. No depende del servidor abierto: también va en los mensajes directos.
+ */
+export function NotificationBell({
+  servers: serversProp,
+  channels = NO_CHANNELS,
+  mentionCount: mentionCountProp,
+}: NotificationBellProps) {
+  const { unreadServerIds, totalDirectUnreadCount, totalMentionCount } = useUnread();
+  // Los avisos de transferencia solo prenden el punto: no suman al número de menciones.
+  const { unreadCount: ownershipUnreadCount } = useOwnershipTransfers();
+  const directory = useContext(ServerDirectoryContext);
+  const servers = serversProp ?? directory;
+  const mentionCount = mentionCountProp ?? totalMentionCount;
+  // El punto incluye los DMs y los avisos de transferencia; el badge de la campana
+  // sigue contando solo menciones.
+  const hasUnread =
+    unreadServerIds.size > 0 || totalDirectUnreadCount > 0 || ownershipUnreadCount > 0;
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -195,50 +245,43 @@ export function HeaderActions({
         : 'Notificaciones';
 
   return (
-    <>
-      <IconButton
-        icon="crown"
-        label="Transferencias pendientes"
-        onClick={onOpenOwnershipTransfers}
-      />
-      <div className="relative flex" ref={containerRef}>
-        <button
-          aria-controls={NOTIFICATIONS_PANEL_ID}
-          aria-expanded={isOpen}
-          aria-label={label}
-          className={cx(
-            'relative text-fg-muted transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300',
-            isOpen && 'text-fg',
-          )}
-          onClick={() => setIsOpen((open) => !open)}
-          type="button"
-        >
-          <Icon name="bell" />
-          {hasUnread && mentionCount === 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-danger-500"
-              data-unread-dot=""
-            />
-          )}
-          {mentionCount > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute -top-1.5 -right-2 rounded-full bg-danger-500 px-1.5 text-[10px] leading-4 font-bold text-fg"
-            >
-              {formatMentionCount(mentionCount, 9)}
-            </span>
-          )}
-        </button>
-        {isOpen && (
-          <NotificationsPanel
-            channels={channels}
-            id={NOTIFICATIONS_PANEL_ID}
-            onClose={() => setIsOpen(false)}
-            servers={servers}
+    <div className="relative flex shrink-0" ref={containerRef}>
+      <button
+        aria-controls={NOTIFICATIONS_PANEL_ID}
+        aria-expanded={isOpen}
+        aria-label={label}
+        className={cx(
+          'relative text-fg-muted transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300',
+          isOpen && 'text-fg',
+        )}
+        onClick={() => setIsOpen((open) => !open)}
+        type="button"
+      >
+        <Icon name="bell" />
+        {hasUnread && mentionCount === 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-danger-500"
+            data-unread-dot=""
           />
         )}
-      </div>
-    </>
+        {mentionCount > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-1.5 -right-2 rounded-full bg-danger-500 px-1.5 text-[10px] leading-4 font-bold text-fg"
+          >
+            {formatMentionCount(mentionCount, 9)}
+          </span>
+        )}
+      </button>
+      {isOpen && (
+        <NotificationsPanel
+          channels={channels}
+          id={NOTIFICATIONS_PANEL_ID}
+          onClose={() => setIsOpen(false)}
+          servers={servers}
+        />
+      )}
+    </div>
   );
 }

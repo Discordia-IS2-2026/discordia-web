@@ -2,6 +2,10 @@ import { createContext } from 'react';
 
 import type { FriendUpdatedEvent } from '../types/friends';
 import type {
+  OwnershipTransferReadStateEvent,
+  OwnershipTransferUpdatedEvent,
+} from '../types/ownershipTransfer';
+import type {
   ChannelNotificationEvent,
   NotificationSettingsUpdatedEvent,
 } from '../types/notificationSettings';
@@ -21,6 +25,12 @@ export interface NotificationEventListeners {
   onMessageAlert?: (alert: MessageAlert) => void;
   /** Cambio de amistad (US Amigos): un aviso, FriendsProvider vuelve a pedir la lista. */
   onFriendUpdated?: (event: FriendUpdatedEvent) => void;
+  /** Una transferencia de propiedad cambió: OwnershipTransfersProvider recarga. */
+  onOwnershipTransferUpdated?: (event: OwnershipTransferUpdatedEvent) => void;
+  /** Se marcaron leídos los avisos de transferencia (en esta u otra pestaña). */
+  onOwnershipTransferReadState?: (event: OwnershipTransferReadStateEvent) => void;
+  /** "Marcar todo como leído" (ack-all, en esta u otra pestaña): readAllAt guardado. */
+  onAllRead?: (readAllAt: string) => void;
 }
 
 export interface MessageAlert {

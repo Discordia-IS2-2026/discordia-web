@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Outlet } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthContext } from '@discordia/core';
 import { AppRoutes } from './AppRoutes';
+import { rememberInviteForLogin } from './returnAfterLogin';
 
 vi.mock('../components/AppShell', () => ({ AppShell: () => <Outlet /> }));
 vi.mock('../pages/PointsPage', () => ({
@@ -20,6 +21,7 @@ vi.mock('../pages/DirectMessagesPage', () => ({
   DirectMessagesPage: ({ view }: { view?: string }) => <div>{view || 'messages'}</div>,
 }));
 vi.mock('../pages/LoginPage', () => ({ LoginPage: () => <div>login</div> }));
+vi.mock('../pages/InvitePage', () => ({ InvitePage: () => <div>invite</div> }));
 
 function open(path: string, authenticated = true) {
   render(
@@ -64,4 +66,27 @@ describe('merged application routes', () => {
       expect(screen.getByText('login')).toBeInTheDocument();
     },
   );
+
+  it.each(['/', '/app'])(
+    'with a session, %s lands on the direct messages (old Explorar URL included)',
+    (path) => {
+      open(path);
+      expect(screen.getByText('messages')).toBeInTheDocument();
+    },
+  );
+});
+
+describe('after login', () => {
+  afterEach(() => sessionStorage.clear());
+
+  it('resumes a pending invitation once, then goes to the direct messages', () => {
+    rememberInviteForLogin('/invite/abc');
+    open('/app');
+    expect(screen.getByText('invite')).toBeInTheDocument();
+  });
+
+  it('requires authentication for /app', () => {
+    open('/app', false);
+    expect(screen.getByText('login')).toBeInTheDocument();
+  });
 });

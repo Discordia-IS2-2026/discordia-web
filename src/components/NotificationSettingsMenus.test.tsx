@@ -381,4 +381,150 @@ describe('notification settings menus', () => {
       screen.getByRole('menuitemradio', { name: 'Usar la del servidor (Solo menciones)' }),
     ).toBeInTheDocument();
   });
+
+  describe('server menu from a right click or a long press', () => {
+    const railLink = (name: string) => screen.getByRole('link', { name: new RegExp(`^${name}`) });
+    const longPress = (element: Element) => {
+      fireEvent.touchStart(element, { touches: [{ clientX: 30, clientY: 40 }] });
+      act(() => vi.advanceTimersByTime(500));
+    };
+
+    it('right click on a rail server opens its notification menu and saves for that server', async () => {
+      const { api } = setup();
+      await waitFor(() => expect(api.list).toHaveBeenCalled());
+
+      const link = railLink('Other');
+      // preventDefault: sin el menú nativo del navegador.
+      expect(fireEvent.contextMenu(link, { clientX: 20, clientY: 60 })).toBe(false);
+      const menu = screen.getByRole('menu', { name: 'Opciones de Other' });
+      expect(link).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(within(menu).getByRole('menuitemcheckbox', { name: 'Silenciar servidor' }));
+
+      expect(api.putServer).toHaveBeenCalledWith('other', { level: null, muted: true });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(within(railLink('Other')).getByRole('img', { name: 'Silenciado' })).toBeVisible();
+    });
+
+    it('a long press on a rail server opens the menu and releasing does not enter the server', async () => {
+      const { api } = setup();
+      await waitFor(() => expect(api.list).toHaveBeenCalled());
+      vi.useFakeTimers();
+      try {
+        const link = railLink('Other');
+        longPress(link);
+        expect(screen.getByRole('menu', { name: 'Opciones de Other' })).toBeInTheDocument();
+
+        // Al soltar: sin mouse de compatibilidad ni navegación.
+        expect(fireEvent.touchEnd(link)).toBe(false);
+        expect(fireEvent.click(link)).toBe(false);
+        expect(screen.getByRole('menu', { name: 'Opciones de Other' })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a short tap or a scroll does not open the menu, and the tap still navigates', async () => {
+      const { api } = setup();
+      await waitFor(() => expect(api.list).toHaveBeenCalled());
+      vi.useFakeTimers();
+      try {
+        const link = railLink('Other');
+        fireEvent.touchStart(link, { touches: [{ clientX: 30, clientY: 40 }] });
+        act(() => vi.advanceTimersByTime(200));
+        expect(fireEvent.touchEnd(link)).toBe(true);
+        act(() => vi.advanceTimersByTime(500));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        // El click llega al NavLink (que hace su propio preventDefault para navegar).
+        fireEvent.click(link);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+        fireEvent.touchStart(link, { touches: [{ clientX: 30, clientY: 40 }] });
+        fireEvent.touchMove(link, { touches: [{ clientX: 30, clientY: 80 }] });
+        act(() => vi.advanceTimersByTime(600));
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a long press on a channel opens its menu (also on iPhone) and releasing does not enter it', async () => {
+      const { api } = setup();
+      await waitFor(() => expect(api.list).toHaveBeenCalled());
+      vi.useFakeTimers();
+      try {
+        const link = screen.getByRole('link', { name: /general/ });
+        longPress(link);
+        const menu = screen.getByRole('menu', { name: 'Opciones de general' });
+        expect(
+          within(menu).getByRole('menuitemcheckbox', { name: 'Silenciar canal' }),
+        ).toBeVisible();
+
+        // Al soltar: sin mouse de compatibilidad, sin entrar al canal y el menú sigue abierto.
+        expect(fireEvent.touchEnd(link)).toBe(false);
+        expect(fireEvent.click(link)).toBe(false);
+        expect(link).not.toHaveAttribute('aria-current');
+        expect(screen.getByRole('menu', { name: 'Opciones de general' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Silenciar canal' }));
+        expect(api.putChannel).toHaveBeenCalledWith('server', 'general', {
+          level: null,
+          muted: true,
+        });
+
+        // Un toque corto entra al canal, como siempre.
+        fireEvent.touchStart(link, { touches: [{ clientX: 30, clientY: 40 }] });
+        act(() => vi.advanceTimersByTime(200));
+        expect(fireEvent.touchEnd(link)).toBe(true);
+        fireEvent.click(link);
+        expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+        expect(link).toHaveAttribute('aria-current', 'page');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('right click and the Menu key on a channel work as before', async () => {
+      const { api } = setup();
+      await waitFor(() => expect(api.list).toHaveBeenCalled());
+
+      const link = screen.getByRole('link', { name: /random/ });
+      expect(fireEvent.contextMenu(link, { clientX: 40, clientY: 50 })).toBe(false);
+      expect(screen.getByRole('menu', { name: 'Opciones de random' })).toBeInTheDocument();
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+      fireEvent.keyDown(link, { key: 'ContextMenu' });
+      expect(screen.getByRole('menu', { name: 'Opciones de random' })).toBeInTheDocument();
+    });
+
+    it('right click or long press on the header name opens the same menu; the chevron still toggles it', async () => {
+      const { api } = setup();
+      await waitFor(() => expect(api.list).toHaveBeenCalled());
+
+      const header = screen.getByRole('button', { name: 'Opciones de Server' });
+      expect(fireEvent.contextMenu(header, { clientX: 50, clientY: 20 })).toBe(false);
+      expect(screen.getByRole('menu', { name: 'Opciones de Server' })).toBeInTheDocument();
+      expect(header).toHaveAttribute('aria-expanded', 'true');
+      fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Silenciar servidor' }));
+      expect(api.putServer).toHaveBeenCalledWith('server', { level: null, muted: true });
+
+      // La flechita (el click normal) sigue abriendo y cerrando el menú.
+      fireEvent.click(header);
+      expect(screen.getByRole('menu', { name: 'Opciones de Server' })).toBeInTheDocument();
+      fireEvent.click(header);
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+
+      vi.useFakeTimers();
+      try {
+        longPress(header);
+        expect(screen.getByRole('menu', { name: 'Opciones de Server' })).toBeInTheDocument();
+        // Soltar no lo alterna (no lo cierra).
+        fireEvent.touchEnd(header);
+        fireEvent.click(header);
+        expect(screen.getByRole('menu', { name: 'Opciones de Server' })).toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

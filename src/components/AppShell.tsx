@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PropsWithChildren } from 'react';
 import {
   Navigate,
   Outlet,
@@ -14,6 +15,7 @@ import {
   invitesApi,
   musicApi,
   NotificationSettingsProvider,
+  OwnershipTransfersProvider,
   serversApi,
   serverUpdateFrom,
   SoundPreferencesProvider,
@@ -28,6 +30,7 @@ import {
   useThreadLookup,
   useUnread,
 } from '@discordia/core';
+import type { ServerSummary } from '@discordia/core';
 import { AdminPanel } from '../features/admin/AdminPanel';
 import { adminPath, defaultAdminTab, isAdminTab } from '../features/admin/adminTabs';
 import { AppHeader } from '../features/layout/AppHeader';
@@ -54,6 +57,7 @@ import { MediaPanelSlot } from '../features/media/MediaPanelSlot';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import type { AdminTab } from '../features/admin/adminTabs';
 import type { AppShellContextValue } from '../hooks/useAppShell';
+import { HOME_PATH } from '../routes/paths';
 import { ToastProvider } from '../state/ToastProvider';
 import { useToast } from '../state/ToastContext';
 import { UiProvider } from '../state/UiProvider';
@@ -121,6 +125,25 @@ export function AppShell() {
   );
 }
 
+/**
+ * Providers que dependen de la lista de servidores: el directorio y las transferencias
+ * de propiedad (las solicitudes de un servidor suspendido no cuentan en la corona).
+ */
+function ServerScopedProviders({
+  servers,
+  children,
+}: PropsWithChildren<{ servers: ServerSummary[] }>) {
+  const isServerSuspended = useCallback(
+    (id: string) => servers.some((server) => server.id === id && server.status === 'suspended'),
+    [servers],
+  );
+  return (
+    <OwnershipTransfersProvider isServerSuspended={isServerSuspended}>
+      <ServerDirectoryContext.Provider value={servers}>{children}</ServerDirectoryContext.Provider>
+    </OwnershipTransfersProvider>
+  );
+}
+
 function AppShellContent() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -162,7 +185,7 @@ function AppShellContent() {
     (id: string) => {
       setServerStatus(id, 'suspended');
       notify('Este servidor está suspendido por el staff de Discordia.');
-      navigate('/app', { replace: true });
+      navigate(HOME_PATH, { replace: true });
     },
     [navigate, notify, setServerStatus],
   );
@@ -173,7 +196,7 @@ function AppShellContent() {
     onSuspended: leaveSuspendedServer,
     onAccessLost: () => {
       notify('Ya no tenés acceso a este servidor.');
-      navigate('/app', { replace: true });
+      navigate(HOME_PATH, { replace: true });
     },
     onChannelDenied: () => notify('No tenés permiso para ver este canal.'),
   });
@@ -250,7 +273,7 @@ function AppShellContent() {
   useEffect(() => {
     if (!isCurrentServerSuspended || !currentServer) return;
     notify(`${currentServer.name} está suspendido por el staff de Discordia.`);
-    navigate('/app', { replace: true });
+    navigate(HOME_PATH, { replace: true });
   }, [currentServer, isCurrentServerSuspended, navigate, notify]);
 
   const isMembersOpen = ui.isMembersOpen;
@@ -287,7 +310,7 @@ function AppShellContent() {
             ? `Fuiste expulsado de ${revokedServer.name}. Podés volver con una invitación.`
             : 'Fuiste expulsado de un servidor. Podés volver con una invitación.',
         );
-      if (event.serverId === serverId) navigate('/app', { replace: true });
+      if (event.serverId === serverId) navigate(HOME_PATH, { replace: true });
     },
     // Si estaba adentro, el efecto de isCurrentServerSuspended lo saca con el aviso.
     onServerSuspended: (event) => setServerStatus(event.serverId, 'suspended'),
@@ -302,7 +325,7 @@ function AppShellContent() {
       const deleted = servers.find((server) => server.id === event.serverId);
       removeServer(event.serverId);
       if (deleted) notify(`${deleted.name} fue eliminado.`);
-      if (event.serverId === serverId) navigate('/app', { replace: true });
+      if (event.serverId === serverId) navigate(HOME_PATH, { replace: true });
     },
     onMemberAdded: (event) => {
       if (event.serverId !== serverId) return;
@@ -326,7 +349,7 @@ function AppShellContent() {
     removeServer(id);
     channelData.clear();
     dispatch({ type: 'closeAll' });
-    navigate('/app', { replace: true });
+    navigate(HOME_PATH, { replace: true });
   };
 
   const adminCapabilities = { isOwner, canModerate: canModerateMembers };
@@ -351,10 +374,6 @@ function AppShellContent() {
     channelsError: channelData.error,
     isChannelsRefreshing: channelData.isRefreshing,
     reloadChannels: (afterDenial = false) => channelData.refresh(afterDenial),
-    isServersLoading: serverList.isLoading,
-    serversError: serverList.error,
-    openCreateServer: () => dispatch({ type: 'open', modal: { type: 'createServer' } }),
-    openJoinServer: () => dispatch({ type: 'open', modal: { type: 'joinServer' } }),
     reloadServers: () => serverList.reload(),
   };
 
@@ -383,7 +402,24 @@ function AppShellContent() {
 
   const isWide = useMediaQuery(WIDE_QUERY);
   const isLarge = useMediaQuery(LARGE_QUERY);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // ?ownershipTransfers=open (push o historial de una solicitud): abre el modal de
+  // transferencias filtrado al servidor y saca el parámetro, para que recargar no lo
+  // reabra.
+  const openOwnershipTransfers =
+    Boolean(serverId) && searchParams.get('ownershipTransfers') === 'open';
+  useEffect(() => {
+    if (!openOwnershipTransfers || !serverId) return;
+    dispatch({ type: 'open', modal: { type: 'ownershipTransfers', serverId } });
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('ownershipTransfers');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [openOwnershipTransfers, serverId, dispatch, setSearchParams]);
   // La búsqueda de mensajes ocupa el lugar de los miembros, como en el prototipo.
   const isSearching = Boolean(serverId) && searchParams.get('search') === 'messages';
   // La galería multimedia también ocupa ese lugar (?media=image|video|file).
@@ -401,7 +437,7 @@ function AppShellContent() {
     <ServerRail
       error={serverList.error}
       isLoading={serverList.isLoading}
-      onCreateServer={shellContext.openCreateServer}
+      onCreateServer={() => dispatch({ type: 'open', modal: { type: 'createServer' } })}
       onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
       onRetry={() => void serverList.reload()}
       servers={servers}
@@ -413,7 +449,7 @@ function AppShellContent() {
   };
 
   return (
-    <ServerDirectoryContext.Provider value={servers}>
+    <ServerScopedProviders servers={servers}>
       <div
         className="relative flex h-[var(--app-height,100dvh)] overflow-hidden bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-fg"
         data-app-shell=""
@@ -1009,6 +1045,6 @@ function AppShellContent() {
         />
         <InstallAppBanner />
       </div>
-    </ServerDirectoryContext.Provider>
+    </ServerScopedProviders>
   );
 }

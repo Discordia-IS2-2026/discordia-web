@@ -9,7 +9,10 @@ export function headerFor(
   if (pathname === '/status') return { title: 'Estado de la plataforma', icon: 'shield' };
   if (channelName) return { title: channelName, icon: 'hash' };
   if (pathname.startsWith('/servers/')) return { title: serverName ?? 'Servidor', icon: 'hash' };
-  if (pathname.startsWith('/invite/')) return { title: 'Invitación', icon: 'users' };
+  if (pathname.startsWith('/invite/') || pathname.startsWith('/friend-invite/'))
+    return { title: 'Invitación', icon: 'users' };
   if (pathname.startsWith('/settings')) return { title: 'Ajustes de la cuenta', icon: 'settings' };
-  return { title: 'Explorar', icon: 'compass' };
+  if (pathname.startsWith('/points')) return { title: 'Puntos', icon: 'coins' };
+  if (pathname.startsWith('/premium/')) return { title: 'Discordia Premium', icon: 'diamond' };
+  return { title: 'Discordia', icon: 'message' };
 }

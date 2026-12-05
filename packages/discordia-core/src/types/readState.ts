@@ -117,9 +117,44 @@ export type NotificationHistoryItem =
       senderId: string;
     };
 
+/**
+ * Aviso de transferencia de propiedad del historial. Solo llega si se pide con
+ * `types` (ver NotificationHistoryParams): un cliente que no lo pide no lo recibe.
+ */
+export interface OwnershipHistoryItem {
+  /** `ownership:<transferId>`. */
+  id: string;
+  type: 'ownership';
+  /** request: me pidieron que acepte. accepted / rejected: el resultado de una que pedí. */
+  kind: 'request' | 'accepted' | 'rejected';
+  /** Cuándo se pidió (request) o se resolvió (resultado). */
+  createdAt: string;
+  read: boolean;
+  serverId: string;
+  transferId: string;
+  /** request: el dueño que la pidió. Resultado: el destinatario. */
+  actorId: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'CANCELLED';
+  resolvedAt: string | null;
+}
+
+/** Cualquier ítem que puede devolver el historial según `types`. */
+export type AnyNotificationHistoryItem = NotificationHistoryItem | OwnershipHistoryItem;
+
+export type NotificationHistoryType = AnyNotificationHistoryItem['type'];
+
+/** Menciones, DMs y avisos de transferencia (lo que pide la web). */
+export const NOTIFICATION_HISTORY_ALL_TYPES: readonly NotificationHistoryType[] = [
+  'mention',
+  'dm',
+  'ownership',
+];
+
 /** GET /read-states/history: del más nuevo al más viejo; nextCursor null en la última página. */
-export interface NotificationHistoryResponse {
-  items: NotificationHistoryItem[];
+export interface NotificationHistoryResponse<
+  Item extends AnyNotificationHistoryItem = NotificationHistoryItem,
+> {
+  items: Item[];
   nextCursor: string | null;
 }
 
@@ -128,4 +163,14 @@ export interface NotificationHistoryParams {
   limit?: number;
   /** nextCursor de la página anterior (opaco). */
   cursor?: string | null;
+  /**
+   * Tipos de ítem. Sin él, menciones y DMs (como siempre); con 'ownership' también
+   * los avisos de transferencia. Mandar el mismo en todas las páginas.
+   */
+  types?: readonly NotificationHistoryType[];
+}
+
+/** GET /read-states/ownership-transfers: avisos de transferencia sin leer. */
+export interface OwnershipTransfersReadState {
+  unreadCount: number;
 }

@@ -1,9 +1,15 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError } from '@discordia/core';
-import type { ServerMember, ServerSummary, UserOwnershipTransfer } from '@discordia/core';
+import { ApiError, OwnershipTransfersContext } from '@discordia/core';
+import type {
+  OwnershipTransferUpdatedEvent,
+  OwnershipTransfersContextValue,
+  ServerMember,
+  ServerSummary,
+  UserOwnershipTransfer,
+} from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { TransferOwnershipDialog } from '../features/admin/MemberModerationDialogs';
@@ -178,5 +184,76 @@ describe('ownership transfer modals', () => {
     );
     expect(onDone).not.toHaveBeenCalled();
     expect(dialog).toBeVisible();
+  });
+});
+
+describe('ownership transfer notices in the modal', () => {
+  const renderWithNotices = (props: { serverId?: string } = {}) => {
+    const listeners = new Set<(event: OwnershipTransferUpdatedEvent) => void>();
+    const value: OwnershipTransfersContextValue = {
+      transfers: [],
+      loading: false,
+      loadError: false,
+      pendingCount: 1,
+      unreadCount: 1,
+      reload: vi.fn(),
+      markRead: vi.fn(async () => undefined),
+      onUpdated: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    };
+    const view = render(
+      <OwnershipTransfersContext.Provider value={value}>
+        <OwnershipTransfersModal
+          currentUserId={recipientId}
+          onClose={vi.fn()}
+          onOwnershipChanged={vi.fn()}
+          servers={[server]}
+          {...props}
+        />
+      </OwnershipTransfersContext.Provider>,
+    );
+    const emit = (event: OwnershipTransferUpdatedEvent) =>
+      act(() => listeners.forEach((listener) => listener(event)));
+    return { ...view, value, listeners, emit };
+  };
+
+  it('marks the notices as read when it opens', async () => {
+    const { value } = renderWithNotices();
+    await screen.findByRole('dialog', { name: 'Transferencias pendientes' });
+    expect(value.markRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes while open when a transfer changes (e.g. cancelled by a kick)', async () => {
+    const { emit, listeners, unmount } = renderWithNotices({ serverId: server.id });
+    const dialog = await screen.findByRole('dialog', { name: 'Transferencias del servidor' });
+    await within(dialog).findByRole('button', { name: 'Aceptar' });
+    mocks.listMine.mockResolvedValue({ data: [{ ...transfer, status: 'CANCELLED' }] });
+
+    emit({
+      transferId: transfer.id,
+      serverId: server.id,
+      status: 'CANCELLED',
+      reason: 'RECIPIENT_KICKED',
+      unreadCount: 0,
+    });
+
+    await waitFor(() =>
+      expect(within(dialog).queryByRole('button', { name: 'Aceptar' })).toBeNull(),
+    );
+    unmount();
+    expect(listeners.size).toBe(0);
+  });
+
+  it('reloads the crown after resolving a request', async () => {
+    const user = userEvent.setup();
+    const { value } = renderWithNotices();
+    const dialog = await screen.findByRole('dialog', { name: 'Transferencias pendientes' });
+    await user.click(within(dialog).getByRole('button', { name: 'Rechazar' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Rechazar' }));
+
+    await waitFor(() => expect(mocks.reject).toHaveBeenCalled());
+    await waitFor(() => expect(value.reload).toHaveBeenCalled());
   });
 });

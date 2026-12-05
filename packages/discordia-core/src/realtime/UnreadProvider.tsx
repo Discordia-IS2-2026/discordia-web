@@ -59,6 +59,10 @@ import type {
 } from '../types/notificationSettings';
 import { refreshMyMemberTimeout } from '../servers/useMyMemberTimeout';
 import type { FriendUpdatedEvent } from '../types/friends';
+import type {
+  OwnershipTransferReadStateEvent,
+  OwnershipTransferUpdatedEvent,
+} from '../types/ownershipTransfer';
 import type { MemberTimeoutChangedEvent } from '../types/memberTimeout';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
@@ -138,6 +142,22 @@ const FRIEND_UPDATE_KINDS = ['request_received', 'request_sent', 'request_accept
 const isFriendUpdated = (event: unknown): event is FriendUpdatedEvent =>
   hasStrings(event, ['kind', 'userId', 'at']) &&
   FRIEND_UPDATE_KINDS.includes((event as { kind: string }).kind);
+
+const isUnreadCount = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 0;
+
+const OWNERSHIP_TRANSFER_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'];
+
+const isOwnershipTransferUpdated = (event: unknown): event is OwnershipTransferUpdatedEvent =>
+  hasStrings(event, ['transferId', 'serverId', 'status']) &&
+  OWNERSHIP_TRANSFER_STATUSES.includes((event as { status: string }).status) &&
+  isNullableString((event as { reason?: unknown }).reason ?? null) &&
+  isUnreadCount((event as { unreadCount?: unknown }).unreadCount);
+
+const isOwnershipTransferReadState = (event: unknown): event is OwnershipTransferReadStateEvent =>
+  typeof event === 'object' &&
+  event !== null &&
+  isUnreadCount((event as { unreadCount?: unknown }).unreadCount);
 
 const isReportResolved = (event: unknown): event is ReportResolvedEvent =>
   hasStrings(event, ['serverId', 'reportId', 'resolvedBy', 'resolvedAt']) &&
@@ -296,6 +316,15 @@ export function UnreadProvider({
       if (!isFriendUpdated(event)) return;
       notifyNotification((listeners) => listeners.onFriendUpdated?.(event));
     };
+    // Transferencias de propiedad: solo a los dos usuarios de la transferencia.
+    const onOwnershipTransferUpdated = (event: unknown) => {
+      if (!isOwnershipTransferUpdated(event)) return;
+      notifyNotification((listeners) => listeners.onOwnershipTransferUpdated?.(event));
+    };
+    const onOwnershipTransferReadState = (event: unknown) => {
+      if (!isOwnershipTransferReadState(event)) return;
+      notifyNotification((listeners) => listeners.onOwnershipTransferReadState?.(event));
+    };
     const activityContext = () => ({
       currentUserId: userIdRef.current,
       activeChannelId: activeChannelRef.current,
@@ -349,8 +378,14 @@ export function UnreadProvider({
         }
       }
     };
-    const onReadState = (event: ReadStateUpdatedEvent) =>
+    const onReadState = (event: ReadStateUpdatedEvent) => {
       dispatch({ type: 'readStateUpdated', event });
+      // El ack-all también deja leídos los avisos de transferencia (OwnershipTransfersProvider).
+      if (event && 'readAllAt' in event && typeof event.readAllAt === 'string') {
+        const { readAllAt } = event;
+        notifyNotification((listeners) => listeners.onAllRead?.(readAllAt));
+      }
+    };
     const notifyMembership = (notify: (listeners: MembershipEventListeners) => void) => {
       for (const listeners of membershipListenersRef.current) {
         try {
@@ -452,6 +487,8 @@ export function UnreadProvider({
       socket.off('platform.status.updated', onPlatformStatusUpdated);
       socket.off('channel.notification', onChannelNotification);
       socket.off('friend.updated', onFriendUpdated);
+      socket.off('ownership_transfer.updated', onOwnershipTransferUpdated);
+      socket.off('ownership_transfer.read_state', onOwnershipTransferReadState);
       socket.disconnect();
       socket = null;
     };
@@ -485,6 +522,8 @@ export function UnreadProvider({
       socket.on('platform.status.updated', onPlatformStatusUpdated);
       socket.on('channel.notification', onChannelNotification);
       socket.on('friend.updated', onFriendUpdated);
+      socket.on('ownership_transfer.updated', onOwnershipTransferUpdated);
+      socket.on('ownership_transfer.read_state', onOwnershipTransferReadState);
     }
 
     refresh();

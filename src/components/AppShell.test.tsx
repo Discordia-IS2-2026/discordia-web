@@ -1006,10 +1006,10 @@ describe('server leave flow', () => {
     expect(await within(dialog).findByRole('button', { name: 'Aceptar' })).toBeVisible();
     await waitFor(() => expect(screen.getByTestId('location-search').textContent).toBe(''));
     expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`);
-    // La corona cuenta la solicitud recibida.
+    // La corona muestra el punto por la solicitud recibida.
     expect(
       await screen.findByRole('button', {
-        name: 'Transferencias pendientes, 1 solicitud de transferencia',
+        name: 'Transferencias pendientes, tiene solicitudes pendientes',
       }),
     ).toBeInTheDocument();
   });

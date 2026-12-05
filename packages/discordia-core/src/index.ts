@@ -236,6 +236,11 @@ export type {
   OwnershipTransfersContextValue,
   OwnershipTransfersProviderProps,
 } from './ownershipTransfers/OwnershipTransfersProvider';
+export { useUnreadOwnershipNotices } from './ownershipTransfers/useUnreadOwnershipNotices';
+export type {
+  UnreadOwnershipNoticesOptions,
+  UnreadOwnershipNoticesState,
+} from './ownershipTransfers/useUnreadOwnershipNotices';
 export { friendErrorMessage } from './friends/friendErrors';
 export {
   clearUserProfilesCache,

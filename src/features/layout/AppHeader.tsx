@@ -4,11 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useOwnershipTransfers, useUnread } from '@discordia/core';
 import type { Channel, ServerSummary } from '@discordia/core';
 
-import {
-  formatMentionCount,
-  mentionCountLabel,
-  ownershipRequestsLabel,
-} from '../../components/mentionCount';
+import { formatMentionCount, mentionCountLabel } from '../../components/mentionCount';
 import { NotificationsPanel } from '../../components/NotificationsPanel';
 import { ServerDirectoryContext } from '../../state/ServerDirectoryContext';
 import { cx } from '../../ui/cx';
@@ -163,14 +159,15 @@ interface HeaderActionsProps extends Required<NotificationBellProps> {
 /** Transferencias pendientes y notificaciones: están en todas las cabeceras de servidor. */
 export function HeaderActions({ onOpenOwnershipTransfers, ...bell }: HeaderActionsProps) {
   // Solo solicitudes recibidas y pendientes de servidores no suspendidos (ver
-  // OwnershipTransfersProvider): las enviadas no piden nada.
+  // OwnershipTransfersProvider): las enviadas no piden nada. Un punto, sin número.
   const { pendingCount } = useOwnershipTransfers();
+  const hasPending = pendingCount > 0;
   return (
     <>
       <button
         aria-label={
-          pendingCount > 0
-            ? `Transferencias pendientes, ${ownershipRequestsLabel(pendingCount)}`
+          hasPending
+            ? 'Transferencias pendientes, tiene solicitudes pendientes'
             : 'Transferencias pendientes'
         }
         className="relative shrink-0 text-fg-muted transition hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300"
@@ -178,14 +175,12 @@ export function HeaderActions({ onOpenOwnershipTransfers, ...bell }: HeaderActio
         type="button"
       >
         <Icon name="crown" />
-        {pendingCount > 0 && (
+        {hasPending && (
           <span
             aria-hidden="true"
-            className="absolute -top-1.5 -right-2 rounded-full bg-danger-500 px-1.5 text-[10px] leading-4 font-bold text-fg"
-            data-ownership-badge=""
-          >
-            {formatMentionCount(pendingCount, 9)}
-          </span>
+            className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-danger-500"
+            data-ownership-dot=""
+          />
         )}
       </button>
       <NotificationBell {...bell} />

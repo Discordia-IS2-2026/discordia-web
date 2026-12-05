@@ -404,7 +404,9 @@ describe('notification history: ownership transfers', () => {
       loading: false,
       loadError: false,
       pendingCount: 0,
-      unreadCount: 1,
+      // En 0: con avisos sin leer, "No leídos" (la pestaña inicial) también pediría el
+      // historial y se llevaría la respuesta preparada para la pestaña Historial.
+      unreadCount: 0,
       reload: vi.fn(),
       markRead,
       onUpdated: () => () => undefined,

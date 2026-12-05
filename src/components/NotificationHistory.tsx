@@ -13,10 +13,10 @@ import type {
   AnyNotificationHistoryItem,
   Channel,
   ChannelPlace,
-  OwnershipHistoryItem,
   ServerSummary,
 } from '@discordia/core';
 import { notificationPath, ownershipNotificationPath } from './notificationPath';
+import { describeOwnershipNotice, ownershipNoticeDetail } from './ownershipNotice';
 import { formatRelativeTime } from './relativeTime';
 
 interface NotificationHistoryProps {
@@ -33,14 +33,6 @@ const itemPath = (item: AnyNotificationHistoryItem, place: ChannelPlace | undefi
     : item.type === 'ownership'
       ? ownershipNotificationPath(item)
       : `/messages/${item.conversationId}`;
-
-/** Estado de una solicitud ya resuelta (no se ofrece aceptarla). */
-const RESOLVED_LABEL: Record<OwnershipHistoryItem['status'], string | null> = {
-  PENDING: null,
-  ACCEPTED: 'Aceptada',
-  REJECTED: 'Rechazada',
-  CANCELLED: 'Cancelada',
-};
 
 /** Nombre de quien aparece en el ítem: autor, remitente o el otro usuario de la transferencia. */
 const actorOf = (item: AnyNotificationHistoryItem): string =>
@@ -79,12 +71,8 @@ export function NotificationHistory({ servers, channels, onClose }: Notification
       return `${author} te mencionó en ${formatChannelPlace(placeOf(item.channelId))}`;
     }
     if (item.type === 'ownership') {
-      const actor = profiles[item.actorId]?.name ?? 'Alguien';
       const server = servers.find((candidate) => candidate.id === item.serverId)?.name;
-      const target = server ?? 'un servidor';
-      if (item.kind === 'request') return `${actor} te pidió que aceptes la propiedad de ${target}`;
-      const verb = item.kind === 'accepted' ? 'aceptó' : 'rechazó';
-      return `${actor} ${verb} la transferencia de ${server ?? 'tu servidor'}`;
+      return describeOwnershipNotice(item, profiles[item.actorId]?.name, server);
     }
     return `${profiles[item.senderId]?.name ?? 'Alguien'} te mandó un mensaje directo`;
   };
@@ -92,8 +80,7 @@ export function NotificationHistory({ servers, channels, onClose }: Notification
   /** Segunda línea: el servidor de una mención; el estado de una solicitud. */
   const detail = (item: AnyNotificationHistoryItem): string | null => {
     if (item.type === 'mention') return serverName(item.serverId);
-    if (item.type === 'ownership' && item.kind === 'request')
-      return RESOLVED_LABEL[item.status] ?? 'Pendiente';
+    if (item.type === 'ownership') return ownershipNoticeDetail(item);
     return null;
   };
 

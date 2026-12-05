@@ -23,6 +23,7 @@ import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
+import { NotificationBell } from '../layout/AppHeader';
 import { DirectMessageInput } from '../chat/composer/DirectMessageInput';
 import { DMCallPanel } from '../voice/DMCallPanel';
 import { MessageList } from '../chat/MessageList';
@@ -165,7 +166,7 @@ export function DMConversation({
       aria-label={`Conversación con ${name}`}
       className="flex min-w-0 flex-1 flex-col bg-surface"
     >
-      <header className="flex h-header shrink-0 items-center gap-3 border-b border-white/5 bg-surface-header/95 px-4 backdrop-blur-xl">
+      <header className="z-10 flex h-header shrink-0 items-center gap-3 border-b border-white/5 bg-surface-header/95 px-4 backdrop-blur-xl">
         <IconButton
           className="rotate-90 md:hidden"
           icon="chevron"
@@ -229,6 +230,7 @@ export function DMConversation({
           />
         )}
         {!block.blocked && blockActions}
+        <NotificationBell />
       </header>
 
       <DMCallPanel conversationId={conversationId} />

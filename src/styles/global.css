@@ -1083,7 +1083,7 @@ body {
 .servers-overview {
   width: min(100%, 1080px);
   min-height: 100%;
-  margin: 0 auto;
+  margin: 0;
   padding: clamp(28px, 5vw, 64px);
 }
 

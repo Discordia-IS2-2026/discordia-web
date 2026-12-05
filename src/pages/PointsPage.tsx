@@ -168,7 +168,7 @@ function PointStore({
       aria-label="Tienda de puntos"
       className="min-h-0 w-full min-w-0 flex-1 overflow-y-auto text-fg [scrollbar-gutter:stable_both-edges]"
     >
-      <div className="mx-auto w-full min-w-0 max-w-5xl p-4 md:p-8">
+      <div className="w-full min-w-0 max-w-5xl p-4 md:p-8">
         <header className="mb-6">
           <h1 className="flex items-center gap-2 text-2xl font-extrabold">
             <Icon name="gift" />

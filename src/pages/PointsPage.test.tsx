@@ -102,7 +102,7 @@ it('centers a bounded inner column inside a full-width scroll region without red
   const content = screen
     .getByRole('heading', { name: 'Tienda de puntos' })
     .closest('header')!.parentElement;
-  expect(content).toHaveClass('mx-auto', 'w-full', 'max-w-5xl');
+  expect(content).toHaveClass('w-full', 'max-w-5xl');
   expect(content?.parentElement).toBe(scroll);
   expect(screen.queryByRole('link', { name: 'Volver a Discordia' })).not.toBeInTheDocument();
   expect(screen.queryByText('Discordia', { exact: true })).not.toBeInTheDocument();

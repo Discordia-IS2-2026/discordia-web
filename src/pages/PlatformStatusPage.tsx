@@ -29,7 +29,7 @@ export function PlatformStatusPage() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-8">
-      <div className="mx-auto max-w-3xl space-y-6">
+      <div className="max-w-3xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold">Estado de la plataforma</h1>

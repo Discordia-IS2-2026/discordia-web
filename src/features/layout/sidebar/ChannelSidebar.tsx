@@ -186,6 +186,7 @@ export function ChannelSidebar({
             const bounds = event.currentTarget.getBoundingClientRect();
             setServerMenu({ x: bounds.left + 8, y: bounds.bottom });
           }}
+          onOpenMenuAt={(x, y) => setServerMenu({ x, y })}
         />
       ) : (
         <div className="flex h-header shrink-0 items-center border-b border-white/5 px-4 font-bold">

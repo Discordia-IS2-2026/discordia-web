@@ -215,9 +215,12 @@ export function ServerRail({
         <Icon name="shield" />
       </NavLink>
 
+      {/* Desde lg el panel de usuario (barra de canales o lista de DMs) siempre está a la
+          vista y ya abre el perfil: este acceso solo queda en pantallas chicas, donde
+          ese panel vive en un panel desplegable. */}
       <button
         aria-label="Ver perfil"
-        className="mt-auto h-10 w-10 shrink-0 rounded-avatar-md tone-self p-[2px] focus-visible:outline-2 focus-visible:outline-primary-300"
+        className="mt-auto h-10 w-10 shrink-0 rounded-avatar-md tone-self p-[2px] focus-visible:outline-2 focus-visible:outline-primary-300 lg:hidden"
         onClick={onOpenProfile}
         type="button"
       >

@@ -123,6 +123,29 @@ function renderWith(value: UnreadContextValue, ui: ReactNode, path = '/servers/s
 }
 
 describe('ServerRail', () => {
+  it('the profile shortcut opens the profile and hides from lg, where the user panel is always visible', () => {
+    const onOpenProfile = vi.fn();
+    renderWith(
+      unreadValue(),
+      <ServerRail
+        error={null}
+        isLoading={false}
+        onCreateServer={vi.fn()}
+        onOpenProfile={onOpenProfile}
+        onRetry={vi.fn()}
+        servers={servers}
+      />,
+    );
+
+    const profile = screen.getByRole('button', { name: 'Ver perfil' });
+    // jsdom no aplica media queries: se verifica la clase que lo oculta en pantallas grandes.
+    expect(profile).toHaveClass('lg:hidden');
+    // Sigue abajo de todo, como antes.
+    expect(profile).toHaveClass('mt-auto');
+    fireEvent.click(profile);
+    expect(onOpenProfile).toHaveBeenCalledOnce();
+  });
+
   it('shows an accessible dot only on servers with something unread', () => {
     renderWith(
       unreadValue({ unreadServerIds: new Set(['s2']) }),

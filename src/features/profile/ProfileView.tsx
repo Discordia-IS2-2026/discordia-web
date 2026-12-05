@@ -1,11 +1,8 @@
-import { Link } from 'react-router-dom';
-
 import { formatCustomStatus, useFriends, usePresenceControls } from '@discordia/core';
 import type { PresenceChoice, RegisteredUser, UserProfile } from '@discordia/core';
 
 import { LogoutButton } from '../../components/LogoutButton';
 import { PushNotificationsToggle } from '../../components/PushNotificationsToggle';
-import { ACCOUNT_SECURITY_PATH, APPEARANCE_PATH, SOUNDS_PATH } from '../../routes/paths';
 import { useOwnPresence } from '../../presence/useOwnPresence';
 import { Avatar, PresenceDot } from '../../ui/Avatar';
 import type { Presence } from '../../ui/Avatar';
@@ -210,40 +207,6 @@ export function ProfileView({
           <ProfileConnections onNavigate={onClose} />
         </div>
 
-        <div className="mt-6 grid grid-cols-4 gap-2">
-          <Link
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
-            onClick={onClose}
-            to={ACCOUNT_SECURITY_PATH}
-          >
-            <Icon name="shield" size={16} />
-            Seguridad
-          </Link>
-          <Link
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
-            onClick={onClose}
-            to={APPEARANCE_PATH}
-          >
-            <Icon name="sparkles" size={16} />
-            Apariencia
-          </Link>
-          <Link
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
-            onClick={onClose}
-            to={SOUNDS_PATH}
-          >
-            <Icon name="volume" size={16} />
-            Sonidos
-          </Link>
-          <Link
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
-            onClick={onClose}
-            to="/points"
-          >
-            <Icon name="gift" size={16} />
-            Puntos
-          </Link>
-        </div>
         <PushNotificationsToggle />
         <div className="mt-6">
           <LogoutButton />

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useState } from 'react';
@@ -128,28 +128,6 @@ describe('UserProfileMenu', () => {
     );
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
     expect(screen.getByText('Amigos').previousElementSibling).toHaveTextContent('3');
-  });
-
-  it('el link "Seguridad" lleva a /settings/security y cierra el popover', async () => {
-    const user = userEvent.setup();
-    mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
-    render(
-      <MemoryRouter initialEntries={['/app']}>
-        <Routes>
-          <Route path="/app" element={<UserProfileMenu />} />
-          <Route path="/settings/security" element={<h1>Seguridad de la cuenta</h1>} />
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    await user.click(screen.getByRole('button', { name: /tu perfil/i }));
-    const link = await screen.findByRole('link', { name: 'Seguridad' });
-    expect(link).toHaveAttribute('href', '/settings/security');
-    await user.click(link);
-
-    expect(
-      await screen.findByRole('heading', { name: 'Seguridad de la cuenta' }),
-    ).toBeInTheDocument();
   });
 
   it('al abrir el menu, pide GET /users/me', async () => {

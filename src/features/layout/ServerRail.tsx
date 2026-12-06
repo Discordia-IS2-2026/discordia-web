@@ -118,7 +118,7 @@ export function ServerRail({
         aria-label={directsLabel}
         className={cx(
           railButton,
-          'text-lg font-black shadow-lg hover:rounded-xl',
+          'shadow-lg hover:rounded-xl',
           isDirectMessages
             ? 'rounded-server-active bg-primary-500 shadow-primary-500/20'
             : 'rounded-server bg-primary-500/80',
@@ -126,7 +126,17 @@ export function ServerRail({
         to="/messages"
         {...tooltipHandlers('Mensajes directos')}
       >
-        <span aria-hidden="true">D</span>
+        {/* El logo de la app (como en mobile), recortado con la forma del botón: redondeado
+            y, abierto, la del servidor activo. */}
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 overflow-hidden rounded-[inherit]"
+          data-app-logo=""
+        >
+          <img alt="" className="h-full w-full object-cover" src="/icons/app-logo.png" />
+        </span>
+        {/* La pastilla de los servidores: alta si está abierto, un punto con MDs sin leer. */}
+        <Indicator active={isDirectMessages} unread={totalDirectUnreadCount > 0} />
         <MentionBadge
           className={RAIL_BADGE}
           count={totalDirectUnreadCount + pendingCount}

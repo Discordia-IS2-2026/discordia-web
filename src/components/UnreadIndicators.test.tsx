@@ -232,6 +232,48 @@ describe('ServerRail direct messages badge', () => {
     expect(badge).toHaveAttribute('data-mention-badge');
   });
 
+  it('shows the app logo (as on mobile) instead of a "D", keeping its label and destination', () => {
+    renderRail(0);
+
+    const link = screen.getByRole('link', { name: 'Mensajes directos' });
+    expect(link).toHaveAttribute('href', '/messages');
+    expect(link).not.toHaveTextContent('D');
+    const logo = link.querySelector('[data-app-logo] img');
+    expect(logo).toHaveAttribute('src', '/icons/app-logo.png');
+    // Decorativo: el nombre lo da la etiqueta del link.
+    expect(logo).toHaveAttribute('alt', '');
+  });
+
+  it('uses the servers\' left pill: tall when open, a dot with unread DMs, none otherwise', () => {
+    const { unmount } = renderRail(3);
+    const link = screen.getByRole('link', { name: 'Mensajes directos, 3 mensajes sin leer' });
+    const pill = link.querySelector('.rounded-r-full.bg-white');
+    expect(pill).toHaveClass('h-2');
+    unmount();
+
+    const { unmount: unmountIdle } = renderRail(0);
+    expect(
+      screen.getByRole('link', { name: 'Mensajes directos' }).querySelector('.rounded-r-full'),
+    ).toBeNull();
+    unmountIdle();
+
+    // Abiertos los mensajes directos: la pastilla alta, como un servidor activo.
+    renderWith(
+      unreadValue(),
+      <ServerRail
+        error={null}
+        isLoading={false}
+        onCreateServer={vi.fn()}
+        onRetry={vi.fn()}
+        servers={servers}
+      />,
+      '/messages',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Mensajes directos' }).querySelector('.rounded-r-full'),
+    ).toHaveClass('h-8');
+  });
+
   it('hides the badge at 0 and caps it at 99+', () => {
     const { unmount } = renderRail(0);
     const link = screen.getByRole('link', { name: 'Mensajes directos' });

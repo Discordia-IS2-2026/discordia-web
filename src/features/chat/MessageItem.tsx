@@ -165,7 +165,7 @@ export function MessageItem({
   const loadedReactions = useRef(false);
 
   const isOwn = Boolean(currentUserId && message.authorId === currentUserId);
-  const name = isOwn ? 'Tú' : (author?.name ?? message.authorId.slice(0, 8));
+  const name = isOwn ? 'Tú' : author?.name?.trim() || 'Usuario desconocido';
   const mentioned =
     !message.deleted &&
     mentionsUser(message.content, message.mentions, message.authorId, currentUserId);
@@ -405,14 +405,18 @@ export function MessageItem({
             // Con cita, el avatar baja a la altura del nombre (la cita va arriba).
             className={cx('rounded-avatar-lg shadow-lg', Boolean(replyPreview) && 'mt-5')}
             id={message.authorId}
-            name={author?.name ?? message.authorId}
+            name={author?.name?.trim() || 'Usuario desconocido'}
             src={author?.avatar_url}
           />
           <div className="min-w-0 flex-1">
             {replyPreview}
             <div className="flex items-baseline gap-2">
-              <span className="text-base font-bold">{name}</span>
-              <span className="text-xs text-fg-faint">{formatTime(message.createdAt)}</span>
+              <span className="min-w-0 truncate text-base font-bold" title={name}>
+                {name}
+              </span>
+              <span className="shrink-0 text-xs text-fg-faint">
+                {formatTime(message.createdAt)}
+              </span>
               {message.edited && !message.deleted && (
                 <span className="text-[10px] text-fg-faint">(editado)</span>
               )}

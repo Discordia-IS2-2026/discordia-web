@@ -58,8 +58,8 @@ export function toCustomEmojis(
 /**
  * Los emojis del servidor actual (estáticos o animados) los usa cualquier
  * miembro. Los de otros servidores (o cualquiera en un DM) piden Premium.
- * Es UX: messaging valida que el emoji exista, no esté eliminado y sea de un
- * servidor del autor, pero no consulta billing.
+ * Es UX: Messaging valida actividad y pertenencia al origen, y consulta Billing
+ * para nuevos usos externos. Mostrar una imagen no autoriza su utilización.
  */
 export function isCustomEmojiLocked(
   emoji: Pick<CustomEmoji, 'serverId'>,

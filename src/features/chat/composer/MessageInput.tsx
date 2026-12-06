@@ -357,12 +357,17 @@ export function MessageInput({
       disabled={disabled}
       footer={
         <>
-          {showReasonInFooter && (
-            <span className="mr-auto" id={reasonId} role="status">
-              {disabledReason}
-            </span>
-          )}
-          {error && <span className="mr-auto text-danger-300">{error}</span>}
+          <span
+            className={cx(
+              'mr-auto block h-4 min-w-0 flex-1 truncate leading-4',
+              error && 'text-danger-300',
+            )}
+            id={showReasonInFooter ? reasonId : undefined}
+            role="status"
+            title={showReasonInFooter ? disabledReason : (error ?? undefined)}
+          >
+            {showReasonInFooter ? disabledReason : error}
+          </span>
           <MessageLengthCounter length={text.length} />
         </>
       }

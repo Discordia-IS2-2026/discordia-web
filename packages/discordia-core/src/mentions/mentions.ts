@@ -174,7 +174,7 @@ export const mentionsUser = (
 
 /** Nombre visible de una mención; cae al id corto mientras no se resuelve el perfil. */
 export const mentionLabel = (userId: string, profiles: Record<string, PublicUser>): string =>
-  profiles[userId]?.name ?? userId.slice(0, 8);
+  profiles[userId]?.name?.trim() || 'Usuario desconocido';
 
 /** Nombre visible de un rol; cae al id corto si todavía no se cargaron los roles. */
 export const roleMentionLabel = (roleId: string, roles: Readonly<Record<string, string>>): string =>

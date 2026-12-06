@@ -13,6 +13,7 @@ import {
   usersApi,
   ApiError,
   clearThreadCache,
+  clearUserProfilesCache,
 } from '@discordia/core';
 import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import type * as CoreNamespace from '@discordia/core';
@@ -24,6 +25,9 @@ import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealti
 import { managementContext } from '../test/roleFixtures';
 import { useAppShell } from '../hooks/useAppShell';
 import { ServerPage } from '../pages/ServerPage';
+
+const profileNameOf = (id: string) =>
+  `Persona ${[...id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0)}`;
 
 const auth = vi.hoisted(() => ({
   admin: false,
@@ -449,6 +453,36 @@ describe('server leave flow', () => {
     expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
   });
 
+  it('retains the composer during a pending same-channel snapshot and applies a later revocation', async () => {
+    prepareConversation();
+    let resolve!: (channels: typeof listedChannels) => void;
+    const list = vi
+      .spyOn(serversApi, 'listChannels')
+      .mockResolvedValueOnce([channel])
+      .mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            resolve = done;
+          }),
+      );
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, false, true);
+    await screen.findByText(confirmedMessage.content);
+    const input = inputDraft('Borrador durante revalidación');
+    fireEvent(window, new Event('focus'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(input).toHaveAttribute('contenteditable', 'true');
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled();
+    expect(
+      screen.queryByText('El envío está deshabilitado hasta comprobar el acceso al canal.'),
+    ).toBeNull();
+    await act(async () => resolve([{ ...channel, effectivePermissions: ['VIEW_CHANNEL'] }]));
+    expect(screen.getByRole('textbox', { name: 'Mensaje para #general' })).toBe(input);
+    expect(input).toHaveTextContent('Borrador durante revalidación');
+    expect(input).toHaveAttribute('contenteditable', 'false');
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+  });
+
   it('fences a pre-403 snapshot, blocks retries, and releases the latch only after a fresh post-denial grant', async () => {
     prepareConversation();
     let oldSnapshot!: (channels: typeof listedChannels) => void;
@@ -717,7 +751,7 @@ describe('server leave flow', () => {
       },
     ];
     renderApp();
-    const row = (await screen.findByText(recipientId.slice(0, 8))).closest('li')!;
+    const row = (await screen.findByText(profileNameOf(recipientId))).closest('li')!;
     fireEvent.contextMenu(row);
     expect(
       screen.queryByRole('menuitem', { name: 'Transferir propiedad' }),
@@ -743,6 +777,7 @@ describe('server leave flow', () => {
     auth.admin = false;
     auth.verifyOrder.mockReset().mockResolvedValue(true);
     clearServerPermissionsCache();
+    clearUserProfilesCache();
     canManagePermissions = false;
     auth.user.id = 'member-id';
     server.ownerId = 'owner-id';
@@ -770,6 +805,10 @@ describe('server leave flow', () => {
 
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
+      if (url.includes('/users?ids=')) {
+        const ids = new URL(url).searchParams.get('ids')!.split(',');
+        return jsonResponse(ids.map((id) => ({ id, name: profileNameOf(id), avatar_url: null })));
+      }
       if (url.endsWith('/billing/users/premium-badges') && init?.method === 'POST') {
         const { userIds } = JSON.parse(init.body as string) as { userIds: string[] };
         return jsonResponse({ data: userIds.map((userId) => ({ userId, premium: false })) });
@@ -1072,11 +1111,11 @@ describe('server leave flow', () => {
     ];
     renderApp();
 
-    const recipientRow = (await screen.findByText(recipientId.slice(0, 8))).closest('li')!;
+    const recipientRow = (await screen.findByText(profileNameOf(recipientId))).closest('li')!;
     fireEvent.contextMenu(recipientRow, { clientX: 100, clientY: 100 });
     await user.click(screen.getByRole('menuitem', { name: 'Transferir propiedad' }));
     const requestDialog = screen.getByRole('dialog', {
-      name: `Transferir ownership a ${recipientId.slice(0, 8)}`,
+      name: `Transferir ownership a ${profileNameOf(recipientId)}`,
     });
     expect(requestDialog).toHaveTextContent('La propiedad cambia recién cuando la acepte');
     await user.click(within(requestDialog).getByRole('button', { name: 'Enviar solicitud' }));
@@ -1125,17 +1164,21 @@ describe('server leave flow', () => {
         },
       ];
       renderApp();
-      const row = (await screen.findByText('kicked-u')).closest('li')!;
+      const row = (await screen.findByText(profileNameOf('kicked-user'))).closest('li')!;
       fireEvent.contextMenu(row);
       await user.click(await screen.findByRole('menuitem', { name: 'Expulsar del servidor' }));
-      const dialog = screen.getByRole('dialog', { name: 'Expulsar a kicked-u' });
+      const dialog = screen.getByRole('dialog', {
+        name: `Expulsar a ${profileNameOf('kicked-user')}`,
+      });
       await user.click(within(dialog).getByRole('button', { name: 'Expulsar del servidor' }));
       await waitFor(() =>
         expect(
-          screen.queryByRole('dialog', { name: 'Expulsar a kicked-u' }),
+          screen.queryByRole('dialog', { name: `Expulsar a ${profileNameOf('kicked-user')}` }),
         ).not.toBeInTheDocument(),
       );
-      await waitFor(() => expect(screen.queryByText('kicked-u')).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.queryByText(profileNameOf('kicked-user'))).not.toBeInTheDocument(),
+      );
       expect(
         vi
           .mocked(global.fetch)
@@ -1166,17 +1209,19 @@ describe('server leave flow', () => {
     ];
     renderApp();
 
-    const bannedRow = (await screen.findByText(bannedId.slice(0, 8))).closest('li')!;
+    const bannedRow = (await screen.findByText(profileNameOf(bannedId))).closest('li')!;
     fireEvent.contextMenu(bannedRow, { clientX: 100, clientY: 100 });
     await user.click(screen.getByRole('menuitem', { name: 'Banear miembro' }));
-    const banDialog = screen.getByRole('dialog', { name: `Banear a ${bannedId.slice(0, 8)}` });
+    const banDialog = screen.getByRole('dialog', { name: `Banear a ${profileNameOf(bannedId)}` });
     await user.type(within(banDialog).getByLabelText('Motivo (opcional)'), '  spam  ');
     await user.click(within(banDialog).getByRole('button', { name: 'Banear' }));
 
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: /^Banear a/ })).not.toBeInTheDocument(),
     );
-    await waitFor(() => expect(screen.queryByText(bannedId.slice(0, 8))).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByText(profileNameOf(bannedId))).not.toBeInTheDocument(),
+    );
     const banCall = vi
       .mocked(global.fetch)
       .mock.calls.find(
@@ -1210,7 +1255,7 @@ describe('server leave flow', () => {
     renderApp();
 
     // Al owner no lo puede vetar nadie: eso lo cubre MembersSidebar.test.
-    const otherRow = (await screen.findByText('other-me')).closest('li')!;
+    const otherRow = (await screen.findByText(profileNameOf('other-member-id'))).closest('li')!;
     await waitFor(() =>
       expect(
         vi
@@ -1243,7 +1288,9 @@ describe('server leave flow', () => {
     ];
     renderApp();
 
-    fireEvent.contextMenu((await screen.findByText('other-me')).closest('li')!);
+    fireEvent.contextMenu(
+      (await screen.findByText(profileNameOf('other-member-id'))).closest('li')!,
+    );
     expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('menuitem', { name: 'Expulsar del servidor' }),
@@ -1270,10 +1317,10 @@ describe('server leave flow', () => {
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
     await user.click(await screen.findByRole('tab', { name: 'Baneados' }));
     await user.click(
-      await screen.findByRole('button', { name: `Desbanear a ${bannedId.slice(0, 8)}` }),
+      await screen.findByRole('button', { name: `Desbanear a ${profileNameOf(bannedId)}` }),
     );
     const confirmation = screen.getByRole('dialog', {
-      name: `Desbanear a ${bannedId.slice(0, 8)}`,
+      name: `Desbanear a ${profileNameOf(bannedId)}`,
     });
     await user.click(within(confirmation).getByRole('button', { name: 'Desbanear' }));
 
@@ -1545,7 +1592,7 @@ describe('server leave flow', () => {
         },
       ];
       renderApp();
-      expect(await screen.findByText(removedId.slice(0, 8))).toBeVisible();
+      expect(await screen.findByText(profileNameOf(removedId))).toBeVisible();
       const membersCalls = () =>
         vi
           .mocked(global.fetch)
@@ -1573,7 +1620,7 @@ describe('server leave flow', () => {
       );
 
       await waitFor(() =>
-        expect(screen.queryByText(removedId.slice(0, 8))).not.toBeInTheDocument(),
+        expect(screen.queryByText(profileNameOf(removedId))).not.toBeInTheDocument(),
       );
       expect(membersCalls()).toBe(callsBefore + 1);
     });
@@ -1589,8 +1636,8 @@ describe('server leave flow', () => {
       ];
       renderApp();
       await waitFor(() => expect(auth.membershipListeners).not.toBeNull());
-      expect(await screen.findByText('owner-id')).toBeVisible();
-      expect(screen.queryByText(joinedId.slice(0, 8))).not.toBeInTheDocument();
+      expect(await screen.findByText(profileNameOf('owner-id'))).toBeVisible();
+      expect(screen.queryByText(profileNameOf(joinedId))).not.toBeInTheDocument();
 
       listedMembers = [
         ...listedMembers,
@@ -1604,7 +1651,7 @@ describe('server leave flow', () => {
         auth.membershipListeners!.onMemberAdded!({ serverId: server.id, userId: joinedId }),
       );
 
-      expect(await screen.findByText(joinedId.slice(0, 8))).toBeVisible();
+      expect(await screen.findByText(profileNameOf(joinedId))).toBeVisible();
     });
 
     it('ignores member.added for a server that is not open', async () => {

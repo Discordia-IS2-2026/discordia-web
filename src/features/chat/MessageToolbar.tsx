@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { extractCustomEmojiIds, parseCustomEmojiToken, useResolvedEmojis } from '@discordia/core';
+import { CustomEmojiImage } from '../../components/messaging/CustomEmojiImage';
 
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
@@ -72,6 +74,8 @@ export function MessageToolbar({
   acceptedAnswer = false,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
+  const suggestions = quickSuggestions(recent);
+  const resolved = useResolvedEmojis(extractCustomEmojiIds(suggestions.join(' ')));
   const customEmojis = useCustomEmojiPicker();
   const [open, setOpen] = useState<'menu' | 'picker' | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
@@ -131,18 +135,31 @@ export function MessageToolbar({
     >
       {canReact && (
         <span aria-label="Reacciones rápidas" className="flex" role="group">
-          {quickSuggestions(recent).map((emoji) => (
-            <button
-              aria-label={`Reaccionar con ${emoji}`}
-              className={toolButton}
-              key={emoji}
-              onClick={() => react(emoji)}
-              title={`Reaccionar con ${emoji}`}
-              type="button"
-            >
-              <span aria-hidden="true">{emoji}</span>
-            </button>
-          ))}
+          {suggestions.map((emoji) => {
+            const custom = parseCustomEmojiToken(emoji);
+            const name = custom ? (resolved[custom.id]?.name ?? custom.name) : emoji;
+            return (
+              <button
+                aria-label={`Reaccionar con ${custom ? `:${name}:` : name}`}
+                className={toolButton}
+                key={emoji}
+                onClick={() => react(emoji)}
+                title={name}
+                type="button"
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-base leading-none"
+                >
+                  {custom ? (
+                    <CustomEmojiImage emoji={resolved[custom.id]} name={custom.name} reaction />
+                  ) : (
+                    emoji
+                  )}
+                </span>
+              </button>
+            );
+          })}
         </span>
       )}
       {canReact && (

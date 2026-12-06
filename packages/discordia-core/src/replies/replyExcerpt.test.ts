@@ -18,7 +18,7 @@ describe('replyExcerpt', () => {
     ).toBe('hola @Ana y @Mods');
   });
 
-  it('usa el id corto si el perfil o el rol todavía no se conocen', () => {
-    expect(replyExcerpt(`<@${ANA}> <@&${ROLE}>`, {})).toBe('@aaaaaaaa @cccccccc');
+  it('usa un nombre legible si el perfil todavía no se conoce', () => {
+    expect(replyExcerpt(`<@${ANA}> <@&${ROLE}>`, {})).toBe('@Usuario desconocido @cccccccc');
   });
 });

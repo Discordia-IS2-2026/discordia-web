@@ -43,7 +43,7 @@ export function MediaPanel({
   const [viewing, setViewing] = useState<ServerMediaItem | null>(null);
   const tab = MEDIA_TABS.find((candidate) => candidate.kind === kind)!;
 
-  const authorName = (id: string) => profiles[id]?.name ?? `Usuario ${id.slice(0, 8)}`;
+  const authorName = (id: string) => profiles[id]?.name?.trim() || 'Usuario desconocido';
   const channelName = (id: string) =>
     channels.find((channel) => channel.id === id)?.name ?? 'canal';
   const messageUrl = (item: ServerMediaItem) =>

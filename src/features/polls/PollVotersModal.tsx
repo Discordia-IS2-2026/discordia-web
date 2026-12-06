@@ -65,7 +65,7 @@ export function PollVotersModal({ poll, onClose }: PollVotersModalProps) {
             <li className="p-4 text-center text-sm text-fg-faint">Nadie votó esta respuesta.</li>
           )}
           {current?.voterIds.map((voterId) => {
-            const name = profiles[voterId]?.name ?? voterId.slice(0, 8);
+            const name = profiles[voterId]?.name?.trim() || 'Usuario desconocido';
             return (
               <li className="flex items-center gap-3 rounded-lg px-2 py-1.5" key={voterId}>
                 <Avatar id={voterId} name={name} size="sm" src={profiles[voterId]?.avatar_url} />

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import {
   canManageMessages,
   findBotMember,
+  getStoredSession,
   myTimeoutBlockedAttemptNotice,
   myTimeoutComposerNotice,
   myTimeoutNotice,
@@ -79,7 +80,29 @@ interface ChannelViewProps {
   onToggleAcceptedAnswer?: (message: Message) => void;
 }
 
-export function ChannelView({
+/** Discard permission/draft state across channels, actors and authentication sessions. */
+export function ChannelView(props: ChannelViewProps) {
+  const { user, accessToken } = useAuth();
+  // Users keeps the refresh token stable on renewal; an access-token refresh is not a new login.
+  const session = getStoredSession();
+  const sessionKey = session?.user.id === user?.id ? session?.refresh_token : accessToken;
+  const identity = useRef({ userId: user?.id, sessionKey, generation: 0 });
+  if (identity.current.userId !== user?.id || identity.current.sessionKey !== sessionKey) {
+    identity.current = {
+      userId: user?.id,
+      sessionKey,
+      generation: identity.current.generation + 1,
+    };
+  }
+  return (
+    <ScopedChannelView
+      {...props}
+      key={`${props.serverId ?? ''}:${props.channelId}:${identity.current.generation}`}
+    />
+  );
+}
+
+function ScopedChannelView({
   channelId,
   initialMessageId,
   onOpenMessage,
@@ -144,7 +167,6 @@ export function ChannelView({
       !sendDenied &&
       !readDenied &&
       !permissionsUnavailable &&
-      !readRefresh.checking &&
       !readRefresh.error,
     permissionsRevision,
     onReadForbidden: handleReadForbidden,
@@ -206,7 +228,6 @@ export function ChannelView({
     permissionsUnavailable ||
     sendDenied ||
     Boolean(conversation.error) ||
-    readRefresh.checking ||
     Boolean(readRefresh.error);
   const sendingUnavailable = sendingBlocked || conversation.isLoading;
   const composerDisabled = sendingBlocked || timeoutNotice !== null;
@@ -236,7 +257,7 @@ export function ChannelView({
     () =>
       members.map((member) => ({
         userId: member.userId,
-        name: profiles[member.userId]?.name ?? member.userId.slice(0, 8),
+        name: profiles[member.userId]?.name?.trim() || 'Usuario desconocido',
         avatarUrl: profiles[member.userId]?.avatar_url ?? null,
       })),
     [members, profiles],
@@ -260,7 +281,7 @@ export function ChannelView({
     replying && replyTarget && !replyTarget.deleted
       ? {
           messageId: replyTarget.messageId,
-          authorName: profiles[replyTarget.authorId]?.name ?? replyTarget.authorId.slice(0, 8),
+          authorName: profiles[replyTarget.authorId]?.name?.trim() || 'Usuario desconocido',
           canMention: replyTarget.authorId !== currentUserId,
           mentionReplied: replying.mentionReplied,
         }

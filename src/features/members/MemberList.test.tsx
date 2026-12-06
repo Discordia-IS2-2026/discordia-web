@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ApiError,
   clearUserProfilesCache,
   configureDiscordia,
   createMemoryStorage,
@@ -189,6 +190,10 @@ describe('MembersSidebar', () => {
       />,
     );
     fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
+    // El menú enfoca su primera acción en el frame siguiente. Si ese frame llega con el
+    // diálogo ya abierto, en jsdom (sin <dialog> modal real) le saca el foco y el Tab
+    // de abajo cierra el menú con el diálogo adentro: se espera a que el menú termine de abrir.
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Mandar MD' })).toHaveFocus());
     await user.click(await screen.findByRole('menuitem', { name: 'Bloquear usuario' }));
     expect(mocks.block).not.toHaveBeenCalled();
     // Modal keyboard navigation must not dismiss the member menu and its control.
@@ -848,6 +853,19 @@ describe('MembersSidebar', () => {
       'No se pudieron cargar los miembros.',
     );
     expect(screen.getByRole('main')).toHaveTextContent('Contenido del canal');
+  });
+
+  it('without a session, the synchronous 401 from the auth headers shows as an error instead of escaping', async () => {
+    // getAuthHeaders tira antes de devolver la promesa cuando no hay sesión.
+    mocks.listMembers.mockImplementation(() => {
+      throw new ApiError('La sesión expiró.', 401, null);
+    });
+
+    render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Tu sesión expiró. Vuelve a iniciar sesión para continuar.',
+    );
   });
 });
 

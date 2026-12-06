@@ -29,8 +29,9 @@ export function useMemberList(serverId: string, refreshKey: number) {
     setError(null);
     setIsLoading(true);
     setIsLoadingMore(false);
-    moderation
-      .listMembers(serverId, undefined, controller.signal)
+    // Sin sesión, los headers de auth tiran sincrónicamente: dentro del async el error
+    // llega al catch en vez de escaparse del efecto como un error no manejado.
+    void (async () => moderation.listMembers(serverId, undefined, controller.signal))()
       .then((page) => {
         if (controller.signal.aborted) return;
         setMembers(page.data);

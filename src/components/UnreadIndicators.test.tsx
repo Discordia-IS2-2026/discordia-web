@@ -232,6 +232,48 @@ describe('ServerRail direct messages badge', () => {
     expect(badge).toHaveAttribute('data-mention-badge');
   });
 
+  it('shows the app logo (as on mobile) instead of a "D", keeping its label and destination', () => {
+    renderRail(0);
+
+    const link = screen.getByRole('link', { name: 'Mensajes directos' });
+    expect(link).toHaveAttribute('href', '/messages');
+    expect(link).not.toHaveTextContent('D');
+    const logo = link.querySelector('[data-app-logo] img');
+    expect(logo).toHaveAttribute('src', '/icons/app-logo.png');
+    // Decorativo: el nombre lo da la etiqueta del link.
+    expect(logo).toHaveAttribute('alt', '');
+  });
+
+  it('uses the servers\' left pill: tall when open, a dot with unread DMs, none otherwise', () => {
+    const { unmount } = renderRail(3);
+    const link = screen.getByRole('link', { name: 'Mensajes directos, 3 mensajes sin leer' });
+    const pill = link.querySelector('.rounded-r-full.bg-white');
+    expect(pill).toHaveClass('h-2');
+    unmount();
+
+    const { unmount: unmountIdle } = renderRail(0);
+    expect(
+      screen.getByRole('link', { name: 'Mensajes directos' }).querySelector('.rounded-r-full'),
+    ).toBeNull();
+    unmountIdle();
+
+    // Abiertos los mensajes directos: la pastilla alta, como un servidor activo.
+    renderWith(
+      unreadValue(),
+      <ServerRail
+        error={null}
+        isLoading={false}
+        onCreateServer={vi.fn()}
+        onRetry={vi.fn()}
+        servers={servers}
+      />,
+      '/messages',
+    );
+    expect(
+      screen.getByRole('link', { name: 'Mensajes directos' }).querySelector('.rounded-r-full'),
+    ).toHaveClass('h-8');
+  });
+
   it('hides the badge at 0 and caps it at 99+', () => {
     const { unmount } = renderRail(0);
     const link = screen.getByRole('link', { name: 'Mensajes directos' });
@@ -1068,17 +1110,17 @@ describe('ownership transfers in the header', () => {
       </OwnershipTransfersContext.Provider>,
     );
 
-  it('pending requests show a red dot on the crown, like the bell, without a number', async () => {
+  it('pending requests show a red dot on the transfers button (⇄), like the bell, without a number', async () => {
     const onOpen = vi.fn();
     const { unmount } = renderHeader({ pendingCount: 2 }, {}, onOpen);
 
-    const crown = screen.getByRole('button', {
+    const transfers = screen.getByRole('button', {
       name: 'Transferencias pendientes, tiene solicitudes pendientes',
     });
-    const dot = crown.querySelector('[data-ownership-dot]');
+    const dot = transfers.querySelector('[data-ownership-dot]');
     expect(dot).toHaveClass('bg-danger-500', 'h-2', 'w-2', 'rounded-full');
-    expect(crown).not.toHaveTextContent(/\d/);
-    await userEvent.click(crown);
+    expect(transfers).not.toHaveTextContent(/\d/);
+    await userEvent.click(transfers);
     expect(onOpen).toHaveBeenCalledOnce();
     unmount();
 
@@ -1091,10 +1133,10 @@ describe('ownership transfers in the header', () => {
     expect(many).not.toHaveTextContent(/\d/);
   });
 
-  it('hides the crown dot without pending requests', () => {
+  it('hides the transfers dot without pending requests', () => {
     renderHeader({ pendingCount: 0 });
-    const crown = screen.getByRole('button', { name: 'Transferencias pendientes' });
-    expect(crown.querySelector('[data-ownership-dot]')).toBeNull();
+    const transfers = screen.getByRole('button', { name: 'Transferencias pendientes' });
+    expect(transfers.querySelector('[data-ownership-dot]')).toBeNull();
   });
 
   it('unread notices light the bell dot without adding to its mentions badge', () => {

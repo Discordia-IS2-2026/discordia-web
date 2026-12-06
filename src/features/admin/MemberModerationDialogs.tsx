@@ -127,7 +127,7 @@ export function TransferOwnershipDialog({ server, member, onClose, onDone }: Mem
       confirmLabel="Enviar solicitud"
       description={`${name} va a recibir la solicitud. La propiedad cambia recién cuando la acepte, y hasta entonces podés cancelarla.`}
       error={transfer.error}
-      icon="crown"
+      icon="arrowRightLeft"
       onClose={onClose}
       onConfirm={() => void transfer.confirm()}
       pending={transfer.isPending}

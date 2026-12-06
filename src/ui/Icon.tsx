@@ -126,6 +126,8 @@ const glyphs = {
   ),
   reply: <path d="m9 17-5-5 5-5M4 12h9a7 7 0 0 1 7 7" />,
   arrowLeft: <path d="M19 12H5M12 19l-7-7 7-7" />,
+  // ⇄ Transferencias de propiedad (como ArrowRightLeft de lucide). La corona es de Premium.
+  arrowRightLeft: <path d="M16 3l4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16" />,
   forward: <path d="m15 17 5-5-5-5M20 12h-9a7 7 0 0 0-7 7" />,
   poll: <path d="M3 21h18M6 17V11M11 17V5M16 17v-8M21 17v-3" />,
   pencil: <path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4" />,

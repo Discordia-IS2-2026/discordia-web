@@ -232,7 +232,9 @@ it('blocks history and public profile lookups when the participant endpoint deni
   render(<AuditLogTab serverId="server" />);
   expect(await screen.findByRole('alert')).toHaveTextContent('No tenés permiso');
   expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  expect(api.mock.calls[0][2]!.aborted).toBe(true);
+  // El pedido se cancela en la limpieza del efecto, que React corre después de pintar la
+  // alerta: findByRole puede volver antes, así que se espera la cancelación.
+  await waitFor(() => expect(api.mock.calls[0][2]!.aborted).toBe(true));
   expect(usersApi.getByIds).not.toHaveBeenCalled();
 });
 

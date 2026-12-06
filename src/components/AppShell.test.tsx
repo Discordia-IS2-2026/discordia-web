@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -860,6 +860,9 @@ describe('server leave flow', () => {
   });
 
   afterEach(() => {
+    // Desmontar antes de borrar la sesión: un pedido que llega tarde (p. ej. /servers/me)
+    // no debe montar componentes que vuelvan a pedir datos sin sesión.
+    cleanup();
     removeStoredSession();
     vi.restoreAllMocks();
   });

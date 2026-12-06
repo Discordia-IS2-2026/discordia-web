@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { forgetDeletedEmoji, rememberCreatedEmoji, resetEmojiCache } from '@discordia/core';
+afterEach(resetEmojiCache);
 
 import { EmojiPicker } from '../../components/messaging/EmojiPicker';
 import { isCustomEmojiLocked, toCustomEmojis } from './customEmojis';
@@ -108,4 +111,12 @@ describe('emojis personalizados en el selector', () => {
     render(<EmojiPicker onClose={vi.fn()} onSelect={vi.fn()} recentEmojis={[]} />);
     expect(screen.queryByRole('tab', { name: 'Emojis de tus servidores' })).toBeNull();
   });
+});
+
+it('filters deleted emojis and servers outside the current membership directory', () => {
+  const deleted = emoji(1, 's1', 'party_blob', true);
+  rememberCreatedEmoji(deleted);
+  forgetDeletedEmoji('s1', deleted.id);
+  const visible = toCustomEmojis(lists, [{ id: 's1', name: 'Diseño' }], 's1');
+  expect(visible.map((item) => item.name)).toEqual(['gg']);
 });

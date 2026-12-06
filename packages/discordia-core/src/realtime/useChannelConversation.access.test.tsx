@@ -142,3 +142,27 @@ describe('last-moment channel send checks', () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 });
+
+it('rolls back rejected optimistic custom additions and removals without losing other reactors', async () => {
+  const token = '<a:dance:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa>';
+  vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({items: [], nextCursor: null});
+  const add = vi.spyOn(messagesApi, 'addReaction');
+  const remove = vi.spyOn(messagesApi, 'removeReaction');
+  const { result } = renderHook(() => useChannelConversation('channel'), { wrapper });
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  act(() => result.current.applyReactionEvent({eventId: 'other', type: 'reaction.added', channelId: 'channel', messageId: 'message', emoji: token, userId: 'other'}));
+  let reject!: (error: unknown) => void;
+  add.mockReturnValue(new Promise((_done, fail) => { reject = fail; }));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.toggleReaction('message', token); });
+  expect(result.current.reactionDetails.message[token]).toEqual(['other', 'actor']);
+  await act(async () => {
+    reject(new ApiError('forbidden', 403, { code: 'premium_required' }));
+    await expect(pending).rejects.toBeInstanceOf(ApiError);
+  });
+  expect(result.current.reactionDetails.message[token]).toEqual(['other']);
+  act(() => result.current.applyReactionEvent({eventId: 'own', type: 'reaction.added', channelId: 'channel', messageId: 'message', emoji: token, userId: 'actor'}));
+  remove.mockRejectedValue(new Error('offline'));
+  await act(async () => { await expect(result.current.toggleReaction('message', token)).rejects.toThrow('offline'); });
+  expect(result.current.reactionDetails.message[token]).toEqual(['other', 'actor']);
+});

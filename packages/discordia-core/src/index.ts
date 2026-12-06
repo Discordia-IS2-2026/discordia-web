@@ -548,3 +548,5 @@ export type {
   PublicPremiumBadge,
   StartCheckoutInput,
 } from './billing/types';
+
+export * from './emojis/reactionEmojis';

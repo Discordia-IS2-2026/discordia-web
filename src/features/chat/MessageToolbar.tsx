@@ -1,12 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { extractCustomEmojiIds, parseCustomEmojiToken, useResolvedEmojis } from '@discordia/core';
+import { parseCustomEmojiToken, reactionEmojiAccess } from '@discordia/core';
 import { CustomEmojiImage } from '../../components/messaging/CustomEmojiImage';
 
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import { quickSuggestions, useRecentReactions } from '../../components/messaging/recentEmojis';
-import { useCustomEmojiPicker } from '../premium/customEmojis';
+import type { CustomEmojiPickerOptions } from '../premium/customEmojis';
 import { useAnchoredPosition } from './useAnchoredPosition';
 
 // El selector de emojis (y su catálogo completo) se carga sólo al abrirlo.
@@ -20,9 +20,10 @@ const MENU_SIZE = { width: 168, height: 188 };
 const PICKER_SIZE = { width: 340, height: 420 };
 
 const toolButton =
-  'grid h-8 min-w-8 place-items-center px-1.5 text-fg-muted transition-colors hover:bg-white/5 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-300';
+  'grid h-8 min-w-8 place-items-center px-1.5 text-fg-muted transition-colors hover:bg-white/5 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-300 disabled:cursor-not-allowed disabled:opacity-50';
 
 interface MessageToolbarProps {
+  customEmojis: CustomEmojiPickerOptions;
   canEdit: boolean;
   /** Eliminar el propio mensaje; por defecto, lo mismo que canEdit. */
   canDelete?: boolean;
@@ -57,6 +58,7 @@ interface MessageToolbarProps {
  * reacciones rápidas, selector de emojis, responder y el menú con editar, eliminar y reportar.
  */
 export function MessageToolbar({
+  customEmojis,
   canEdit,
   canDelete = canEdit,
   canReact = true,
@@ -74,9 +76,17 @@ export function MessageToolbar({
   acceptedAnswer = false,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
-  const suggestions = quickSuggestions(recent);
-  const resolved = useResolvedEmojis(extractCustomEmojiIds(suggestions.join(' ')));
-  const customEmojis = useCustomEmojiPicker();
+  const access = (emoji: string) =>
+    reactionEmojiAccess(
+      emoji,
+      customEmojis.emojis,
+      customEmojis.currentServerId,
+      customEmojis.isPremium,
+    );
+  const suggestions = quickSuggestions(recent.filter((emoji) => access(emoji) !== 'unavailable'));
+  const resolved = Object.fromEntries(
+    customEmojis.emojis.map((emoji) => [emoji.id, { ...emoji, available: true }]),
+  );
   const [open, setOpen] = useState<'menu' | 'picker' | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +114,7 @@ export function MessageToolbar({
   }, [open]);
 
   const react = (emoji: string) => {
+    if (access(emoji) !== 'allowed') return;
     setOpen(null);
     onReact(emoji);
   };
@@ -137,14 +148,16 @@ export function MessageToolbar({
         <span aria-label="Reacciones rápidas" className="flex" role="group">
           {suggestions.map((emoji) => {
             const custom = parseCustomEmojiToken(emoji);
+            const locked = access(emoji) === 'premium';
             const name = custom ? (resolved[custom.id]?.name ?? custom.name) : emoji;
             return (
               <button
-                aria-label={`Reaccionar con ${custom ? `:${name}:` : name}`}
+                aria-label={`Reaccionar con ${custom ? `:${name}:` : name}${locked ? ', requiere Premium' : ''}`}
+                disabled={locked}
                 className={toolButton}
                 key={emoji}
                 onClick={() => react(emoji)}
-                title={name}
+                title={locked ? `${name} · Requiere Premium` : name}
                 type="button"
               >
                 <span
@@ -152,7 +165,14 @@ export function MessageToolbar({
                   className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-base leading-none"
                 >
                   {custom ? (
-                    <CustomEmojiImage emoji={resolved[custom.id]} name={custom.name} reaction />
+                    <span className="relative">
+                      <CustomEmojiImage emoji={resolved[custom.id]} name={custom.name} reaction />
+                      {locked && (
+                        <span className="absolute -right-1 -bottom-1">
+                          <Icon name="lock" size={10} />
+                        </span>
+                      )}
+                    </span>
                   ) : (
                     emoji
                   )}

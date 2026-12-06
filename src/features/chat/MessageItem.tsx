@@ -6,16 +6,22 @@ import {
   FORWARDED_LABEL,
   canForwardMessage,
   deletedMessageText,
-  emojiErrorMessage,
+  reactionErrorMessage,
+  reactionEmojiAccess,
+  reactionEmojiAccessMessage,
+  rememberReactionRejection,
+  reactionErrorCode,
   forwardedSourceLabel,
   getUserErrorMessage,
   memberTimedOutMessage,
   mentionsUser,
-  parseCustomEmojiToken,
   pinErrorMessage,
 } from '@discordia/core';
 import type { Message, PublicUser } from '@discordia/core';
 
+import { useToast } from '../../state/ToastContext';
+import { useCustomEmojiPicker } from '../premium/customEmojis';
+import { usePremium } from '../premium/PremiumContext';
 import { rememberReaction } from '../../components/messaging/recentEmojis';
 import { Avatar } from '../../ui/Avatar';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
@@ -155,13 +161,27 @@ export function MessageItem({
   acceptedAnswer = false,
   onToggleAcceptedAnswer,
 }: MessageItemProps) {
+  const toast = useToast();
+  const picker = useCustomEmojiPicker();
+  const premium = usePremium();
+  const [premiumDenied, setPremiumDenied] = useState(false);
+  useEffect(() => setPremiumDenied(false), [picker.isPremium, premium.validUntil, currentUserId]);
+  const customEmojis = { ...picker, isPremium: picker.isPremium && !premiumDenied };
+  const access = (emoji: string) =>
+    reactionEmojiAccess(
+      emoji,
+      customEmojis.emojis,
+      customEmojis.currentServerId,
+      customEmojis.isPremium,
+    );
+  const notifyReaction = (message: string) =>
+    toast.show(message, { tone: 'error', key: 'reaction-error', duration: 3000 });
   const restricted = Boolean(restrictedNotice);
   const [isEditing, setIsEditing] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [reactionsError, setReactionsError] = useState<string | null>(null);
   const loadedReactions = useRef(false);
 
   const isOwn = Boolean(currentUserId && message.authorId === currentUserId);
@@ -173,11 +193,10 @@ export function MessageItem({
   const hasUnloadedReactions = message.reactionsCount > 0 && reactions.length === 0;
 
   const loadReactions = async () => {
-    setReactionsError(null);
     try {
       await onLoadReactions(message.messageId);
-    } catch (error) {
-      setReactionsError(errorMessage(error, 'No se pudieron cargar las reacciones.'));
+    } catch {
+      notifyReaction('No se pudieron cargar las reacciones. Revisá tu conexión.');
     }
   };
   // Carga las reacciones sola, sin pedir un "Ver reacciones".
@@ -188,16 +207,30 @@ export function MessageItem({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasUnloadedReactions, message.messageId]);
 
-  const toggleReaction = (emoji: string) =>
-    void onToggleReaction(message.messageId, emoji).then(
-      () => rememberReaction(emoji),
-      (error: unknown) =>
-        setActionError(
-          parseCustomEmojiToken(emoji)
-            ? emojiErrorMessage(error)
-            : errorMessage(error, 'No se pudo reaccionar.'),
-        ),
-    );
+  const pendingReactions = useRef(new Set<string>());
+  const toggleReaction = async (emoji: string) => {
+    if (pendingReactions.current.has(emoji)) return;
+    const mine = Boolean(currentUserId && reactionDetail[emoji]?.includes(currentUserId));
+    const permission = access(emoji);
+    if (!mine && permission !== 'allowed') {
+      notifyReaction(reactionEmojiAccessMessage(permission));
+      return;
+    }
+    pendingReactions.current.add(emoji);
+    try {
+      await onToggleReaction(message.messageId, emoji);
+      if (!mine) rememberReaction(emoji);
+    } catch (error) {
+      rememberReactionRejection(emoji, error);
+      if (reactionErrorCode(error) === 'premium_required') {
+        setPremiumDenied(true);
+        void premium.refresh().catch(() => undefined);
+      }
+      notifyReaction(memberTimedOutMessage(error) ?? reactionErrorMessage(error));
+    } finally {
+      pendingReactions.current.delete(emoji);
+    }
+  };
 
   const confirmDelete = async () => {
     setIsDeleting(true);
@@ -291,8 +324,19 @@ export function MessageItem({
               count={users.length}
               emoji={emoji}
               key={emoji}
-              disabled={restricted && !(currentUserId && users.includes(currentUserId))}
-              disabledReason={restrictedNotice ?? undefined}
+              disabled={
+                !(currentUserId && users.includes(currentUserId)) &&
+                (restricted || access(emoji) !== 'allowed')
+              }
+              locked={
+                access(emoji) === 'premium' && !(currentUserId && users.includes(currentUserId))
+              }
+              disabledReason={
+                restrictedNotice ??
+                (access(emoji) !== 'allowed'
+                  ? reactionEmojiAccessMessage(access(emoji))
+                  : undefined)
+              }
               mine={Boolean(currentUserId && users.includes(currentUserId))}
               onToggle={() => toggleReaction(emoji)}
             />
@@ -300,20 +344,13 @@ export function MessageItem({
         </div>
       )}
       {threadCard}
-      {reactionsError && (
-        <p className="mt-1 text-xs text-danger-300">
-          {reactionsError}{' '}
-          <button className="underline" onClick={() => void loadReactions()} type="button">
-            Reintentar
-          </button>
-        </p>
-      )}
       {actionError && <p className="mt-1 text-xs text-danger-300">{actionError}</p>}
     </>
   );
 
   const toolbar = !message.deleted && (
     <MessageToolbar
+      customEmojis={customEmojis}
       // Editar es siempre solo del autor.
       canDelete={isOwn || canManageMessages}
       // Las encuestas y los reenviados no se editan (como en Discord).

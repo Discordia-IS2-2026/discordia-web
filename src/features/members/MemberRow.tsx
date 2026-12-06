@@ -44,6 +44,7 @@ export function MemberRow({
   const interactive = hasMenu || Boolean(onOpen);
   const customStatus = formatCustomStatus(profile);
   const presence = PRESENCE_DISPLAY[status];
+  const name = profile?.name?.trim() || 'Usuario desconocido';
 
   return (
     <li
@@ -75,11 +76,11 @@ export function MemberRow({
         onOpenMenu(bounds.left + 16, bounds.bottom, event.currentTarget);
       }}
       tabIndex={interactive ? 0 : undefined}
-      title={member.userId}
+      title={name}
     >
       <Avatar
         id={member.userId}
-        name={profile?.name ?? member.userId}
+        name={name}
         presence={presence.dot}
         presenceRing="border-surface"
         size="sm"
@@ -88,9 +89,7 @@ export function MemberRow({
       />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-semibold">
-            {profile?.name ?? member.userId.slice(0, 8)}
-          </span>
+          <span className="truncate text-sm font-semibold">{name}</span>
           {isPremium && <PremiumBadge floating />}
           {isTimedOut && member.timedOutUntil && (
             <span
@@ -108,7 +107,6 @@ export function MemberRow({
             </span>
           )}
         </span>
-        <span className="sr-only">Identificador completo: {member.userId}</span>
         {customStatus && (
           <span
             className="block truncate text-[11px] text-fg-subtle"

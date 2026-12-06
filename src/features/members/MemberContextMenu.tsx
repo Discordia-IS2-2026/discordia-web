@@ -129,7 +129,7 @@ export function MemberContextMenu({
 
   return (
     <div
-      aria-label={`Acciones para ${memberName ?? member.userId}`}
+      aria-label={`Acciones para ${memberName?.trim() || 'Usuario desconocido'}`}
       className="member-context-menu fixed z-50 animate-card-in overflow-y-auto"
       onKeyDown={navigate}
       ref={menuRef}

@@ -35,7 +35,7 @@ export function ReplyPreview({
   const authorName =
     authorId && currentUserId && authorId.toLowerCase() === currentUserId.toLowerCase()
       ? 'Tú'
-      : (author?.name ?? authorId?.slice(0, 8) ?? '');
+      : author?.name?.trim() || 'Usuario desconocido';
   const excerpt = deleted ? '' : replyExcerpt(content, profiles, roleNames);
   const attachmentOnly = !deleted && excerpt.trim().length === 0;
   const text = deleted
@@ -48,12 +48,7 @@ export function ReplyPreview({
     <>
       {!deleted && authorId && (
         <>
-          <Avatar
-            id={authorId}
-            name={author?.name ?? authorId}
-            size="xs"
-            src={author?.avatar_url}
-          />
+          <Avatar id={authorId} name={authorName} size="xs" src={author?.avatar_url} />
           <span className="shrink-0 font-semibold text-fg-secondary">@{authorName}</span>
         </>
       )}

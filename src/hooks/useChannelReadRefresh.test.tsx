@@ -68,4 +68,43 @@ describe('foreground channel read checks', () => {
     fireEvent(window, new Event('focus'));
     await waitFor(() => expect(getHistory).toHaveBeenCalledTimes(1));
   });
+
+  it('keeps a network error during retry and ignores an obsolete grant after a newer denial', async () => {
+    const getHistory = vi
+      .spyOn(messagesApi, 'getHistory')
+      .mockRejectedValueOnce(new Error('offline'));
+    const onForbidden = vi.fn();
+    const { result } = renderHook(() => useChannelReadRefresh('channel-a', onForbidden));
+    await act(async () => {
+      await result.current.refresh();
+    });
+    const error = result.current.error;
+    expect(error).toBeTruthy();
+    let resolveOld!: (value: MessagePage) => void;
+    let rejectNew!: (error: unknown) => void;
+    getHistory
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOld = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          rejectNew = reject;
+        }),
+      );
+    act(() => {
+      void result.current.refresh();
+    });
+    expect(result.current.checking).toBe(true);
+    expect(result.current.error).toBe(error);
+    act(() => {
+      void result.current.refresh(true);
+    });
+    await act(async () => rejectNew(new ApiError('forbidden', 403, null)));
+    expect(onForbidden).toHaveBeenCalledTimes(1);
+    await act(async () => resolveOld(page));
+    expect(result.current.error).toBe(error);
+    expect(result.current.checking).toBe(false);
+  });
 });

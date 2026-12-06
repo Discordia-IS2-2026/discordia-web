@@ -23,7 +23,7 @@ const REASON_MAX_LENGTH = 512;
 
 const useMemberName = (userId: string) => {
   const ids = useMemo(() => [userId], [userId]);
-  return useUserProfiles(ids)[userId]?.name ?? userId.slice(0, 8);
+  return useUserProfiles(ids)[userId]?.name?.trim() || 'Usuario desconocido';
 };
 
 interface MemberDialogProps {

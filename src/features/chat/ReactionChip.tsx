@@ -44,7 +44,12 @@ export function ReactionChip({
       {custom ? (
         <CustomEmojiImage emoji={resolved[custom.id]} name={custom.name} reaction />
       ) : (
-        <span aria-hidden="true">{emoji}</span>
+        <span
+          aria-hidden="true"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-base leading-none"
+        >
+          {emoji}
+        </span>
       )}
       <span className="inline-block animate-pop" key={count}>
         {count}

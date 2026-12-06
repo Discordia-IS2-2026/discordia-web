@@ -1,7 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, AuthContext, messagesApi } from '@discordia/core';
+import {
+  ApiError,
+  AuthContext,
+  messagesApi,
+  storeSession,
+  removeStoredSession,
+} from '@discordia/core';
 import type * as Core from '@discordia/core';
 import type { Message } from '@discordia/core';
 import { ChannelView } from './ChannelView';
@@ -119,13 +125,24 @@ describe('channel delivery restrictions', () => {
       render(
         <MemoryRouter>
           <AuthContext.Provider value={auth}>
-            <ChannelView channelId={channel.id} channel={channel} serverId={channel.serverId} initialMessageId={message.messageId} />
+            <ChannelView
+              channelId={channel.id}
+              channel={channel}
+              serverId={channel.serverId}
+              initialMessageId={message.messageId}
+            />
           </AuthContext.Provider>
         </MemoryRouter>,
       );
       await screen.findByText(message.content);
-      expect(messagesApi.getHistory).toHaveBeenCalledWith('channel-1', { around: 'message-1' }, expect.any(AbortSignal));
-      expect(document.querySelector('[data-message-id="message-1"]')).toHaveClass('ring-primary-400/50');
+      expect(messagesApi.getHistory).toHaveBeenCalledWith(
+        'channel-1',
+        { around: 'message-1' },
+        expect.any(AbortSignal),
+      );
+      expect(document.querySelector('[data-message-id="message-1"]')).toHaveClass(
+        'ring-primary-400/50',
+      );
       expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
     } finally {
       if (previous) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', previous);
@@ -251,6 +268,100 @@ describe('channel delivery restrictions', () => {
       { limit: 1 },
       expect.any(AbortSignal),
     );
+  });
+
+  it('keeps the same editable composer and draft during a coalesced foreground revalidation', async () => {
+    mount();
+    await screen.findByText(message.content);
+    typeText('Conservar borrador');
+    const input = editor();
+    const footer = document.querySelector('[data-composer-footer]');
+    let resolve!: (value: typeof page) => void;
+    vi.mocked(messagesApi.getHistory).mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    fireEvent(window, new Event('focus'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(messagesApi.getHistory).toHaveBeenCalledTimes(2);
+    expect(editor()).toBe(input);
+    expect(input).toHaveAttribute('contenteditable', 'true');
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled();
+    expect(
+      screen.queryByText('El envío está deshabilitado hasta comprobar el acceso al canal.'),
+    ).toBeNull();
+    expect(document.querySelector('[data-composer-footer]')).toBe(footer);
+    typeText(' y seguir escribiendo');
+    await act(async () => resolve(page));
+    expect(editor()).toBe(input);
+    expect(input).toHaveTextContent('Conservar borrador y seguir escribiendo');
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar' }));
+    await waitFor(() =>
+      expect(messagesApi.send).toHaveBeenCalledWith(
+        'channel-1',
+        expect.objectContaining({ content: 'Conservar borrador y seguir escribiendo' }),
+      ),
+    );
+  });
+
+  it('preserves an inline message edit across foreground checks', async () => {
+    vi.mocked(messagesApi.getHistory).mockResolvedValue({
+      ...page,
+      items: [{ ...message, authorId: auth.user.id }],
+    });
+    mount();
+    await screen.findByText(message.content);
+    fireEvent.click(screen.getByRole('button', { name: 'Acciones del mensaje' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Editar' }));
+    const editing = screen.getByRole('textbox', { name: 'Editar mensaje' });
+    fireEvent.change(editing, { target: { value: 'Edición sin guardar' } });
+    let resolve!: (value: typeof page) => void;
+    vi.mocked(messagesApi.getHistory).mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    fireEvent(window, new Event('focus'));
+    expect(screen.getByRole('textbox', { name: 'Editar mensaje' })).toBe(editing);
+    expect(editing).toHaveValue('Edición sin guardar');
+    await act(async () => resolve(page));
+    expect(screen.getByRole('textbox', { name: 'Editar mensaje' })).toBe(editing);
+    expect(editing).toHaveValue('Edición sin guardar');
+  });
+
+  it('keeps drafts through access-token renewal but clears them for another login or actor', async () => {
+    const session = {
+      user: auth.user,
+      access_token: 'access-a',
+      refresh_token: 'refresh-a',
+      expires_in: 3600,
+    };
+    const view = (user: typeof auth.user, accessToken: string) => (
+      <AuthContext.Provider value={{ ...auth, user, accessToken }}>
+        <ChannelView channelId={channel.id} channel={channel} serverId={channel.serverId} />
+      </AuthContext.Provider>
+    );
+    storeSession(session);
+    try {
+      const { rerender } = render(view(auth.user, 'access-a'));
+      await screen.findByText(message.content);
+      typeText('Borrador de esta sesión');
+      const original = editor();
+      storeSession({ ...session, access_token: 'renewed' });
+      rerender(view(auth.user, 'renewed'));
+      expect(editor()).toBe(original);
+      expect(editor()).toHaveTextContent('Borrador de esta sesión');
+      storeSession({ ...session, access_token: 'new-login', refresh_token: 'refresh-b' });
+      rerender(view(auth.user, 'new-login'));
+      expect(editor()).not.toBe(original);
+      expect(editor()).toBeEmptyDOMElement();
+      typeText('Borrador de otro login');
+      rerender(view({ ...auth.user, id: 'another-user' }, 'another-access'));
+      expect(editor()).toBeEmptyDOMElement();
+    } finally {
+      removeStoredSession();
+    }
   });
 
   it('fails closed on read revalidation errors and permits recovery without clearing the draft', async () => {

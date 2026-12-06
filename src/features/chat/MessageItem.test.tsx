@@ -45,7 +45,7 @@ describe('MessageItem', () => {
     expect(screen.queryByText('95bba880')).not.toBeInTheDocument();
   });
 
-  it('usa el id corto mientras el perfil no esta disponible', () => {
+  it('usa un fallback legible mientras el perfil no esta disponible', () => {
     render(
       <MessageItem
         {...handlers}
@@ -55,7 +55,9 @@ describe('MessageItem', () => {
       />,
     );
 
-    expect(screen.getByText('95bba880')).toBeInTheDocument();
+    expect(screen.getByText('Usuario desconocido')).toBeInTheDocument();
+    expect(screen.queryByText(AUTHOR_ID)).not.toBeInTheDocument();
+    expect(screen.queryByText('95bba880')).not.toBeInTheDocument();
   });
 
   it('sigue mostrando "Tú" para los mensajes propios', () => {

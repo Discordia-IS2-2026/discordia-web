@@ -135,6 +135,10 @@ export const emojiErrorMessage = (error: unknown): string => {
       return 'El archivo no es válido: tiene que ser PNG, WebP o GIF de hasta 5 MB.';
     }
     if (code === 'unknown_emoji') return 'Ese emoji ya no está disponible.';
+    if (code === 'premium_required')
+      return 'Necesitás Premium para usar emojis de otros servidores o en mensajes directos.';
+    if (code === 'premium_verification_unavailable')
+      return 'No pudimos comprobar Premium. Intentá de nuevo en unos segundos.';
     if (error.status === 422)
       return 'El archivo no es válido: tiene que ser PNG, WebP o GIF de hasta 5 MB.';
     if (error.status === 403)

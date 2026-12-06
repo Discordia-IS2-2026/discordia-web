@@ -132,7 +132,7 @@ export function PinnedMessagesModal({
               const authorName =
                 message.authorId === currentUserId
                   ? 'Tú'
-                  : (author?.name ?? message.authorId.slice(0, 8));
+                  : (author?.name?.trim() || 'Usuario desconocido');
               const pinnerName =
                 pinnedBy === currentUserId ? 'vos' : (profiles[pinnedBy]?.name ?? 'alguien');
               const attachments = message.attachments?.length ?? 0;
@@ -147,7 +147,7 @@ export function PinnedMessagesModal({
                     <Avatar
                       className="rounded-avatar-lg"
                       id={message.authorId}
-                      name={author?.name ?? message.authorId}
+                      name={authorName}
                       size="sm"
                       src={author?.avatar_url}
                     />

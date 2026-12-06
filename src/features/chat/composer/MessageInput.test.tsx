@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -82,6 +82,31 @@ describe('MessageComposer', () => {
     expect(editor()).toHaveTextContent('Borrador existente');
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+  });
+
+  it('reserves a single footer line instead of mounting status text that changes the layout', () => {
+    const onSend = vi.fn();
+    const { rerender } = render(<MessageComposer channelName="general" onSend={onSend} />);
+    const footer = document.querySelector('[data-composer-footer]')!;
+    const status = within(footer as HTMLElement).getByRole('status');
+    expect(status).toHaveClass('h-4', 'truncate');
+    expect(status).toBeEmptyDOMElement();
+    typeText('Borrador');
+    rerender(
+      <MessageComposer
+        channelName="general"
+        onSend={onSend}
+        disabled
+        disabledReason="Comprobando acceso"
+      />,
+    );
+    expect(within(footer as HTMLElement).getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent('Comprobando acceso');
+    expect(editor()).toHaveAccessibleDescription('Comprobando acceso');
+    rerender(<MessageComposer channelName="general" onSend={onSend} />);
+    expect(status).toBeEmptyDOMElement();
+    expect(status).toHaveClass('h-4');
+    expect(editor()).toHaveTextContent('Borrador');
   });
 
   it('integrates the locked placeholder for the actual channel and restores the normal composer', () => {

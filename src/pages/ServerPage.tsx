@@ -34,7 +34,6 @@ export function ServerPage() {
     hasChannelsSnapshot,
     channelsRevision,
     channelsError,
-    isChannelsRefreshing,
     reloadChannels,
   } = useAppShell();
   const channel = channelId ? channels.find((item) => item.id === channelId) : undefined;
@@ -185,7 +184,7 @@ export function ServerPage() {
             serverId={serverId}
             serverName={servers.find((server) => server.id === serverId)?.name}
             permissionsRevision={channelsRevision}
-            permissionsUnavailable={Boolean(channelsError) || isChannelsRefreshing}
+            permissionsUnavailable={Boolean(channelsError)}
             reloadPermissions={reloadChannels}
             onCreateThread={
               channel?.type === 'TEXT' && !isCreatingThread ? createThreadFromMessage : undefined

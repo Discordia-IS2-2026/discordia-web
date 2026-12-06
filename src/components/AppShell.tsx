@@ -12,6 +12,7 @@ import {
 import {
   applyServerUpdate,
   FriendsProvider,
+  getStoredSession,
   invitesApi,
   musicApi,
   NotificationSettingsProvider,
@@ -146,7 +147,9 @@ function ServerScopedProviders({
 }
 
 function AppShellContent() {
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
+  const session = getStoredSession();
+  const sessionKey = session?.user.id === user?.id ? session?.refresh_token : accessToken;
   const navigate = useNavigate();
   const location = useLocation();
   const { state: ui, dispatch } = useUi();
@@ -194,6 +197,7 @@ function AppShellContent() {
   const channelData = useServerChannels({
     serverId,
     userId: user?.id,
+    sessionKey,
     onSuspended: leaveSuspendedServer,
     onAccessLost: () => {
       notify('Ya no tenés acceso a este servidor.');

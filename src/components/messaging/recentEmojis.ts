@@ -121,6 +121,5 @@ export const useRecentReactions = (): string[] =>
 
 /** Devuelve las 3 sugerencias más probables para la barra rápida. */
 export const quickSuggestions = (recent: string[]): string[] => {
-  const source = recent.length > 0 ? recent : DEFAULT_SUGGESTIONS;
-  return source.slice(0, 3);
+  return [...new Set([...recent, ...DEFAULT_SUGGESTIONS])].slice(0, 3);
 };

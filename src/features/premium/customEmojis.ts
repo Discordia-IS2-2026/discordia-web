@@ -1,7 +1,7 @@
 import { useContext, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 
-import { useServerEmojiLists } from '@discordia/core';
+import { getCachedEmoji, useServerEmojiLists } from '@discordia/core';
 import type { ServerEmojiList, ServerSummary } from '@discordia/core';
 
 import { ServerDirectoryContext } from '../../state/ServerDirectoryContext';
@@ -40,18 +40,22 @@ export function toCustomEmojis(
   currentServerId: string | null = null,
 ): CustomEmoji[] {
   const names = new Map(servers.map((server) => [server.id, server.name]));
-  const ordered = [...lists].sort(
-    (a, b) => Number(b.serverId === currentServerId) - Number(a.serverId === currentServerId),
-  );
+  const ordered = [...lists]
+    .filter((list) => names.has(list.serverId))
+    .sort(
+      (a, b) => Number(b.serverId === currentServerId) - Number(a.serverId === currentServerId),
+    );
   return ordered.flatMap((list) =>
-    list.emojis.map((emoji) => ({
-      id: emoji.id,
-      name: emoji.name,
-      serverId: list.serverId,
-      serverName: names.get(list.serverId) ?? 'Servidor',
-      animated: emoji.animated,
-      url: emoji.url,
-    })),
+    list.emojis
+      .filter((emoji) => getCachedEmoji(emoji.id)?.available !== false)
+      .map((emoji) => ({
+        id: emoji.id,
+        name: emoji.name,
+        serverId: list.serverId,
+        serverName: names.get(list.serverId) ?? 'Servidor',
+        animated: emoji.animated,
+        url: emoji.url,
+      })),
   );
 }
 

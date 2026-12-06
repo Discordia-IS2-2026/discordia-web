@@ -1,6 +1,7 @@
 import { parseCustomEmojiToken, useResolvedEmojis } from '@discordia/core';
 
 import { CustomEmojiImage } from '../../components/messaging/CustomEmojiImage';
+import { Icon } from '../../ui/Icon';
 import { cx } from '../../ui/cx';
 
 interface ReactionChipProps {
@@ -11,6 +12,7 @@ interface ReactionChipProps {
   onToggle: () => void;
   /** Sin poder sumar reacciones (aislado): se deshabilita salvo para quitar la propia. */
   disabled?: boolean;
+  locked?: boolean;
   disabledReason?: string;
 }
 
@@ -21,6 +23,7 @@ export function ReactionChip({
   mine,
   onToggle,
   disabled = false,
+  locked = false,
   disabledReason,
 }: ReactionChipProps) {
   // Emoji personalizado (`<:nombre:id>`): se dibuja su imagen, aunque ya esté eliminado.
@@ -41,16 +44,23 @@ export function ReactionChip({
       title={disabled ? disabledReason : mine ? 'Quitar mi reacción' : 'Reaccionar'}
       type="button"
     >
-      {custom ? (
-        <CustomEmojiImage emoji={resolved[custom.id]} name={custom.name} reaction />
-      ) : (
-        <span
-          aria-hidden="true"
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-base leading-none"
-        >
-          {emoji}
-        </span>
-      )}
+      <span className="relative inline-flex h-6 w-6 shrink-0 items-center justify-center">
+        {custom ? (
+          <CustomEmojiImage emoji={resolved[custom.id]} name={custom.name} reaction />
+        ) : (
+          <span
+            aria-hidden="true"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-base leading-none"
+          >
+            {emoji}
+          </span>
+        )}
+        {locked && (
+          <span className="absolute -right-1 -bottom-1">
+            <Icon name="lock" size={10} />
+          </span>
+        )}
+      </span>
       <span className="inline-block animate-pop" key={count}>
         {count}
       </span>

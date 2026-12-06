@@ -254,6 +254,7 @@ function CustomEmojiGroups({
                   aria-label={label}
                   className={`emoji-option emoji-custom${locked ? ' is-locked' : ''}`}
                   data-locked={locked || undefined}
+                  aria-disabled={locked}
                   key={emoji.id}
                   onClick={() => onPick(emoji)}
                   role="option"

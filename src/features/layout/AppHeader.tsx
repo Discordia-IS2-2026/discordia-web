@@ -174,7 +174,7 @@ export function HeaderActions({ onOpenOwnershipTransfers, ...bell }: HeaderActio
         onClick={onOpenOwnershipTransfers}
         type="button"
       >
-        <Icon name="crown" />
+        <Icon name="arrowRightLeft" />
         {hasPending && (
           <span
             aria-hidden="true"

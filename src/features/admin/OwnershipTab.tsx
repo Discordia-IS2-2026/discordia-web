@@ -97,7 +97,7 @@ export function OwnershipTab({ server, currentUserId, onOwnershipChanged }: Owne
   return (
     <div className="max-w-2xl">
       <div className="mb-5 grid h-14 w-14 animate-pop place-items-center rounded-[18px] bg-warning-500/10 text-warning-400">
-        <Icon name="crown" />
+        <Icon name="arrowRightLeft" />
       </div>
       <h2 className="text-2xl font-extrabold">Transferir ownership</h2>
       <p className="mt-2 text-sm leading-6 text-fg-subtle">
@@ -181,7 +181,7 @@ export function OwnershipTab({ server, currentUserId, onOwnershipChanged }: Owne
           confirmLabel="Cancelar solicitud"
           description={`La solicitud para ${nameOf(cancel.target.toUserId)} se cancela sin cambiar el propietario.`}
           error={cancel.error}
-          icon="crown"
+          icon="arrowRightLeft"
           onClose={cancel.cancel}
           onConfirm={() => void cancel.confirm()}
           pending={cancel.isPending}
@@ -200,7 +200,7 @@ export function OwnershipTab({ server, currentUserId, onOwnershipChanged }: Owne
               : 'La solicitud se cierra y la propiedad no cambia.'
           }
           error={decide.error}
-          icon="crown"
+          icon="arrowRightLeft"
           onClose={decide.cancel}
           onConfirm={() => void decide.confirm()}
           pending={decide.isPending}
@@ -269,7 +269,7 @@ function NewOwnerPicker({ server, currentUserId, disabled, onRequested }: NewOwn
                 tone="tone-brand"
               />
               <span className="flex-1 text-sm font-semibold">{nameOf(member.userId)}</span>
-              <Icon name="crown" />
+              <Icon name="arrowRightLeft" />
             </button>
           </li>
         ))}
@@ -288,7 +288,7 @@ function NewOwnerPicker({ server, currentUserId, disabled, onRequested }: NewOwn
           confirmLabel="Enviar solicitud"
           description={`${nameOf(transfer.target.userId)} va a recibir la solicitud. La propiedad cambia recién cuando la acepte, y hasta entonces podés cancelarla.`}
           error={transfer.error}
-          icon="crown"
+          icon="arrowRightLeft"
           onClose={transfer.cancel}
           onConfirm={() => void transfer.confirm()}
           pending={transfer.isPending}

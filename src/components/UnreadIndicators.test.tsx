@@ -1068,17 +1068,17 @@ describe('ownership transfers in the header', () => {
       </OwnershipTransfersContext.Provider>,
     );
 
-  it('pending requests show a red dot on the crown, like the bell, without a number', async () => {
+  it('pending requests show a red dot on the transfers button (⇄), like the bell, without a number', async () => {
     const onOpen = vi.fn();
     const { unmount } = renderHeader({ pendingCount: 2 }, {}, onOpen);
 
-    const crown = screen.getByRole('button', {
+    const transfers = screen.getByRole('button', {
       name: 'Transferencias pendientes, tiene solicitudes pendientes',
     });
-    const dot = crown.querySelector('[data-ownership-dot]');
+    const dot = transfers.querySelector('[data-ownership-dot]');
     expect(dot).toHaveClass('bg-danger-500', 'h-2', 'w-2', 'rounded-full');
-    expect(crown).not.toHaveTextContent(/\d/);
-    await userEvent.click(crown);
+    expect(transfers).not.toHaveTextContent(/\d/);
+    await userEvent.click(transfers);
     expect(onOpen).toHaveBeenCalledOnce();
     unmount();
 
@@ -1091,10 +1091,10 @@ describe('ownership transfers in the header', () => {
     expect(many).not.toHaveTextContent(/\d/);
   });
 
-  it('hides the crown dot without pending requests', () => {
+  it('hides the transfers dot without pending requests', () => {
     renderHeader({ pendingCount: 0 });
-    const crown = screen.getByRole('button', { name: 'Transferencias pendientes' });
-    expect(crown.querySelector('[data-ownership-dot]')).toBeNull();
+    const transfers = screen.getByRole('button', { name: 'Transferencias pendientes' });
+    expect(transfers.querySelector('[data-ownership-dot]')).toBeNull();
   });
 
   it('unread notices light the bell dot without adding to its mentions badge', () => {

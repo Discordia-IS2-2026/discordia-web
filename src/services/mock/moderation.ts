@@ -19,6 +19,7 @@ export interface MockModerationData {
   roles?: ServerRole[];
   /** userIds de cada rol, por roleId. */
   roleMembers?: Record<string, string[]>;
+  blockedWords?: string[];
 }
 
 export interface MockModerationOptions {
@@ -46,6 +47,7 @@ export function createMockModerationService(
     reports: [...(data.reports ?? [])],
     roles: [...(data.roles ?? [])],
     roleMembers: { ...(data.roleMembers ?? {}) },
+    blockedWords: [...(data.blockedWords ?? [])],
   };
   const pendingFailures = { ...failNext };
   let sequence = 0;
@@ -120,6 +122,20 @@ export function createMockModerationService(
           throw notFound('membership not found');
         state.members = state.members.filter((member) => member.membershipId !== membershipId);
       }),
+    timeoutMember: (_serverId, membershipId, { durationSeconds }) =>
+      run('timeoutMember', () => {
+        const member = state.members.find((item) => item.membershipId === membershipId);
+        if (!member) throw notFound('membership not found');
+        const until = new Date(Date.now() + durationSeconds * 1000).toISOString();
+        member.timedOutUntil = until;
+        return { userId: member.userId, until };
+      }),
+    liftMemberTimeout: (_serverId, membershipId) =>
+      run('liftMemberTimeout', () => {
+        const member = state.members.find((item) => item.membershipId === membershipId);
+        if (!member) throw notFound('membership not found');
+        member.timedOutUntil = null;
+      }),
     requestOwnershipTransfer: (serverId, recipientId) =>
       run('requestOwnershipTransfer', () => {
         if (state.transfers.some((item) => item.serverId === serverId && item.status === 'PENDING'))
@@ -161,6 +177,12 @@ export function createMockModerationService(
         report.resolvedBy = actorId;
         report.resolvedAt = new Date().toISOString();
         return report;
+      }),
+    getBlockedWords: () => run('getBlockedWords', () => [...state.blockedWords]),
+    updateBlockedWords: (_serverId, words) =>
+      run('updateBlockedWords', () => {
+        state.blockedWords = [...words];
+        return [...state.blockedWords];
       }),
   };
 }

@@ -37,7 +37,7 @@ export function AuthorPicker({
   const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const popupId = useId();
-  const name = (id: string) => profiles[id]?.name ?? `Usuario ${id.slice(0, 8)}`;
+  const name = (id: string) => profiles[id]?.name?.trim() || 'Usuario desconocido';
   const visible = ids.filter((id) =>
     name(id).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   );

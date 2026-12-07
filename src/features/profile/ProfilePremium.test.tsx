@@ -14,6 +14,7 @@ import { ProfileView } from './ProfileView';
 vi.mock('../../components/PushNotificationsToggle', () => ({
   PushNotificationsToggle: () => null,
 }));
+vi.mock('./ProfileConnections', () => ({ ProfileConnections: () => null }));
 
 const user: RegisteredUser = {
   id: 'profile-owner',

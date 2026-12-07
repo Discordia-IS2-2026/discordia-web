@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   configureDiscordia,
   createMemoryStorage,
+  FriendsContext,
   removeStoredSession,
   storeSession,
 } from '@discordia/core';
+import type { FriendsContextValue } from '@discordia/core';
 import { DirectBlockControl } from './DirectBlockControl';
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -125,6 +127,33 @@ describe('Web recipient blocks', () => {
         authorization: 'Bearer access-a',
       })),
     );
+  });
+
+  it('blocking a friend also removes the friendship (users does not see blocks)', async () => {
+    const user = userEvent.setup();
+    const remove = vi.fn(async () => undefined);
+    const friends = {
+      relationshipOf: (id: string) => (id === B ? 'friends' : 'none'),
+      remove,
+    } as unknown as FriendsContextValue;
+    render(
+      <FriendsContext.Provider value={friends}>
+        <DirectBlockControl actorId={A} userId={B} userName="Bruno" />
+      </FriendsContext.Provider>,
+    );
+    await user.click(await screen.findByRole('button', { name: 'Bloquear usuario' }));
+    const dialog = screen.getByRole('dialog', { name: 'Bloquear usuario' });
+    expect(dialog).toHaveTextContent('si son amigos, dejarán de serlo');
+    await user.click(within(dialog).getByRole('button', { name: 'Bloquear' }));
+
+    await waitFor(() => expect(remove).toHaveBeenCalledWith(B));
+    // Desbloquear no vuelve a tocar la amistad.
+    await user.click(await screen.findByRole('button', { name: 'Desbloquear usuario' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Desbloquear' }),
+    );
+    expect(await screen.findByRole('button', { name: 'Bloquear usuario' })).toBeEnabled();
+    expect(remove).toHaveBeenCalledTimes(1);
   });
 
   it('loads an existing block instead of assuming the user is unblocked', async () => {

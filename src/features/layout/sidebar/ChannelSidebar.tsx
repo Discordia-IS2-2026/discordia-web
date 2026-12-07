@@ -2,8 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { getUserErrorMessage, useNotificationSettings, useVoicePresence } from '@discordia/core';
-import type { Category, Channel, ChannelType, ServerSummary } from '@discordia/core';
+import {
+  getUserErrorMessage,
+  useChannelUnreadWithThreads,
+  useNotificationSettings,
+  useVoicePresence,
+} from '@discordia/core';
+import type { Category, Channel, CreatableChannelType, ServerSummary } from '@discordia/core';
 
 import { ChannelContextMenu } from '../../../components/ChannelContextMenu';
 import type { ChannelSettingsSection } from '../../../components/ChannelContextMenu';
@@ -19,6 +24,7 @@ import { handleArrowNavigation } from '../../../ui/arrowNavigation';
 import { UserPanel } from '../UserPanel';
 import { ChannelCategory } from './ChannelCategory';
 import { ChannelRow } from './ChannelRow';
+import { BoostStatusCard } from '../../boosts/BoostStatusCard';
 import { SidebarHeader } from './SidebarHeader';
 import { useSidebarReorder } from './useSidebarReorder';
 
@@ -33,17 +39,22 @@ export interface ChannelSidebarProps {
   isLoading: boolean;
   error: string | null;
   onRetry: () => void;
-  onCreateChannel: (type: ChannelType, categoryId: string | null) => void;
+  onCreateChannel: (type: CreatableChannelType, categoryId: string | null) => void;
   onCreateCategory?: () => void;
   onEditChannel?: (channel: Channel, section?: ChannelSettingsSection) => void;
   canEditChannels?: boolean;
   onMoveChannel?: (channel: Channel, categoryId: string | null, position?: number) => Promise<void>;
   onMoveCategory?: (category: Category, position: number) => Promise<void>;
   onInvitePeople?: () => void;
+  onInviteBot?: () => void;
+  /** Boosts del servidor: lo ve cualquier miembro. */
+  onOpenBoosts?: () => void;
   onOpenSettings?: () => void;
   onOpenRoles?: () => void;
   onOpenAdmin?: () => void;
   onOpenSearch?: () => void;
+  /** Galería multimedia del servidor (imágenes, videos y archivos). */
+  onOpenMedia?: () => void;
   onOpenProfile?: () => void;
   /** Abierto como panel desplegable (móvil): se puede cerrar. */
   drawer?: boolean;
@@ -66,10 +77,13 @@ export function ChannelSidebar({
   onMoveChannel,
   onMoveCategory,
   onInvitePeople,
+  onInviteBot,
+  onOpenBoosts,
   onOpenSettings,
   onOpenRoles,
   onOpenAdmin,
   onOpenSearch,
+  onOpenMedia,
   onOpenProfile = () => {},
   drawer = false,
   onCloseDrawer = () => {},
@@ -119,6 +133,9 @@ export function ChannelSidebar({
     [channels],
   );
   const { presence: voicePresence } = useVoicePresence(voiceChannelIds);
+  // Una vez para toda la lista: cada canal suma lo de sus hilos (un getThread por hilo
+  // con no leídos, con caché).
+  const channelUnread = useChannelUnreadWithThreads(serverId, channels);
 
   // Optimista: el cambio ya se ve; si el backend lo rechaza vuelve atrás y se avisa.
   const saveNotificationSetting = (save: () => Promise<void>) => {
@@ -169,6 +186,7 @@ export function ChannelSidebar({
             const bounds = event.currentTarget.getBoundingClientRect();
             setServerMenu({ x: bounds.left + 8, y: bounds.bottom });
           }}
+          onOpenMenuAt={(x, y) => setServerMenu({ x, y })}
         />
       ) : (
         <div className="flex h-header shrink-0 items-center border-b border-white/5 px-4 font-bold">
@@ -195,6 +213,17 @@ export function ChannelSidebar({
               </button>
             )}
             <ul aria-label="Acciones del servidor" className="mb-5 space-y-0.5">
+              {onOpenMedia && (
+                <SidebarAction
+                  icon="image"
+                  onClick={() => {
+                    onOpenMedia();
+                    closeOnMobile();
+                  }}
+                >
+                  Archivos multimedia
+                </SidebarAction>
+              )}
               {onOpenSettings && (
                 <SidebarAction icon="settings" onClick={onOpenSettings}>
                   Ajustes del servidor
@@ -207,6 +236,16 @@ export function ChannelSidebar({
                 <SidebarAction icon="plus" onClick={onInvitePeople} tone="success">
                   Invitar a personas
                 </SidebarAction>
+              )}
+              {onInviteBot && (
+                <SidebarAction icon="volume" onClick={onInviteBot}>
+                  Invitar bot de música
+                </SidebarAction>
+              )}
+              {onOpenBoosts && serverId && (
+                <li>
+                  <BoostStatusCard onOpen={onOpenBoosts} serverId={serverId} />
+                </li>
               )}
               {onCreateCategory && (
                 <SidebarAction
@@ -312,7 +351,6 @@ export function ChannelSidebar({
                   >
                     {groupChannels.map((channel) => (
                       <ChannelRow
-                        canEdit={Boolean(onEditChannel)}
                         channel={channel}
                         key={channel.id}
                         onCloseMenu={() => setChannelMenu(null)}
@@ -326,6 +364,7 @@ export function ChannelSidebar({
                         participants={voicePresence[channel.id] ?? []}
                         reorder={reorder}
                         serverId={serverId}
+                        unreadState={channelUnread(channel.id)}
                       />
                     ))}
                   </ChannelCategory>
@@ -355,16 +394,12 @@ export function ChannelSidebar({
             key={channelMenu.channel.id}
             name={channelMenu.channel.name}
             onClose={closeChannelMenu}
-            onNotificationChange={
-              channelMenu.channel.type === 'TEXT'
-                ? (setting) => {
-                    closeChannelMenu();
-                    saveNotificationSetting(() =>
-                      notificationSettings.updateChannel(serverId, channelMenu.channel.id, setting),
-                    );
-                  }
-                : undefined
-            }
+            onNotificationChange={(setting) => {
+              closeChannelMenu();
+              saveNotificationSetting(() =>
+                notificationSettings.updateChannel(serverId, channelMenu.channel.id, setting),
+              );
+            }}
             onSelect={
               onEditChannel &&
               ((section) => {

@@ -5,9 +5,15 @@ import type {
   Message,
   MessagePage,
   MessageReactions,
+  ForwardMessageInput,
+  PinnedMessagesResponse,
+  PinResponse,
+  PollResponse,
   SendMessageInput,
   MessageSearchFilters,
   MessageSearchPage,
+  ServerMediaKind,
+  ServerMediaPage,
 } from '../types/message';
 
 const channelMessagesPath = (channelId: string): string =>
@@ -51,6 +57,20 @@ export const messagesApi = {
       signal,
     });
   },
+  /** Galería multimedia del servidor: adjuntos de una pestaña, del más nuevo al más viejo. */
+  listServerMedia: (
+    serverId: string,
+    params: { kind: ServerMediaKind; cursor?: string; limit?: number },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({ serverId, kind: params.kind });
+    if (params.cursor) query.set('cursor', params.cursor);
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    return apiClient.get<ServerMediaPage>(`/messages/media?${query}`, {
+      headers: getAuthHeaders(),
+      signal,
+    });
+  },
   getHistory: (channelId: string, params: GetHistoryParams = {}, signal?: AbortSignal) =>
     apiClient.get<MessagePage>(`${channelMessagesPath(channelId)}${buildHistoryQuery(params)}`, {
       headers: getAuthHeaders(),
@@ -58,6 +78,12 @@ export const messagesApi = {
     }),
 
   send: (channelId: string, input: SendMessageInput) =>
+    apiClient.post<Message>(channelMessagesPath(channelId), input, {
+      headers: getAuthHeaders(),
+    }),
+
+  /** Reenvía un mensaje (de un canal o un chat privado) a este canal. */
+  forward: (channelId: string, input: ForwardMessageInput) =>
     apiClient.post<Message>(channelMessagesPath(channelId), input, {
       headers: getAuthHeaders(),
     }),
@@ -84,6 +110,51 @@ export const messagesApi = {
   removeReaction: (channelId: string, messageId: string, emoji: string) =>
     apiClient.delete<void>(
       `${messagePath(channelId, messageId)}/reactions/${encodeURIComponent(emoji)}`,
+      { headers: getAuthHeaders() },
+    ),
+
+  votePoll: (channelId: string, messageId: string, answerIds: number[]) =>
+    apiClient.put<PollResponse>(
+      `${messagePath(channelId, messageId)}/poll/votes`,
+      { answerIds },
+      { headers: getAuthHeaders() },
+    ),
+
+  removePollVote: (channelId: string, messageId: string) =>
+    apiClient.delete<PollResponse>(`${messagePath(channelId, messageId)}/poll/votes`, {
+      headers: getAuthHeaders(),
+    }),
+
+  /** Toca un botón del mensaje: el bot que lo puso recibe el aviso (202, sin cuerpo útil). */
+  pressComponent: (channelId: string, messageId: string, componentId: string) =>
+    apiClient.post<void>(
+      `${messagePath(channelId, messageId)}/interactions`,
+      { componentId },
+      { headers: getAuthHeaders() },
+    ),
+
+  endPoll: (channelId: string, messageId: string) =>
+    apiClient.post<PollResponse>(`${messagePath(channelId, messageId)}/poll/end`, undefined, {
+      headers: getAuthHeaders(),
+    }),
+
+  listPins: (channelId: string, signal?: AbortSignal) =>
+    apiClient.get<PinnedMessagesResponse>(`/channels/${encodeURIComponent(channelId)}/pins`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+
+  /** Requiere PIN_MESSAGES. Si ya estaba fijado devuelve el fijado original. */
+  pin: (channelId: string, messageId: string) =>
+    apiClient.put<PinResponse>(
+      `/channels/${encodeURIComponent(channelId)}/pins/${encodeURIComponent(messageId)}`,
+      undefined,
+      { headers: getAuthHeaders() },
+    ),
+
+  unpin: (channelId: string, messageId: string) =>
+    apiClient.delete<void>(
+      `/channels/${encodeURIComponent(channelId)}/pins/${encodeURIComponent(messageId)}`,
       { headers: getAuthHeaders() },
     ),
 

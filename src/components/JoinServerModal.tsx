@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Icon } from '../ui/Icon';
 import { Modal } from '../ui/Modal';
 
 interface JoinServerModalProps {
   onClose: () => void;
   onContinue: (code: string) => void;
+  /** Si viene, muestra una flecha "Atrás" que vuelve a las plantillas de "Crear servidor". */
+  onBack?: () => void;
 }
 
 const INVITE_CODE_PATTERN = /^[A-Za-z0-9_-]{32}$/;
@@ -33,7 +36,7 @@ function extractInviteCode(value: string): string | null {
   return null;
 }
 
-export function JoinServerModal({ onClose, onContinue }: JoinServerModalProps) {
+export function JoinServerModal({ onClose, onContinue, onBack }: JoinServerModalProps) {
   const [invite, setInvite] = useState('');
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -42,12 +45,23 @@ export function JoinServerModal({ onClose, onContinue }: JoinServerModalProps) {
       onClose();
   }, [invite, onClose]);
 
+  const requestBack = () => {
+    if (!invite.trim() || window.confirm('Tenés cambios sin guardar. ¿Querés descartarlos?'))
+      onBack?.();
+  };
+
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
   return (
     <Modal labelledBy="join-server-title" className="modal" onClose={requestClose}>
+      {onBack && (
+        <button className="modal-back-button" onClick={requestBack} type="button">
+          <Icon name="arrowLeft" size={16} />
+          Atrás
+        </button>
+      )}
       <div className="modal-icon join-modal-icon" aria-hidden="true">
         ↗
       </div>

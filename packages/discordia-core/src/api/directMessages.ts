@@ -6,8 +6,10 @@ import type {
   DirectMessage,
   DirectMessagePage,
   DirectMessageReactions,
+  DirectPinnedMessagesResponse,
+  DirectPinResponse,
 } from '../types/direct';
-import type { GetHistoryParams, SendMessageInput } from '../types/message';
+import type { ForwardMessageInput, GetHistoryParams, SendMessageInput } from '../types/message';
 
 const conversationPath = (id: string) => `/direct-conversations/${encodeURIComponent(id)}`;
 const messagePath = (conversationId: string, messageId: string) =>
@@ -41,6 +43,13 @@ export const directMessagesApi = {
       { recipientId, ...input },
       { headers: getAuthHeaders() },
     ),
+  /** Reenvía un mensaje (de un canal o un chat privado) a este usuario. */
+  forward: (recipientId: string, input: ForwardMessageInput) =>
+    apiClient.post<DirectMessage>(
+      '/direct-messages',
+      { recipientId, ...input },
+      { headers: getAuthHeaders() },
+    ),
   getHistory: (id: string, params: GetHistoryParams = {}, signal?: AbortSignal) => {
     const query = new URLSearchParams({
       limit: String(params.limit ?? 50),
@@ -68,6 +77,23 @@ export const directMessagesApi = {
     apiClient.put<void>(
       `${messagePath(conversationId, messageId)}/reactions/${encodeURIComponent(emoji)}`,
       undefined,
+      { headers: getAuthHeaders() },
+    ),
+  listPins: (conversationId: string, signal?: AbortSignal) =>
+    apiClient.get<DirectPinnedMessagesResponse>(`${conversationPath(conversationId)}/pins`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+  /** Cualquiera de los dos participantes. Si ya estaba fijado devuelve el fijado original. */
+  pin: (conversationId: string, messageId: string) =>
+    apiClient.put<DirectPinResponse>(
+      `${conversationPath(conversationId)}/pins/${encodeURIComponent(messageId)}`,
+      undefined,
+      { headers: getAuthHeaders() },
+    ),
+  unpin: (conversationId: string, messageId: string) =>
+    apiClient.delete<void>(
+      `${conversationPath(conversationId)}/pins/${encodeURIComponent(messageId)}`,
       { headers: getAuthHeaders() },
     ),
   removeReaction: (conversationId: string, messageId: string, emoji: string) =>

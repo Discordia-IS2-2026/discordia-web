@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,17 +12,22 @@ import {
   serversApi,
   usersApi,
   ApiError,
+  clearThreadCache,
+  clearUserProfilesCache,
 } from '@discordia/core';
 import { channelPermissionsSnapshot } from '../test/channelPermissionsFixtures';
 import type * as CoreNamespace from '@discordia/core';
 import type { MembershipEventListeners, ServerSummary, ServerUpdatedEvent } from '@discordia/core';
 import { AppShell } from './AppShell';
+import { AccountSettingsLayout } from '../features/settings/AccountSettingsLayout';
 import { DirectMessagesPage } from '../pages/DirectMessagesPage';
 import { DirectMessagesRealtimeProvider } from '../realtime/DirectMessagesRealtimeProvider';
 import { managementContext } from '../test/roleFixtures';
 import { useAppShell } from '../hooks/useAppShell';
 import { ServerPage } from '../pages/ServerPage';
-import { AppPage } from '../pages/AppPage';
+
+const profileNameOf = (id: string) =>
+  `Persona ${[...id].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0)}`;
 
 const auth = vi.hoisted(() => ({
   admin: false,
@@ -123,6 +128,7 @@ function LocationProbe({ accessProbe = false }: { accessProbe?: boolean }) {
   return (
     <>
       <span data-testid="location">{location.pathname}</span>
+      <span data-testid="location-search">{location.search}</span>
       {accessProbe && (
         <>
           <button onClick={() => onChannelAccessDenied?.(server.id, channel.id)}>
@@ -177,11 +183,25 @@ function renderApp(
               />
               <Route
                 path="servers/:serverId/settings/:tab"
-                element={<LocationProbe accessProbe={accessProbe} />}
+                element={
+                  <>
+                    <LocationProbe accessProbe={accessProbe} />
+                    {channelPage && <ServerPage />}
+                  </>
+                }
               />
-              <Route path="app" element={<LocationProbe />} />
-              <Route path="home" element={<AppPage />} />
               <Route path="messages/new/:recipientId" element={<LocationProbe />} />
+              <Route element={<AccountSettingsLayout />}>
+                <Route
+                  path="settings/security"
+                  element={
+                    <>
+                      <LocationProbe />
+                      <p>Página de seguridad</p>
+                    </>
+                  }
+                />
+              </Route>
               <Route
                 path="messages"
                 element={
@@ -231,7 +251,8 @@ describe('server leave flow', () => {
     expect(shell).not.toHaveAttribute('data-members-open');
     expect(document.querySelector('[data-server-sidebar]')).not.toBeInTheDocument();
     expect(screen.queryByRole('complementary', { name: /miembros de/i })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Tus conversaciones privadas' })).toBeVisible();
+    // Sin conversación abierta, en escritorio se ven los Amigos (US Amigos).
+    expect(screen.getByRole('region', { name: 'Amigos' })).toBeVisible();
     expect(screen.queryByPlaceholderText('Search channels...')).not.toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: server.name }));
     await screen.findByRole('link', { name: 'general' });
@@ -295,7 +316,21 @@ describe('server leave flow', () => {
     expect(messagesApi.send).not.toHaveBeenCalled();
   });
 
-  it('does not open history while initial navigation is unknown and redirects an absent URL after a valid snapshot', async () => {
+  it('los ajustes del servidor no redirigen al canal predeterminado', async () => {
+    prepareConversation();
+    auth.user.id = server.ownerId;
+    vi.spyOn(serversApi, 'listChannels').mockResolvedValue([channel]);
+    renderApp(`/servers/${server.id}/settings/general`, false, true);
+
+    await screen.findByRole('link', { name: 'general' });
+    await new Promise((done) => setTimeout(done, 100));
+
+    expect(screen.getByTestId('location').textContent).toBe(
+      `/servers/${server.id}/settings/general`,
+    );
+  });
+
+  it('does not open history while initial navigation is unknown and redirects an absent URL to the default channel after a valid snapshot', async () => {
     prepareConversation();
     let resolve!: (channels: typeof listedChannels) => void;
     vi.spyOn(serversApi, 'listChannels').mockReturnValue(
@@ -307,11 +342,79 @@ describe('server leave flow', () => {
     expect(messagesApi.getHistory).not.toHaveBeenCalled();
     expect(screen.queryByRole('textbox', { name: /Mensaje para/ })).not.toBeInTheDocument();
     await act(async () => resolve([channel]));
+    // Sale del canal ausente al servidor, que abre su canal predeterminado (#general).
     await waitFor(() =>
-      expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`),
+      expect(screen.getByTestId('location').textContent).toBe(
+        `/servers/${server.id}/channels/${channel.id}`,
+      ),
     );
-    expect(messagesApi.getHistory).not.toHaveBeenCalled();
+    expect(
+      vi.mocked(messagesApi.getHistory).mock.calls.some((call) => call.includes('private-channel')),
+    ).toBe(false);
     expect(screen.queryByRole('link', { name: 'private-channel' })).not.toBeInTheDocument();
+  });
+
+  // Producción: Historial → mención en un hilo de #general terminaba en
+  // /servers/S/channels/<general> sin ?thread=: AppShell sacaba al servidor (el id
+  // del hilo no está en la lista) antes de que ThreadRedirect resolviera el hilo.
+  it('a thread id in the URL (notification, push, search) opens its parent with the thread, not the default channel', async () => {
+    prepareConversation();
+    clearThreadCache();
+    vi.spyOn(serversApi, 'listChannels').mockResolvedValue([channel]);
+    vi.spyOn(serversApi, 'listThreads').mockResolvedValue([]);
+    // Como en producción, getThread tarda (una consulta real): se resuelve a mano
+    // después de que la lista de canales ya llegó.
+    let resolveThread!: (thread: never) => void;
+    const getThread = vi.spyOn(serversApi, 'getThread').mockReturnValue(
+      new Promise((done) => {
+        resolveThread = done;
+      }),
+    );
+
+    renderApp(`/servers/${server.id}/channels/thread-1?threadMessage=m1`, false, true);
+
+    await waitFor(() => expect(getThread).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 50));
+    });
+    await act(async () =>
+      resolveThread({
+        ...channel,
+        id: 'thread-1',
+        name: 'Plan',
+        type: 'THREAD',
+        parentChannelId: channel.id,
+      } as never),
+    );
+
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('location-search').textContent).toBe(
+          '?thread=thread-1&threadMessage=m1',
+        ),
+      { timeout: 3000 },
+    );
+    expect(screen.getByTestId('location').textContent).toBe(
+      `/servers/${server.id}/channels/${channel.id}`,
+    );
+    // AppShell y ThreadRedirect comparten la consulta.
+    expect(getThread).toHaveBeenCalledTimes(1);
+  });
+
+  it('an absent id that getThread confirms is not a thread still leaves to the default channel', async () => {
+    prepareConversation();
+    clearThreadCache();
+    vi.spyOn(serversApi, 'listChannels').mockResolvedValue([channel]);
+    vi.spyOn(serversApi, 'getThread').mockRejectedValue(new ApiError('not found', 404, null));
+
+    renderApp(`/servers/${server.id}/channels/deleted-channel`, false, true);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(
+        `/servers/${server.id}/channels/${channel.id}`,
+      ),
+    );
+    expect(screen.getByTestId('location-search').textContent).toBe('');
   });
 
   it('updates SEND_MESSAGES on foreground, preserves the draft through network errors, and removes revoked history', async () => {
@@ -348,6 +451,36 @@ describe('server leave flow', () => {
     );
     expect(screen.queryByText(confirmedMessage.content)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
+  });
+
+  it('retains the composer during a pending same-channel snapshot and applies a later revocation', async () => {
+    prepareConversation();
+    let resolve!: (channels: typeof listedChannels) => void;
+    const list = vi
+      .spyOn(serversApi, 'listChannels')
+      .mockResolvedValueOnce([channel])
+      .mockImplementationOnce(
+        () =>
+          new Promise((done) => {
+            resolve = done;
+          }),
+      );
+    renderApp(`/servers/${server.id}/channels/${channel.id}`, false, true);
+    await screen.findByText(confirmedMessage.content);
+    const input = inputDraft('Borrador durante revalidación');
+    fireEvent(window, new Event('focus'));
+    fireEvent(document, new Event('visibilitychange'));
+    expect(list).toHaveBeenCalledTimes(2);
+    expect(input).toHaveAttribute('contenteditable', 'true');
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeEnabled();
+    expect(
+      screen.queryByText('El envío está deshabilitado hasta comprobar el acceso al canal.'),
+    ).toBeNull();
+    await act(async () => resolve([{ ...channel, effectivePermissions: ['VIEW_CHANNEL'] }]));
+    expect(screen.getByRole('textbox', { name: 'Mensaje para #general' })).toBe(input);
+    expect(input).toHaveTextContent('Borrador durante revalidación');
+    expect(input).toHaveAttribute('contenteditable', 'false');
+    expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
   });
 
   it('fences a pre-403 snapshot, blocks retries, and releases the latch only after a fresh post-denial grant', async () => {
@@ -466,7 +599,7 @@ describe('server leave flow', () => {
     await screen.findByText(confirmedMessage.content);
     list.mockRejectedValue(new ApiError('forbidden', 403, null));
     fireEvent(window, new Event('focus'));
-    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/app'));
+    await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/messages'));
     expect(screen.queryByText(confirmedMessage.content)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
   });
@@ -618,7 +751,7 @@ describe('server leave flow', () => {
       },
     ];
     renderApp();
-    const row = (await screen.findByText(recipientId.slice(0, 8))).closest('li')!;
+    const row = (await screen.findByText(profileNameOf(recipientId))).closest('li')!;
     fireEvent.contextMenu(row);
     expect(
       screen.queryByRole('menuitem', { name: 'Transferir propiedad' }),
@@ -644,6 +777,7 @@ describe('server leave flow', () => {
     auth.admin = false;
     auth.verifyOrder.mockReset().mockResolvedValue(true);
     clearServerPermissionsCache();
+    clearUserProfilesCache();
     canManagePermissions = false;
     auth.user.id = 'member-id';
     server.ownerId = 'owner-id';
@@ -671,6 +805,10 @@ describe('server leave flow', () => {
 
     global.fetch = vi.fn(async (input, init) => {
       const url = input.toString();
+      if (url.includes('/users?ids=')) {
+        const ids = new URL(url).searchParams.get('ids')!.split(',');
+        return jsonResponse(ids.map((id) => ({ id, name: profileNameOf(id), avatar_url: null })));
+      }
       if (url.endsWith('/billing/users/premium-badges') && init?.method === 'POST') {
         const { userIds } = JSON.parse(init.body as string) as { userIds: string[] };
         return jsonResponse({ data: userIds.map((userId) => ({ userId, premium: false })) });
@@ -761,6 +899,9 @@ describe('server leave flow', () => {
   });
 
   afterEach(() => {
+    // Desmontar antes de borrar la sesión: un pedido que llega tarde (p. ej. /servers/me)
+    // no debe montar componentes que vuelvan a pedir datos sin sesión.
+    cleanup();
     removeStoredSession();
     vi.restoreAllMocks();
   });
@@ -862,7 +1003,7 @@ describe('server leave flow', () => {
     expect(within(confirmation).getByText(server.name)).toBeVisible();
     await user.click(within(confirmation).getByRole('button', { name: 'Abandonar servidor' }));
 
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
     expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: channel.name })).not.toBeInTheDocument();
 
@@ -878,8 +1019,32 @@ describe('server leave flow', () => {
     expect(new Headers(leaveCall?.[1]?.headers).get('Authorization')).toBe('Bearer access-token');
   });
 
+  it('account settings open full screen over the shell and the X goes back to the server', async () => {
+    const user = userEvent.setup();
+    renderApp(`/servers/${server.id}/channels/${channel.id}`);
+    await screen.findByRole('link', { name: 'general' });
+
+    await user.click(screen.getByRole('button', { name: 'Ajustes de la cuenta' }));
+
+    const settings = await screen.findByRole('dialog', { name: 'Ajustes de la cuenta' });
+    expect(within(settings).getByText('Página de seguridad')).toBeInTheDocument();
+    expect(within(settings).getByRole('tab', { name: 'Seguridad' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    await user.click(within(settings).getByRole('button', { name: 'Cerrar ajustes de la cuenta' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent(
+        `/servers/${server.id}/channels/${channel.id}`,
+      ),
+    );
+    expect(screen.queryByRole('dialog', { name: 'Ajustes de la cuenta' })).toBeNull();
+  });
+
   it('does not show the members panel outside a server', async () => {
-    renderApp('/app');
+    renderApp('/messages');
 
     await screen.findByRole('link', { name: server.name });
     expect(screen.queryByRole('complementary', { name: /miembros de/i })).not.toBeInTheDocument();
@@ -897,6 +1062,34 @@ describe('server leave flow', () => {
     expect(
       within(settings).queryByRole('button', { name: 'Abandonar servidor' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('?ownershipTransfers=open (push or history) opens the server transfers and drops the param', async () => {
+    pendingTransfers = [
+      {
+        id: 'transfer-in',
+        serverId: server.id,
+        serverName: server.name,
+        serverIconUrl: null,
+        fromOwnerId: 'owner-id',
+        toUserId: auth.user.id,
+        status: 'PENDING',
+        createdAt: '2026-12-05T00:00:00.000Z',
+        resolvedAt: null,
+      },
+    ];
+    renderApp(`/servers/${server.id}?ownershipTransfers=open`);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Transferencias del servidor' });
+    expect(await within(dialog).findByRole('button', { name: 'Aceptar' })).toBeVisible();
+    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toBe(''));
+    expect(screen.getByTestId('location').textContent).toBe(`/servers/${server.id}`);
+    // La corona muestra el punto por la solicitud recibida.
+    expect(
+      await screen.findByRole('button', {
+        name: 'Transferencias pendientes, tiene solicitudes pendientes',
+      }),
+    ).toBeInTheDocument();
   });
 
   it('requests ownership transfer for the selected member without changing owner early', async () => {
@@ -918,11 +1111,11 @@ describe('server leave flow', () => {
     ];
     renderApp();
 
-    const recipientRow = (await screen.findByText(recipientId.slice(0, 8))).closest('li')!;
+    const recipientRow = (await screen.findByText(profileNameOf(recipientId))).closest('li')!;
     fireEvent.contextMenu(recipientRow, { clientX: 100, clientY: 100 });
     await user.click(screen.getByRole('menuitem', { name: 'Transferir propiedad' }));
     const requestDialog = screen.getByRole('dialog', {
-      name: `Transferir ownership a ${recipientId.slice(0, 8)}`,
+      name: `Transferir ownership a ${profileNameOf(recipientId)}`,
     });
     expect(requestDialog).toHaveTextContent('La propiedad cambia recién cuando la acepte');
     await user.click(within(requestDialog).getByRole('button', { name: 'Enviar solicitud' }));
@@ -971,17 +1164,21 @@ describe('server leave flow', () => {
         },
       ];
       renderApp();
-      const row = (await screen.findByText('kicked-u')).closest('li')!;
+      const row = (await screen.findByText(profileNameOf('kicked-user'))).closest('li')!;
       fireEvent.contextMenu(row);
       await user.click(await screen.findByRole('menuitem', { name: 'Expulsar del servidor' }));
-      const dialog = screen.getByRole('dialog', { name: 'Expulsar a kicked-u' });
+      const dialog = screen.getByRole('dialog', {
+        name: `Expulsar a ${profileNameOf('kicked-user')}`,
+      });
       await user.click(within(dialog).getByRole('button', { name: 'Expulsar del servidor' }));
       await waitFor(() =>
         expect(
-          screen.queryByRole('dialog', { name: 'Expulsar a kicked-u' }),
+          screen.queryByRole('dialog', { name: `Expulsar a ${profileNameOf('kicked-user')}` }),
         ).not.toBeInTheDocument(),
       );
-      await waitFor(() => expect(screen.queryByText('kicked-u')).not.toBeInTheDocument());
+      await waitFor(() =>
+        expect(screen.queryByText(profileNameOf('kicked-user'))).not.toBeInTheDocument(),
+      );
       expect(
         vi
           .mocked(global.fetch)
@@ -1012,17 +1209,19 @@ describe('server leave flow', () => {
     ];
     renderApp();
 
-    const bannedRow = (await screen.findByText(bannedId.slice(0, 8))).closest('li')!;
+    const bannedRow = (await screen.findByText(profileNameOf(bannedId))).closest('li')!;
     fireEvent.contextMenu(bannedRow, { clientX: 100, clientY: 100 });
     await user.click(screen.getByRole('menuitem', { name: 'Banear miembro' }));
-    const banDialog = screen.getByRole('dialog', { name: `Banear a ${bannedId.slice(0, 8)}` });
+    const banDialog = screen.getByRole('dialog', { name: `Banear a ${profileNameOf(bannedId)}` });
     await user.type(within(banDialog).getByLabelText('Motivo (opcional)'), '  spam  ');
     await user.click(within(banDialog).getByRole('button', { name: 'Banear' }));
 
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: /^Banear a/ })).not.toBeInTheDocument(),
     );
-    await waitFor(() => expect(screen.queryByText(bannedId.slice(0, 8))).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByText(profileNameOf(bannedId))).not.toBeInTheDocument(),
+    );
     const banCall = vi
       .mocked(global.fetch)
       .mock.calls.find(
@@ -1056,7 +1255,7 @@ describe('server leave flow', () => {
     renderApp();
 
     // Al owner no lo puede vetar nadie: eso lo cubre MembersSidebar.test.
-    const otherRow = (await screen.findByText('other-me')).closest('li')!;
+    const otherRow = (await screen.findByText(profileNameOf('other-member-id'))).closest('li')!;
     await waitFor(() =>
       expect(
         vi
@@ -1089,7 +1288,9 @@ describe('server leave flow', () => {
     ];
     renderApp();
 
-    fireEvent.contextMenu((await screen.findByText('other-me')).closest('li')!);
+    fireEvent.contextMenu(
+      (await screen.findByText(profileNameOf('other-member-id'))).closest('li')!,
+    );
     expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('menuitem', { name: 'Expulsar del servidor' }),
@@ -1116,10 +1317,10 @@ describe('server leave flow', () => {
     await user.click(await screen.findByRole('button', { name: /ajustes del servidor/i }));
     await user.click(await screen.findByRole('tab', { name: 'Baneados' }));
     await user.click(
-      await screen.findByRole('button', { name: `Desbanear a ${bannedId.slice(0, 8)}` }),
+      await screen.findByRole('button', { name: `Desbanear a ${profileNameOf(bannedId)}` }),
     );
     const confirmation = screen.getByRole('dialog', {
-      name: `Desbanear a ${bannedId.slice(0, 8)}`,
+      name: `Desbanear a ${profileNameOf(bannedId)}`,
     });
     await user.click(within(confirmation).getByRole('button', { name: 'Desbanear' }));
 
@@ -1188,25 +1389,6 @@ describe('server leave flow', () => {
       expect(header('Renamed server').querySelector('img')).toBeNull();
     });
 
-    it('server.updated updates the home cards: name, icon and banner cover', async () => {
-      const { container } = renderApp('/home');
-      expect(await screen.findByRole('heading', { name: server.name })).toBeVisible();
-      await waitFor(() => expect(auth.serverUpdated).not.toBeNull());
-
-      act(() => auth.serverUpdated!(renamed(10)));
-
-      expect(screen.getByRole('heading', { name: 'Renamed server' })).toBeVisible();
-      const card = container.querySelector('.server-card')!;
-      expect(card.querySelector('.server-card-cover img')).toHaveAttribute(
-        'src',
-        'https://media.test/discordia-media/server_banner/new.webp',
-      );
-      expect(card.querySelector('.server-card-avatar img')).toHaveAttribute(
-        'src',
-        'https://media.test/discordia-media/server_icon/new.png',
-      );
-    });
-
     it('the editor sees the saved name and banner right away, without waiting for the socket', async () => {
       const user = userEvent.setup();
       canManagePermissions = true;
@@ -1272,7 +1454,7 @@ describe('server leave flow', () => {
       renderApp(`/servers/${server.id}/channels/${channel.id}`);
       expect(await screen.findByRole('link', { name: server.name })).toBeVisible();
       emitRevoked(server.id, 'KICKED');
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
       expect(
         screen.getByText(`Fuiste expulsado de ${server.name}. Podés volver con una invitación.`),
@@ -1288,7 +1470,7 @@ describe('server leave flow', () => {
 
       emitRevoked(server.id, 'BANNED');
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
       expect(screen.getByText(`Fuiste vetado de ${server.name}.`)).toBeVisible();
 
@@ -1304,7 +1486,7 @@ describe('server leave flow', () => {
 
       act(() => auth.membershipListeners!.onServerDeleted!({ serverId: server.id }));
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       // A diferencia de la suspensión, no queda en la lista: ya no existe.
       expect(screen.queryByRole('link', { name: server.name })).not.toBeInTheDocument();
       expect(screen.queryByText(`${server.name} (suspendido)`)).not.toBeInTheDocument();
@@ -1331,7 +1513,7 @@ describe('server leave flow', () => {
 
       act(() => auth.membershipListeners!.onServerSuspended!({ serverId: server.id }));
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       expect(
         screen.getByText(`${server.name} está suspendido por el staff de Discordia.`),
       ).toBeVisible();
@@ -1358,7 +1540,7 @@ describe('server leave flow', () => {
       ) as typeof fetch;
       renderApp();
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
       expect(
         screen.getByText('Este servidor está suspendido por el staff de Discordia.'),
       ).toBeVisible();
@@ -1376,7 +1558,7 @@ describe('server leave flow', () => {
 
       await act(async () => auth.refreshOrder!());
 
-      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/app'));
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/messages'));
     });
 
     it('removes another server without a notice when the membership was left elsewhere', async () => {
@@ -1410,7 +1592,7 @@ describe('server leave flow', () => {
         },
       ];
       renderApp();
-      expect(await screen.findByText(removedId.slice(0, 8))).toBeVisible();
+      expect(await screen.findByText(profileNameOf(removedId))).toBeVisible();
       const membersCalls = () =>
         vi
           .mocked(global.fetch)
@@ -1438,7 +1620,7 @@ describe('server leave flow', () => {
       );
 
       await waitFor(() =>
-        expect(screen.queryByText(removedId.slice(0, 8))).not.toBeInTheDocument(),
+        expect(screen.queryByText(profileNameOf(removedId))).not.toBeInTheDocument(),
       );
       expect(membersCalls()).toBe(callsBefore + 1);
     });
@@ -1454,8 +1636,8 @@ describe('server leave flow', () => {
       ];
       renderApp();
       await waitFor(() => expect(auth.membershipListeners).not.toBeNull());
-      expect(await screen.findByText('owner-id')).toBeVisible();
-      expect(screen.queryByText(joinedId.slice(0, 8))).not.toBeInTheDocument();
+      expect(await screen.findByText(profileNameOf('owner-id'))).toBeVisible();
+      expect(screen.queryByText(profileNameOf(joinedId))).not.toBeInTheDocument();
 
       listedMembers = [
         ...listedMembers,
@@ -1469,7 +1651,7 @@ describe('server leave flow', () => {
         auth.membershipListeners!.onMemberAdded!({ serverId: server.id, userId: joinedId }),
       );
 
-      expect(await screen.findByText(joinedId.slice(0, 8))).toBeVisible();
+      expect(await screen.findByText(profileNameOf(joinedId))).toBeVisible();
     });
 
     it('ignores member.added for a server that is not open', async () => {
@@ -1519,5 +1701,77 @@ describe('server leave flow', () => {
     ).toBeVisible();
     expect(screen.getByTestId('location')).toHaveTextContent(`/servers/${server.id}`);
     expect(screen.getByRole('link', { name: server.name })).toBeVisible();
+  });
+
+  describe('barra de servidores ocultable (iPhone)', () => {
+    const IPHONE_UA =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
+    /** Pantalla de celular: ninguna media query de escritorio coincide. */
+    const narrowScreen = () =>
+      vi.spyOn(window, 'matchMedia').mockImplementation(
+        (query: string) =>
+          ({
+            matches: false,
+            media: query,
+            addEventListener: vi.fn(),
+            removeEventListener: vi.fn(),
+          }) as unknown as MediaQueryList,
+      );
+
+    beforeEach(() => {
+      window.localStorage.removeItem('discordia.ui.railHidden');
+      // jsdom no trae matchMedia: se define para poder espiarlo.
+      if (typeof window.matchMedia !== 'function') {
+        Object.defineProperty(window, 'matchMedia', {
+          configurable: true,
+          writable: true,
+          value: (query: string) => ({
+            matches: true,
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+          }),
+        });
+      }
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+      Reflect.deleteProperty(window, 'matchMedia');
+      window.localStorage.removeItem('discordia.ui.railHidden');
+    });
+
+    it('en la PC no ofrece ocultarla', async () => {
+      renderApp();
+      await screen.findByRole('link', { name: 'general' });
+      expect(screen.queryByRole('button', { name: 'Ocultar servidores' })).not.toBeInTheDocument();
+    });
+
+    it('se oculta, vuelve con el panel de canales y se recuerda', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(IPHONE_UA);
+      narrowScreen();
+      const { unmount } = renderApp();
+      await screen.findByRole('link', { name: 'general' });
+      expect(screen.getByRole('complementary', { name: 'Servidores' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Ocultar servidores' }));
+      expect(screen.queryByRole('complementary', { name: 'Servidores' })).not.toBeInTheDocument();
+      expect(window.localStorage.getItem('discordia.ui.railHidden')).toBe('true');
+
+      // Abrir los canales trae la barra para poder cambiar de servidor.
+      await user.click(screen.getByRole('button', { name: /ver canales/ }));
+      expect(screen.getByRole('complementary', { name: 'Servidores' })).toBeInTheDocument();
+
+      // Al volver a abrir la app sigue oculta.
+      unmount();
+      renderApp();
+      await screen.findByRole('button', { name: 'Mostrar servidores' });
+      expect(screen.queryByRole('complementary', { name: 'Servidores' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Mostrar servidores' }));
+      expect(screen.getByRole('complementary', { name: 'Servidores' })).toBeInTheDocument();
+      expect(window.localStorage.getItem('discordia.ui.railHidden')).toBeNull();
+    });
   });
 });

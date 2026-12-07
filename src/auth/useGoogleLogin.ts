@@ -9,6 +9,7 @@ import {
   useAuth,
 } from '@discordia/core';
 
+import { POST_LOGIN_PATH } from '../routes/paths';
 import { mfaLoginState } from './mfaLoginState';
 import { storePendingGoogleSignup } from './pendingGoogleSignup';
 
@@ -34,7 +35,7 @@ export function useGoogleLogin({ onMfaRequired }: UseGoogleLoginOptions = {}) {
           case 'authenticated':
             // CA2 (o un login posterior): sesión activa directo.
             login(result.session);
-            navigate('/app', { replace: true });
+            navigate(POST_LOGIN_PATH, { replace: true });
             break;
           case 'username_required':
             // CA1: falta elegir el nombre de usuario antes de crear la cuenta.

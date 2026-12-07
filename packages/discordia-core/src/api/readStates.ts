@@ -1,8 +1,11 @@
 import { apiClient } from './client';
 import { getAuthHeaders } from './authHeaders';
 import type {
+  AnyNotificationHistoryItem,
+  NotificationHistoryItem,
   NotificationHistoryParams,
   NotificationHistoryResponse,
+  OwnershipTransfersReadState,
   ReadStatesResponse,
 } from '../types/readState';
 
@@ -33,18 +36,36 @@ export const readStatesApi = {
 
   /**
    * Centro de notificaciones: menciones y DMs recibidos en los últimos días (30 por
-   * defecto en el backend), paginados por cursor.
+   * defecto en el backend), paginados por cursor. Con `types` que incluya
+   * 'ownership', también los avisos de transferencia (`Item` dice qué se espera).
    */
-  history: ({ limit, cursor }: NotificationHistoryParams = {}, signal?: AbortSignal) => {
+  history: <Item extends AnyNotificationHistoryItem = NotificationHistoryItem>(
+    { limit, cursor, types }: NotificationHistoryParams = {},
+    signal?: AbortSignal,
+  ) => {
     const query = new URLSearchParams();
     if (limit !== undefined) query.set('limit', String(limit));
     if (cursor) query.set('cursor', cursor);
+    if (types && types.length > 0) query.set('types', types.join(','));
     const search = query.toString() ? `?${query}` : '';
-    return apiClient.get<NotificationHistoryResponse>(`/read-states/history${search}`, {
+    return apiClient.get<NotificationHistoryResponse<Item>>(`/read-states/history${search}`, {
       headers: getAuthHeaders(),
       signal,
     });
   },
+
+  /** Avisos de transferencia de propiedad sin leer (el punto de la campana). */
+  ownershipTransfers: (signal?: AbortSignal) =>
+    apiClient.get<OwnershipTransfersReadState>('/read-states/ownership-transfers', {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+
+  /** Marca leídos los avisos de transferencia. No cambia ninguna transferencia. */
+  ackOwnershipTransfers: () =>
+    apiClient.post<void>('/read-states/ownership-transfers/ack', undefined, {
+      headers: getAuthHeaders(),
+    }),
 
   ackAll: () =>
     apiClient.post<void>('/read-states/ack-all', undefined, {

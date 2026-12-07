@@ -1,10 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { parseCustomEmojiToken, reactionEmojiAccess } from '@discordia/core';
+import { CustomEmojiImage } from '../../components/messaging/CustomEmojiImage';
 
 import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import { quickSuggestions, useRecentReactions } from '../../components/messaging/recentEmojis';
-import { useCustomEmojiPicker } from '../premium/customEmojis';
+import type { CustomEmojiPickerOptions } from '../premium/customEmojis';
 import { useAnchoredPosition } from './useAnchoredPosition';
 
 // El selector de emojis (y su catálogo completo) se carga sólo al abrirlo.
@@ -14,35 +16,77 @@ const EmojiPicker = lazy(() =>
   })),
 );
 
-const MENU_SIZE = { width: 168, height: 112 };
+const MENU_SIZE = { width: 168, height: 188 };
 const PICKER_SIZE = { width: 340, height: 420 };
 
 const toolButton =
-  'grid h-8 min-w-8 place-items-center px-1.5 text-fg-muted transition-colors hover:bg-white/5 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-300';
+  'grid h-8 min-w-8 place-items-center px-1.5 text-fg-muted transition-colors hover:bg-white/5 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-300 disabled:cursor-not-allowed disabled:opacity-50';
 
 interface MessageToolbarProps {
+  customEmojis: CustomEmojiPickerOptions;
   canEdit: boolean;
+  /** Eliminar el propio mensaje; por defecto, lo mismo que canEdit. */
+  canDelete?: boolean;
+  /** Reacciones rápidas y selector de emojis (false: aislado temporalmente). */
+  canReact?: boolean;
   canReport: boolean;
   onReact: (emoji: string) => void;
   onEdit: () => void;
   onDelete: () => void;
   onReport: () => void;
+  /** Responder el mensaje (solo canales, con permiso de enviar). Sin esto no hay botón. */
+  onReply?: () => void;
+  /**
+   * Crear un hilo a partir de este mensaje, sea de quien sea (solo canales de
+   * texto con permiso de enviar). Sin esto no hay botón.
+   */
+  onCreateThread?: () => void;
+  /** Fijar o desfijar el mensaje (requiere PIN_MESSAGES). Sin esto no hay opción. */
+  onTogglePin?: () => void;
+  /** El mensaje está fijado: la opción dice "Desfijar mensaje". */
+  pinned?: boolean;
+  /** Reenviar el mensaje a otro canal o chat privado. Sin esto no hay opción. */
+  onForward?: () => void;
+  /** Solo quien inició el hilo: destacar (o dejar de destacar) el mensaje como respuesta. */
+  onToggleAcceptedAnswer?: () => void;
+  /** Es la respuesta destacada del hilo: la opción dice "Quitar como respuesta". */
+  acceptedAnswer?: boolean;
 }
 
 /**
  * Acciones que aparecen al pasar el mouse (o con foco) sobre un mensaje:
- * reacciones rápidas, selector de emojis y el menú con editar, eliminar y reportar.
+ * reacciones rápidas, selector de emojis, responder y el menú con editar, eliminar y reportar.
  */
 export function MessageToolbar({
+  customEmojis,
   canEdit,
+  canDelete = canEdit,
+  canReact = true,
   canReport,
   onReact,
   onEdit,
   onDelete,
   onReport,
+  onReply,
+  onCreateThread,
+  onTogglePin,
+  pinned = false,
+  onForward,
+  onToggleAcceptedAnswer,
+  acceptedAnswer = false,
 }: MessageToolbarProps) {
   const recent = useRecentReactions();
-  const customEmojis = useCustomEmojiPicker();
+  const access = (emoji: string) =>
+    reactionEmojiAccess(
+      emoji,
+      customEmojis.emojis,
+      customEmojis.currentServerId,
+      customEmojis.isPremium,
+    );
+  const suggestions = quickSuggestions(recent.filter((emoji) => access(emoji) !== 'unavailable'));
+  const resolved = Object.fromEntries(
+    customEmojis.emojis.map((emoji) => [emoji.id, { ...emoji, available: true }]),
+  );
   const [open, setOpen] = useState<'menu' | 'picker' | null>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -70,6 +114,7 @@ export function MessageToolbar({
   }, [open]);
 
   const react = (emoji: string) => {
+    if (access(emoji) !== 'allowed') return;
     setOpen(null);
     onReact(emoji);
   };
@@ -99,33 +144,107 @@ export function MessageToolbar({
       data-message-toolbar=""
       ref={toolbarRef}
     >
-      <span aria-label="Reacciones rápidas" className="flex" role="group">
-        {quickSuggestions(recent).map((emoji) => (
-          <button
-            aria-label={`Reaccionar con ${emoji}`}
-            className={toolButton}
-            key={emoji}
-            onClick={() => react(emoji)}
-            title={`Reaccionar con ${emoji}`}
-            type="button"
-          >
-            <span aria-hidden="true">{emoji}</span>
-          </button>
-        ))}
-      </span>
-      <button
-        aria-expanded={open === 'picker'}
-        aria-haspopup="dialog"
-        aria-label="Agregar reacción"
-        className={toolButton}
-        onClick={() => setOpen((current) => (current === 'picker' ? null : 'picker'))}
-        ref={pickerButtonRef}
-        title="Agregar reacción"
-        type="button"
-      >
-        <Icon name="smile" size={18} />
-      </button>
-      {(canEdit || canReport) && (
+      {canReact && (
+        <span aria-label="Reacciones rápidas" className="flex" role="group">
+          {suggestions.map((emoji) => {
+            const custom = parseCustomEmojiToken(emoji);
+            const locked = access(emoji) === 'premium';
+            const name = custom ? (resolved[custom.id]?.name ?? custom.name) : emoji;
+            return (
+              <button
+                aria-label={`Reaccionar con ${custom ? `:${name}:` : name}${locked ? ', requiere Premium' : ''}`}
+                disabled={locked}
+                className={toolButton}
+                key={emoji}
+                onClick={() => react(emoji)}
+                title={locked ? `${name} · Requiere Premium` : name}
+                type="button"
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-base leading-none"
+                >
+                  {custom ? (
+                    <span className="relative">
+                      <CustomEmojiImage emoji={resolved[custom.id]} name={custom.name} reaction />
+                      {locked && (
+                        <span className="absolute -right-1 -bottom-1">
+                          <Icon name="lock" size={10} />
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    emoji
+                  )}
+                </span>
+              </button>
+            );
+          })}
+        </span>
+      )}
+      {canReact && (
+        <button
+          aria-expanded={open === 'picker'}
+          aria-haspopup="dialog"
+          aria-label="Agregar reacción"
+          className={toolButton}
+          onClick={() => setOpen((current) => (current === 'picker' ? null : 'picker'))}
+          ref={pickerButtonRef}
+          title="Agregar reacción"
+          type="button"
+        >
+          <Icon name="smile" size={18} />
+        </button>
+      )}
+      {onReply && (
+        <button
+          aria-label="Responder"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onReply();
+          }}
+          title="Responder"
+          type="button"
+        >
+          <Icon name="reply" size={18} />
+        </button>
+      )}
+      {onForward && (
+        <button
+          aria-label="Reenviar"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onForward();
+          }}
+          title="Reenviar"
+          type="button"
+        >
+          <Icon name="forward" size={18} />
+        </button>
+      )}
+      {onCreateThread && (
+        <button
+          aria-label="Crear hilo"
+          className={toolButton}
+          onClick={() => {
+            setOpen(null);
+            onCreateThread();
+          }}
+          title="Crear hilo"
+          type="button"
+        >
+          <Icon name="thread" size={18} />
+        </button>
+      )}
+      {(canEdit ||
+        canDelete ||
+        canReport ||
+        onCreateThread ||
+        onTogglePin ||
+        onForward ||
+        onToggleAcceptedAnswer) && (
         <button
           aria-expanded={open === 'menu'}
           aria-haspopup="menu"
@@ -149,7 +268,15 @@ export function MessageToolbar({
             style={menuPosition}
           >
             {canEdit && menuItem('Editar', onEdit)}
-            {canEdit && menuItem('Eliminar', onDelete, true)}
+            {onForward && menuItem('Reenviar', onForward)}
+            {onCreateThread && menuItem('Crear hilo', onCreateThread)}
+            {onTogglePin && menuItem(pinned ? 'Desfijar mensaje' : 'Fijar mensaje', onTogglePin)}
+            {onToggleAcceptedAnswer &&
+              menuItem(
+                acceptedAnswer ? 'Quitar como respuesta' : 'Marcar como respuesta',
+                onToggleAcceptedAnswer,
+              )}
+            {canDelete && menuItem('Eliminar', onDelete, true)}
             {canReport && menuItem('Reportar mensaje', onReport, true)}
           </div>,
           document.body,

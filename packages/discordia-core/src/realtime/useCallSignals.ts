@@ -4,6 +4,7 @@ import type { Socket } from 'socket.io-client';
 
 import { getDiscordiaConfig } from '../config';
 import { useAuth } from '../auth/useAuth';
+import { keepSocketTokenFresh, latestAccessToken } from './socketToken';
 import type {
   CallAcceptedEvent,
   CallEndedEvent,
@@ -28,21 +29,29 @@ export function useCallSignals(
 ) {
   const { user, accessToken } = useAuth();
   const userId = user?.id ?? null;
+  const hasSession = Boolean(accessToken);
+  // El socket no se recrea al renovar el token: se lee de aca (ver socketToken.ts).
+  const accessTokenRef = useRef(accessToken);
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  });
   const handlersRef = useRef(handlers);
   useEffect(() => {
     handlersRef.current = handlers;
   });
 
   useEffect(() => {
-    if (!userId || !accessToken) return;
+    if (!userId || !hasSession) return;
     const config = getDiscordiaConfig();
+    const token = latestAccessToken(accessTokenRef.current);
     const socket: Socket = createSocket(config.voiceSocketUrl, {
       path: VOICE_SOCKET_PATH,
-      auth: { token: accessToken },
-      query: { token: accessToken },
+      auth: { token },
+      query: { token },
       transports: ['websocket'],
       ...config.socketOptions,
     });
+    const stopTokenRefresh = keepSocketTokenFresh(socket, () => accessTokenRef.current);
 
     const onConnect = () => handlersRef.current.onConnected?.();
     const onIncoming = (event: CallIncomingEvent) => handlersRef.current.onIncoming?.(event);
@@ -58,7 +67,8 @@ export function useCallSignals(
       socket.off('call:incoming', onIncoming);
       socket.off('call:accepted', onAccepted);
       socket.off('call:ended', onEnded);
+      stopTokenRefresh();
       socket.disconnect();
     };
-  }, [userId, accessToken, createSocket]);
+  }, [userId, hasSession, createSocket]);
 }

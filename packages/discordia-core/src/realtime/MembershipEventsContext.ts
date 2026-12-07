@@ -9,6 +9,7 @@ import type {
   ServerSuspendedEvent,
   ServerUpdatedEvent,
 } from '../types/membershipEvents';
+import type { MemberTimeoutChangedEvent } from '../types/memberTimeout';
 import type { ReportCreatedEvent, ReportResolvedEvent } from '../types/report';
 
 export interface MembershipEventListeners {
@@ -30,6 +31,13 @@ export interface MembershipEventListeners {
   onReportCreated?: (event: ReportCreatedEvent) => void;
   /** Un moderador (puede ser el mismo usuario en otra pestaña) cerró un reporte. */
   onReportResolved?: (event: ReportResolvedEvent) => void;
+  /**
+   * Cambió el aislamiento temporal de un miembro (puede ser el usuario actual). Solo
+   * un aviso: hay que volver a pedir el estado (lista de miembros). El propio estado
+   * del usuario actual (useMyMemberTimeout) y sus permisos de canales ya se recargan
+   * solos en UnreadProvider.
+   */
+  onMemberTimeoutChanged?: (event: MemberTimeoutChangedEvent) => void;
 }
 
 export interface MembershipEventsContextValue {

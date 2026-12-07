@@ -1,10 +1,41 @@
-import type { Message, MessageEvent, Reaction, ReactionEvent } from '../types/message';
+import type { AttachmentFile } from '../attachments/attachments';
+import type {
+  Gif,
+  Message,
+  MessageEvent,
+  MessageReply,
+  PinnedMessage,
+  Poll,
+  Reaction,
+  ReactionEvent,
+} from '../types/message';
+
+/** A qué se responde (para el envío optimista y para reintentar igual). */
+export interface PendingReply {
+  reply: MessageReply;
+  mentionReplied: boolean;
+}
 
 export interface PendingMessage {
   clientMsgId: string;
   content: string;
-  status: 'pending' | 'failed';
+  /** Respuesta en curso: el pendiente muestra la cita y el reintento la conserva. */
+  replyTo?: PendingReply | null;
+  /** Archivos del envío: el pendiente los muestra y el reintento los conserva. */
+  attachments?: AttachmentFile[];
+  /** GIF del envío (en lugar de archivos): el pendiente lo muestra y el reintento lo conserva. */
+  gif?: Gif;
+  /**
+   * `queued`: se mandó antes de que terminara de cargar el historial y sale solo
+   * cuando termina (useChannelConversation). Se muestra igual que `pending`.
+   */
+  status: 'queued' | 'pending' | 'failed';
   error: string | null;
+  /**
+   * El servidor lo rechazó por palabras prohibidas: reintentar el mismo texto
+   * volvería a fallar, así que la UI ofrece descartarlo en vez de reintentar.
+   */
+  blocked?: boolean;
 }
 
 export interface ConversationState {
@@ -18,6 +49,8 @@ export interface ConversationState {
   olderError: string | null;
   /** Desglose observado por mensaje/emoji. Sólo contiene lo visto vía eventos o `loadReactions`. */
   reactionDetails: Record<string, Record<string, string[]>>;
+  /** Fijados del canal, del más reciente al más viejo; null hasta que se cargan. */
+  pins: PinnedMessage[] | null;
 }
 
 export const initialConversationState: ConversationState = {
@@ -30,6 +63,7 @@ export const initialConversationState: ConversationState = {
   isLoadingOlder: false,
   olderError: null,
   reactionDetails: {},
+  pins: null,
 };
 
 export type ConversationAction =
@@ -38,12 +72,29 @@ export type ConversationAction =
   | { type: 'load/success'; items: Message[]; nextCursor: string | null }
   | { type: 'load/error'; error: string }
   | { type: 'resume/success'; items: Message[] }
+  /** Resync al reconectar: actualiza solo los mensajes que ya están en memoria. */
+  | { type: 'resync/success'; items: Message[] }
   | { type: 'older/start' }
   | { type: 'older/success'; items: Message[]; nextCursor: string | null }
   | { type: 'older/error'; error: string }
-  | { type: 'send/start'; clientMsgId: string; content: string }
+  | {
+      type: 'send/start';
+      clientMsgId: string;
+      content: string;
+      replyTo?: PendingReply | null;
+      attachments?: AttachmentFile[];
+      gif?: Gif;
+    }
+  | {
+      type: 'send/queue';
+      clientMsgId: string;
+      content: string;
+      replyTo?: PendingReply | null;
+      attachments?: AttachmentFile[];
+      gif?: Gif;
+    }
   | { type: 'send/success'; message: Message }
-  | { type: 'send/error'; clientMsgId: string; error: string }
+  | { type: 'send/error'; clientMsgId: string; error: string; blocked?: boolean }
   | { type: 'send/cancel'; clientMsgId: string }
   | { type: 'message/upsert'; message: Message }
   | {
@@ -52,10 +103,15 @@ export type ConversationAction =
       authorId: string;
       edited: boolean;
       createdAt: string;
+      byModerator?: boolean;
     }
   | { type: 'message/event'; event: MessageEvent }
   | { type: 'reaction/event'; event: ReactionEvent }
-  | { type: 'reactions/loaded'; messageId: string; reactions: Reaction[] };
+  | { type: 'reactions/loaded'; messageId: string; reactions: Reaction[] }
+  | { type: 'poll/updated'; messageId: string; poll: Poll }
+  | { type: 'pins/loaded'; pins: PinnedMessage[] }
+  | { type: 'pin/added'; pin: PinnedMessage; systemMessage?: Message | null }
+  | { type: 'pin/removed'; messageId: string };
 
 const compareMessages = (first: Message, second: Message): number => {
   if (first.createdAt !== second.createdAt) {
@@ -108,8 +164,38 @@ const eventToMessage = (event: MessageEvent, existing: Message | undefined): Mes
   mentionsEveryone: event.deleted
     ? false
     : (event.mentionsEveryone ?? existing?.mentionsEveryone ?? false),
+  // updated/deleted no traen la cita: se conserva la que ya había.
+  replyTo: event.deleted ? null : (event.replyTo ?? existing?.replyTo ?? null),
+  // Solo message.created trae la encuesta: updated/deleted conservan la que había.
+  ...(event.deleted
+    ? existing?.poll !== undefined
+      ? { poll: null }
+      : {}
+    : event.poll
+      ? { poll: event.poll }
+      : existing?.poll !== undefined
+        ? { poll: existing.poll }
+        : {}),
+  // Ídem: los adjuntos solo vienen en message.created.
+  attachments: event.deleted ? [] : (event.attachments ?? existing?.attachments ?? []),
+  // Ídem la marca de reenvío (un borrado no la trae).
+  ...(!event.deleted && (event.forwarded ?? existing?.forwarded)
+    ? { forwarded: event.forwarded ?? existing?.forwarded }
+    : {}),
+  // Las vistas previas llegan solas en un message.updated; el resto las conserva.
+  ...(!event.deleted && (event.embeds ?? existing?.embeds)?.length
+    ? { embeds: event.embeds ?? existing?.embeds }
+    : {}),
+  // Los botones: ídem (un `[]` los saca, p. ej. el reproductor de la canción anterior).
+  ...(!event.deleted && (event.components ?? existing?.components)?.length
+    ? { components: event.components ?? existing?.components }
+    : {}),
   edited: event.edited,
   deleted: event.deleted,
+  // Un messaging viejo no lo manda: queda lo que ya se sabía.
+  ...(event.deleted && (event.byModerator ?? existing?.byModerator) ? { byModerator: true } : {}),
+  // Los eventos de mensajes no traen `pinned`: se conserva (un borrado deja de estarlo).
+  ...(existing?.pinned && !event.deleted ? { pinned: true } : {}),
   createdAt: event.createdAt,
   reactionsCount: event.deleted ? 0 : (existing?.reactionsCount ?? 0),
   clientMsgId: event.clientMsgId ?? existing?.clientMsgId,
@@ -137,7 +223,60 @@ const reactionsToDetail = (reactions: Reaction[]): Record<string, string[]> => {
   return byEmoji;
 };
 
+/**
+ * Respuestas y eventos que no traen `pinned` (editar, dm.updated): se conserva
+ * el que ya se conocía, salvo que el mensaje se haya borrado.
+ */
+const keepKnownPin = (messages: Message[], incoming: Message): Message =>
+  incoming.pinned === undefined &&
+  !incoming.deleted &&
+  findMessage(messages, incoming.messageId)?.pinned
+    ? { ...incoming, pinned: true }
+    : incoming;
+
+const setPinned = (messages: Message[], messageId: string, pinned: boolean): Message[] => {
+  let changed = false;
+  const next = messages.map((message) => {
+    if (message.messageId !== messageId || Boolean(message.pinned) === pinned) return message;
+    if (pinned && message.deleted) return message;
+    changed = true;
+    return { ...message, pinned };
+  });
+  return changed ? next : messages;
+};
+
+/**
+ * La lista de fijados muestra el mensaje: un borrado sale de la lista y una
+ * edición actualiza su contenido.
+ */
+const syncPinnedMessages = (state: ConversationState): ConversationState => {
+  if (!state.pins || state.pins.length === 0) return state;
+  let changed = false;
+  const pins = state.pins.flatMap((pin) => {
+    const current = findMessage(state.messages, pin.messageId);
+    if (
+      !current ||
+      (!current.deleted &&
+        current.content === pin.message.content &&
+        current.edited === pin.message.edited &&
+        current.poll === pin.message.poll)
+    )
+      return [pin];
+    changed = true;
+    return current.deleted ? [] : [{ ...pin, message: { ...current, pinned: true } }];
+  });
+  return changed ? { ...state, pins } : state;
+};
+
 export const conversationReducer = (
+  state: ConversationState,
+  action: ConversationAction,
+): ConversationState => {
+  const next = reduceConversation(state, action);
+  return next === state || next.pins === null ? next : syncPinnedMessages(next);
+};
+
+const reduceConversation = (
   state: ConversationState,
   action: ConversationAction,
 ): ConversationState => {
@@ -164,6 +303,22 @@ export const conversationReducer = (
     case 'resume/success':
       return { ...state, messages: mergeMessages(state.messages, action.items) };
 
+    case 'resync/success': {
+      // Lo que dice el servidor de los ids ya cargados: contenido, edited, deleted,
+      // byModerator... Sin agregar mensajes (no mueve el scroll) ni tocar los
+      // pendientes; un borrado nunca vuelve a estar vivo (como isStale).
+      const fresh = new Map(action.items.map((message) => [message.messageId, message]));
+      let changed = false;
+      const messages = state.messages.map((message) => {
+        const update = fresh.get(message.messageId);
+        if (!update || (message.deleted && !update.deleted)) return message;
+        if (JSON.stringify(update) === JSON.stringify(message)) return message;
+        changed = true;
+        return update;
+      });
+      return changed ? { ...state, messages } : state;
+    }
+
     case 'older/start':
       return { ...state, isLoadingOlder: true, olderError: null };
 
@@ -188,6 +343,9 @@ export const conversationReducer = (
           {
             clientMsgId: action.clientMsgId,
             content: action.content,
+            replyTo: action.replyTo ?? null,
+            ...(action.attachments?.length ? { attachments: action.attachments } : {}),
+            ...(action.gif ? { gif: action.gif } : {}),
             status: 'pending',
             error: null,
           },
@@ -195,10 +353,27 @@ export const conversationReducer = (
       };
     }
 
+    case 'send/queue':
+      return {
+        ...state,
+        pending: [
+          ...removePending(state.pending, action.clientMsgId),
+          {
+            clientMsgId: action.clientMsgId,
+            content: action.content,
+            replyTo: action.replyTo ?? null,
+            ...(action.attachments?.length ? { attachments: action.attachments } : {}),
+            ...(action.gif ? { gif: action.gif } : {}),
+            status: 'queued',
+            error: null,
+          },
+        ],
+      };
+
     case 'send/success':
       return {
         ...state,
-        messages: mergeMessages(state.messages, [action.message]),
+        messages: mergeMessages(state.messages, [keepKnownPin(state.messages, action.message)]),
         pending: removePending(state.pending, action.message.clientMsgId),
       };
 
@@ -210,16 +385,27 @@ export const conversationReducer = (
         ...state,
         pending: state.pending.map((item) =>
           item.clientMsgId === action.clientMsgId
-            ? { ...item, status: 'failed', error: action.error }
+            ? {
+                ...item,
+                status: 'failed',
+                error: action.error,
+                ...(action.blocked ? { blocked: true } : {}),
+              }
             : item,
         ),
       };
 
-    case 'message/upsert':
-      if (isStale(findMessage(state.messages, action.message.messageId), action.message)) {
+    case 'message/upsert': {
+      const existing = findMessage(state.messages, action.message.messageId);
+      if (isStale(existing, action.message)) {
         return state;
       }
-      return { ...state, messages: mergeMessages(state.messages, [action.message]) };
+      // La respuesta de editar no trae `pinned`: se conserva el que había.
+      return {
+        ...state,
+        messages: mergeMessages(state.messages, [keepKnownPin(state.messages, action.message)]),
+      };
+    }
 
     case 'message/deleted': {
       const existing = state.messages.find((message) => message.messageId === action.messageId);
@@ -231,8 +417,11 @@ export const conversationReducer = (
         mentions: [],
         mentionedRoles: [],
         mentionsEveryone: false,
+        ...(existing?.poll !== undefined ? { poll: null } : {}),
+        attachments: [],
         edited: action.edited,
         deleted: true,
+        ...(action.byModerator ? { byModerator: true } : {}),
         createdAt: action.createdAt,
         reactionsCount: 0,
       };
@@ -304,6 +493,45 @@ export const conversationReducer = (
           [action.messageId]: reactionsToDetail(action.reactions),
         },
       };
+
+    case 'poll/updated': {
+      // Votos y fin llegan con la encuesta completa: gana la última. Un mensaje
+      // borrado no la recupera.
+      let changed = false;
+      const messages = state.messages.map((message) => {
+        if (message.messageId !== action.messageId || message.deleted || !message.poll) {
+          return message;
+        }
+        changed = true;
+        return { ...message, poll: action.poll };
+      });
+      return changed ? { ...state, messages } : state;
+    }
+
+    case 'pins/loaded':
+      return { ...state, pins: action.pins };
+
+    case 'pin/added': {
+      // El aviso "X fijó un mensaje" entra al historial como un mensaje más.
+      const withNotice =
+        action.systemMessage && !findMessage(state.messages, action.systemMessage.messageId)
+          ? mergeMessages(state.messages, [action.systemMessage])
+          : state.messages;
+      const messages = setPinned(withNotice, action.pin.messageId, true);
+      if (!state.pins) return messages === state.messages ? state : { ...state, messages };
+      const pins = [
+        { ...action.pin, message: { ...action.pin.message, pinned: true } },
+        ...state.pins.filter((pin) => pin.messageId !== action.pin.messageId),
+      ].sort((a, b) => b.pinnedAt.localeCompare(a.pinnedAt));
+      return { ...state, messages, pins };
+    }
+
+    case 'pin/removed': {
+      const messages = setPinned(state.messages, action.messageId, false);
+      const pins = state.pins?.filter((pin) => pin.messageId !== action.messageId) ?? null;
+      if (messages === state.messages && pins?.length === state.pins?.length) return state;
+      return { ...state, messages, pins };
+    }
 
     default:
       return state;

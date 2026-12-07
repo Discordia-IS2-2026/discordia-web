@@ -29,7 +29,7 @@ export function Button({
   return (
     <button
       {...props}
-      aria-busy={loading || undefined}
+      aria-busy={loading || props['aria-busy'] || undefined}
       className={cx(buttonClasses(variant, size), className)}
       disabled={disabled || loading}
       type={type}

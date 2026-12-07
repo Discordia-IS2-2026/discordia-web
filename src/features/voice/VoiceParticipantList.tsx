@@ -3,6 +3,8 @@ import type { VoiceParticipant } from '@discordia/core';
 import { MicIcon, SpeakerIcon } from '../../components/voice/VoiceIcons';
 import { Avatar } from '../../ui/Avatar';
 import { cx } from '../../ui/cx';
+import { volumeOf } from '../../voice/voiceVolume';
+import { VolumeControl } from './VolumeControl';
 
 interface VoiceParticipantListProps {
   participants: VoiceParticipant[];
@@ -18,7 +20,11 @@ interface VoiceParticipantListProps {
   locallyMuted?: Record<string, boolean>;
   /** Silencia o reactiva localmente a alguien. Si no viene, no se ofrece (canales donde no estoy). */
   onToggleLocalMute?: (userId: string) => void;
-  /** Mi userId: a uno mismo no se lo puede silenciar. */
+  /** Volumen elegido para cada uno (0 a 1; quien no esta, 100%). Solo en el canal conectado. */
+  localVolumes?: Record<string, number>;
+  /** Cambia cuanto oigo a alguien. Si no viene, no se ofrece (canales donde no estoy). */
+  onVolumeChange?: (userId: string, volume: number) => void;
+  /** Mi userId: a uno mismo no se lo puede silenciar ni bajar el volumen. */
   selfId?: string;
 }
 
@@ -42,6 +48,8 @@ export function VoiceParticipantList({
   onWatchScreen,
   locallyMuted,
   onToggleLocalMute,
+  localVolumes,
+  onVolumeChange,
   selfId,
 }: VoiceParticipantListProps) {
   if (participants.length === 0) return null;
@@ -55,6 +63,8 @@ export function VoiceParticipantList({
           ? liveStreaming[participant.userId] === true
           : participant.streaming === true;
         const isLocallyMuted = locallyMuted?.[participant.userId] === true;
+        const volume = volumeOf(localVolumes ?? {}, participant.userId);
+        const canAdjust = participant.userId !== selfId;
         return (
           <li
             className="group flex items-center gap-2 rounded-lg px-2 py-1 text-xs text-fg-muted"
@@ -95,7 +105,20 @@ export function VoiceParticipantList({
                   EN VIVO
                 </span>
               ))}
-            {onToggleLocalMute && participant.userId !== selfId && (
+            {onVolumeChange && canAdjust && volume < 1 && !isLocallyMuted && (
+              // Marca de "lo baje": el numero se ve siempre, el boton aparece al pasar el mouse.
+              <span className="text-[10px] tabular-nums text-primary-300">
+                {Math.round(volume * 100)}%
+              </span>
+            )}
+            {onVolumeChange && canAdjust && (
+              <VolumeControl
+                name={participant.name}
+                onChange={(next) => onVolumeChange(participant.userId, next)}
+                volume={volume}
+              />
+            )}
+            {onToggleLocalMute && canAdjust && (
               <button
                 aria-label={
                   isLocallyMuted

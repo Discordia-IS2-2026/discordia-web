@@ -219,7 +219,7 @@ describe('mentionsUser', () => {
 describe('mentionLabel', () => {
   it('usa el nombre del perfil o el id corto', () => {
     expect(mentionLabel(ANA, { [ANA]: { id: ANA, name: 'Ana', avatar_url: null } })).toBe('Ana');
-    expect(mentionLabel(ANA, {})).toBe('aaaaaaaa');
+    expect(mentionLabel(ANA, {})).toBe('Usuario desconocido');
   });
 });
 

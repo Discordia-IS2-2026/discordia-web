@@ -13,6 +13,7 @@ import {
 
 import { mfaLoginState } from '../auth/mfaLoginState';
 import { clearPendingGoogleSignup, getPendingGoogleSignup } from '../auth/pendingGoogleSignup';
+import { POST_LOGIN_PATH } from '../routes/paths';
 import { AnimatedTitle } from '../features/auth/AnimatedTitle';
 import { Aurora } from '../features/auth/Aurora';
 import { cx } from '../ui/cx';
@@ -38,7 +39,7 @@ export function ChooseUsernamePage() {
   const reducedMotion = useReducedMotion();
 
   if (isAuthenticated && !celebrating) {
-    return <Navigate to="/app" replace />;
+    return <Navigate to={POST_LOGIN_PATH} replace />;
   }
 
   if (!signup) {
@@ -70,7 +71,7 @@ export function ChooseUsernamePage() {
       window.setTimeout(
         () => {
           login(response);
-          navigate('/app', { replace: true });
+          navigate(POST_LOGIN_PATH, { replace: true });
         },
         reducedMotion ? 0 : CELEBRATION_MS,
       );

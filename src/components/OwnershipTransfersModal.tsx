@@ -4,6 +4,7 @@ import {
   ApiError,
   getUserErrorMessage,
   ownershipTransfersApi,
+  useOwnershipTransfers,
   useUserProfiles,
 } from '@discordia/core';
 import type { ServerSummary, UserOwnershipTransfer } from '@discordia/core';
@@ -61,6 +62,7 @@ export function OwnershipTransfersModal({
   const [isResolving, setIsResolving] = useState(false);
   const resolvingRef = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const { markRead, onUpdated, reload: reloadPending } = useOwnershipTransfers();
 
   const loadTransfers = useCallback(async (signal?: AbortSignal) => {
     setIsLoading(true);
@@ -82,12 +84,17 @@ export function OwnershipTransfersModal({
     const controller = new AbortController();
     dialog?.showModal();
     void loadTransfers(controller.signal);
+    // Abrir las transferencias deja leídos sus avisos (el punto de la campana).
+    void markRead();
     return () => {
       controller.abort();
       dialog?.close();
       if (previousFocus instanceof HTMLElement) previousFocus.focus();
     };
-  }, [loadTransfers]);
+  }, [loadTransfers, markRead]);
+
+  // Mientras está abierto, cada cambio (del otro usuario o de otra pestaña) lo refresca.
+  useEffect(() => onUpdated(() => void loadTransfers()), [onUpdated, loadTransfers]);
 
   const visibleTransfers = transfers.filter(
     (transfer) => transfer.status === 'PENDING' && (!serverId || transfer.serverId === serverId),
@@ -106,6 +113,7 @@ export function OwnershipTransfersModal({
     try {
       await ownershipTransfersApi[action](transfer.serverId, transfer.id);
       setConfirmation(null);
+      reloadPending();
       await Promise.all([loadTransfers(), onOwnershipChanged()]);
     } catch (caughtError) {
       if (caughtError instanceof ApiError && caughtError.status === 409) {

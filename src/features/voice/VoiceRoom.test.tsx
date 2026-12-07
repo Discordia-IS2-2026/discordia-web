@@ -8,6 +8,11 @@ import { VoiceRoom } from './VoiceRoom';
 const voice = vi.hoisted(() => ({ value: {} as VoiceContextValue }));
 vi.mock('../../voice/useVoice', () => ({ useVoice: () => voice.value }));
 vi.mock('../../state/ServerDirectoryContext', () => ({ useServerName: () => 'Night Coders' }));
+vi.mock('./VoiceChatPanel', () => ({
+  VoiceChatPanel: ({ channelId, serverId }: { channelId: string; serverId: string }) => (
+    <aside aria-label="chat de voz">{`${serverId}:${channelId}`}</aside>
+  ),
+}));
 
 const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   status: 'idle',
@@ -20,6 +25,7 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   speaking: {},
   error: null,
   micError: null,
+  canPublish: true,
   canShareScreen: true,
   isSharingScreen: false,
   screenShares: [],
@@ -48,6 +54,8 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   dismissCallNotice: vi.fn(),
   locallyMuted: {},
   toggleLocalMute: vi.fn(),
+  localVolumes: {},
+  setLocalVolume: vi.fn(),
   ...over,
 });
 
@@ -384,5 +392,29 @@ describe('VoiceRoom: pantalla completa', () => {
     fullscreenElement = null;
     fireEvent(document, new Event('fullscreenchange'));
     expect(screen.getByRole('button', { name: 'Pantalla completa' })).toBeInTheDocument();
+  });
+
+  it('abre y cierra el chat de texto del canal al costado de la sala', async () => {
+    voice.value = connected({ callParticipants: [person('me', { isLocal: true })] });
+    render(<VoiceRoom />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir el chat del canal' }));
+    expect(screen.getByRole('complementary', { name: 'chat de voz' })).toHaveTextContent('s:c');
+    await userEvent.click(screen.getByRole('button', { name: 'Cerrar el chat del canal' }));
+    expect(screen.queryByRole('complementary', { name: 'chat de voz' })).toBeNull();
+  });
+
+  it('en una llamada privada no hay chat de canal', () => {
+    voice.value = connected({
+      activeCall: {
+        id: 'call-1',
+        conversationId: 'conv-1',
+        peer: { id: 'p', name: 'Peer', avatar_url: null },
+        role: 'caller',
+        phase: 'active',
+      } as unknown as VoiceContextValue['activeCall'],
+    });
+    render(<VoiceRoom />);
+    expect(screen.queryByRole('button', { name: 'Abrir el chat del canal' })).toBeNull();
   });
 });

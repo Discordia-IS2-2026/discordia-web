@@ -114,6 +114,12 @@ function ActiveCall() {
         onToggleLocalMute={
           participant.isLocal ? undefined : () => voice.toggleLocalMute(participant.identity)
         }
+        onVolumeChange={
+          participant.isLocal
+            ? undefined
+            : (next) => voice.setLocalVolume(participant.identity, next)
+        }
+        volume={voice.localVolumes[participant.identity]}
         participant={participant}
         speaking={!muted && voice.speaking[participant.identity] === true}
       />

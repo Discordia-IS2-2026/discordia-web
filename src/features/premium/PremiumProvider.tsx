@@ -10,6 +10,7 @@ import { PremiumContext } from './PremiumContext';
 import type { PremiumContextValue } from './PremiumContext';
 import { derivePremium, INACTIVE_SNAPSHOT, pollPremium } from './premiumState';
 import type { PremiumSnapshot } from './premiumState';
+import { onAppResume } from '../../lib/onAppResume';
 
 interface PremiumProviderProps {
   children: ReactNode;
@@ -79,19 +80,12 @@ function PremiumSessionProvider({ children, pollDelaysMs }: PremiumProviderProps
 
   useEffect(() => {
     if (!user) return;
-    let controller = new AbortController();
+    const controller = new AbortController();
     refresh(controller.signal).catch(() => {});
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        controller.abort();
-        controller = new AbortController();
-        refresh(controller.signal).catch(() => {});
-      }
-    };
-    document.addEventListener('visibilitychange', onVisible);
+    const stopResume = onAppResume(() => refresh(controller.signal));
     return () => {
       controller.abort();
-      document.removeEventListener('visibilitychange', onVisible);
+      stopResume();
     };
   }, [user, refresh]);
 
@@ -114,10 +108,11 @@ function PremiumSessionProvider({ children, pollDelaysMs }: PremiumProviderProps
   const startCheckout = useCallback(
     (planId: string, idempotencyKey: string) => {
       if (!user) return Promise.reject(new Error('Sin sesión'));
-      // Optional local test buyer, independently of Discordia login.
-      // Ownership still comes exclusively from the authenticated Gateway identity.
+      // Comprador de prueba de MP (dev o deploy con cuentas de prueba): MP rechaza un
+      // pagador real con un vendedor de prueba. Definirla solo mientras billing use
+      // cuentas de prueba. La identidad sigue saliendo del Gateway, no de este email.
       const testPayerEmail = import.meta.env.VITE_PREMIUM_TEST_PAYER_EMAIL?.trim();
-      const payerEmail = import.meta.env.DEV && testPayerEmail ? testPayerEmail : user.email;
+      const payerEmail = testPayerEmail || user.email;
       return premium.startCheckout({ planId, payerEmail }, idempotencyKey);
     },
     [premium, user],

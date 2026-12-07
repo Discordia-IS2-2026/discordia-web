@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -34,6 +34,19 @@ const typeText = (value: string) => {
 };
 
 describe('MessageComposer', () => {
+  it('con encuestas, el "+" abre un menú con "Crear encuesta" y "Subir un archivo"', async () => {
+    const onCreatePoll = vi.fn();
+    render(<MessageComposer channelName="general" onCreatePoll={onCreatePoll} onSend={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: 'Adjuntar archivo' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Más opciones' }));
+    expect(screen.getByRole('menuitem', { name: 'Subir un archivo' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Crear encuesta' }));
+
+    expect(onCreatePoll).toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
   it('preserves an existing draft when disabled and rejects Enter, paste and form submission', () => {
     const onSend = vi.fn();
     const { rerender } = render(<MessageComposer channelName="general" onSend={onSend} />);
@@ -69,6 +82,31 @@ describe('MessageComposer', () => {
     expect(editor()).toHaveTextContent('Borrador existente');
     expect(onSend).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Enviar' })).toBeDisabled();
+  });
+
+  it('reserves a single footer line instead of mounting status text that changes the layout', () => {
+    const onSend = vi.fn();
+    const { rerender } = render(<MessageComposer channelName="general" onSend={onSend} />);
+    const footer = document.querySelector('[data-composer-footer]')!;
+    const status = within(footer as HTMLElement).getByRole('status');
+    expect(status).toHaveClass('h-4', 'truncate');
+    expect(status).toBeEmptyDOMElement();
+    typeText('Borrador');
+    rerender(
+      <MessageComposer
+        channelName="general"
+        onSend={onSend}
+        disabled
+        disabledReason="Comprobando acceso"
+      />,
+    );
+    expect(within(footer as HTMLElement).getByRole('status')).toBe(status);
+    expect(status).toHaveTextContent('Comprobando acceso');
+    expect(editor()).toHaveAccessibleDescription('Comprobando acceso');
+    rerender(<MessageComposer channelName="general" onSend={onSend} />);
+    expect(status).toBeEmptyDOMElement();
+    expect(status).toHaveClass('h-4');
+    expect(editor()).toHaveTextContent('Borrador');
   });
 
   it('integrates the locked placeholder for the actual channel and restores the normal composer', () => {
@@ -175,7 +213,7 @@ describe('MessageComposer', () => {
     fireEvent.mouseDown(screen.getByRole('option', { name: '@Ana' }));
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
-    expect(onSend).toHaveBeenCalledWith(`hola <@${candidates[0].userId}>`);
+    expect(onSend).toHaveBeenCalledWith(`hola <@${candidates[0].userId}>`, []);
   });
 
   it('ofrece roles además de miembros cuando hay `roleCandidates`', () => {
@@ -226,7 +264,7 @@ describe('MessageComposer', () => {
 
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
-    expect(onSend).toHaveBeenCalledWith('hola @everyone');
+    expect(onSend).toHaveBeenCalledWith('hola @everyone', []);
   });
 
   it('inserta el rol como chip y envía el token `<@&roleId>`', async () => {
@@ -252,6 +290,6 @@ describe('MessageComposer', () => {
 
     await user.click(screen.getByRole('button', { name: 'Enviar' }));
 
-    expect(onSend).toHaveBeenCalledWith(`hola <@&${roleCandidates[0].roleId}>`);
+    expect(onSend).toHaveBeenCalledWith(`hola <@&${roleCandidates[0].roleId}>`, []);
   });
 });

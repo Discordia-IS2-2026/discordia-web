@@ -2,10 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { readStatesApi } from '../api/readStates';
 import { getUserErrorMessage } from '../api/userError';
-import type { NotificationHistoryItem } from '../types/readState';
+import type {
+  AnyNotificationHistoryItem,
+  NotificationHistoryItem,
+  NotificationHistoryParams,
+  NotificationHistoryResponse,
+  NotificationHistoryType,
+} from '../types/readState';
 
-export interface NotificationHistoryState {
-  items: NotificationHistoryItem[];
+export interface NotificationHistoryState<
+  Item extends AnyNotificationHistoryItem = NotificationHistoryItem,
+> {
+  items: Item[];
   /** Cargando la primera página (refresh). */
   isLoading: boolean;
   /** Cargando la página siguiente. */
@@ -24,13 +32,19 @@ export interface NotificationHistoryState {
   retry: () => void;
 }
 
-type Api = Pick<typeof readStatesApi, 'history'>;
+/** Lo que se usa de readStatesApi (los tests inyectan uno que devuelve menciones y DMs). */
+type Api = {
+  history: (
+    params: NotificationHistoryParams,
+    signal?: AbortSignal,
+  ) => Promise<NotificationHistoryResponse<AnyNotificationHistoryItem>>;
+};
 
 /** Agrega `incoming` sin repetir ids (un pedido duplicado no duplica ítems). */
-const appendUnique = (
-  current: NotificationHistoryItem[],
-  incoming: NotificationHistoryItem[],
-): NotificationHistoryItem[] => {
+const appendUnique = <Item extends AnyNotificationHistoryItem>(
+  current: Item[],
+  incoming: Item[],
+): Item[] => {
   const seen = new Set(current.map((item) => item.id));
   return [...current, ...incoming.filter((item) => !seen.has(item.id) && seen.add(item.id))];
 };
@@ -38,12 +52,24 @@ const appendUnique = (
 /**
  * Historial del centro de notificaciones, paginado por cursor. No carga nada
  * solo: la pantalla llama a refresh() al abrirse.
+ *
+ * Sin `types`, menciones y DMs (lo de siempre). Con `types` (p. ej.
+ * NOTIFICATION_HISTORY_ALL_TYPES) también otros ítems: pasá el tipo de ítem que
+ * esperás, `useNotificationHistory<AnyNotificationHistoryItem>({ types })`. El
+ * arreglo tiene que ser estable (una constante).
  */
-export function useNotificationHistory({
+export function useNotificationHistory<
+  Item extends AnyNotificationHistoryItem = NotificationHistoryItem,
+>({
   limit,
+  types,
   api = readStatesApi,
-}: { limit?: number; api?: Api } = {}): NotificationHistoryState {
-  const [items, setItems] = useState<NotificationHistoryItem[]>([]);
+}: {
+  limit?: number;
+  types?: readonly NotificationHistoryType[];
+  api?: Api;
+} = {}): NotificationHistoryState<Item> {
+  const [items, setItems] = useState<Item[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -69,10 +95,10 @@ export function useNotificationHistory({
     setError(null);
     setFailed(null);
     api
-      .history({ limit }, controller.signal)
+      .history({ limit, types }, controller.signal)
       .then((page) => {
         if (generation !== generationRef.current) return;
-        setItems(appendUnique([], page.items));
+        setItems(appendUnique<Item>([], page.items as Item[]));
         setCursor(page.nextCursor);
       })
       .catch((caughtError: unknown) => {
@@ -85,7 +111,7 @@ export function useNotificationHistory({
         setIsLoading(false);
         setHasLoaded(true);
       });
-  }, [api, limit]);
+  }, [api, limit, types]);
 
   const loadMore = useCallback(() => {
     if (!cursor || loadingMoreRef.current || isLoading) return;
@@ -95,10 +121,10 @@ export function useNotificationHistory({
     setError(null);
     setFailed(null);
     api
-      .history({ limit, cursor }, controllerRef.current?.signal)
+      .history({ limit, cursor, types }, controllerRef.current?.signal)
       .then((page) => {
         if (generation !== generationRef.current) return;
-        setItems((current) => appendUnique(current, page.items));
+        setItems((current) => appendUnique(current, page.items as Item[]));
         setCursor(page.nextCursor);
       })
       .catch((caughtError: unknown) => {
@@ -111,7 +137,7 @@ export function useNotificationHistory({
         loadingMoreRef.current = false;
         setIsLoadingMore(false);
       });
-  }, [api, cursor, isLoading, limit]);
+  }, [api, cursor, isLoading, limit, types]);
 
   const retry = useCallback(() => {
     if (failed === 'more') loadMore();

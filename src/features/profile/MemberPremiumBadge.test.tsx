@@ -13,7 +13,7 @@ vi.mock('@discordia/core', async (original) => ({
   ...(await original<typeof Core>()),
   usePublicProfile: mocks.profile,
   useCommonServers: () => ({ servers: [], isLoading: false, error: null, reload: vi.fn() }),
-  useUserPresence: () => ({ presence: {} }),
+  useUserPresence: () => ({ presence: {}, activities: {} }),
 }));
 const first = '22222222-2222-4222-8222-222222222222';
 const second = '33333333-3333-4333-8333-333333333333';

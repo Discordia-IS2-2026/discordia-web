@@ -3,6 +3,9 @@
 // Payload: discordia-notifications docs/contracts/push-notifications.md
 //   { type, title, body, tag, url, ...ids }
 // `call` (llamada privada entrante) además trae callId, conversationId y expiresAt.
+// `ownership_transfer` (kind request|accepted|rejected) trae serverId y transferId; su
+// url ya lleva ?ownershipTransfers=open en una solicitud (AppShell abre el modal) y
+// el tag agrupa las solicitudes en una sola notificación.
 
 const ICON = '/notification-icon.png';
 
@@ -17,6 +20,20 @@ const appWindows = () => self.clients.matchAll({ type: 'window', includeUncontro
 /** Solo rutas de la app: una url que no empiece con "/" se ignora y abre la raíz. */
 const appUrl = (url) =>
   new URL(typeof url === 'string' && url.startsWith('/') ? url : '/', self.location.origin).href;
+
+/**
+ * Mención o mensaje de un canal: suma el mensaje a la url como `threadMessage`. Si
+ * el canal es un hilo, la app abre su canal padre con el hilo y hace scroll a ese
+ * mensaje; en un canal normal se ignora.
+ */
+const notificationUrl = (payload) => {
+  const { url, type, messageId } = payload;
+  if (typeof url !== 'string' || typeof messageId !== 'string') return url;
+  if (type !== 'mention' && type !== 'message') return url;
+  const withMessage = new URL(url, self.location.origin);
+  withMessage.searchParams.set('threadMessage', messageId);
+  return withMessage.pathname + withMessage.search;
+};
 
 self.addEventListener('push', (event) => {
   let payload;
@@ -44,7 +61,7 @@ self.addEventListener('push', (event) => {
         // Una llamada no se descarta sola a los pocos segundos: queda hasta que la toquen.
         requireInteraction: isCall,
         icon: ICON,
-        data: { url: payload.url },
+        data: { url: notificationUrl(payload) },
       });
     }),
   );

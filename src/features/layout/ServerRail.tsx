@@ -1,13 +1,19 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { FocusEvent, MouseEvent, ReactNode } from 'react';
 import { NavLink, useMatch } from 'react-router-dom';
 
-import { useNotificationSettings, useUnread } from '@discordia/core';
+import {
+  getUserErrorMessage,
+  useFriends,
+  useNotificationSettings,
+  useUnread,
+} from '@discordia/core';
 import type { ServerSummary } from '@discordia/core';
 
 import { BellOffIcon } from '../../components/BellOffIcon';
 import { MentionBadge } from '../../components/MentionBadge';
-import { unreadMessagesLabel } from '../../components/mentionCount';
+import { ServerNotificationsMenu } from '../../components/ServerNotificationsMenu';
+import { friendRequestsLabel, unreadMessagesLabel } from '../../components/mentionCount';
 import { Avatar } from '../../ui/Avatar';
 import { useCurrentUser } from '../profile/useCurrentUser';
 import { initialsOf, toneFor } from '../../ui/avatarTone';
@@ -15,6 +21,8 @@ import { cx } from '../../ui/cx';
 import { Icon } from '../../ui/Icon';
 import { Spinner } from '../../ui/Spinner';
 import { handleArrowNavigation } from '../../ui/arrowNavigation';
+import { useContextMenuGesture } from '../../hooks/useContextMenuGesture';
+import { useToast } from '../../state/ToastContext';
 
 interface ServerRailProps {
   servers: ServerSummary[];
@@ -37,6 +45,12 @@ interface Tooltip {
   left: number;
 }
 
+interface ServerMenu {
+  server: ServerSummary;
+  x: number;
+  y: number;
+}
+
 /**
  * Columna de servidores. El nombre de cada uno aparece en un globo al pasar el
  * mouse o al enfocarlo; va con position fixed porque la lista se desplaza y
@@ -52,8 +66,27 @@ export function ServerRail({
 }: ServerRailProps) {
   const { user, avatarUrl } = useCurrentUser();
   const { unreadServerIds, serverMentionCount, totalDirectUnreadCount } = useUnread();
-  const { serverSetting } = useNotificationSettings();
-  const isDirectMessages = Boolean(useMatch('/messages/*'));
+  const { serverSetting, updateServer } = useNotificationSettings();
+  const toast = useToast();
+  // Click derecho o mantener apretado un servidor: silenciar y notificaciones, como
+  // el menú del nombre en la cabecera de canales.
+  const [menu, setMenu] = useState<ServerMenu | null>(null);
+  const menuOrigin = useRef<HTMLElement | null>(null);
+  const openMenu = useCallback(
+    (server: ServerSummary, x: number, y: number, origin: HTMLElement) => {
+      menuOrigin.current = origin;
+      setTooltip(null);
+      setMenu({ server, x, y });
+    },
+    [],
+  );
+  const closeMenu = useCallback((restoreFocus = true) => {
+    if (restoreFocus) menuOrigin.current?.focus();
+    setMenu(null);
+  }, []);
+  const messagesMatch = useMatch('/messages/*');
+  const friendsMatch = useMatch('/friends');
+  const isDirectMessages = Boolean(messagesMatch || friendsMatch);
   const [tooltip, setTooltip] = useState<Tooltip | null>(null);
   const showTooltip = (text: string) => (event: MouseEvent | FocusEvent) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -65,22 +98,27 @@ export function ServerRail({
     onMouseLeave: () => setTooltip(null),
     onBlur: () => setTooltip(null),
   });
-  const directsLabel =
-    totalDirectUnreadCount > 0
-      ? `Mensajes directos, ${unreadMessagesLabel(totalDirectUnreadCount)}`
-      : 'Mensajes directos';
+  // Amigos: las solicitudes recibidas también suman en el ícono de MD (como Discord).
+  const { pendingCount } = useFriends();
+  const directsLabel = [
+    'Mensajes directos',
+    totalDirectUnreadCount > 0 && unreadMessagesLabel(totalDirectUnreadCount),
+    pendingCount > 0 && friendRequestsLabel(pendingCount),
+  ]
+    .filter(Boolean)
+    .join(', ');
 
   return (
     <aside
       aria-label="Servidores"
       onKeyDown={(event) => handleArrowNavigation(event, 'a[href], button, [tabindex="0"]')}
-      className="z-40 flex h-full w-rail shrink-0 flex-col items-center gap-3 border-r border-white/5 bg-surface-sunken py-4"
+      className="z-40 flex h-full w-rail shrink-0 flex-col items-center gap-3 border-r border-white/5 bg-surface-sunken pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
     >
       <NavLink
         aria-label={directsLabel}
         className={cx(
           railButton,
-          'text-lg font-black shadow-lg hover:rounded-xl',
+          'shadow-lg hover:rounded-xl',
           isDirectMessages
             ? 'rounded-server-active bg-primary-500 shadow-primary-500/20'
             : 'rounded-server bg-primary-500/80',
@@ -88,11 +126,21 @@ export function ServerRail({
         to="/messages"
         {...tooltipHandlers('Mensajes directos')}
       >
-        <span aria-hidden="true">D</span>
+        {/* El logo de la app (como en mobile), recortado con la forma del botón: redondeado
+            y, abierto, la del servidor activo. */}
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 overflow-hidden rounded-[inherit]"
+          data-app-logo=""
+        >
+          <img alt="" className="h-full w-full object-cover" src="/icons/app-logo.png" />
+        </span>
+        {/* La pastilla de los servidores: alta si está abierto, un punto con MDs sin leer. */}
+        <Indicator active={isDirectMessages} unread={totalDirectUnreadCount > 0} />
         <MentionBadge
           className={RAIL_BADGE}
-          count={totalDirectUnreadCount}
-          label={unreadMessagesLabel}
+          count={totalDirectUnreadCount + pendingCount}
+          label={pendingCount > 0 ? (count) => `${count} avisos sin ver` : unreadMessagesLabel}
         />
       </NavLink>
       <div aria-hidden="true" className="h-px w-8 shrink-0 bg-white/10" />
@@ -144,7 +192,9 @@ export function ServerRail({
           ) : (
             <ServerLink
               key={server.id}
+              isMenuOpen={menu?.server.id === server.id}
               mentions={serverMentionCount(server.id)}
+              onOpenMenu={openMenu}
               muted={serverSetting(server.id)?.muted ?? false}
               server={server}
               tooltip={tooltipHandlers}
@@ -166,34 +216,13 @@ export function ServerRail({
         <Icon name="plus" />
         <span className="sr-only">Crear un servidor</span>
       </button>
-      <NavLink
-        aria-label="Explorar: unirte o crear un servidor"
-        className={({ isActive }) =>
-          cx(
-            railButton,
-            'bg-surface-raised text-success-400 hover:rounded-server-active hover:bg-success-500 hover:text-fg',
-            isActive ? 'rounded-server-active' : 'rounded-server',
-          )
-        }
-        end
-        to="/app"
-        {...tooltipHandlers('Explorar')}
-      >
-        <Icon name="compass" />
-      </NavLink>
 
-      <NavLink
-        aria-label="Estado de la plataforma"
-        className={cx(railButton, 'rounded-server bg-surface-raised text-fg-subtle hover:rounded-server-active hover:text-fg')}
-        to="/status"
-        {...tooltipHandlers('Estado de la plataforma')}
-      >
-        <Icon name="shield" />
-      </NavLink>
-
+      {/* Desde lg el panel de usuario (barra de canales o lista de DMs) siempre está a la
+          vista y ya abre el perfil: este acceso solo queda en pantallas chicas, donde
+          ese panel vive en un panel desplegable. */}
       <button
         aria-label="Ver perfil"
-        className="mt-auto h-10 w-10 shrink-0 rounded-avatar-md tone-self p-[2px] focus-visible:outline-2 focus-visible:outline-primary-300"
+        className="mt-auto h-10 w-10 shrink-0 rounded-avatar-md tone-self p-[2px] focus-visible:outline-2 focus-visible:outline-primary-300 lg:hidden"
         onClick={onOpenProfile}
         type="button"
       >
@@ -206,6 +235,26 @@ export function ServerRail({
         )}
       </button>
 
+      {menu && (
+        <ServerNotificationsMenu
+          name={menu.server.name}
+          onChange={(setting) => {
+            const { id } = menu.server;
+            closeMenu();
+            // Optimista, como en la cabecera: si el backend lo rechaza vuelve atrás.
+            updateServer(id, setting).catch((caught: unknown) =>
+              toast.show(
+                getUserErrorMessage(caught, 'No se pudo guardar la preferencia de notificaciones.'),
+                { tone: 'error' },
+              ),
+            );
+          }}
+          onClose={closeMenu}
+          serverId={menu.server.id}
+          x={menu.x}
+          y={menu.y}
+        />
+      )}
       {tooltip && (
         <div
           className="pointer-events-none fixed z-50 -translate-y-1/2 animate-enter rounded-lg bg-surface-tooltip px-3 py-2 text-xs font-semibold whitespace-nowrap shadow-xl"
@@ -225,16 +274,32 @@ interface ServerLinkProps {
   muted: boolean;
   unread: boolean;
   mentions: number;
+  isMenuOpen: boolean;
+  onOpenMenu: (server: ServerSummary, x: number, y: number, origin: HTMLElement) => void;
   tooltip: (text: string) => Record<string, (event: MouseEvent | FocusEvent) => void>;
 }
 
-function ServerLink({ server, muted, unread, mentions, tooltip }: ServerLinkProps) {
+function ServerLink({
+  server,
+  muted,
+  unread,
+  mentions,
+  isMenuOpen,
+  onOpenMenu,
+  tooltip,
+}: ServerLinkProps) {
   const isActive = Boolean(useMatch(`/servers/${server.id}/*`));
+  const menuGesture = useContextMenuGesture<HTMLAnchorElement>((x, y, origin) =>
+    onOpenMenu(server, x, y, origin),
+  );
   return (
     <NavLink
+      {...menuGesture}
+      aria-expanded={isMenuOpen}
+      aria-haspopup="menu"
       className={cx(
         railButton,
-        'text-sm font-bold',
+        'text-sm font-bold select-none [-webkit-touch-callout:none]',
         isActive
           ? 'rounded-server-active'
           : 'rounded-server opacity-70 hover:rounded-server-active hover:opacity-100',

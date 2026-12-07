@@ -20,7 +20,12 @@ export function useChannelReadRefresh(
       controllerRef.current?.abort();
       const controller = new AbortController();
       controllerRef.current = controller;
-      setState({ channelId, checking: true, error: null });
+      // A retry must not clear a previous failure until verification succeeds.
+      setState((current) => ({
+        channelId,
+        checking: true,
+        error: current.channelId === channelId ? current.error : null,
+      }));
       try {
         if (snapshotRef.current) {
           if (!(await snapshotRef.current(afterDenial))) throw new Error('snapshot refresh failed');

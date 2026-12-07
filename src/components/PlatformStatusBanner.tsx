@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getPlatformStatus, usePlatformStatusUpdates, type PlatformIncident } from '@discordia/core';
+
+import { PLATFORM_STATUS_PATH } from '../routes/paths';
 
 export function PlatformStatusBanner() {
   const [incidents, setIncidents] = useState<PlatformIncident[]>([]);
@@ -54,6 +57,8 @@ export function PlatformStatusBanner() {
             </div>
           </article>
       </div>
+      {/* El detalle de todos los incidentes, en Ajustes de la cuenta → Ayuda. */}
+      <Link className="mt-2 inline-block font-semibold text-warning-100 underline underline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2" to={PLATFORM_STATUS_PATH}>Ver estado</Link>
       {visibleIncidents.length > 1 && (
         <nav aria-label="Navegar incidentes" className="mt-2 flex items-center justify-between border-t border-warning-500/20 pt-2">
           <button aria-label="Incidente anterior" className="rounded-lg px-3 py-1.5 hover:bg-warning-500/15 focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => move(-1)} type="button">← Anterior</button>

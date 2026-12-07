@@ -2,12 +2,13 @@ import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useSta
 import type { PropsWithChildren } from 'react';
 
 import { readStatesApi } from '../api/readStates';
-import { getStoredSession } from '../auth/authStorage';
+import { latestAccessToken } from './socketToken';
 import { AuthContext } from '../auth/AuthContext';
 import { MembershipEventsContext } from './MembershipEventsContext';
 import { MentionEventsContext } from './MentionEventsContext';
 import { NotificationEventsContext } from './NotificationEventsContext';
 import type {
+  MessageAlert,
   NotificationEventListeners,
   NotificationEventsContextValue,
 } from './NotificationEventsContext';
@@ -56,12 +57,39 @@ import type {
   ChannelNotificationEvent,
   NotificationSettingsUpdatedEvent,
 } from '../types/notificationSettings';
+import { refreshMyMemberTimeout } from '../servers/useMyMemberTimeout';
+import type { FriendUpdatedEvent } from '../types/friends';
+import type {
+  OwnershipTransferReadStateEvent,
+  OwnershipTransferUpdatedEvent,
+} from '../types/ownershipTransfer';
+import type { MemberTimeoutChangedEvent } from '../types/memberTimeout';
 
 /** Espera antes de reintentar cuando el servidor rechazó el handshake (no reintenta solo). */
 const REJECTED_RETRY_MS = 5_000;
 
 const defaultIsVisible = (): boolean =>
   typeof document === 'undefined' || document.visibilityState === 'visible';
+
+/** Como mucho un GET /read-states por vuelta a la app en este intervalo. */
+export const RESUME_REFRESH_MIN_INTERVAL_MS = 5_000;
+
+/**
+ * Web: la pestaña vuelve a estar a la vista o la ventana recupera el foco. Sin DOM
+ * (mobile) no hace nada: la plataforma pasa la suya (AppState).
+ */
+const defaultSubscribeResume = (onResume: () => void): (() => void) => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => undefined;
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') onResume();
+  };
+  window.addEventListener('focus', onResume);
+  document.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    window.removeEventListener('focus', onResume);
+    document.removeEventListener('visibilitychange', onVisibility);
+  };
+};
 
 const logError = (message: string, error: unknown): void => {
   console.warn(`[unread] ${message}`, error);
@@ -106,6 +134,31 @@ const isReportCreated = (event: unknown): event is ReportCreatedEvent =>
   hasStrings(event, ['serverId', 'reportId', 'createdAt']) &&
   ['MESSAGE', 'USER'].includes((event as { targetType?: unknown }).targetType as string);
 
+const isMemberTimeoutChanged = (event: unknown): event is MemberTimeoutChangedEvent =>
+  hasStrings(event, ['serverId', 'userId']);
+
+const FRIEND_UPDATE_KINDS = ['request_received', 'request_sent', 'request_accepted', 'removed'];
+
+const isFriendUpdated = (event: unknown): event is FriendUpdatedEvent =>
+  hasStrings(event, ['kind', 'userId', 'at']) &&
+  FRIEND_UPDATE_KINDS.includes((event as { kind: string }).kind);
+
+const isUnreadCount = (value: unknown): value is number =>
+  Number.isInteger(value) && (value as number) >= 0;
+
+const OWNERSHIP_TRANSFER_STATUSES = ['PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED'];
+
+const isOwnershipTransferUpdated = (event: unknown): event is OwnershipTransferUpdatedEvent =>
+  hasStrings(event, ['transferId', 'serverId', 'status']) &&
+  OWNERSHIP_TRANSFER_STATUSES.includes((event as { status: string }).status) &&
+  isNullableString((event as { reason?: unknown }).reason ?? null) &&
+  isUnreadCount((event as { unreadCount?: unknown }).unreadCount);
+
+const isOwnershipTransferReadState = (event: unknown): event is OwnershipTransferReadStateEvent =>
+  typeof event === 'object' &&
+  event !== null &&
+  isUnreadCount((event as { unreadCount?: unknown }).unreadCount);
+
 const isReportResolved = (event: unknown): event is ReportResolvedEvent =>
   hasStrings(event, ['serverId', 'reportId', 'resolvedBy', 'resolvedAt']) &&
   ['RESOLVED', 'DISMISSED'].includes((event as { status?: unknown }).status as string);
@@ -116,6 +169,12 @@ export interface UnreadProviderProps extends PropsWithChildren {
   createSocket?: NotificationsSocketFactory;
   /** Si la app está a la vista (web: document.visibilityState). */
   isVisible?: () => boolean;
+  /**
+   * Avisa cuando el usuario vuelve a la app (web: foco o pestaña visible). Ahí se
+   * vuelve a pedir GET /read-states: lo que cambió de permisos mientras tanto (un
+   * canal que ya no ve, H-06) se corrige sin recargar. Devuelve cómo desuscribirse.
+   */
+  subscribeResume?: (onResume: () => void) => () => void;
 }
 
 /**
@@ -137,12 +196,19 @@ export function UnreadProvider({
   api = readStatesApi,
   createSocket = createNotificationsSocket,
   isVisible = defaultIsVisible,
+  subscribeResume = defaultSubscribeResume,
 }: UnreadProviderProps) {
   // Sin AuthProvider (algunos tests de pantallas) queda inactivo: sin
   // sesión no hay GET ni socket, y los indicadores quedan vacíos.
   const auth = useContext(AuthContext);
   const userId = auth?.user?.id ?? null;
   const accessToken = auth?.accessToken ?? null;
+  const hasSession = Boolean(accessToken);
+  // El socket no se recrea al renovar el token: se lee de acá (ver socketToken.ts).
+  const accessTokenRef = useRef(accessToken);
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  });
 
   const [state, dispatch] = useReducer(unreadReducer, initialUnreadState);
   const stateRef = useRef(state);
@@ -198,8 +264,7 @@ export function UnreadProvider({
   }, [userId]);
 
   useEffect(() => {
-    if (!userId || !accessToken) return;
-    const sessionToken = accessToken;
+    if (!userId || !hasSession) return;
 
     let socket: NotificationsSocket | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -221,8 +286,45 @@ export function UnreadProvider({
       notifyNotification((listeners) => listeners.onSettingsUpdated?.(event));
     const onPlatformStatusUpdated = () =>
       notifyNotification((listeners) => listeners.onPlatformStatusUpdated?.());
-    const onChannelNotification = (event: ChannelNotificationEvent) =>
+    // Sonido de mensaje: una vez por mensaje (una mención y su aviso de canal no
+    // suenan dos veces), nunca los propios ni los de la conversación a la vista.
+    const recentAlerts: string[] = [];
+    const alertMessage = (alert: MessageAlert, activeId: string | null) => {
+      const me = userIdRef.current?.toLowerCase();
+      if (alert.authorId.toLowerCase() === me) return;
+      if (alert.targetId === activeId && isVisibleRef.current()) return;
+      if (recentAlerts.includes(alert.messageId)) return;
+      recentAlerts.push(alert.messageId);
+      if (recentAlerts.length > 50) recentAlerts.shift();
+      notifyNotification((listeners) => listeners.onMessageAlert?.(alert));
+    };
+    const onChannelNotification = (event: ChannelNotificationEvent) => {
       notifyNotification((listeners) => listeners.onChannelNotification?.(event));
+      if (typeof event?.messageId === 'string' && typeof event.authorId === 'string')
+        alertMessage(
+          {
+            kind: 'channel',
+            messageId: event.messageId,
+            targetId: event.channelId,
+            authorId: event.authorId,
+          },
+          activeChannelRef.current,
+        );
+    };
+    // Amigos: solo les llega a los dos usuarios de la relación (room user:{id}).
+    const onFriendUpdated = (event: unknown) => {
+      if (!isFriendUpdated(event)) return;
+      notifyNotification((listeners) => listeners.onFriendUpdated?.(event));
+    };
+    // Transferencias de propiedad: solo a los dos usuarios de la transferencia.
+    const onOwnershipTransferUpdated = (event: unknown) => {
+      if (!isOwnershipTransferUpdated(event)) return;
+      notifyNotification((listeners) => listeners.onOwnershipTransferUpdated?.(event));
+    };
+    const onOwnershipTransferReadState = (event: unknown) => {
+      if (!isOwnershipTransferReadState(event)) return;
+      notifyNotification((listeners) => listeners.onOwnershipTransferReadState?.(event));
+    };
     const activityContext = () => ({
       currentUserId: userIdRef.current,
       activeChannelId: activeChannelRef.current,
@@ -232,6 +334,15 @@ export function UnreadProvider({
       dispatch({ type: 'activity', event, context: activityContext() });
     const onDmActivity = (event: unknown) => {
       if (!isDmActivity(event)) return;
+      alertMessage(
+        {
+          kind: 'direct',
+          messageId: event.messageId,
+          targetId: event.conversationId,
+          authorId: event.senderId,
+        },
+        activeConversationRef.current,
+      );
       dispatch({
         type: 'dmActivity',
         event,
@@ -249,6 +360,16 @@ export function UnreadProvider({
     const onMention = (event: unknown) => {
       if (!isMentionReceived(event)) return;
       dispatch({ type: 'mentionReceived', event, context: activityContext() });
+      if (event.notify !== false)
+        alertMessage(
+          {
+            kind: 'mention',
+            messageId: event.messageId,
+            targetId: event.channelId,
+            authorId: event.authorId,
+          },
+          activeChannelRef.current,
+        );
       for (const listener of mentionListenersRef.current) {
         try {
           listener(event);
@@ -257,8 +378,14 @@ export function UnreadProvider({
         }
       }
     };
-    const onReadState = (event: ReadStateUpdatedEvent) =>
+    const onReadState = (event: ReadStateUpdatedEvent) => {
       dispatch({ type: 'readStateUpdated', event });
+      // El ack-all también deja leídos los avisos de transferencia (OwnershipTransfersProvider).
+      if (event && 'readAllAt' in event && typeof event.readAllAt === 'string') {
+        const { readAllAt } = event;
+        notifyNotification((listeners) => listeners.onAllRead?.(readAllAt));
+      }
+    };
     const notifyMembership = (notify: (listeners: MembershipEventListeners) => void) => {
       for (const listeners of membershipListenersRef.current) {
         try {
@@ -317,6 +444,16 @@ export function UnreadProvider({
       if (!isReportResolved(event)) return;
       notifyMembership((listeners) => listeners.onReportResolved?.(event));
     };
+    // Aislamiento temporal (rooms server:{id} y user:{id}). Solo un aviso: si es el
+    // propio usuario, se vuelve a pedir su estado y sus permisos de canales; el resto
+    // (lista de miembros) lo decide cada pantalla.
+    const onMemberTimeoutChanged = (event: unknown) => {
+      if (!isMemberTimeoutChanged(event)) return;
+      if (event.userId.toLowerCase() === userIdRef.current?.toLowerCase()) {
+        void refreshMyMemberTimeout(event.serverId);
+      }
+      notifyMembership((listeners) => listeners.onMemberTimeoutChanged?.(event));
+    };
     const onConnectError = (error: Error) => {
       logError('notifications socket connection failed', error);
       // Rechazo del servidor (token vencido, membresías no disponibles): Socket.IO
@@ -343,11 +480,15 @@ export function UnreadProvider({
       socket.off('server.reactivated', onServerReactivated);
       socket.off('server.deleted', onServerDeleted);
       socket.off('server.updated', onServerUpdated);
+      socket.off('member.timeout.changed', onMemberTimeoutChanged);
       socket.off('report.created', onReportCreated);
       socket.off('report.resolved', onReportResolved);
       socket.off('notification_settings.updated', onSettingsUpdated);
       socket.off('platform.status.updated', onPlatformStatusUpdated);
       socket.off('channel.notification', onChannelNotification);
+      socket.off('friend.updated', onFriendUpdated);
+      socket.off('ownership_transfer.updated', onOwnershipTransferUpdated);
+      socket.off('ownership_transfer.read_state', onOwnershipTransferReadState);
       socket.disconnect();
       socket = null;
     };
@@ -355,7 +496,7 @@ export function UnreadProvider({
     function open() {
       close();
       try {
-        socket = createSocket(getStoredSession()?.access_token ?? sessionToken);
+        socket = createSocket(latestAccessToken(accessTokenRef.current) ?? '');
       } catch (error) {
         logError('could not create notifications socket', error);
         return;
@@ -374,11 +515,15 @@ export function UnreadProvider({
       socket.on('server.reactivated', onServerReactivated);
       socket.on('server.deleted', onServerDeleted);
       socket.on('server.updated', onServerUpdated);
+      socket.on('member.timeout.changed', onMemberTimeoutChanged);
       socket.on('report.created', onReportCreated);
       socket.on('report.resolved', onReportResolved);
       socket.on('notification_settings.updated', onSettingsUpdated);
       socket.on('platform.status.updated', onPlatformStatusUpdated);
       socket.on('channel.notification', onChannelNotification);
+      socket.on('friend.updated', onFriendUpdated);
+      socket.on('ownership_transfer.updated', onOwnershipTransferUpdated);
+      socket.on('ownership_transfer.read_state', onOwnershipTransferReadState);
     }
 
     refresh();
@@ -389,7 +534,21 @@ export function UnreadProvider({
       close();
       fetchRef.current?.abort();
     };
-  }, [userId, accessToken, createSocket, refresh]);
+  }, [userId, hasSession, createSocket, refresh]);
+
+  // Al volver a la app, el snapshot de nuevo (como mucho uno cada pocos segundos).
+  const subscribeResumeRef = useRef(subscribeResume);
+  subscribeResumeRef.current = subscribeResume;
+  useEffect(() => {
+    if (!userId || !hasSession) return;
+    let lastRefreshAt = Date.now();
+    return subscribeResumeRef.current(() => {
+      const now = Date.now();
+      if (now - lastRefreshAt < RESUME_REFRESH_MIN_INTERVAL_MS) return;
+      lastRefreshAt = now;
+      refresh();
+    });
+  }, [userId, hasSession, refresh]);
 
   const markChannelRead = useCallback(
     (channelId: string, lastMessageId: string) => {

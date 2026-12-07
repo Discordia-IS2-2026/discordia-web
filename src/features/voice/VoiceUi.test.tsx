@@ -21,6 +21,7 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   speaking: {},
   error: null,
   micError: null,
+  canPublish: true,
   canShareScreen: true,
   isSharingScreen: false,
   screenShares: [],
@@ -49,6 +50,8 @@ const base = (over: Partial<VoiceContextValue> = {}): VoiceContextValue => ({
   dismissCallNotice: vi.fn(),
   locallyMuted: {},
   toggleLocalMute: vi.fn(),
+  localVolumes: {},
+  setLocalVolume: vi.fn(),
   ...over,
 });
 

@@ -6,6 +6,7 @@ import { GoogleSignInButton } from '../auth/GoogleSignInButton';
 import { readMfaLoginToken } from '../auth/mfaLoginState';
 import { useGoogleLogin } from '../auth/useGoogleLogin';
 import { PageShell } from '../components/PageShell';
+import { POST_LOGIN_PATH } from '../routes/paths';
 import {
   INVALID_MFA_CODE_MESSAGE,
   MFA_TOKEN_INVALID_MESSAGE,
@@ -63,7 +64,7 @@ export function LoginPage() {
   }, [location.pathname, location.state, navigate]);
 
   if (isAuthenticated) {
-    return <Navigate to="/app" replace />;
+    return <Navigate to={POST_LOGIN_PATH} replace />;
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -77,7 +78,7 @@ export function LoginPage() {
         startCodeStep(result.mfaToken);
         return;
       }
-      navigate('/app', { replace: true });
+      navigate(POST_LOGIN_PATH, { replace: true });
     } catch (caughtError) {
       if (caughtError instanceof ApiError && caughtError.status === 429) {
       setError('Demasiados intentos. Espera unos minutos antes de volver a intentar.');
@@ -105,7 +106,7 @@ export function LoginPage() {
 
     try {
       await completeMfaLogin(mfaToken, code.trim());
-      navigate('/app', { replace: true });
+      navigate(POST_LOGIN_PATH, { replace: true });
     } catch (caughtError) {
       const failure = classifyTwoFactorLoginError(caughtError);
       switch (failure.kind) {

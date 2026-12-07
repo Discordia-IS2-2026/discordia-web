@@ -14,6 +14,9 @@ import { DirectMessagesRealtimeProvider } from './realtime/DirectMessagesRealtim
 import { PresenceActivityTracker } from './presence/PresenceActivityTracker';
 import { resolvePresenceSocketUrl } from './presence/presenceSocketUrl';
 import { resolveVoiceSocketUrl } from './voice/voiceSocketUrl';
+import { applyAppearance, readCachedAppearance } from './theme/applyTheme';
+import { ThemeProvider } from './theme/ThemeProvider';
+import { installMobileViewportFixes } from './pwa/mobileViewport';
 import './styles/index.css';
 
 configureDiscordia({
@@ -38,6 +41,12 @@ configureDiscordia({
   storage: createWebStorage(),
 });
 
+// iPhone/iPad: sin zoom con los dedos y la app entera visible con el teclado abierto.
+installMobileViewportFixes();
+
+// Último tema de este navegador antes del primer render, para no parpadear.
+applyAppearance(readCachedAppearance());
+
 const root = document.getElementById('root');
 
 if (!root) {
@@ -48,12 +57,14 @@ createRoot(root).render(
   <StrictMode>
     <BrowserRouter>
       <AuthProvider>
-        <PresenceProvider>
-          <PresenceActivityTracker />
-          <DirectMessagesRealtimeProvider>
-            <AppRoutes />
-          </DirectMessagesRealtimeProvider>
-        </PresenceProvider>
+        <ThemeProvider>
+          <PresenceProvider>
+            <PresenceActivityTracker />
+            <DirectMessagesRealtimeProvider>
+              <AppRoutes />
+            </DirectMessagesRealtimeProvider>
+          </PresenceProvider>
+        </ThemeProvider>
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>,

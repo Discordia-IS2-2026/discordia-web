@@ -5,11 +5,12 @@ import type { PropsWithChildren } from 'react';
 
 import { AuthContext } from '../auth/AuthContext';
 import { removeStoredSession, storeSession } from '../auth/authStorage';
-import { UnreadProvider } from './UnreadProvider';
+import { RESUME_REFRESH_MIN_INTERVAL_MS, UnreadProvider } from './UnreadProvider';
 import { useUnread } from './useUnread';
 import { useMembershipEvents } from './useMembershipEvents';
 import { usePlatformStatusUpdates } from './usePlatformStatusUpdates';
 import { useServerUpdates } from '../servers/serverUpdates';
+import { subscribeChannelAccessChanges } from '../servers/channelAccessChanges';
 import type { MembershipEventListeners } from './MembershipEventsContext';
 import type { NotificationsSocket } from './notificationsSocket';
 import type { UnreadProviderProps } from './UnreadProvider';
@@ -473,22 +474,23 @@ describe('UnreadProvider', () => {
     expect(text('channels')).toBe('');
   });
 
-  it('recreates the socket when the token changes and closes it on logout', async () => {
+  it('keeps the socket when the token is renewed and closes it on logout', async () => {
     const { api, createSocket, sockets } = setup();
     const { rerender } = renderProvider({ api, createSocket });
     await waitFor(() => expect(sockets).toHaveLength(1));
 
+    // Renovación (por ejemplo, desde otra pestaña): el socket toma el token nuevo en
+    // su próximo reintento (socketToken.ts), no se corta la conexión.
     auth = { user, accessToken: 'token-2' };
     storeSession({ user, access_token: 'token-2', refresh_token: 'r', expires_in: 3600 });
     rerender(<Probe />);
-    await waitFor(() => expect(sockets).toHaveLength(2));
-    expect(sockets[0]!.disconnected).toBe(true);
-    expect(sockets[1]!.token).toBe('token-2');
+    expect(sockets).toHaveLength(1);
+    expect(sockets[0]!.disconnected).toBe(false);
 
     auth = { user: null, accessToken: null };
     rerender(<Probe />);
-    expect(sockets[1]!.disconnected).toBe(true);
-    expect(sockets).toHaveLength(2);
+    expect(sockets[0]!.disconnected).toBe(true);
+    expect(sockets).toHaveLength(1);
   });
 
   it('closes the socket on unmount', async () => {
@@ -735,6 +737,32 @@ describe('UnreadProvider', () => {
       expect(list).toHaveBeenCalledTimes(1);
     });
 
+    it('member.timeout.changed: reloads own permissions and notifies listeners, never trusting the payload', async () => {
+      const { api, createSocket, sockets, list } = setup([unreadResponse]);
+      const onMemberTimeoutChanged = vi.fn();
+      const channelAccess = vi.fn();
+      const unsubscribe = subscribeChannelAccessChanges('s1', 'me', channelAccess);
+      renderWithMembership({ api, createSocket }, { onMemberTimeoutChanged });
+      await waitFor(() => expect(text('servers')).toBe('s1'));
+
+      // De otro miembro (vista del moderador): solo el aviso.
+      sockets[0]!.emit('member.timeout.changed', { serverId: 's1', userId: 'other-user' });
+      expect(channelAccess).not.toHaveBeenCalled();
+      // Del propio usuario: además recarga sus permisos de canales.
+      sockets[0]!.emit('member.timeout.changed', { serverId: 's1', userId: 'ME' });
+      expect(channelAccess).toHaveBeenCalledTimes(1);
+      for (const malformed of [{}, { serverId: 's1' }, { userId: 'me' }, null])
+        sockets[0]!.emit('member.timeout.changed', malformed);
+
+      expect(onMemberTimeoutChanged.mock.calls).toEqual([
+        [{ serverId: 's1', userId: 'other-user' }],
+        [{ serverId: 's1', userId: 'ME' }],
+      ]);
+      expect(text('servers')).toBe('s1');
+      expect(list).toHaveBeenCalledTimes(1);
+      unsubscribe();
+    });
+
     it('member.added notifies without touching the unread state', async () => {
       const { api, createSocket, sockets, list } = setup([unreadResponse]);
       const onMemberAdded = vi.fn();
@@ -804,5 +832,88 @@ describe('UnreadProvider', () => {
 
       expect(onMemberRemoved).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('UnreadProvider: back to the app (H-06)', () => {
+  beforeEach(() => {
+    auth = { user, accessToken: 'token-1' };
+    storeSession({ user, access_token: 'token-1', refresh_token: 'r', expires_in: 3600 });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    removeStoredSession();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  /** Monta, conecta y espera a que terminen los GET del arranque; devuelve cuántos fueron. */
+  const start = async (
+    responses: ReadStatesResponse[],
+    subscribeResume?: UnreadProviderProps['subscribeResume'],
+  ) => {
+    const { sockets, createSocket, api, list } = setup(responses);
+    renderProvider({ api, createSocket, ...(subscribeResume ? { subscribeResume } : {}) });
+    sockets[0]!.emit('connect');
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+    return { list, initial: list.mock.calls.length };
+  };
+  const later = () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.now() + RESUME_REFRESH_MIN_INTERVAL_MS + 1);
+  };
+
+  it('refetches /read-states on resume, so a channel the user can no longer see stops counting', async () => {
+    let resume: () => void = () => undefined;
+    // El arranque ve c1 sin leer; al volver, el servidor ya no lo lista (sin VIEW_CHANNEL).
+    const { list, initial } = await start(
+      [unreadResponse, unreadResponse, unreadResponse],
+      (onResume) => {
+        resume = onResume;
+        return () => undefined;
+      },
+    );
+    expect(text('servers')).toBe('s1');
+    list.mockImplementation(async () => ({ servers: [] }));
+
+    later();
+    act(() => resume());
+    await waitFor(() => expect(text('servers')).toBe(''));
+    expect(text('channels')).toBe('');
+    expect(list).toHaveBeenCalledTimes(initial + 1);
+  });
+
+  it('at most one refetch every few seconds, even with many focus events', async () => {
+    let resume: () => void = () => undefined;
+    const { list, initial } = await start([], (onResume) => {
+      resume = onResume;
+      return () => undefined;
+    });
+
+    act(() => {
+      resume();
+      resume();
+    });
+    expect(list).toHaveBeenCalledTimes(initial);
+
+    later();
+    act(() => {
+      resume();
+      resume();
+    });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(initial + 1));
+  });
+
+  it('web default: listens to focus and the tab becoming visible', async () => {
+    const { list, initial } = await start([]);
+
+    later();
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(initial + 1));
   });
 });

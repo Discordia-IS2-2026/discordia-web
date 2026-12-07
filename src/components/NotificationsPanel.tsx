@@ -2,14 +2,26 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 
-import { directMessagesApi, getUserErrorMessage, useAuth, useUnread } from '@discordia/core';
-import type { Channel, ServerSummary } from '@discordia/core';
-import { useChannelNames } from '../hooks/useChannelNames';
+import {
+  directMessagesApi,
+  formatChannelPlace,
+  getUserErrorMessage,
+  useAuth,
+  useChannelPlaces,
+  useOwnershipTransfers,
+  useUnread,
+  useUnreadOwnershipNotices,
+  useUserProfiles,
+} from '@discordia/core';
+import type { Channel, ChannelPlace, ServerSummary } from '@discordia/core';
 import { directPeerId, directPeerName, useDirectPeerProfiles } from '../hooks/useDirectPeers';
 import { DirectAvatar } from './DirectAvatar';
 import { MentionBadge } from './MentionBadge';
 import { NotificationHistory } from './NotificationHistory';
 import { unreadMessagesLabel } from './mentionCount';
+import { ownershipNotificationPath } from './notificationPath';
+import { describeOwnershipNotice, ownershipNoticeDetail } from './ownershipNotice';
+import { formatRelativeTime } from './relativeTime';
 
 interface NotificationsPanelProps {
   id: string;
@@ -31,8 +43,9 @@ const TABS: ReadonlyArray<{ id: Tab; label: string }> = [
 ];
 
 /**
- * Panel de la campana con dos pestañas: "No leídos" (canales y DMs sin leer, con
- * "marcar todo como leído") e "Historial" (menciones y DMs de los últimos días).
+ * Panel de la campana con dos pestañas: "No leídos" (canales, DMs y avisos de
+ * transferencia sin leer, con "marcar todo como leído") e "Historial" (menciones,
+ * DMs y avisos de transferencia de los últimos días).
  * Cada pestaña se monta al elegirla: el historial se recarga cada vez.
  */
 export function NotificationsPanel({ id, servers, channels, onClose }: NotificationsPanelProps) {
@@ -98,12 +111,20 @@ export function NotificationsPanel({ id, servers, channels, onClose }: Notificat
 }
 
 /**
- * Canales sin leer agrupados por servidor y DMs sin leer, con link a cada uno y
- * "marcar todo como leído" (el ack-all limpia los dos).
+ * Avisos de transferencia sin leer, canales sin leer agrupados por servidor y DMs
+ * sin leer, con link a cada uno y "marcar todo como leído" (el ack-all limpia todo).
  */
 function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsPanelProps, 'id'>) {
   const { user } = useAuth();
   const { unreadByServer, unreadDirects, markAllRead } = useUnread();
+  // Salen de la lista en el acto al pasar a leídos (ack, modal, "marcar todo").
+  const { notices: ownershipNotices, isLoading: isLoadingNotices } = useUnreadOwnershipNotices();
+  const { markRead: markOwnershipRead } = useOwnershipTransfers();
+  const noticeActorIds = useMemo(
+    () => ownershipNotices.map((notice) => notice.actorId),
+    [ownershipNotices],
+  );
+  const noticeActors = useUserProfiles(noticeActorIds);
   const [participants, setParticipants] = useState<Record<string, string[]>>({});
   const [isMarking, setIsMarking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -119,7 +140,7 @@ function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsP
       ),
     [unreadByServer],
   );
-  const channelName = useChannelNames(channels, unreadChannels);
+  const placeOf = useChannelPlaces(unreadChannels, channels);
 
   // Participantes de las conversaciones sin leer: el read-state solo trae el id.
   const missingConversationIds = unreadDirects
@@ -167,7 +188,12 @@ function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsP
     }
   }
 
-  const isEmpty = unreadByServer.length === 0 && unreadDirects.length === 0;
+  // Mientras llegan los avisos no se muestra "No tienes mensajes sin leer".
+  const isEmpty =
+    unreadByServer.length === 0 &&
+    unreadDirects.length === 0 &&
+    ownershipNotices.length === 0 &&
+    !isLoadingNotices;
 
   return (
     <>
@@ -193,6 +219,51 @@ function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsP
         <p className="notifications-empty">No tienes mensajes sin leer.</p>
       ) : (
         <ul className="notifications-servers">
+          {ownershipNotices.length > 0 && (
+            <li>
+              <span className="notifications-server-name">Transferencias de propiedad</span>
+              <ul className="notifications-history-list">
+                {ownershipNotices.map((notice) => {
+                  const title = describeOwnershipNotice(
+                    notice,
+                    noticeActors[notice.actorId]?.name,
+                    servers.find((server) => server.id === notice.serverId)?.name,
+                  );
+                  const detail = ownershipNoticeDetail(notice);
+                  return (
+                    <li key={notice.id}>
+                      <Link
+                        className="notifications-history-item unread"
+                        onClick={() => {
+                          void markOwnershipRead();
+                          onClose();
+                        }}
+                        to={ownershipNotificationPath(notice)}
+                      >
+                        <span
+                          aria-label="sin leer"
+                          className="notifications-history-dot"
+                          role="img"
+                        />
+                        <span className="notifications-history-text">
+                          <span className="notifications-history-title" title={title}>
+                            {title}
+                          </span>
+                          {detail && <span className="notifications-history-server">{detail}</span>}
+                        </span>
+                        <time
+                          dateTime={notice.createdAt}
+                          title={new Date(notice.createdAt).toLocaleString('es-AR')}
+                        >
+                          {formatRelativeTime(notice.createdAt)}
+                        </time>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          )}
           {unreadDirects.length > 0 && (
             <li>
               <span className="notifications-server-name">Mensajes directos</span>
@@ -234,11 +305,13 @@ function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsP
                       onClick={onClose}
                       to={`/servers/${server.serverId}/channels/${channel.channelId}`}
                     >
-                      <span aria-hidden="true" className="channel-symbol">
-                        #
-                      </span>
+                      {!isThreadPlace(placeOf(channel.channelId)) && (
+                        <span aria-hidden="true" className="channel-symbol">
+                          #
+                        </span>
+                      )}
                       <span className="notifications-channel-name">
-                        {channelName(channel.channelId) ?? 'canal'}
+                        {unreadChannelLabel(placeOf(channel.channelId))}
                       </span>
                       <time dateTime={channel.lastMessageAt}>
                         {formatTime(channel.lastMessageAt)}
@@ -253,4 +326,14 @@ function UnreadNotifications({ servers, channels, onClose }: Omit<NotificationsP
       )}
     </>
   );
+}
+
+const isThreadPlace = (place: ChannelPlace | undefined) =>
+  place?.kind === 'thread' || place?.kind === 'unknown-thread';
+
+/** El canal (después del "#"), o "Hilo · #padre" en un hilo, como el historial. */
+function unreadChannelLabel(place: ChannelPlace | undefined): string {
+  if (place?.kind === 'channel') return place.channelName;
+  if (isThreadPlace(place)) return formatChannelPlace(place);
+  return 'canal';
 }

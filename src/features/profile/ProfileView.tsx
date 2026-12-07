@@ -1,21 +1,21 @@
-import { Link } from 'react-router-dom';
-
-import { formatCustomStatus, usePresenceControls } from '@discordia/core';
+import { formatCustomStatus, useFriends, usePresenceControls } from '@discordia/core';
 import type { PresenceChoice, RegisteredUser, UserProfile } from '@discordia/core';
 
 import { LogoutButton } from '../../components/LogoutButton';
 import { PushNotificationsToggle } from '../../components/PushNotificationsToggle';
-import { ACCOUNT_SECURITY_PATH } from '../../routes/paths';
-import { Avatar } from '../../ui/Avatar';
+import { useOwnPresence } from '../../presence/useOwnPresence';
+import { Avatar, PresenceDot } from '../../ui/Avatar';
 import type { Presence } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { cx } from '../../ui/cx';
+import { presenceColor } from '../../ui/presenceColor';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
 import { PremiumBadge } from '../premium/PremiumBadge';
 import { usePremium } from '../premium/PremiumContext';
 import { formatPremiumDate, planSummary } from '../premium/premiumFormat';
 import { PremiumProfileButton } from '../premium/PremiumProfileButton';
+import { ProfileConnections } from './ProfileConnections';
 
 // CA3: la elección manual. `auto` = en línea / ausente según la actividad.
 const STATUS_OPTIONS: { value: PresenceChoice; label: string; dot: Presence }[] = [
@@ -50,7 +50,8 @@ export function ProfileView({
   onClose,
 }: ProfileViewProps) {
   const { choice, setChoice } = usePresenceControls();
-  const status = STATUS_OPTIONS.find((option) => option.value === choice) ?? STATUS_OPTIONS[0];
+  const { friends, loading: friendsLoading } = useFriends();
+  const status = useOwnPresence();
   const customStatus = formatCustomStatus(profile);
   const name = profile?.name ?? user.name;
   const joined = joinDate(profile?.created_at ?? user.created_at);
@@ -71,13 +72,16 @@ export function ProfileView({
         />
       </div>
       <div className="relative px-6 pb-7">
-        <div className="-mt-10 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="-mt-10 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 sm:flex-nowrap">
           {profile?.avatar_url ? (
-            <img
-              alt={`Avatar de ${name}`}
-              className="h-24 w-24 shrink-0 animate-pop-slow rounded-sheet border-[6px] border-surface-sunken object-cover"
-              src={profile.avatar_url}
-            />
+            <span className="relative shrink-0 animate-pop-slow">
+              <img
+                alt={`Avatar de ${name}`}
+                className="h-24 w-24 rounded-sheet border-[6px] border-surface-sunken object-cover"
+                src={profile.avatar_url}
+              />
+              <PresenceDot presence={status.dot} ring="border-surface-sunken" size="xl" />
+            </span>
           ) : (
             <Avatar
               className="shrink-0 animate-pop-slow border-[6px] border-surface-sunken text-2xl font-extrabold"
@@ -89,7 +93,8 @@ export function ProfileView({
               tone="tone-self"
             />
           )}
-          <div className="mb-3 ml-auto flex max-w-full flex-wrap justify-end gap-2.5">
+          {/* Desde sm, centrados sobre el borde del banner (fila arranca 40px arriba; botones de 40px → mt-5). */}
+          <div className="mb-3 ml-auto flex max-w-full flex-wrap justify-end gap-2.5 sm:mt-5 sm:mb-0 sm:self-start">
             <PremiumProfileButton className="min-h-10 flex-1 whitespace-nowrap" />
             <Button className="min-h-10 flex-1 whitespace-nowrap" onClick={onEdit}>
               Editar perfil
@@ -148,15 +153,7 @@ export function ProfileView({
                 />
                 <span
                   aria-hidden="true"
-                  className={cx(
-                    'h-2.5 w-2.5 rounded-full',
-                    {
-                      online: 'bg-status-online',
-                      dnd: 'bg-status-dnd',
-                      offline: 'bg-status-offline',
-                      away: 'bg-status-away',
-                    }[option.dot],
-                  )}
+                  className={cx('h-2.5 w-2.5 rounded-full', presenceColor[option.dot])}
                 />
                 {option.label}
               </label>
@@ -164,12 +161,10 @@ export function ProfileView({
           </div>
         </fieldset>
 
-        <div className="mt-6 grid grid-cols-3 gap-3">
-          {/* TODO(backend): no hay amigos ni un contador de mensajes por usuario. */}
+        <div className="mt-6 grid grid-cols-2 gap-3">
           {[
-            ['—', 'Amigos'],
+            [friendsLoading ? '—' : String(friends.length), 'Amigos'],
             [String(serverCount), 'Servidores'],
-            ['—', 'Mensajes'],
           ].map(([value, label]) => (
             <div
               className="rounded-2xl border border-white/5 bg-white/[0.03] p-3 text-center"
@@ -209,26 +204,12 @@ export function ProfileView({
               </span>
             </div>
           )}
-          <div className="mt-4 border-t border-white/5 pt-4">
-            <p className="text-xs text-fg-subtle">Conexiones</p>
-            {/* TODO(backend): vincular cuentas externas no existe todavía. */}
-            <p className="mt-2 text-xs text-fg-faint">
-              Vincular cuentas todavía no está disponible.
-            </p>
-          </div>
+          <ProfileConnections onNavigate={onClose} />
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
-          <Link
-            className="inline-flex items-center gap-2 rounded-xl bg-white/5 px-4 py-2.5 text-sm font-bold transition-colors hover:bg-white/10"
-            onClick={onClose}
-            to={ACCOUNT_SECURITY_PATH}
-          >
-            <Icon name="shield" size={16} />
-            Seguridad
-          </Link>
-          <PushNotificationsToggle />
-          <LogoutButton className="ml-auto rounded-xl p-2.5 text-fg-muted hover:bg-white/5 hover:text-danger-400" />
+        <PushNotificationsToggle />
+        <div className="mt-6">
+          <LogoutButton />
         </div>
       </div>
     </>

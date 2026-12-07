@@ -2,19 +2,22 @@ import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { useUserProfiles } from '@discordia/core';
-import type { ChannelNotification, MentionNotification } from '@discordia/core';
+import { formatChannelPlace, useChannelPlaces, useUserProfiles } from '@discordia/core';
+import type { ChannelNotification, ChannelPlace, MentionNotification } from '@discordia/core';
+
+import { notificationPath } from './notificationPath';
 
 const AUTO_DISMISS_MS = 8000;
 
 interface ToastProps {
   notification: MentionNotification | ChannelNotification;
+  place: ChannelPlace | undefined;
   title: string;
   text: ReactNode;
   onDismiss: (messageId: string) => void;
 }
 
-function Toast({ notification, title, text, onDismiss }: ToastProps) {
+function Toast({ notification, place, title, text, onDismiss }: ToastProps) {
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -28,7 +31,14 @@ function Toast({ notification, title, text, onDismiss }: ToastProps) {
         className="mention-toast-body"
         onClick={() => {
           onDismiss(notification.messageId);
-          navigate(`/servers/${notification.serverId}/channels/${notification.channelId}`);
+          navigate(
+            notificationPath(
+              notification.serverId,
+              notification.channelId,
+              notification.messageId,
+              place,
+            ),
+          );
         }}
         type="button"
       >
@@ -69,6 +79,8 @@ export function MentionToaster({
   const authorIds = [...mentions, ...messages].map((item) => item.authorId);
   const profiles = useUserProfiles(authorIds);
   const authorName = (authorId: string) => profiles[authorId]?.name ?? authorId.slice(0, 8);
+  // "#general", o "Hilo · #general" en un hilo (getThread con caché, en core).
+  const placeOf = useChannelPlaces([...mentions, ...messages]);
 
   if (mentions.length === 0 && messages.length === 0) return null;
 
@@ -78,10 +90,12 @@ export function MentionToaster({
         <Toast
           key={mention.messageId}
           notification={mention}
+          place={placeOf(mention.channelId)}
           title="Te mencionaron"
           text={
             <>
-              <strong>{authorName(mention.authorId)}</strong> te mencionó en un canal.
+              <strong>{authorName(mention.authorId)}</strong> te mencionó en{' '}
+              {toastPlace(placeOf(mention.channelId))}.
             </>
           }
           onDismiss={onDismiss}
@@ -91,10 +105,12 @@ export function MentionToaster({
         <Toast
           key={message.messageId}
           notification={message}
+          place={placeOf(message.channelId)}
           title="Mensaje nuevo"
           text={
             <>
-              <strong>{authorName(message.authorId)}</strong> escribió en un canal.
+              <strong>{authorName(message.authorId)}</strong> escribió en{' '}
+              {toastPlace(placeOf(message.channelId))}.
             </>
           }
           onDismiss={onDismissMessage}
@@ -103,3 +119,7 @@ export function MentionToaster({
     </div>
   );
 }
+
+/** Mientras no se sabe el lugar, el texto de siempre ("un canal"). */
+const toastPlace = (place: ChannelPlace | undefined) =>
+  place ? formatChannelPlace(place) : 'un canal';

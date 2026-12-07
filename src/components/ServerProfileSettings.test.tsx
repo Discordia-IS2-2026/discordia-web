@@ -421,6 +421,14 @@ describe('ServerProfileSettings: información del servidor (SCRUM-53)', () => {
       'No tenés permisos para editar este servidor.',
     ],
     [
+      'a banner without boost level 2 explains how to unlock it',
+      new ApiError('Forbidden', 403, {
+        detail: 'custom banners need boost level 2 (15 boosts)',
+        code: 'CUSTOM_BANNER_LOCKED',
+      }),
+      'El banner personalizado se desbloquea cuando el servidor llega al nivel 2 de boosts',
+    ],
+    [
       'a suspended server says so',
       new ApiError('Forbidden', 403, { detail: 'server is suspended' }),
       'Este servidor está suspendido por el staff de Discordia.',

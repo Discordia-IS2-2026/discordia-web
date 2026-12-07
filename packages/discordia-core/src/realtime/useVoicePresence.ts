@@ -1,9 +1,10 @@
-import { useEffect, useReducer, useState } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 
 import { getDiscordiaConfig } from '../config';
 import { useAuth } from '../auth/useAuth';
+import { keepSocketTokenFresh, latestAccessToken } from './socketToken';
 import type { VoicePresenceEvent, VoiceSubscribeAck } from '../types/voice';
 import {
   initialVoicePresence,
@@ -36,6 +37,12 @@ export function useVoicePresence(
 ): UseVoicePresenceResult {
   const { user, accessToken } = useAuth();
   const userId = user?.id ?? null;
+  const hasSession = Boolean(accessToken);
+  // El socket no se recrea al renovar el token: se lee de aca (ver socketToken.ts).
+  const accessTokenRef = useRef(accessToken);
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  });
   const [presence, dispatch] = useReducer(voicePresenceReducer, initialVoicePresence);
   const [isConnected, setIsConnected] = useState(false);
 
@@ -44,23 +51,25 @@ export function useVoicePresence(
   const channelKey = [...channelIds].sort().join(',');
 
   useEffect(() => {
-    if (!userId || !accessToken || channelKey === '') {
+    if (!userId || !hasSession || channelKey === '') {
       dispatch({ type: 'reset' });
       setIsConnected(false);
       return;
     }
     const ids = channelKey.split(',');
     const config = getDiscordiaConfig();
+    const token = latestAccessToken(accessTokenRef.current);
 
     const socket: Socket = createSocket(config.voiceSocketUrl, {
       path: VOICE_SOCKET_PATH,
       // El gateway autentica el upgrade leyendo ?token= (un navegador no puede mandar
       // headers en un WebSocket); voz vuelve a verificar el JWT desde `auth`.
-      auth: { token: accessToken },
-      query: { token: accessToken },
+      auth: { token },
+      query: { token },
       transports: ['websocket'],
       ...config.socketOptions,
     });
+    const stopTokenRefresh = keepSocketTokenFresh(socket, () => accessTokenRef.current);
 
     const subscribe = () => {
       socket.emit('presence:subscribe', { channelIds: ids }, (ack: VoiceSubscribeAck | { error: string }) => {
@@ -95,10 +104,11 @@ export function useVoicePresence(
       socket.off('voice:left', onLeft);
       socket.off('voice:stream_started', onStreamStarted);
       socket.off('voice:stream_stopped', onStreamStopped);
+      stopTokenRefresh();
       socket.disconnect();
       setIsConnected(false);
     };
-  }, [userId, accessToken, channelKey, createSocket]);
+  }, [userId, hasSession, channelKey, createSocket]);
 
   return { presence, isConnected };
 }

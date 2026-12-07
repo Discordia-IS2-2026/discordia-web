@@ -69,6 +69,8 @@ function fakeBackend(
       return next;
     }
     if (path === '/users/me') return me(enabled, hasPassword);
+    // Spotify sin configurar: la tarjeta de conexión no se muestra (tiene sus propios tests).
+    if (path === '/users/connections') return json({ spotify_enabled: false, connections: [] });
     throw new Error(`fetch inesperado: ${path}`);
   });
   vi.stubGlobal('fetch', fetch);

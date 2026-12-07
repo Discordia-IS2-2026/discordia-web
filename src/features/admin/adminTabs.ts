@@ -5,6 +5,8 @@ export const ADMIN_TABS = [
   { id: 'bans', label: 'Baneados' },
   { id: 'ownership', label: 'Ownership' },
   { id: 'reports', label: 'Reportes' },
+  { id: 'audit-log', label: 'Registro de auditoría' },
+  { id: 'words', label: 'Palabras prohibidas' },
   { id: 'activity', label: 'Actividad' },
 ] as const;
 
@@ -16,13 +18,15 @@ export const isAdminTab = (value: string | undefined): value is AdminTab =>
 /** Qué puede ver quien abre el panel (lo decide el backend; esto solo oculta). */
 export interface AdminCapabilities {
   isOwner: boolean;
-  /** Owner o rol con ADMINISTRATOR: banear, ver baneados y reportes. */
+  /** Owner o rol con ADMINISTRATOR: banear, ver baneados y reportes, palabras prohibidas. */
   canModerate: boolean;
 }
 
 export function visibleTabs({ canModerate }: AdminCapabilities): AdminTab[] {
   return ADMIN_TABS.filter(
-    (tab) => canModerate || !['members', 'bans', 'reports', 'activity'].includes(tab.id),
+    (tab) =>
+      canModerate ||
+      !['members', 'bans', 'reports', 'audit-log', 'words', 'activity'].includes(tab.id),
   ).map((tab) => tab.id);
 }
 

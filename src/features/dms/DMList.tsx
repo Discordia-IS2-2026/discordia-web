@@ -1,12 +1,24 @@
 import { useState } from 'react';
 import { NavLink, useMatch } from 'react-router-dom';
 
-import { formatCustomStatus, useAuth, useUnread, useUserPresence } from '@discordia/core';
-import type { DirectConversation, PublicUser } from '@discordia/core';
+import {
+  formatCustomStatus,
+  useAuth,
+  useFriends,
+  useUnread,
+  useUserPresence,
+} from '@discordia/core';
+import type {
+  DirectConversation,
+  PublicUser,
+  UserActivity,
+  UserPresenceStatus,
+} from '@discordia/core';
 
 import { MentionBadge } from '../../components/MentionBadge';
-import { unreadMessagesLabel } from '../../components/mentionCount';
+import { friendRequestsLabel, unreadMessagesLabel } from '../../components/mentionCount';
 import { directPeerId, directPeerName, useDirectPeerProfiles } from '../../hooks/useDirectPeers';
+import { PRESENCE_DISPLAY } from '../../presence/presenceDisplay';
 import { useToast } from '../../state/ToastContext';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
@@ -15,6 +27,7 @@ import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
 import { Spinner } from '../../ui/Spinner';
 import { TextField } from '../../ui/TextField';
+import { SpotifyActivityLine } from '../activity/SpotifyActivity';
 import { UserPanel } from '../layout/UserPanel';
 
 interface DMListProps {
@@ -55,7 +68,7 @@ export function DMList({
   const toast = useToast();
   const profiles = useDirectPeerProfiles(conversations);
   const peers = conversations.map((item) => directPeerId(item.participantIds, user?.id) ?? '');
-  const { presence } = useUserPresence(peers);
+  const { presence, activities } = useUserPresence(peers);
   const { directUnreadCount } = useUnread();
   const [query, setQuery] = useState('');
   const normalized = query.trim().toLowerCase();
@@ -68,7 +81,11 @@ export function DMList({
         .includes(normalized)
     );
   });
-  // TODO(backend): no hay amigos ni un buscador de usuarios para empezar un MD.
+  const { pendingCount } = useFriends();
+  const isFriendsRoute = Boolean(useMatch('/friends'));
+  const isMessagesHome = Boolean(useMatch('/messages'));
+  const isFriendsHome = isFriendsRoute || (isMessagesHome && !drawer && !fullWidth);
+  // TODO(backend): no hay un buscador de usuarios para empezar un MD (sí, por amigos).
   const notAvailable = (message: string) => toast.show(message, { key: 'dm-mock' });
 
   return (
@@ -114,14 +131,22 @@ export function DMList({
           type="search"
           value={query}
         />
-        <button
-          className="mb-4 flex w-full items-center gap-3 rounded-xl bg-white/[0.03] px-3 py-3 text-left text-sm font-semibold text-fg-secondary transition-colors hover:bg-white/5"
-          onClick={() => notAvailable('La lista de amigos todavía no está disponible.')}
-          type="button"
+        {/* Amigos (US Amigos): en escritorio también se ven en /messages sin conversación. */}
+        <NavLink
+          aria-label={pendingCount > 0 ? `Amigos, ${friendRequestsLabel(pendingCount)}` : 'Amigos'}
+          className={cx(
+            'mb-4 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition-colors',
+            isFriendsHome
+              ? 'bg-white/[0.07] text-fg'
+              : 'bg-white/[0.03] text-fg-secondary hover:bg-white/5',
+          )}
+          onClick={onNavigate}
+          to="/friends"
         >
           <Icon className="text-fg-subtle" name="users" />
-          Amigos
-        </button>
+          <span className="flex-1">Amigos</span>
+          <MentionBadge count={pendingCount} label={friendRequestsLabel} />
+        </NavLink>
         <div className="mb-2 flex items-center justify-between px-2 text-[10px] font-bold tracking-wider text-fg-faint uppercase">
           <span>Mensajes directos — {conversations.length}</span>
           <IconButton
@@ -166,11 +191,12 @@ export function DMList({
             const profile = peer ? profiles[peer] : undefined;
             return (
               <DMRow
+                activity={peer ? activities[peer] : undefined}
                 conversation={conversation}
                 key={conversation.conversationId}
                 onNavigate={onNavigate}
-                online={peer ? (presence[peer] ?? 'offline') !== 'offline' : false}
                 peerId={peer}
+                presence={peer ? (presence[peer] ?? 'offline') : 'offline'}
                 profile={profile}
                 unreadCount={directUnreadCount(conversation.conversationId)}
               />
@@ -201,17 +227,27 @@ interface DMRowProps {
   conversation: DirectConversation;
   peerId?: string;
   profile?: PublicUser;
-  online: boolean;
+  presence: UserPresenceStatus;
+  activity?: UserActivity;
   unreadCount: number;
   onNavigate: () => void;
 }
 
-function DMRow({ conversation, peerId, profile, online, unreadCount, onNavigate }: DMRowProps) {
+function DMRow({
+  conversation,
+  peerId,
+  profile,
+  presence,
+  activity,
+  unreadCount,
+  onNavigate,
+}: DMRowProps) {
   const name = directPeerName(profile);
   // La conversación abierta nunca se muestra como sin leer.
   const isOpen = Boolean(useMatch(`/messages/${conversation.conversationId}`));
   const unread = unreadCount > 0 && !isOpen;
-  const status = formatCustomStatus(profile) || (online ? 'En línea' : 'Desconectado');
+  const display = PRESENCE_DISPLAY[presence];
+  const status = formatCustomStatus(profile) || display.label;
   return (
     <NavLink
       className={({ isActive }) =>
@@ -228,7 +264,7 @@ function DMRow({ conversation, peerId, profile, online, unreadCount, onNavigate 
         className="rounded-avatar-md"
         id={peerId}
         name={name}
-        presence={online ? 'online' : 'offline'}
+        presence={display.dot}
         size="md"
         src={profile?.avatar_url}
       />
@@ -237,9 +273,14 @@ function DMRow({ conversation, peerId, profile, online, unreadCount, onNavigate 
           {name}
         </span>
         {/* Decorativo: el link se llama como la persona (y el badge suma los no leídos). */}
-        <span aria-hidden="true" className="block truncate text-[11px] text-fg-subtle">
-          {status}
-        </span>
+        {/* Si escucha algo, la actividad reemplaza la línea de estado (como Discord). */}
+        {activity ? (
+          <SpotifyActivityLine activity={activity} />
+        ) : (
+          <span aria-hidden="true" className="block truncate text-[11px] text-fg-subtle">
+            {status}
+          </span>
+        )}
       </span>
       <MentionBadge count={unread ? unreadCount : 0} label={unreadMessagesLabel} />
     </NavLink>

@@ -5,6 +5,8 @@ import type { CallParticipant, ScreenShare } from '../../voice/VoiceContext';
 import { CameraIcon, MicIcon, SpeakerIcon } from '../../components/voice/VoiceIcons';
 import { Avatar } from '../../ui/Avatar';
 import { cx } from '../../ui/cx';
+import { DEFAULT_VOLUME } from '../../voice/voiceVolume';
+import { VolumeControl } from './VolumeControl';
 
 interface RoomParticipantTileProps {
   participant: CallParticipant;
@@ -15,6 +17,10 @@ interface RoomParticipantTileProps {
   locallyMuted?: boolean;
   /** Silencia o reactiva localmente a esta persona. No se ofrece para uno mismo. */
   onToggleLocalMute?: () => void;
+  /** Cuanto la oigo, de 0 a 1 (100% por defecto). */
+  volume?: number;
+  /** Cambia cuanto oigo a esta persona. No se ofrece para uno mismo. */
+  onVolumeChange?: (volume: number) => void;
   /** Version chica para la columna lateral de la sala. */
   compact?: boolean;
   className?: string;
@@ -34,6 +40,8 @@ export function RoomParticipantTile({
   speaking,
   locallyMuted = false,
   onToggleLocalMute,
+  volume = DEFAULT_VOLUME,
+  onVolumeChange,
   compact = false,
   className,
   style,
@@ -105,26 +113,38 @@ export function RoomParticipantTile({
         </div>
       )}
 
-      {onToggleLocalMute && !participant.isLocal && (
-        <button
-          aria-label={
-            locallyMuted
-              ? `Dejar de silenciar a ${participant.name}`
-              : `Silenciar a ${participant.name} (solo para ti)`
-          }
-          aria-pressed={locallyMuted}
-          className={cx(
-            'absolute top-2 right-2 z-10 grid h-8 w-8 place-items-center rounded-lg backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary-300',
-            locallyMuted
-              ? 'bg-danger-500/80 text-white'
-              : 'bg-black/40 text-white/80 hover:bg-black/60 hover:text-white',
+      {!participant.isLocal && (onToggleLocalMute || onVolumeChange) && (
+        <div className="absolute top-2 right-2 z-10 flex items-center gap-1.5">
+          {onVolumeChange && (
+            <VolumeControl
+              name={participant.name}
+              onChange={onVolumeChange}
+              variant="tile"
+              volume={volume}
+            />
           )}
-          onClick={onToggleLocalMute}
-          title={locallyMuted ? 'Volver a oírlo' : 'Silenciar solo para ti'}
-          type="button"
-        >
-          <SpeakerIcon size={16} slashed={locallyMuted} />
-        </button>
+          {onToggleLocalMute && (
+            <button
+              aria-label={
+                locallyMuted
+                  ? `Dejar de silenciar a ${participant.name}`
+                  : `Silenciar a ${participant.name} (solo para ti)`
+              }
+              aria-pressed={locallyMuted}
+              className={cx(
+                'grid h-8 w-8 place-items-center rounded-lg backdrop-blur-sm transition-colors focus-visible:outline-2 focus-visible:outline-primary-300',
+                locallyMuted
+                  ? 'bg-danger-500/80 text-white'
+                  : 'bg-black/40 text-white/80 hover:bg-black/60 hover:text-white',
+              )}
+              onClick={onToggleLocalMute}
+              title={locallyMuted ? 'Volver a oírlo' : 'Silenciar solo para ti'}
+              type="button"
+            >
+              <SpeakerIcon size={16} slashed={locallyMuted} />
+            </button>
+          )}
+        </div>
       )}
 
       <figcaption className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/85 via-black/30 to-transparent px-3 pt-8 pb-2.5">
@@ -138,6 +158,11 @@ export function RoomParticipantTile({
           {speaking && (
             <span className="rounded-full bg-success-500 px-2 py-0.5 text-[9px] font-black text-surface-base">
               HABLANDO
+            </span>
+          )}
+          {!locallyMuted && volume < DEFAULT_VOLUME && (
+            <span className="text-[10px] font-bold tabular-nums text-primary-200">
+              {Math.round(volume * 100)}%
             </span>
           )}
           {locallyMuted && (

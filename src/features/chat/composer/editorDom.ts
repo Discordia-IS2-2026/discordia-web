@@ -18,6 +18,7 @@ export const serializeEditor = (editor: HTMLElement | null): string => {
     if (node.nodeType === Node.TEXT_NODE) out += node.nodeValue ?? '';
     else if (node instanceof HTMLElement) {
       if (node.dataset.userId) out += `<@${node.dataset.userId}>`;
+      else if (node.dataset.emojiToken) out += node.dataset.emojiToken;
       else if (node.dataset.roleId) out += `<@&${node.dataset.roleId}>`;
       else if (node.tagName === 'BR') out += '\n';
       else out += serializeEditor(node);
@@ -88,6 +89,43 @@ export const placeCaretAfter = (node: Node): void => {
   range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
+};
+
+/**
+ * Emoji personalizado en el editor: se ve la imagen y se serializa al token
+ * `<:nombre:id>` que valida messaging. Sin imagen conocida, se ve `:nombre:`.
+ */
+export const buildEmojiChip = (token: string, name: string, url: string | null): HTMLElement => {
+  const chip = url ? document.createElement('img') : document.createElement('span');
+  chip.contentEditable = 'false';
+  chip.dataset.emojiToken = token;
+  if (chip instanceof HTMLImageElement && url) {
+    chip.alt = `:${name}:`;
+    chip.src = url;
+    chip.draggable = false;
+    chip.className = 'mx-0.5 inline-block h-8 w-8 object-contain align-middle';
+  } else {
+    chip.textContent = `:${name}:`;
+  }
+  return chip;
+};
+
+/** Inserta un nodo en el cursor; si el cursor no está en el editor, al final. */
+export const insertNodeAtCaret = (node: Node, editor?: HTMLElement | null): void => {
+  const selection = window.getSelection();
+  if (!selection) return;
+  if (editor && (selection.rangeCount === 0 || !editor.contains(selection.anchorNode))) {
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    range.collapse(false);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  if (selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  range.deleteContents();
+  range.insertNode(node);
+  placeCaretAfter(node);
 };
 
 /** Inserta texto en el cursor; si el cursor no está en el editor, al final. */

@@ -1,6 +1,12 @@
 import '@testing-library/jest-dom/vitest';
 
 import { configureDiscordia, createMemoryStorage } from '@discordia/core';
+import { vi } from 'vitest';
+
+// Los tests no dependen del .env de cada uno: sin client id no se carga el script
+// real de Google (en jsdom nunca carga y su timeout de 8 s saltaba en medio de otro
+// test cuando el archivo tardaba más). googleLogin.test.tsx mockea el cargador.
+vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '');
 
 configureDiscordia({
   apiUrl: 'http://localhost:3000',

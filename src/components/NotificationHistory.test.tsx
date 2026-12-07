@@ -7,6 +7,8 @@ import type { MockInstance } from 'vitest';
 import {
   ApiError,
   AuthContext,
+  OwnershipTransfersContext,
+  clearThreadCache,
   clearUserProfilesCache,
   readStatesApi,
   serversApi,
@@ -14,6 +16,8 @@ import {
 } from '@discordia/core';
 import type {
   AuthContextValue,
+  OwnershipHistoryItem,
+  OwnershipTransfersContextValue,
   VisibleChannel,
   NotificationHistoryItem,
   NotificationHistoryResponse,
@@ -115,6 +119,7 @@ const respond = (...pages: Array<NotificationHistoryResponse | Error>) =>
 
 beforeEach(() => {
   clearUserProfilesCache();
+  clearThreadCache();
   history = vi.spyOn(readStatesApi, 'history');
   vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
     { id: 'ana', name: 'Ana', avatar_url: null },
@@ -180,8 +185,8 @@ describe('notifications panel tabs', () => {
     await waitFor(() => expect(screen.getAllByRole('link')).toHaveLength(2));
     expect(history).toHaveBeenCalledTimes(2);
     expect(history.mock.calls.map((call) => call[0])).toEqual([
-      { limit: undefined },
-      { limit: undefined },
+      { limit: undefined, types: ['mention', 'dm', 'ownership'] },
+      { limit: undefined, types: ['mention', 'dm', 'ownership'] },
     ]);
   });
 });
@@ -270,7 +275,7 @@ describe('notification history', () => {
 
     await waitFor(() => expect(within(panel).getAllByRole('link')).toHaveLength(2));
     expect(history).toHaveBeenLastCalledWith(
-      { limit: undefined, cursor: 'page-2' },
+      { limit: undefined, cursor: 'page-2', types: ['mention', 'dm', 'ownership'] },
       expect.any(AbortSignal),
     );
     expect(within(panel).queryByRole('button', { name: 'Cargar más' })).toBeNull();
@@ -317,5 +322,165 @@ describe('formatRelativeTime', () => {
 
   it('falls back to the date beyond 30 days', () => {
     expect(formatRelativeTime(ago(40 * 86400), now)).toMatch(/\d+ \w+/);
+  });
+});
+
+describe('notification history: mentions in threads', () => {
+  const threadMention: NotificationHistoryItem = {
+    ...mention,
+    id: 'mention:t',
+    channelId: 't1',
+    messageId: 'mt',
+  };
+  const thread = {
+    ...channel('t1', 'Plan de release', 's1'),
+    type: 'THREAD' as const,
+    parentChannelId: 'c1',
+  };
+
+  it('says which thread and parent, and links to the parent with the thread and the message', async () => {
+    vi.mocked(serversApi.listChannels).mockResolvedValue([channel('c1', 'general', 's1')]);
+    const getThread = vi.spyOn(serversApi, 'getThread').mockResolvedValue(thread as never);
+    respond({ items: [threadMention], nextCursor: null });
+    const { user } = renderPanel();
+
+    const panel = await openHistory(user);
+    const link = await within(panel).findByRole('link', {
+      name: /Ana te mencionó en Plan de release · #general/,
+    });
+    expect(link).toHaveAttribute('href', '/servers/s1/channels/c1?thread=t1&threadMessage=mt');
+    expect(getThread).toHaveBeenCalledWith('s1', 't1');
+  });
+
+  it('a thread that cannot be resolved says "un hilo" and keeps the route that ServerPage resolves', async () => {
+    vi.mocked(serversApi.listChannels).mockResolvedValue([channel('c1', 'general', 's1')]);
+    vi.spyOn(serversApi, 'getThread').mockRejectedValue(
+      new ApiError('thread not found', 404, null),
+    );
+    respond({ items: [threadMention], nextCursor: null });
+    const { user } = renderPanel();
+
+    const panel = await openHistory(user);
+    const link = await within(panel).findByRole('link', { name: /Ana te mencionó en un hilo/ });
+    expect(link).toHaveAttribute('href', '/servers/s1/channels/t1?threadMessage=mt');
+  });
+});
+
+describe('notification history: ownership transfers', () => {
+  const request: OwnershipHistoryItem = {
+    id: 'ownership:t1',
+    type: 'ownership',
+    kind: 'request',
+    createdAt: minutesAgo(3),
+    read: false,
+    serverId: 's1',
+    transferId: 't1',
+    actorId: 'ana',
+    status: 'PENDING',
+    resolvedAt: null,
+  };
+  const cancelled: OwnershipHistoryItem = {
+    ...request,
+    id: 'ownership:t2',
+    transferId: 't2',
+    serverId: 's2',
+    read: true,
+    status: 'CANCELLED',
+    resolvedAt: minutesAgo(2),
+  };
+  const accepted: OwnershipHistoryItem = {
+    ...request,
+    id: 'ownership:t3',
+    transferId: 't3',
+    kind: 'accepted',
+    actorId: 'bruno',
+    status: 'ACCEPTED',
+    resolvedAt: minutesAgo(1),
+  };
+
+  const renderWithTransfers = (markRead = vi.fn(async () => undefined)) => {
+    const transfers: OwnershipTransfersContextValue = {
+      transfers: [],
+      loading: false,
+      loadError: false,
+      pendingCount: 0,
+      // En 0: con avisos sin leer, "No leídos" (la pestaña inicial) también pediría el
+      // historial y se llevaría la respuesta preparada para la pestaña Historial.
+      unreadCount: 0,
+      reload: vi.fn(),
+      markRead,
+      onUpdated: () => () => undefined,
+    };
+    render(
+      <AuthContext.Provider value={auth}>
+        <OwnershipTransfersContext.Provider value={transfers}>
+          <MemoryRouter initialEntries={['/app']}>
+            <Routes>
+              <Route
+                path="*"
+                element={
+                  <NotificationsPanel
+                    channels={[channel('c1', 'general', 's1')]}
+                    id="panel"
+                    onClose={vi.fn()}
+                    servers={servers}
+                  />
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </OwnershipTransfersContext.Provider>
+      </AuthContext.Provider>,
+    );
+    return { markRead, user: userEvent.setup() };
+  };
+
+  it('describes requests and results with names, shows the state and links to the server', async () => {
+    history.mockResolvedValueOnce({
+      items: [accepted, cancelled, request],
+      nextCursor: null,
+    } as never);
+    const { user } = renderWithTransfers();
+
+    const panel = await openHistory(user);
+    const pending = await within(panel).findByRole('link', {
+      name: /Ana te pidió que aceptes la propiedad de Alpha/,
+    });
+    expect(pending).toHaveAttribute('href', '/servers/s1?ownershipTransfers=open');
+    expect(pending).toHaveTextContent('Pendiente');
+
+    // Resuelta: se muestra el estado y solo lleva al servidor (no se ofrece aceptarla).
+    const resolved = within(panel).getByRole('link', {
+      name: /Ana te pidió que aceptes la propiedad de Beta/,
+    });
+    expect(resolved).toHaveTextContent('Cancelada');
+    expect(resolved).toHaveAttribute('href', '/servers/s2');
+
+    const result = within(panel).getByRole('link', {
+      name: /Bruno aceptó la transferencia de Alpha/,
+    });
+    expect(result).toHaveAttribute('href', '/servers/s1');
+  });
+
+  it('marks the ownership notices read when one is tapped (not when a mention is)', async () => {
+    history.mockResolvedValueOnce({ items: [request, mention], nextCursor: null } as never);
+    const { user, markRead } = renderWithTransfers();
+
+    const panel = await openHistory(user);
+    await user.click(
+      await within(panel).findByRole('link', { name: /Ana te mencionó en #general/ }),
+    );
+    expect(markRead).not.toHaveBeenCalled();
+  });
+
+  it('tapping a request marks the notices read', async () => {
+    history.mockResolvedValueOnce({ items: [request], nextCursor: null } as never);
+    const { user, markRead } = renderWithTransfers();
+
+    const panel = await openHistory(user);
+    await user.click(
+      await within(panel).findByRole('link', { name: /te pidió que aceptes la propiedad/ }),
+    );
+    expect(markRead).toHaveBeenCalledTimes(1);
   });
 });

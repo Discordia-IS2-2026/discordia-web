@@ -12,10 +12,13 @@ const variants = {
   sheet:
     'm-auto w-[calc(100%-2rem)] max-w-[600px] overflow-hidden rounded-sheet border border-white/10 bg-surface-sunken p-0 shadow-2xl animate-card-in backdrop:bg-black/60 backdrop:backdrop-blur-md',
   /** Hoja ancha que en pantallas chicas ocupa todo (Premium). */
-  wide: 'm-0 h-dvh max-h-none w-screen max-w-none overflow-hidden border-0 bg-surface-sunken p-0 shadow-2xl animate-card-in backdrop:bg-black/60 backdrop:backdrop-blur-md md:m-auto md:h-auto md:max-h-[92dvh] md:w-[calc(100%-2rem)] md:max-w-[720px] md:rounded-sheet md:border md:border-white/10',
+  wide: 'm-0 h-[var(--app-height,100dvh)] max-h-none w-screen max-w-none overflow-hidden border-0 bg-surface-sunken p-0 shadow-2xl animate-card-in backdrop:bg-black/60 backdrop:backdrop-blur-md md:m-auto md:h-auto md:max-h-[92dvh] md:w-[calc(100%-2rem)] md:max-w-[720px] md:rounded-sheet md:border md:border-white/10',
+  /** Visor de imágenes: pantalla completa sobre fondo oscuro (el contenido maneja el cierre). */
+  lightbox:
+    'm-0 h-[var(--app-height,100dvh)] max-h-none w-screen max-w-none border-0 bg-black/85 p-0 backdrop:bg-black/40 backdrop:backdrop-blur-sm',
   /** Pantalla completa (administración del servidor). */
   fullscreen:
-    'm-0 h-dvh max-h-none w-screen max-w-none border-0 bg-surface-sunken p-0 animate-panel-in backdrop:bg-transparent',
+    'm-0 h-[var(--app-height,100dvh)] max-h-none w-screen max-w-none border-0 bg-surface-sunken p-0 animate-panel-in backdrop:bg-transparent',
 } as const;
 
 const FOCUSABLE =

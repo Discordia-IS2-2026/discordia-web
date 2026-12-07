@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PropsWithChildren } from 'react';
 import {
   Navigate,
   Outlet,
@@ -10,10 +11,15 @@ import {
 
 import {
   applyServerUpdate,
+  FriendsProvider,
+  getStoredSession,
   invitesApi,
+  musicApi,
   NotificationSettingsProvider,
+  OwnershipTransfersProvider,
   serversApi,
   serverUpdateFrom,
+  SoundPreferencesProvider,
   UnreadProvider,
   useAuth,
   useChannelNotifications,
@@ -22,8 +28,10 @@ import {
   useReportNotifications,
   useServerOrderAccess,
   useServerPermissions,
+  useThreadLookup,
   useUnread,
 } from '@discordia/core';
+import type { ServerSummary } from '@discordia/core';
 import { AdminPanel } from '../features/admin/AdminPanel';
 import { adminPath, defaultAdminTab, isAdminTab } from '../features/admin/adminTabs';
 import { AppHeader } from '../features/layout/AppHeader';
@@ -40,12 +48,18 @@ import { ServerDirectoryContext } from '../state/ServerDirectoryContext';
 import {
   BanMemberDialog,
   KickMemberDialog,
+  LiftMemberTimeoutDialog,
+  TimeoutMemberDialog,
   TransferOwnershipDialog,
 } from '../features/admin/MemberModerationDialogs';
 import { SearchPanelSlot } from '../features/search/SearchPanelSlot';
+import { isServerMediaKind } from '../features/media/mediaTabs';
+import { MediaPanelSlot } from '../features/media/MediaPanelSlot';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import type { AdminTab } from '../features/admin/adminTabs';
 import type { AppShellContextValue } from '../hooks/useAppShell';
+import { HOME_PATH } from '../routes/paths';
+import { useAccountSettingsReturnPath } from '../features/settings/useAccountSettingsReturnPath';
 import { ToastProvider } from '../state/ToastProvider';
 import { useToast } from '../state/ToastContext';
 import { UiProvider } from '../state/UiProvider';
@@ -60,21 +74,30 @@ import { CreateServerModal } from './CreateServerModal';
 import { DeleteChannelModal } from './DeleteChannelModal';
 import { DeleteServerModal } from './DeleteServerModal';
 import { EditChannelModal } from './EditChannelModal';
+import { InviteBotModal } from './InviteBotModal';
 import { JoinServerModal } from './JoinServerModal';
 import { LeaveServerModal } from './LeaveServerModal';
+import { ServerBoostModal } from '../features/boosts/ServerBoostModal';
 import { MentionToaster } from './MentionToaster';
 import { RecoveryCodeNotice } from './RecoveryCodeNotice';
 import { PlatformStatusBanner } from './PlatformStatusBanner';
 import { ReportModal } from './ReportModal';
 import { ReportToaster } from './ReportToaster';
+import { FriendRequestNotices } from '../features/friends/FriendRequestNotices';
 import { OwnershipTransfersModal } from './OwnershipTransfersModal';
 import { ScreenShareStage } from '../features/voice/ScreenShareStage';
 import { IncomingCallDialog } from '../features/voice/IncomingCallDialog';
+import { MessageSoundPlayer } from '../sounds/MessageSoundPlayer';
 import { VoiceRoom } from '../features/voice/VoiceRoom';
 import { VoiceProvider } from '../voice/VoiceProvider';
+import { InstallAppBanner } from '../pwa/InstallAppBanner';
+import { isIOS } from '../pwa/installPlatform';
+import { useHideableRail } from '../features/layout/useHideableRail';
 
 /** Desde este ancho los miembros van fijos a la derecha (xl del prototipo). */
 const WIDE_QUERY = '(min-width: 1280px)';
+/** Desde acá los canales se ven fijos al costado (lg de Tailwind); abajo, en un panel. */
+const LARGE_QUERY = '(min-width: 1024px)';
 
 /** Los avisos de membresía no se apilan: uno nuevo reemplaza al anterior. */
 const MEMBERSHIP_NOTICE = 'membership';
@@ -83,24 +106,50 @@ const MEMBERSHIP_NOTICE = 'membership';
 export function AppShell() {
   return (
     <UnreadProvider>
-      <NotificationSettingsProvider>
-        {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
-        <VoiceProvider>
-          <UiProvider>
-            <ToastProvider>
-              <PremiumProvider>
-                <AppShellContent />
-              </PremiumProvider>
-            </ToastProvider>
-          </UiProvider>
-        </VoiceProvider>
-      </NotificationSettingsProvider>
+      <SoundPreferencesProvider>
+        {/* Amigos: escucha friend.updated del socket de notificaciones (UnreadProvider). */}
+        <FriendsProvider>
+          <NotificationSettingsProvider>
+            {/* La voz vive en el AppShell para que el audio siga al navegar entre canales. */}
+            <VoiceProvider>
+              <UiProvider>
+                <ToastProvider>
+                  <PremiumProvider>
+                    <AppShellContent />
+                  </PremiumProvider>
+                </ToastProvider>
+              </UiProvider>
+            </VoiceProvider>
+          </NotificationSettingsProvider>
+        </FriendsProvider>
+      </SoundPreferencesProvider>
     </UnreadProvider>
   );
 }
 
+/**
+ * Providers que dependen de la lista de servidores: el directorio y las transferencias
+ * de propiedad (las solicitudes de un servidor suspendido no cuentan en la corona).
+ */
+function ServerScopedProviders({
+  servers,
+  children,
+}: PropsWithChildren<{ servers: ServerSummary[] }>) {
+  const isServerSuspended = useCallback(
+    (id: string) => servers.some((server) => server.id === id && server.status === 'suspended'),
+    [servers],
+  );
+  return (
+    <OwnershipTransfersProvider isServerSuspended={isServerSuspended}>
+      <ServerDirectoryContext.Provider value={servers}>{children}</ServerDirectoryContext.Provider>
+    </OwnershipTransfersProvider>
+  );
+}
+
 function AppShellContent() {
-  const { user } = useAuth();
+  const { user, accessToken } = useAuth();
+  const session = getStoredSession();
+  const sessionKey = session?.user.id === user?.id ? session?.refresh_token : accessToken;
   const navigate = useNavigate();
   const location = useLocation();
   const { state: ui, dispatch } = useUi();
@@ -117,7 +166,10 @@ function AppShellContent() {
   const forceMembersRefresh = useCallback(() => setMembersRefreshKey((key) => key + 1), []);
 
   const serverRoute = useMatch('/servers/:serverId/*');
-  const isDirectMessages = Boolean(useMatch('/messages/*'));
+  const messagesRoute = useMatch('/messages/*');
+  // /friends es la vista de Amigos de la misma área de mensajes directos.
+  const friendsRoute = useMatch('/friends');
+  const isDirectMessages = Boolean(messagesRoute || friendsRoute);
   const serverId = serverRoute?.params.serverId;
   const channelRoute = useMatch('/servers/:serverId/channels/:channelId');
   const selectedChannelId = channelRoute?.params.channelId;
@@ -137,7 +189,7 @@ function AppShellContent() {
     (id: string) => {
       setServerStatus(id, 'suspended');
       notify('Este servidor está suspendido por el staff de Discordia.');
-      navigate('/app', { replace: true });
+      navigate(HOME_PATH, { replace: true });
     },
     [navigate, notify, setServerStatus],
   );
@@ -145,10 +197,11 @@ function AppShellContent() {
   const channelData = useServerChannels({
     serverId,
     userId: user?.id,
+    sessionKey,
     onSuspended: leaveSuspendedServer,
     onAccessLost: () => {
       notify('Ya no tenés acceso a este servidor.');
-      navigate('/app', { replace: true });
+      navigate(HOME_PATH, { replace: true });
     },
     onChannelDenied: () => notify('No tenés permiso para ver este canal.'),
   });
@@ -166,13 +219,27 @@ function AppShellContent() {
     dispatch({ type: 'serverChanged' });
   }, [dispatch, serverId]);
 
+  // Un id que no está en la lista puede ser un hilo (notificaciones, push, búsqueda):
+  // ServerPage lo lleva a su canal padre con el hilo. Mientras getThread no confirme
+  // que no es un hilo (misma caché que ThreadRedirect, sin pedirlo dos veces), no
+  // se sale; si lo confirma, o no se puede saber, se sale como siempre.
+  const isSelectedChannelMissing = Boolean(
+    serverId &&
+    selectedChannelId &&
+    hasChannelsSnapshot &&
+    !deniedChannelIds.includes(selectedChannelId) &&
+    !visibleChannels.some((channel) => channel.id === selectedChannelId),
+  );
+  const selectedThreadLookup = useThreadLookup(serverId, selectedChannelId, {
+    enabled: isSelectedChannelMissing,
+  });
   useEffect(() => {
     if (
       serverId &&
       selectedChannelId &&
       (deniedChannelIds.includes(selectedChannelId) ||
-        (hasChannelsSnapshot &&
-          !visibleChannels.some((channel) => channel.id === selectedChannelId)))
+        (isSelectedChannelMissing &&
+          (selectedThreadLookup === 'not-thread' || selectedThreadLookup === 'failed')))
     ) {
       navigate(`/servers/${encodeURIComponent(serverId)}`, { replace: true });
     }
@@ -180,8 +247,8 @@ function AppShellContent() {
     serverId,
     selectedChannelId,
     deniedChannelIds,
-    hasChannelsSnapshot,
-    visibleChannels,
+    isSelectedChannelMissing,
+    selectedThreadLookup,
     navigate,
   ]);
 
@@ -211,7 +278,7 @@ function AppShellContent() {
   useEffect(() => {
     if (!isCurrentServerSuspended || !currentServer) return;
     notify(`${currentServer.name} está suspendido por el staff de Discordia.`);
-    navigate('/app', { replace: true });
+    navigate(HOME_PATH, { replace: true });
   }, [currentServer, isCurrentServerSuspended, navigate, notify]);
 
   const isMembersOpen = ui.isMembersOpen;
@@ -248,7 +315,7 @@ function AppShellContent() {
             ? `Fuiste expulsado de ${revokedServer.name}. Podés volver con una invitación.`
             : 'Fuiste expulsado de un servidor. Podés volver con una invitación.',
         );
-      if (event.serverId === serverId) navigate('/app', { replace: true });
+      if (event.serverId === serverId) navigate(HOME_PATH, { replace: true });
     },
     // Si estaba adentro, el efecto de isCurrentServerSuspended lo saca con el aviso.
     onServerSuspended: (event) => setServerStatus(event.serverId, 'suspended'),
@@ -263,7 +330,7 @@ function AppShellContent() {
       const deleted = servers.find((server) => server.id === event.serverId);
       removeServer(event.serverId);
       if (deleted) notify(`${deleted.name} fue eliminado.`);
-      if (event.serverId === serverId) navigate('/app', { replace: true });
+      if (event.serverId === serverId) navigate(HOME_PATH, { replace: true });
     },
     onMemberAdded: (event) => {
       if (event.serverId !== serverId) return;
@@ -274,13 +341,20 @@ function AppShellContent() {
       if (event.userId === user?.id || event.serverId !== serverId) return;
       forceMembersRefresh();
     },
+    // Aislaron, levantaron o venció el aislamiento de alguien: la marca de la lista
+    // sale de GET /members (el evento es solo un aviso). El estado propio y los
+    // permisos de canales ya los recarga UnreadProvider.
+    onMemberTimeoutChanged: (event) => {
+      if (event.serverId !== serverId) return;
+      forceMembersRefresh();
+    },
   });
 
   const leaveCurrentServer = (id: string) => {
     removeServer(id);
     channelData.clear();
     dispatch({ type: 'closeAll' });
-    navigate('/app', { replace: true });
+    navigate(HOME_PATH, { replace: true });
   };
 
   const adminCapabilities = { isOwner, canModerate: canModerateMembers };
@@ -294,9 +368,13 @@ function AppShellContent() {
   const closeAdmin = () =>
     navigate(location.state?.from ?? `/servers/${encodeURIComponent(serverId ?? '')}`);
 
+  // A donde vuelven la X y Esc de Ajustes de la cuenta.
+  const accountSettingsReturnPath = useAccountSettingsReturnPath();
+
   const shellContext: AppShellContextValue = {
     servers,
     channels: visibleChannels,
+    categories: channelData.categories,
     deniedChannelIds,
     onChannelAccessDenied: channelData.onChannelAccessDenied,
     hasChannelsSnapshot,
@@ -304,11 +382,8 @@ function AppShellContent() {
     channelsError: channelData.error,
     isChannelsRefreshing: channelData.isRefreshing,
     reloadChannels: (afterDenial = false) => channelData.refresh(afterDenial),
-    isServersLoading: serverList.isLoading,
-    serversError: serverList.error,
-    openCreateServer: () => dispatch({ type: 'open', modal: { type: 'createServer' } }),
-    openJoinServer: () => dispatch({ type: 'open', modal: { type: 'joinServer' } }),
     reloadServers: () => serverList.reload(),
+    accountSettingsReturnPath,
   };
 
   const profile = findModal(ui, 'profile');
@@ -318,6 +393,8 @@ function AppShellContent() {
   const transfer = findModal(ui, 'transferOwnership');
   const banMember = findModal(ui, 'banMember');
   const kickMember = findModal(ui, 'kickMember');
+  const timeoutMember = findModal(ui, 'timeoutMember');
+  const liftMemberTimeout = findModal(ui, 'liftMemberTimeout');
   const ownershipTransfers = findModal(ui, 'ownershipTransfers');
   const leaveServer = findModal(ui, 'leaveServer');
   const deleteServer = findModal(ui, 'deleteServer');
@@ -325,39 +402,77 @@ function AppShellContent() {
   const editChannel = findModal(ui, 'editChannel');
   const deleteChannel = findModal(ui, 'deleteChannel');
   const invite = findModal(ui, 'invite');
+  const inviteBot = findModal(ui, 'inviteBot');
+  const serverBoosts = findModal(ui, 'serverBoosts');
   const joinServer = findModal(ui, 'joinServer');
   const createCategory = findModal(ui, 'createCategory');
   const createChannel = findModal(ui, 'createChannel');
   const closeModal = () => dispatch({ type: 'close' });
 
   const isWide = useMediaQuery(WIDE_QUERY);
-  const [searchParams] = useSearchParams();
+  const isLarge = useMediaQuery(LARGE_QUERY);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // ?ownershipTransfers=open (push o historial de una solicitud): abre el modal de
+  // transferencias filtrado al servidor y saca el parámetro, para que recargar no lo
+  // reabra.
+  const openOwnershipTransfers =
+    Boolean(serverId) && searchParams.get('ownershipTransfers') === 'open';
+  useEffect(() => {
+    if (!openOwnershipTransfers || !serverId) return;
+    dispatch({ type: 'open', modal: { type: 'ownershipTransfers', serverId } });
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('ownershipTransfers');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [openOwnershipTransfers, serverId, dispatch, setSearchParams]);
   // La búsqueda de mensajes ocupa el lugar de los miembros, como en el prototipo.
   const isSearching = Boolean(serverId) && searchParams.get('search') === 'messages';
-  const showMembers = !isDirectMessages && Boolean(currentServer) && !isSearching;
+  // La galería multimedia también ocupa ese lugar (?media=image|video|file).
+  const isViewingMedia =
+    Boolean(serverId) && !isSearching && isServerMediaKind(searchParams.get('media'));
+  const sidePanelOpen = isSearching || isViewingMedia;
+  const showMembers = !isDirectMessages && Boolean(currentServer) && !sidePanelOpen;
   const membersVisible = showMembers && (isWide ? isMembersOpen : ui.isMembersDrawerOpen);
   const selectedChannel = visibleChannels.find((channel) => channel.id === selectedChannelId);
   const header = headerFor(location.pathname, displayedServer?.name, selectedChannel?.name);
+  // iPhone: la barra de servidores se puede ocultar para ganar ancho. Solo en un
+  // servidor (en directos la lista de MD no tiene otro camino a los servidores).
+  const rail = useHideableRail(isIOS() && !isLarge && !isDirectMessages);
+  const serverRail = (
+    <ServerRail
+      error={serverList.error}
+      isLoading={serverList.isLoading}
+      onCreateServer={() => dispatch({ type: 'open', modal: { type: 'createServer' } })}
+      onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
+      onRetry={() => void serverList.reload()}
+      servers={servers}
+    />
+  );
   const closeDrawers = () => {
     dispatch({ type: 'setChannelsDrawer', open: false });
     dispatch({ type: 'setMembersDrawer', open: false });
   };
 
   return (
-    <ServerDirectoryContext.Provider value={servers}>
+    <ServerScopedProviders servers={servers}>
       <div
-        className="relative flex h-dvh overflow-hidden bg-surface text-fg"
+        className="relative flex h-[var(--app-height,100dvh)] overflow-hidden bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-fg"
+        data-app-shell=""
         data-members-open={membersVisible || undefined}
         data-mode={isDirectMessages ? 'direct' : 'server'}
       >
-        <ServerRail
-          error={serverList.error}
-          isLoading={serverList.isLoading}
-          onCreateServer={shellContext.openCreateServer}
-          onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
-          onRetry={() => void serverList.reload()}
-          servers={servers}
-        />
+        {!rail.hidden
+          ? serverRail
+          : // Oculta: vuelve junto con el panel de canales, flotando, para poder cambiar de servidor.
+            ui.isChannelsDrawerOpen && (
+              <div className="absolute inset-y-0 left-0 z-30 flex animate-drawer-left">
+                {serverRail}
+              </div>
+            )}
         {!isDirectMessages && (
           <ChannelSidebar
             key={`channels:${serverId ?? 'home'}`}
@@ -423,12 +538,39 @@ function AppShellContent() {
                     })
                 : undefined
             }
+            onInviteBot={
+              serverId
+                ? () =>
+                    dispatch({
+                      type: 'open',
+                      modal: {
+                        type: 'inviteBot',
+                        serverId,
+                        serverName: displayedServer?.name ?? 'Servidor de Discordia',
+                      },
+                    })
+                : undefined
+            }
+            onOpenBoosts={
+              serverId
+                ? () =>
+                    dispatch({
+                      type: 'open',
+                      modal: {
+                        type: 'serverBoosts',
+                        serverId,
+                        serverName: displayedServer?.name ?? 'Servidor de Discordia',
+                      },
+                    })
+                : undefined
+            }
             onOpenAdmin={
               currentServer ? () => openAdmin(defaultAdminTab(adminCapabilities)) : undefined
             }
             onOpenProfile={() => dispatch({ type: 'open', modal: { type: 'myProfile' } })}
             onOpenRoles={currentServer ? () => openAdmin('roles') : undefined}
             onOpenSearch={serverId ? () => navigate({ search: '?search=messages' }) : undefined}
+            onOpenMedia={serverId ? () => navigate({ search: '?media=image' }) : undefined}
             onOpenSettings={currentServer ? () => openAdmin('general') : undefined}
             onRetry={() => serverId && void loadChannels(serverId)}
             server={displayedServer}
@@ -444,6 +586,7 @@ function AppShellContent() {
               isMembersOpen={membersVisible}
               mentionCount={totalMentionCount}
               onOpenChannels={() => dispatch({ type: 'setChannelsDrawer', open: true })}
+              railToggle={rail.canHide ? { hidden: rail.hidden, onToggle: rail.toggle } : undefined}
               onOpenOwnershipTransfers={() =>
                 dispatch({ type: 'open', modal: { type: 'ownershipTransfers' } })
               }
@@ -461,7 +604,7 @@ function AppShellContent() {
               title={header.title}
             />
           )}
-          <main className="relative flex min-h-0 flex-1 flex-col">
+          <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <PlatformStatusBanner />
             <RecoveryCodeNotice />
             <Outlet context={shellContext} />
@@ -478,18 +621,23 @@ function AppShellContent() {
         <VoiceRoom />
         {/* Llamada privada entrante: aviso sobre toda la app, tambien con la sala cerrada. */}
         <IncomingCallDialog />
+        <MessageSoundPlayer />
+        <FriendRequestNotices />
 
         {isSearching && (
           <SearchPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />
         )}
-        {(ui.isChannelsDrawerOpen || (!isWide && (ui.isMembersDrawerOpen || isSearching))) && (
+        {isViewingMedia && (
+          <MediaPanelSlot channels={visibleChannels} overlay={!isWide} serverId={serverId} />
+        )}
+        {(ui.isChannelsDrawerOpen || (!isWide && (ui.isMembersDrawerOpen || sidePanelOpen))) && (
           <div
             aria-hidden="true"
             className="absolute inset-0 z-20 animate-scrim-in bg-black/50 backdrop-blur-[2px]"
             data-drawer-scrim=""
             onClick={() => {
               closeDrawers();
-              if (isSearching) navigate(location.pathname);
+              if (sidePanelOpen) navigate(location.pathname);
             }}
           />
         )}
@@ -527,6 +675,17 @@ function AppShellContent() {
               onKickMember={
                 canModerateMembers
                   ? (member) => dispatch({ type: 'open', modal: { type: 'kickMember', member } })
+                  : undefined
+              }
+              onTimeoutMember={
+                canModerateMembers
+                  ? (member) => dispatch({ type: 'open', modal: { type: 'timeoutMember', member } })
+                  : undefined
+              }
+              onLiftMemberTimeout={
+                canModerateMembers
+                  ? (member) =>
+                      dispatch({ type: 'open', modal: { type: 'liftMemberTimeout', member } })
                   : undefined
               }
               onReportMember={(member) =>
@@ -632,6 +791,30 @@ function AppShellContent() {
           />
         )}
 
+        {timeoutMember && currentServer && canModerateMembers && (
+          <TimeoutMemberDialog
+            member={timeoutMember.member}
+            onClose={() => dispatch({ type: 'closeType', modal: 'timeoutMember' })}
+            onDone={() => {
+              dispatch({ type: 'closeType', modal: 'timeoutMember' });
+              forceMembersRefresh();
+            }}
+            server={currentServer}
+          />
+        )}
+
+        {liftMemberTimeout && currentServer && canModerateMembers && (
+          <LiftMemberTimeoutDialog
+            member={liftMemberTimeout.member}
+            onClose={() => dispatch({ type: 'closeType', modal: 'liftMemberTimeout' })}
+            onDone={() => {
+              dispatch({ type: 'closeType', modal: 'liftMemberTimeout' });
+              forceMembersRefresh();
+            }}
+            server={currentServer}
+          />
+        )}
+
         {banMember && currentServer && canModerateMembers && (
           <BanMemberDialog
             member={banMember.member}
@@ -679,7 +862,12 @@ function AppShellContent() {
         {createServer && (
           <CreateServerModal
             onClose={() => dispatch({ type: 'closeType', modal: 'createServer' })}
-            onCreate={(name) => serversApi.create({ name })}
+            onCreate={(name, template) => serversApi.create({ name, template })}
+            // 'open' reemplaza la pila: cierra este modal y abre el de unirse.
+            onJoinInstead={() =>
+              dispatch({ type: 'open', modal: { type: 'joinServer', fromCreateServer: true } })
+            }
+            userName={user?.name}
             onCreated={(server) => {
               setServers((currentServers) => [
                 ...currentServers.filter((existing) => existing.id !== server.id),
@@ -783,9 +971,34 @@ function AppShellContent() {
           />
         )}
 
+        {inviteBot && inviteBot.serverId === serverId && (
+          <InviteBotModal
+            createInvite={() => invitesApi.create(inviteBot.serverId)}
+            joinBot={(code) => musicApi.join(code)}
+            onClose={() => dispatch({ type: 'closeType', modal: 'inviteBot' })}
+            serverName={inviteBot.serverName}
+          />
+        )}
+
+        {serverBoosts && serverBoosts.serverId === serverId && (
+          <ServerBoostModal
+            onClose={() => dispatch({ type: 'closeType', modal: 'serverBoosts' })}
+            // Perder el nivel 2 puede quitar el banner: se recarga el servidor.
+            onLevelChanged={() => void serverList.reload()}
+            serverId={serverBoosts.serverId}
+            serverName={serverBoosts.serverName}
+          />
+        )}
+
         {joinServer && (
           <JoinServerModal
             onClose={() => dispatch({ type: 'closeType', modal: 'joinServer' })}
+            // Volver a "Crear servidor" lo reabre desde el paso de plantillas.
+            onBack={
+              joinServer.fromCreateServer
+                ? () => dispatch({ type: 'open', modal: { type: 'createServer' } })
+                : undefined
+            }
             onContinue={(code) => {
               dispatch({ type: 'closeType', modal: 'joinServer' });
               navigate(`/invite/${encodeURIComponent(code)}`);
@@ -839,7 +1052,8 @@ function AppShellContent() {
           messages={channelNotifications}
           onDismissMessage={dismissChannelNotification}
         />
+        <InstallAppBanner />
       </div>
-    </ServerDirectoryContext.Provider>
+    </ServerScopedProviders>
   );
 }

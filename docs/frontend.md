@@ -30,7 +30,7 @@ src/
     profile/  ProfileModal (propio), MemberProfileModal (de otros), useMyProfile
     voice/    VoiceStatusBar, VoiceStatusCard (móvil), ScreenShareStage, VoiceRoom
     admin/    AdminPanel y pestañas (General, Miembros, Roles, Baneados, Ownership,
-              Reportes), useModerationAction, moderationErrors
+              Reportes, Registro de auditoría), useModerationAction, moderationErrors
     auth/     Aurora y AnimatedTitle (login, registro y username)
   components/ piezas que todavía no se movieron a features (modales de canales,
               invitaciones, 2FA, editor de roles y permisos, notificaciones)
@@ -43,7 +43,7 @@ src/
 | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `/servers/:serverId/channels/:channelId`                                | canal (lo usan también los links de push)                                      |
 | `/servers/:serverId/channels/:channelId?search=messages&q=…&authorId=…` | búsqueda en el panel derecho                                                   |
-| `/servers/:serverId/settings/:tab`                                      | administración (`general`, `members`, `roles`, `bans`, `ownership`, `reports`) |
+| `/servers/:serverId/settings/:tab`                                      | administración (`general`, `members`, `roles`, `bans`, `ownership`, `reports`, `audit-log`) |
 | `/messages/:conversationId` · `/messages/new/:userId`                   | mensajes directos                                                              |
 | `/`                                                                     | landing de presentación (con sesión, redirige a `/app`)                        |
 | `/app`                                                                  | Explorar: crear o unirse a un servidor                                         |
@@ -87,6 +87,27 @@ transferencia, resolver reportes) pasa por `ModerationService` y por
 `useModerationAction`: pide confirmación, muestra la carga, traduce el error del
 backend y permite reintentar sin mandar dos veces. En los tests se inyecta
 `createMockModerationService` con `ServicesProvider`.
+
+### Registro de auditoría
+
+En **Administrar servidor → Registro de auditoría**, el propietario o un miembro
+con `ADMINISTRATOR` consulta baneos, expulsiones y aislamientos, incluidos sus
+levantamientos, con responsable, usuario afectado, fecha y motivo. La tabla usa
+avatares cuadrados e iconos de acción como los otros apartados administrativos.
+La primera fila permite combinar filtros por acción, responsable y afectado,
+y ordenar por fecha. La lista carga 50 acciones por página con **Cargar más**;
+cambiar filtros u orden reinicia la paginación.
+
+`useServerAuditLog` de Core consulta `/servers/:serverId/audit-log`. Los filtros
+se aplican en Servers. `/audit-log/participants` aporta las opciones del historial
+completo, incluidos antiguos miembros. Los perfiles públicos resuelven nombres y
+avatares; si no están disponibles, se conserva el ID como identificación.
+
+Sin permisos se oculta la pestaña y el acceso directo a la ruta muestra un aviso
+de acceso denegado sin consultar historial ni participantes. Si una consulta
+posterior recibe 401 o 403, se retiran los datos, filtros y menús y se dejan de
+solicitar perfiles. Al deshabilitar el hook se cancelan las peticiones en curso.
+La API vuelve a validar identidad y permisos en cada consulta.
 
 
 ## Llamadas de voz privadas y silenciar localmente

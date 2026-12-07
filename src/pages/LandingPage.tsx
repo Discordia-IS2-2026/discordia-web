@@ -5,14 +5,14 @@ import { useAuth } from '@discordia/core';
 import { FeatureGrid } from '../features/landing/FeatureGrid';
 import { LandingFooter } from '../features/landing/LandingFooter';
 import { LandingHero } from '../features/landing/LandingHero';
-import { APP_PATH } from '../routes/paths';
+import { HOME_PATH } from '../routes/paths';
 
-/** Presentación en `/`. Con sesión iniciada se va directo a la app. */
+/** Presentación en `/`. Con sesión iniciada se va directo a los mensajes directos. */
 export function LandingPage() {
   const { isAuthenticated } = useAuth();
 
   if (isAuthenticated) {
-    return <Navigate to={APP_PATH} replace />;
+    return <Navigate to={HOME_PATH} replace />;
   }
 
   return (

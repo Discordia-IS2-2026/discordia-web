@@ -27,6 +27,12 @@ export interface VoiceJoinResponse {
   identity: string;
   expiresInSeconds: number;
   channel: { id: string; serverId: string | null };
+  /**
+   * Fin del aislamiento temporal (ISO 8601) si el usuario está aislado: el token no
+   * permite publicar y hay que entrar como oyente (sin activar el micrófono). null o
+   * ausente (voice anterior) = puede hablar.
+   */
+  timedOutUntil?: string | null;
 }
 
 export interface VoiceParticipantsResponse {

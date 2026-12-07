@@ -88,6 +88,12 @@ export interface VoiceContextValue {
   error: string | null;
   /** El navegador no dejo usar el microfono: se entra como oyente. */
   micError: string | null;
+  /**
+   * El SFU me deja publicar (microfono, camara, pantalla). false = aislado
+   * temporalmente: entre como oyente o me lo revocaron en vivo
+   * (ParticipantPermissionsChanged). Al volver a true no se prende nada solo.
+   */
+  canPublish: boolean;
   /** El navegador permite compartir pantalla (getDisplayMedia; los moviles no lo tienen). */
   canShareScreen: boolean;
   /** Estoy compartiendo mi pantalla. */
@@ -131,7 +137,12 @@ export interface VoiceContextValue {
   /** Aviso del final de una llamada ("rechazo la llamada", "no respondio"...). No es un error. */
   callNotice: string | null;
   /** Inicia una llamada al otro usuario de una conversacion directa. */
-  startCall: (conversationId: string, peer: CallPeer) => Promise<void>;
+  /** `video: true` es una videollamada: se inicia la llamada y se enciende la cámara apenas conecta. */
+  startCall: (
+    conversationId: string,
+    peer: CallPeer,
+    options?: { video?: boolean },
+  ) => Promise<void>;
   /** Atiende la llamada entrante: se conecta al audio. */
   acceptCall: () => Promise<void>;
   /** Rechaza la llamada entrante. */
@@ -143,6 +154,12 @@ export interface VoiceContextValue {
   locallyMuted: Record<string, boolean>;
   /** Silencia o reactiva localmente a otro participante. No toca lo que oyen ni reciben los demas. */
   toggleLocalMute: (identity: string) => void;
+
+  // ---- Volumen de salida de cada participante SOLO para mi (usuarios y bot de musica) ----
+  /** userId -> volumen de 0 a 1. Quien no esta, suena al 100%. Se recuerda entre sesiones. */
+  localVolumes: Record<string, number>;
+  /** Cambia cuanto oigo a otro participante (0 a 1). No toca lo que oyen los demas. */
+  setLocalVolume: (identity: string, volume: number) => void;
 }
 
 export const VoiceContext = createContext<VoiceContextValue | null>(null);

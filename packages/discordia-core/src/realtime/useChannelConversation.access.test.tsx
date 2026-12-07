@@ -56,6 +56,56 @@ describe('last-moment channel send checks', () => {
     expect(result.current.pending[0].content).toBe('Primero');
   });
 
+  it('marks a send rejected for blocked words: tells why, cannot be retried, can be discarded', async () => {
+    vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      prevCursor: null,
+    });
+    const send = vi.spyOn(messagesApi, 'send').mockRejectedValue(
+      new ApiError('message contains words blocked in this server', 422, {
+        error: { code: 'blocked_words', message: 'x', words: ['troll'] },
+      }),
+    );
+    const { result } = renderHook(() => useChannelConversation('channel'), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await act(async () => {
+      await result.current.send('sos un troll');
+    });
+    const pending = result.current.pending[0];
+    expect(pending).toMatchObject({
+      status: 'failed',
+      blocked: true,
+      error: 'El mensaje tiene una palabra prohibida en este servidor: «troll».',
+    });
+
+    await act(async () => {
+      await result.current.retry(pending.clientMsgId);
+    });
+    expect(send).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.discard(pending.clientMsgId));
+    expect(result.current.pending).toEqual([]);
+  });
+
+  it('explains in Spanish an edit rejected for blocked words', async () => {
+    vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
+      items: [],
+      nextCursor: null,
+      prevCursor: null,
+    });
+    vi.spyOn(messagesApi, 'edit').mockRejectedValue(
+      new ApiError('message contains words blocked in this server', 422, {
+        error: { code: 'blocked_words', message: 'x', words: ['troll', 'spoiler'] },
+      }),
+    );
+    const { result } = renderHook(() => useChannelConversation('channel'), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await expect(result.current.edit('message-1', 'troll spoiler')).rejects.toThrow(
+      'El mensaje tiene palabras prohibidas en este servidor: «troll», «spoiler».',
+    );
+  });
+
   it('does not let the same snapshot release a 403 latch; a newer verified grant may release it', async () => {
     vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({
       items: [],
@@ -91,4 +141,28 @@ describe('last-moment channel send checks', () => {
     });
     expect(send).toHaveBeenCalledTimes(2);
   });
+});
+
+it('rolls back rejected optimistic custom additions and removals without losing other reactors', async () => {
+  const token = '<a:dance:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa>';
+  vi.spyOn(messagesApi, 'getHistory').mockResolvedValue({items: [], nextCursor: null});
+  const add = vi.spyOn(messagesApi, 'addReaction');
+  const remove = vi.spyOn(messagesApi, 'removeReaction');
+  const { result } = renderHook(() => useChannelConversation('channel'), { wrapper });
+  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  act(() => result.current.applyReactionEvent({eventId: 'other', type: 'reaction.added', channelId: 'channel', messageId: 'message', emoji: token, userId: 'other'}));
+  let reject!: (error: unknown) => void;
+  add.mockReturnValue(new Promise((_done, fail) => { reject = fail; }));
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.toggleReaction('message', token); });
+  expect(result.current.reactionDetails.message[token]).toEqual(['other', 'actor']);
+  await act(async () => {
+    reject(new ApiError('forbidden', 403, { code: 'premium_required' }));
+    await expect(pending).rejects.toBeInstanceOf(ApiError);
+  });
+  expect(result.current.reactionDetails.message[token]).toEqual(['other']);
+  act(() => result.current.applyReactionEvent({eventId: 'own', type: 'reaction.added', channelId: 'channel', messageId: 'message', emoji: token, userId: 'actor'}));
+  remove.mockRejectedValue(new Error('offline'));
+  await act(async () => { await expect(result.current.toggleReaction('message', token)).rejects.toThrow('offline'); });
+  expect(result.current.reactionDetails.message[token]).toEqual(['other', 'actor']);
 });

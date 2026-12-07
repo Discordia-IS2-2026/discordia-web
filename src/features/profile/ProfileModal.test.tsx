@@ -1,12 +1,15 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useState } from 'react';
 
 import { TestPointerEvent } from '../../test/pointerEvents';
 import { ProfileModal } from './ProfileModal';
+
+// Las conexiones piden GET /users/connections; tienen su propio test.
+vi.mock('./ProfileConnections', () => ({ ProfileConnections: () => null }));
 
 /** Como en la app: un botón (el panel de usuario) abre el perfil en un modal. */
 function UserProfileMenu() {
@@ -22,8 +25,13 @@ function UserProfileMenu() {
 }
 import { storeSession, removeStoredSession } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
-import { PresenceContext } from '@discordia/core';
-import type { PresenceContextValue, RegisteredUser } from '@discordia/core';
+import { FriendsContext, PresenceContext } from '@discordia/core';
+import type {
+  FriendEntry,
+  FriendsContextValue,
+  PresenceContextValue,
+  RegisteredUser,
+} from '@discordia/core';
 
 const fakeUser: RegisteredUser = {
   id: 'user-1',
@@ -92,26 +100,34 @@ describe('UserProfileMenu', () => {
     await waitFor(() => expect(global.fetch).toHaveBeenCalled());
   });
 
-  it('el link "Seguridad" lleva a /settings/security y cierra el popover', async () => {
+  it('muestra la cantidad de amigos del FriendsProvider', async () => {
     const user = userEvent.setup();
     mockFetch(() => jsonResponse({ ...fakeUser, bio: null, avatar_url: null }));
+    const friend = (id: string) =>
+      ({ user: { id, name: id }, since: '2026-01-01T00:00:00Z' }) as FriendEntry;
+    const friends: FriendsContextValue = {
+      friends: [friend('f1'), friend('f2'), friend('f3')],
+      incoming: [],
+      outgoing: [],
+      loading: false,
+      loadError: false,
+      pendingCount: 0,
+      relationshipOf: () => 'friends',
+      isBusy: () => false,
+      sendRequest: vi.fn(),
+      accept: vi.fn(),
+      remove: vi.fn(),
+      reload: vi.fn(),
+      onIncomingRequest: () => () => undefined,
+    };
     render(
-      <MemoryRouter initialEntries={['/app']}>
-        <Routes>
-          <Route path="/app" element={<UserProfileMenu />} />
-          <Route path="/settings/security" element={<h1>Seguridad de la cuenta</h1>} />
-        </Routes>
-      </MemoryRouter>,
+      <FriendsContext.Provider value={friends}>
+        <UserProfileMenu />
+      </FriendsContext.Provider>,
+      { wrapper: MemoryRouter },
     );
-
     await user.click(screen.getByRole('button', { name: /tu perfil/i }));
-    const link = await screen.findByRole('link', { name: 'Seguridad' });
-    expect(link).toHaveAttribute('href', '/settings/security');
-    await user.click(link);
-
-    expect(
-      await screen.findByRole('heading', { name: 'Seguridad de la cuenta' }),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Amigos').previousElementSibling).toHaveTextContent('3');
   });
 
   it('al abrir el menu, pide GET /users/me', async () => {

@@ -12,6 +12,7 @@ export function ContextMenu({
   x,
   y,
   className = '',
+  portalTarget,
   onClose,
   children,
 }: {
@@ -19,6 +20,7 @@ export function ContextMenu({
   x: number;
   y: number;
   className?: string;
+  portalTarget?: HTMLElement | null;
   onClose: (restoreFocus?: boolean) => void;
   children: ReactNode;
 }) {
@@ -79,6 +81,6 @@ export function ContextMenu({
     >
       {children}
     </div>,
-    document.body,
+    portalTarget ?? document.body,
   );
 }

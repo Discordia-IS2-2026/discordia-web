@@ -1,26 +1,25 @@
 import type { KeyboardEvent, MouseEvent } from 'react';
 
-import { formatCustomStatus } from '@discordia/core';
-import type { PublicUser, ServerMember, UserPresenceStatus } from '@discordia/core';
+import { formatCustomStatus, memberTimeoutLabel } from '@discordia/core';
+import type { PublicUser, ServerMember, UserActivity, UserPresenceStatus } from '@discordia/core';
 
+import { SpotifyActivityLine } from '../activity/SpotifyActivity';
+import { PRESENCE_DISPLAY } from '../../presence/presenceDisplay';
 import { Avatar } from '../../ui/Avatar';
-import type { Presence } from '../../ui/Avatar';
 import { cx } from '../../ui/cx';
+import { Icon } from '../../ui/Icon';
 import { PremiumBadge } from '../premium/PremiumBadge';
-
-const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
-  online: { dot: 'online', label: 'En línea' },
-  idle: { dot: 'away', label: 'Ausente' },
-  dnd: { dot: 'dnd', label: 'No molestar' },
-  offline: { dot: 'offline', label: 'Desconectado' },
-};
 
 interface MemberRowProps {
   member: ServerMember;
   profile?: PublicUser;
   status: UserPresenceStatus;
+  /** Lo que está escuchando en Spotify (solo llega con estado visible). */
+  activity?: UserActivity;
   isOwner: boolean;
   isPremium?: boolean;
+  /** Aislamiento temporal vigente: muestra la marca con "Aislado hasta …". */
+  isTimedOut?: boolean;
   /** Abrir el perfil con clic o Enter. */
   onOpen?: () => void;
   /** Hay menú de acciones (clic derecho o Shift+F10). */
@@ -33,8 +32,10 @@ export function MemberRow({
   member,
   profile,
   status,
+  activity,
   isOwner,
   isPremium = false,
+  isTimedOut = false,
   onOpen,
   hasMenu,
   isMenuOpen,
@@ -42,7 +43,8 @@ export function MemberRow({
 }: MemberRowProps) {
   const interactive = hasMenu || Boolean(onOpen);
   const customStatus = formatCustomStatus(profile);
-  const presence = PRESENCE[status];
+  const presence = PRESENCE_DISPLAY[status];
+  const name = profile?.name?.trim() || 'Usuario desconocido';
 
   return (
     <li
@@ -74,11 +76,11 @@ export function MemberRow({
         onOpenMenu(bounds.left + 16, bounds.bottom, event.currentTarget);
       }}
       tabIndex={interactive ? 0 : undefined}
-      title={member.userId}
+      title={name}
     >
       <Avatar
         id={member.userId}
-        name={profile?.name ?? member.userId}
+        name={name}
         presence={presence.dot}
         presenceRing="border-surface"
         size="sm"
@@ -87,17 +89,24 @@ export function MemberRow({
       />
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className="truncate text-sm font-semibold">
-            {profile?.name ?? member.userId.slice(0, 8)}
-          </span>
+          <span className="truncate text-sm font-semibold">{name}</span>
           {isPremium && <PremiumBadge floating />}
+          {isTimedOut && member.timedOutUntil && (
+            <span
+              className="shrink-0 text-warning-300"
+              data-member-timeout=""
+              title={memberTimeoutLabel(member.timedOutUntil)}
+            >
+              <Icon name="micOff" size={14} />
+              <span className="sr-only">{memberTimeoutLabel(member.timedOutUntil)}</span>
+            </span>
+          )}
           {isOwner && (
             <span className="shrink-0 rounded-md bg-warning-500/10 px-1.5 py-0.5 text-[9px] font-bold text-warning-300 uppercase">
               Propietario
             </span>
           )}
         </span>
-        <span className="sr-only">Identificador completo: {member.userId}</span>
         {customStatus && (
           <span
             className="block truncate text-[11px] text-fg-subtle"
@@ -107,6 +116,7 @@ export function MemberRow({
             {customStatus}
           </span>
         )}
+        {activity && <SpotifyActivityLine activity={activity} />}
         <span className="sr-only" data-presence={status}>
           {presence.label}
         </span>

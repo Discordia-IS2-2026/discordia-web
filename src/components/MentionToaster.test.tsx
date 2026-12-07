@@ -1,10 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { clearThreadCache, serversApi } from '@discordia/core';
+import type { MentionNotification, ThreadChannel, VisibleChannel } from '@discordia/core';
 import { MentionToaster } from './MentionToaster';
-import type { MentionNotification } from '@discordia/core';
 
 const mention: MentionNotification = {
   serverId: 'server-1',
@@ -59,5 +60,64 @@ describe('MentionToaster', () => {
     await user.click(screen.getByLabelText('Descartar notificación'));
 
     expect(onDismissMessage).toHaveBeenCalledWith('msg-2');
+  });
+});
+
+describe('MentionToaster: mentions in threads', () => {
+  const parent = {
+    id: 'c1',
+    serverId: 'server-1',
+    name: 'general',
+    type: 'TEXT',
+  } as VisibleChannel;
+  const thread = {
+    id: 'thread-1',
+    serverId: 'server-1',
+    name: 'Plan',
+    type: 'THREAD',
+    parentChannelId: 'c1',
+  } as ThreadChannel;
+
+  beforeEach(() => {
+    clearThreadCache();
+    vi.spyOn(serversApi, 'listChannels').mockResolvedValue([parent]);
+    vi.spyOn(serversApi, 'getThread').mockResolvedValue(thread);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  function Location() {
+    const location = useLocation();
+    return <span data-testid="location">{location.pathname + location.search}</span>;
+  }
+
+  it('says "Hilo · #padre" and opens the parent with the thread and the message', async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route
+            path="*"
+            element={
+              <>
+                <MentionToaster
+                  mentions={[{ ...mention, channelId: 'thread-1' }]}
+                  onDismiss={vi.fn()}
+                />
+                <Location />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/te mencionó en Plan · #general\./)).toBeInTheDocument();
+    await user.click(screen.getByText('Te mencionaron'));
+    expect(screen.getByTestId('location')).toHaveTextContent(
+      '/servers/server-1/channels/c1?thread=thread-1&threadMessage=msg-1',
+    );
   });
 });

@@ -2,7 +2,11 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/client';
-import type { NotificationHistoryItem, NotificationHistoryResponse } from '../types/readState';
+import type {
+  AnyNotificationHistoryItem,
+  NotificationHistoryItem,
+  NotificationHistoryResponse,
+} from '../types/readState';
 import { useNotificationHistory } from './useNotificationHistory';
 
 const dm = (n: number): NotificationHistoryItem => ({
@@ -158,5 +162,44 @@ describe('useNotificationHistory', () => {
     await act(async () => stale.resolve({ items: [dm(1)], nextCursor: 'old' }));
     expect(result.current.items).toEqual([dm(5)]);
     expect(result.current.hasMore).toBe(false);
+  });
+
+  it('passes the requested types on every page and keeps ownership items', async () => {
+    const ownership: AnyNotificationHistoryItem = {
+      id: 'ownership:t1',
+      type: 'ownership',
+      kind: 'request',
+      createdAt: '2026-12-05T10:00:00.000Z',
+      read: false,
+      serverId: 's1',
+      transferId: 't1',
+      actorId: 'owner',
+      status: 'PENDING',
+      resolvedAt: null,
+    };
+    const types = ['mention', 'dm', 'ownership'] as const;
+    const api = fakeApi(
+      { items: [ownership], nextCursor: 'page-2' } as unknown as NotificationHistoryResponse,
+      { items: [dm(1)], nextCursor: null },
+    );
+    const { result } = renderHook(() =>
+      useNotificationHistory<AnyNotificationHistoryItem>({ api, types }),
+    );
+
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.items).toEqual([ownership]));
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.items).toHaveLength(2));
+
+    expect(api.history).toHaveBeenNthCalledWith(
+      1,
+      { limit: undefined, types },
+      expect.any(AbortSignal),
+    );
+    expect(api.history).toHaveBeenNthCalledWith(
+      2,
+      { limit: undefined, cursor: 'page-2', types },
+      expect.any(AbortSignal),
+    );
   });
 });

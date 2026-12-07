@@ -1,8 +1,10 @@
 import { apiClient } from './client';
 import { getAuthHeaders } from './authHeaders';
+import type { AuditLogPage, AuditLogFilters, AuditLogParticipants } from '../types/auditLog';
 import { withChannelAccessRefresh } from '../servers/channelAccessChanges';
 import type { ServerActivityMetrics, ServerActivityPeriod } from '../types/serverActivity';
 import type { MemberGrowth } from '../types/memberGrowth';
+import type { MemberTimeout, MyMemberTimeout, SetMemberTimeoutInput } from '../types/memberTimeout';
 import type {
   Category,
   CreateCategoryInput,
@@ -10,15 +12,22 @@ import type {
   VisibleChannel,
   CreateChannelInput,
   CreateServerInput,
+  CreateThreadInput,
   UpdateServerInput,
   DefaultPermissions,
+  WordFilter,
+  ResolvedEmoji,
+  ServerEmoji,
+  ServerEmojiList,
   LeaveServerResponse,
   Server,
   ServerListResponse,
   ServerMembersPage,
   ServerRolesResponse,
   ServerSummary,
+  ThreadChannel,
   UpdateChannelInput,
+  UpdateThreadInput,
   ServerBansPage,
   ServerBan,
   RoleManagementContext,
@@ -29,6 +38,7 @@ import type {
   DefaultRoleResponse,
   RoleMembersPage,
   CommonServersResponse,
+  ServerTemplate,
 } from '../types/server';
 import type {
   CreateReportInput,
@@ -48,6 +58,26 @@ export const serversApi = {
         { headers: getAuthHeaders() },
       ),
     ),
+  /** Aísla temporalmente a un miembro (o reemplaza su aislamiento). */
+  timeoutMember: (serverId: string, membershipId: string, input: SetMemberTimeoutInput) =>
+    apiClient.put<MemberTimeout>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/timeout`,
+      input,
+      { headers: getAuthHeaders() },
+    ),
+  /** Levanta el aislamiento. Idempotente: 204 aunque ya no estuviera aislado. */
+  liftMemberTimeout: (serverId: string, membershipId: string) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/members/${encodeURIComponent(membershipId)}/timeout`,
+      { headers: getAuthHeaders() },
+    ),
+  /** El aislamiento propio vigente en ese servidor (sin paginar miembros). */
+  getMyMemberTimeout: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<MyMemberTimeout>(`/servers/${encodeURIComponent(serverId)}/members/me/timeout`, {
+      headers: getAuthHeaders(),
+      signal,
+      cache: 'no-store',
+    }),
   getActivityMetrics: async (
     serverId: string,
     period: ServerActivityPeriod,
@@ -220,6 +250,44 @@ export const serversApi = {
         { headers: getAuthHeaders() },
       ),
     ),
+  /** Palabras prohibidas del servidor. Owner o ADMINISTRATOR; el resto recibe 403. */
+  getWordFilter: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<WordFilter>(`/servers/${encodeURIComponent(serverId)}/word-filter`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+  /** Reemplaza la lista completa; aplica a los mensajes enviados desde ese momento. */
+  updateWordFilter: (serverId: string, words: string[]) =>
+    apiClient.put<WordFilter>(
+      `/servers/${encodeURIComponent(serverId)}/word-filter`,
+      { words },
+      { headers: getAuthHeaders() },
+    ),
+  /** Emojis personalizados activos del servidor (cualquier miembro). */
+  listEmojis: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<ServerEmojiList>(`/servers/${encodeURIComponent(serverId)}/emojis`, {
+      headers: getAuthHeaders(),
+      signal,
+    }),
+  /** Registra un emoji ya subido a media (purpose `emoji`). Ver `uploadServerEmoji`. */
+  createEmoji: (serverId: string, name: string, objectKey: string) =>
+    apiClient.post<ServerEmoji>(
+      `/servers/${encodeURIComponent(serverId)}/emojis`,
+      { name, objectKey },
+      { headers: getAuthHeaders() },
+    ),
+  /** Baja lógica: lo ya enviado se sigue viendo. */
+  deleteEmoji: (serverId: string, emojiId: string) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/emojis/${encodeURIComponent(emojiId)}`,
+      { headers: getAuthHeaders() },
+    ),
+  /** Nombre e imagen de hasta 100 emojis (de cualquier servidor, incluidos eliminados). */
+  resolveEmojis: (ids: readonly string[], signal?: AbortSignal) =>
+    apiClient.get<{ emojis: ResolvedEmoji[] }>(
+      `/servers/emojis?ids=${ids.map(encodeURIComponent).join(',')}`,
+      { headers: getAuthHeaders(), signal },
+    ),
   delete: (serverId: string, confirmationName: string) =>
     apiClient.delete<void>(`/servers/${encodeURIComponent(serverId)}`, {
       headers: getAuthHeaders(),
@@ -240,6 +308,14 @@ export const serversApi = {
       signal,
     });
 
+    return response.data;
+  },
+  /** Catálogo fijo de plantillas para "Crear servidor" (`GET /servers/templates`). */
+  listTemplates: async (signal?: AbortSignal): Promise<ServerTemplate[]> => {
+    const response = await apiClient.get<{ data: ServerTemplate[] }>('/servers/templates', {
+      headers: getAuthHeaders(),
+      signal,
+    });
     return response.data;
   },
   create: (input: CreateServerInput) =>
@@ -268,7 +344,7 @@ export const serversApi = {
           !channel ||
           channel.serverId !== serverId ||
           typeof channel.id !== 'string' ||
-          (channel.type !== 'TEXT' && channel.type !== 'VOICE'),
+          (channel.type !== 'TEXT' && channel.type !== 'VOICE' && channel.type !== 'THREAD'),
       )
     ) {
       throw new Error('La respuesta de canales no es válida.');
@@ -297,12 +373,65 @@ export const serversApi = {
       `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(channelId)}`,
       { headers: getAuthHeaders(), body: { confirm: true } },
     ),
+  listThreads: (
+    serverId: string,
+    parentChannelId: string,
+    includeArchived = false,
+    signal?: AbortSignal,
+  ) =>
+    apiClient.get<ThreadChannel[]>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(parentChannelId)}/threads?includeArchived=${includeArchived}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
+  createThread: (serverId: string, parentChannelId: string, input: CreateThreadInput) =>
+    apiClient.post<ThreadChannel>(
+      `/servers/${encodeURIComponent(serverId)}/channels/${encodeURIComponent(parentChannelId)}/threads`,
+      input,
+      { headers: getAuthHeaders() },
+    ),
+  getThread: (serverId: string, threadId: string, signal?: AbortSignal) =>
+    apiClient.get<ThreadChannel>(
+      `/servers/${encodeURIComponent(serverId)}/threads/${encodeURIComponent(threadId)}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    ),
+  updateThread: (serverId: string, threadId: string, input: UpdateThreadInput) =>
+    apiClient.patch<ThreadChannel>(
+      `/servers/${encodeURIComponent(serverId)}/threads/${encodeURIComponent(threadId)}`,
+      input,
+      { headers: getAuthHeaders() },
+    ),
+  deleteThread: (serverId: string, threadId: string) =>
+    apiClient.delete<void>(
+      `/servers/${encodeURIComponent(serverId)}/threads/${encodeURIComponent(threadId)}`,
+      { headers: getAuthHeaders() },
+    ),
 
   banMember: (serverId: string, userId: string, reason?: string) =>
     apiClient.post<ServerBan>(
       `/servers/${encodeURIComponent(serverId)}/bans`,
       { userId, ...(reason ? { reason } : {}) },
       { headers: getAuthHeaders() },
+    ),
+  listAuditLog: (
+    serverId: string,
+    cursor?: string,
+    signal?: AbortSignal,
+    filters: AuditLogFilters = {},
+  ) => {
+    const query = new URLSearchParams({ limit: '50' });
+    if (cursor) query.set('cursor', cursor);
+    for (const [key, value] of Object.entries(filters)) {
+      if (value) query.set(key, value);
+    }
+    return apiClient.get<AuditLogPage>(
+      `/servers/${encodeURIComponent(serverId)}/audit-log?${query}`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
+    );
+  },
+  getAuditLogParticipants: (serverId: string, signal?: AbortSignal) =>
+    apiClient.get<AuditLogParticipants>(
+      `/servers/${encodeURIComponent(serverId)}/audit-log/participants`,
+      { headers: getAuthHeaders(), signal, cache: 'no-store' },
     ),
   listBans: (serverId: string, cursor?: string, signal?: AbortSignal) => {
     const searchParams = new URLSearchParams({ limit: '50' });

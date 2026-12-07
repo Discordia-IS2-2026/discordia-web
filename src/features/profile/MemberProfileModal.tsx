@@ -6,23 +6,17 @@ import {
   usePublicProfile,
   useUserPresence,
 } from '@discordia/core';
-import type { UserPresenceStatus } from '@discordia/core';
 
+import { PRESENCE_DISPLAY } from '../../presence/presenceDisplay';
 import { Avatar } from '../../ui/Avatar';
-import type { Presence } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
 import { Modal } from '../../ui/Modal';
 import { Spinner } from '../../ui/Spinner';
 import { PremiumBadge } from '../premium/PremiumBadge';
 import { usePublicPremiumBadge } from '../premium/usePublicPremiumBadge';
-
-const PRESENCE: Record<UserPresenceStatus, { dot: Presence; label: string }> = {
-  online: { dot: 'online', label: 'En línea' },
-  idle: { dot: 'away', label: 'Ausente' },
-  dnd: { dot: 'dnd', label: 'No molestar' },
-  offline: { dot: 'offline', label: 'Desconectado' },
-};
+import { SpotifyActivityCard } from '../activity/SpotifyActivity';
+import { FriendActions } from '../friends/FriendActions';
 
 interface MemberProfileModalProps {
   userId: string;
@@ -44,8 +38,9 @@ export function MemberProfileModal({
   const titleId = useId();
   const { profile, isLoading, notFound, error, reload } = usePublicProfile(userId);
   const servers = useCommonServers(userId, Boolean(profile));
-  const { presence } = useUserPresence([userId]);
-  const status = PRESENCE[presence[userId] ?? 'offline'];
+  const { presence, activities } = useUserPresence([userId]);
+  const activity = activities[userId];
+  const status = PRESENCE_DISPLAY[presence[userId] ?? 'offline'];
   const customStatus = formatCustomStatus(profile);
   const badge = usePublicPremiumBadge(
     !isLoading && !notFound && !error && profile?.id === userId ? userId : null,
@@ -128,6 +123,8 @@ export function MemberProfileModal({
           )}
           <p className="text-xs text-fg-subtle">{status.label}</p>
 
+          {activity && <SpotifyActivityCard activity={activity} />}
+
           <section className="mt-4 rounded-xl bg-white/[0.03] p-3">
             <h3 className="text-[10px] font-bold text-fg-faint uppercase">Acerca de mí</h3>
             <p className="mt-2 text-sm text-fg-secondary">
@@ -180,6 +177,12 @@ export function MemberProfileModal({
               Mandar MD
             </Button>
           )}
+          <FriendActions
+            className="mt-2 flex gap-2"
+            isBot={profile.is_bot}
+            userId={userId}
+            userName={profile.name}
+          />
         </>
       )}
     </Modal>

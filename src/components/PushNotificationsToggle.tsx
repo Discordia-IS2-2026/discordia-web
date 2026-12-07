@@ -1,4 +1,5 @@
 import { usePushNotifications } from '../hooks/usePushNotifications';
+import { isIOS, isStandalone } from '../pwa/installPlatform';
 
 const HINTS = {
   unsupported: 'Este navegador no soporta notificaciones push.',
@@ -8,11 +9,16 @@ const HINTS = {
   on: 'Te avisamos de menciones y mensajes directos cuando no estés mirando Discordia.',
 } as const;
 
+// En iPhone/iPad, Safari solo habilita el push web dentro de la app instalada (iOS 16.4+).
+const IOS_INSTALL_HINT =
+  'En iPhone y iPad las notificaciones push solo funcionan con Discordia instalada: tocá Compartir → "Agregar a inicio" y abrila desde ese ícono.';
+
 /** Interruptor de notificaciones push de este navegador (configuración del usuario). */
 export function PushNotificationsToggle() {
   const { status, isBusy, error, enable, disable } = usePushNotifications();
   const isOn = status === 'on';
-  const hint = HINTS[status];
+  const hint =
+    status === 'unsupported' && isIOS() && !isStandalone() ? IOS_INSTALL_HINT : HINTS[status];
 
   return (
     <div className="push-toggle">

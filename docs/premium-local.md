@@ -24,12 +24,24 @@ VITE_PREMIUM_TEST_PAYER_EMAIL=test_user_2200669740152402947@testuser.com
 ```
 
 Reiniciar Vite después de cambiarlo. Si falta o está vacío se usa el email de
-Discordia. En producción el override se ignora y se utiliza el email del usuario. El ownership
+Discordia. También se usa en el build de producción si se define al buildear: hace falta
+mientras billing use cuentas de prueba de MP, que rechaza un pagador real con un vendedor
+de prueba. Para cobros reales no definirla. El ownership
 sigue determinado por la identidad autenticada, nunca por payerEmail.
 No se activa Premium por el retorno de MP: se consultan beneficios y
 suscripción. El email comprador no debe ser la cuenta vendedora del proveedor.
 `BILLING_MERCADOPAGO_BACK_URL` se configura en Infra, nunca desde el formulario,
 con una URL HTTPS controlada por la aplicación hacia `/premium/success`.
+
+El checkout se abre en una nueva pestaña, reservada durante el clic y con
+`window.opener` eliminado antes de navegar a Mercado Pago. Si el navegador la
+bloquea no se envía el POST; si falla la creación, no hay enlace todavía o se
+cambia de sesión, se cierra la pestaña sin uso. La original conserva el modal y
+el intento idempotente. El retorno `/premium/success` (y las rutas pending/failure
+existentes) funciona dentro de la pestaña de pago: siempre consulta Billing y
+nunca habilita beneficios por parámetros de URL. No cambiar la back URL a la API
+ni al webhook. Al volver a la pestaña original, foco/visibilidad disparan una sola
+consulta en curso de suscripción y beneficios, con los planes ya cacheados.
 
 El modal permite cancelar futuras renovaciones con confirmación explícita. No
 acepta IDs de usuario/contrato; el backend identifica al actor por Gateway. Reusa

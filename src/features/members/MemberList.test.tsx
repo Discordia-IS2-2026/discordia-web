@@ -3,13 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  ApiError,
   clearUserProfilesCache,
   configureDiscordia,
   createMemoryStorage,
   PresenceContext,
   usersApi,
 } from '@discordia/core';
-import type { ServerMembersPage, ServerSummary } from '@discordia/core';
+import type { PresenceContextValue, ServerMembersPage, ServerSummary } from '@discordia/core';
 import type * as CoreNamespace from '@discordia/core';
 import type * as DirectApiModule from '../../../packages/discordia-core/src/api/directMessages';
 import type * as ServersApiModule from '../../../packages/discordia-core/src/api/servers';
@@ -60,6 +61,8 @@ vi.mock('@discordia/core', async (importOriginal) => {
 const ownerId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const memberId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const secondMemberId = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+const profileNameOf = (id: string) =>
+  id === 'admin-0000-0000' ? 'Administrador' : `Usuario ${id[0].toUpperCase()}`;
 const server: ServerSummary = {
   id: '11111111-1111-4111-8111-111111111111',
   name: 'Discordia',
@@ -80,6 +83,13 @@ beforeEach(() => {
     storage: createMemoryStorage(),
   });
   clearUserProfilesCache();
+  vi.spyOn(usersApi, 'getByIds').mockImplementation(async (ids) =>
+    ids.map((id) => ({
+      id,
+      name: profileNameOf(id),
+      avatar_url: null,
+    })),
+  );
   mocks.getMemberRoles.mockImplementation(async (serverId: string, membershipId: string) => ({
     serverId,
     membershipId,
@@ -123,7 +133,7 @@ describe('MembersSidebar', () => {
           onKickMember={authorized ? onKickMember : undefined}
         />,
       );
-      fireEvent.contextMenu((await screen.findByText(target.slice(0, 8))).closest('li')!);
+      fireEvent.contextMenu((await screen.findByText(profileNameOf(target))).closest('li')!);
       const action = screen.queryByRole('menuitem', { name: 'Expulsar del servidor' });
       if (visible) {
         expect(action).toBeVisible();
@@ -131,6 +141,45 @@ describe('MembersSidebar', () => {
         expect(onKickMember).toHaveBeenCalledExactlyOnceWith(selected);
         expect(screen.queryByRole('menu')).not.toBeInTheDocument();
       } else expect(action).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    { timedOutUntil: null, label: 'Aislar temporalmente', lift: false },
+    {
+      timedOutUntil: new Date(Date.now() - 1000).toISOString(),
+      label: 'Aislar temporalmente',
+      lift: false,
+    },
+    {
+      timedOutUntil: new Date(Date.now() + 600_000).toISOString(),
+      label: 'Cambiar aislamiento',
+      lift: true,
+    },
+  ])(
+    'names the timeout action after the current state: $label (lift: $lift)',
+    async ({ timedOutUntil, label, lift }) => {
+      const selected = { ...member('target-membership', memberId), timedOutUntil };
+      mocks.listMembers.mockResolvedValue({ data: [selected], nextCursor: null });
+      const onTimeoutMember = vi.fn();
+      render(
+        <MembersSidebar
+          isOpen
+          currentUserId={ownerId}
+          server={server}
+          onClose={vi.fn()}
+          onLiftMemberTimeout={vi.fn()}
+          onTimeoutMember={onTimeoutMember}
+        />,
+      );
+      fireEvent.contextMenu((await screen.findByText(profileNameOf(memberId))).closest('li')!);
+      const other =
+        label === 'Aislar temporalmente' ? 'Cambiar aislamiento' : 'Aislar temporalmente';
+      expect(screen.queryByRole('menuitem', { name: other })).not.toBeInTheDocument();
+      expect(Boolean(screen.queryByRole('menuitem', { name: 'Quitar aislamiento' }))).toBe(lift);
+      await userEvent.setup().click(screen.getByRole('menuitem', { name: label }));
+      // Misma acción en los dos casos: el modal decide los textos (servers hace upsert).
+      expect(onTimeoutMember).toHaveBeenCalledExactlyOnceWith(selected);
     },
   );
 
@@ -149,7 +198,11 @@ describe('MembersSidebar', () => {
         onTransferOwnership={onTransferOwnership}
       />,
     );
-    fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
+    fireEvent.contextMenu((await screen.findByText(profileNameOf(memberId))).closest('li')!);
+    // El menú enfoca su primera acción en el frame siguiente. Si ese frame llega con el
+    // diálogo ya abierto, en jsdom (sin <dialog> modal real) le saca el foco y el Tab
+    // de abajo cierra el menú con el diálogo adentro: se espera a que el menú termine de abrir.
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Mandar MD' })).toHaveFocus());
     await user.click(await screen.findByRole('menuitem', { name: 'Bloquear usuario' }));
     expect(mocks.block).not.toHaveBeenCalled();
     // Modal keyboard navigation must not dismiss the member menu and its control.
@@ -263,7 +316,7 @@ describe('MembersSidebar', () => {
         onTransferOwnership={onTransferOwnership}
       />,
     );
-    const row = (await screen.findByText(target.slice(0, 8))).closest('li')!;
+    const row = (await screen.findByText(profileNameOf(target))).closest('li')!;
     fireEvent.contextMenu(row);
     if (actions.length) await screen.findByRole('menuitem', { name: 'Bloquear usuario' });
     expect(screen.queryAllByRole('menuitem').map((item) => item.textContent)).toEqual([
@@ -300,7 +353,7 @@ describe('MembersSidebar', () => {
         onOpenDirectMessage={onOpenDirectMessage}
       />,
     );
-    const row = (await screen.findByText(memberId.slice(0, 8))).closest('li')!;
+    const row = (await screen.findByText(profileNameOf(memberId))).closest('li')!;
     row.focus();
     await user.keyboard('{Shift>}{F10}{/Shift}');
     await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Mandar MD' })).toHaveFocus());
@@ -328,7 +381,7 @@ describe('MembersSidebar', () => {
       onTransferOwnership: vi.fn(),
     };
     const view = render(<MembersSidebar {...props} isOpen />);
-    const row = (await screen.findByText(memberId.slice(0, 8))).closest('li')!;
+    const row = (await screen.findByText(profileNameOf(memberId))).closest('li')!;
     fireEvent.contextMenu(row, { clientX: window.innerWidth, clientY: window.innerHeight });
     await screen.findByRole('menuitem', { name: 'Bloquear usuario' });
     expect(screen.getAllByRole('menuitem')).toHaveLength(5);
@@ -361,7 +414,7 @@ describe('MembersSidebar', () => {
     const ownerRow = (await screen.findByText('Ana Perez')).closest('li');
     expect(within(ownerRow as HTMLElement).getByText('Propietario')).toBeVisible();
     expect(screen.getByText('Beto Gomez')).toBeVisible();
-    expect(screen.queryByText(memberId.slice(0, 8))).not.toBeInTheDocument();
+    expect(screen.queryByText(profileNameOf(memberId))).not.toBeInTheDocument();
 
     getByIds.mockRestore();
     clearUserProfilesCache();
@@ -421,10 +474,10 @@ describe('MembersSidebar', () => {
 
     render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
 
-    const ownerRow = (await screen.findByText(ownerId.slice(0, 8))).closest('li');
-    expect(ownerRow).toHaveAttribute('title', ownerId);
+    const ownerRow = (await screen.findByText(profileNameOf(ownerId))).closest('li');
+    expect(ownerRow).toHaveAttribute('title', profileNameOf(ownerId));
     expect(within(ownerRow as HTMLElement).getByText('Propietario')).toBeVisible();
-    expect(screen.getByText(memberId.slice(0, 8))).toBeVisible();
+    expect(screen.getByText(profileNameOf(memberId))).toBeVisible();
     expect(screen.getByLabelText('2 miembros cargados')).toBeVisible();
   });
 
@@ -445,8 +498,8 @@ describe('MembersSidebar', () => {
         server={server}
       />,
     );
-    const ownerRow = (await screen.findByText(ownerId.slice(0, 8))).closest('li')!;
-    const memberRow = screen.getByText(memberId.slice(0, 8)).closest('li')!;
+    const ownerRow = (await screen.findByText(profileNameOf(ownerId))).closest('li')!;
+    const memberRow = screen.getByText(profileNameOf(memberId)).closest('li')!;
 
     fireEvent.contextMenu(ownerRow);
     expect(
@@ -494,8 +547,8 @@ describe('MembersSidebar', () => {
         server={server}
       />,
     );
-    const ownerRow = (await screen.findByText(ownerId.slice(0, 8))).closest('li')!;
-    const memberRow = screen.getByText(memberId.slice(0, 8)).closest('li')!;
+    const ownerRow = (await screen.findByText(profileNameOf(ownerId))).closest('li')!;
+    const memberRow = screen.getByText(profileNameOf(memberId)).closest('li')!;
 
     fireEvent.contextMenu(ownerRow);
     expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
@@ -539,8 +592,8 @@ describe('MembersSidebar', () => {
         server={server}
       />,
     );
-    const ownerRow = (await screen.findByText(ownerId.slice(0, 8))).closest('li')!;
-    const memberRow = screen.getByText(memberId.slice(0, 8)).closest('li')!;
+    const ownerRow = (await screen.findByText(profileNameOf(ownerId))).closest('li')!;
+    const memberRow = screen.getByText(profileNameOf(memberId)).closest('li')!;
 
     fireEvent.contextMenu(memberRow);
     expect(screen.queryByRole('menuitem', { name: 'Reportar miembro' })).not.toBeInTheDocument();
@@ -574,12 +627,12 @@ describe('MembersSidebar', () => {
       />,
     );
 
-    fireEvent.contextMenu((await screen.findByText(ownerId.slice(0, 8))).closest('li')!);
+    fireEvent.contextMenu((await screen.findByText(profileNameOf(ownerId))).closest('li')!);
     expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
-    fireEvent.contextMenu(screen.getByText(adminId.slice(0, 8)).closest('li')!);
+    fireEvent.contextMenu(screen.getByText(profileNameOf(adminId)).closest('li')!);
     expect(screen.queryByRole('menuitem', { name: 'Banear miembro' })).not.toBeInTheDocument();
 
-    fireEvent.contextMenu(screen.getByText(memberId.slice(0, 8)).closest('li')!);
+    fireEvent.contextMenu(screen.getByText(profileNameOf(memberId)).closest('li')!);
     const menu = await screen.findByRole('menu');
     expect(within(menu).queryByRole('menuitem', { name: 'Transferir propiedad' })).toBeNull();
     await user.click(within(menu).getByRole('menuitem', { name: 'Banear miembro' }));
@@ -611,7 +664,7 @@ describe('MembersSidebar', () => {
         server={server}
       />,
     );
-    fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
+    fireEvent.contextMenu((await screen.findByText(profileNameOf(memberId))).closest('li')!);
     const menu = screen.getByRole('menu');
     const initialItems = within(menu).getAllByRole('menuitem');
     expect(initialItems.map((item) => item.textContent)).toEqual([
@@ -661,7 +714,7 @@ describe('MembersSidebar', () => {
         server={server}
       />,
     );
-    fireEvent.contextMenu((await screen.findByText(memberId.slice(0, 8))).closest('li')!);
+    fireEvent.contextMenu((await screen.findByText(profileNameOf(memberId))).closest('li')!);
 
     const items = within(await screen.findByRole('menu')).getAllByRole('menuitem');
     expect(items.map((item) => item.textContent)).toEqual([
@@ -689,9 +742,11 @@ describe('MembersSidebar', () => {
       <MembersSidebar key={newServer.id} isOpen onClose={vi.fn()} server={newServer} />,
     );
 
-    expect(await screen.findByText(secondMemberId.slice(0, 8))).toBeVisible();
+    expect(await screen.findByText(profileNameOf(secondMemberId))).toBeVisible();
     resolveOldPage?.({ data: [member('membership-old', memberId)], nextCursor: null });
-    await waitFor(() => expect(screen.queryByText(memberId.slice(0, 8))).not.toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.queryByText(profileNameOf(memberId))).not.toBeInTheDocument(),
+    );
   });
 
   it('loads roles only for the open recipient, discards stale responses and closes submenus before the member menu', async () => {
@@ -734,8 +789,8 @@ describe('MembersSidebar', () => {
       }));
     const props = { server, currentUserId: ownerId, isOpen: true, onClose: vi.fn() };
     const view = render(<MembersSidebar {...props} />);
-    const first = (await screen.findByText(memberId.slice(0, 8))).closest('li')!;
-    const second = screen.getByText(secondMemberId.slice(0, 8)).closest('li')!;
+    const first = (await screen.findByText(profileNameOf(memberId))).closest('li')!;
+    const second = screen.getByText(profileNameOf(secondMemberId)).closest('li')!;
     expect(mocks.getMemberRoles).not.toHaveBeenCalled();
     fireEvent.contextMenu(first);
     expect(mocks.getMemberRoles).toHaveBeenCalledWith(server.id, 'first', expect.any(AbortSignal));
@@ -785,7 +840,7 @@ describe('MembersSidebar', () => {
     render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
     await user.click(await screen.findByRole('button', { name: 'Cargar más' }));
 
-    expect(await screen.findByText(secondMemberId.slice(0, 8))).toBeVisible();
+    expect(await screen.findByText(profileNameOf(secondMemberId))).toBeVisible();
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(mocks.listMembers).toHaveBeenNthCalledWith(
       2,
@@ -810,11 +865,28 @@ describe('MembersSidebar', () => {
     );
     expect(screen.getByRole('main')).toHaveTextContent('Contenido del canal');
   });
+
+  it('without a session, the synchronous 401 from the auth headers shows as an error instead of escaping', async () => {
+    // getAuthHeaders tira antes de devolver la promesa cuando no hay sesión.
+    mocks.listMembers.mockImplementation(() => {
+      throw new ApiError('La sesión expiró.', 401, null);
+    });
+
+    render(<MembersSidebar isOpen onClose={vi.fn()} server={server} />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Tu sesión expiró. Vuelve a iniciar sesión para continuar.',
+    );
+  });
 });
 
 describe('MembersSidebar presencia (CA1)', () => {
-  const presenceValue = (presence: Record<string, 'online' | 'offline'>) => ({
+  const presenceValue = (
+    presence: Record<string, 'online' | 'offline'>,
+    activities: PresenceContextValue['activities'] = {},
+  ) => ({
     presence,
+    activities,
     isConnected: true,
     watch: vi.fn(() => () => undefined),
     choice: 'auto' as const,
@@ -845,6 +917,45 @@ describe('MembersSidebar presencia (CA1)', () => {
     expect(ana.querySelector('[data-presence]')).toHaveAttribute('data-presence', 'offline');
     expect(within(juan).getByText('En línea')).toBeInTheDocument();
     expect(within(ana).getByText('Desconectado')).toBeInTheDocument();
+    vi.restoreAllMocks();
+    clearUserProfilesCache();
+  });
+
+  it('muestra lo que escucha en Spotify debajo del nombre', async () => {
+    clearUserProfilesCache();
+    vi.spyOn(usersApi, 'getByIds').mockResolvedValue([
+      { id: ownerId, name: 'Ana', avatar_url: null },
+      { id: memberId, name: 'Juan', avatar_url: null },
+    ]);
+    mocks.listMembers.mockResolvedValue({
+      data: [member('own', ownerId), member('other', memberId)],
+      nextCursor: null,
+    });
+    const song = {
+      kind: 'spotify' as const,
+      title: 'Muchacha ojos de papel',
+      artist: 'Almendra',
+      album: null,
+      albumArtUrl: null,
+      trackUrl: null,
+      isPlaying: true,
+      updatedAt: '2026-11-20T12:00:00.000Z',
+    };
+
+    render(
+      <PresenceContext.Provider
+        value={presenceValue({ [memberId]: 'online' }, { [memberId]: song })}
+      >
+        <MembersSidebar isOpen currentUserId={ownerId} onClose={vi.fn()} server={server} />
+      </PresenceContext.Provider>,
+    );
+
+    const juan = (await screen.findByText('Juan')).closest('li')!;
+    const ana = screen.getByText('Ana').closest('li')!;
+    expect(juan.querySelector('[data-activity="spotify"]')).toHaveTextContent(
+      'Escuchando Spotify: Muchacha ojos de papel — Almendra',
+    );
+    expect(ana.querySelector('[data-activity]')).toBeNull();
     vi.restoreAllMocks();
     clearUserProfilesCache();
   });

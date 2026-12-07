@@ -15,6 +15,7 @@ const NO_DENIED_CHANNELS: string[] = [];
 interface UseServerChannelsOptions {
   serverId: string | undefined;
   userId: string | undefined;
+  sessionKey?: string | null;
   /** Servers respondió que el servidor está suspendido. */
   onSuspended: (serverId: string) => void;
   /** Servers negó el acceso al servidor (403/404): ya no es miembro. */
@@ -32,10 +33,17 @@ interface UseServerChannelsOptions {
 export function useServerChannels({
   serverId,
   userId,
+  sessionKey,
   onSuspended,
   onAccessLost,
   onChannelDenied,
 }: UseServerChannelsOptions) {
+  // A new login of the same user must not inherit an earlier session's snapshot.
+  const identity = useRef({ userId, sessionKey, generation: 0 });
+  if (identity.current.userId !== userId || identity.current.sessionKey !== sessionKey) {
+    identity.current = { userId, sessionKey, generation: identity.current.generation + 1 };
+  }
+  const sessionGeneration = identity.current.generation;
   const callbacks = useRef({ onSuspended, onAccessLost, onChannelDenied });
   callbacks.current = { onSuspended, onAccessLost, onChannelDenied };
 
@@ -57,7 +65,7 @@ export function useServerChannels({
   } | null>(null);
   const refreshCurrent = useRef<(force?: boolean) => Promise<boolean>>(async () => false);
   const [deniedChannels, setDeniedChannels] = useState<Record<string, string[]>>({});
-  const accessScope = `${userId ?? 'anonymous'}:${serverId ?? ''}`;
+  const accessScope = `${userId ?? 'anonymous'}:${sessionGeneration}:${serverId ?? ''}`;
   const activeScope = useRef(accessScope);
   activeScope.current = accessScope;
   const hasSnapshot = scope === accessScope;
@@ -69,7 +77,7 @@ export function useServerChannels({
 
   const onChannelAccessDenied = useCallback(
     (deniedServerId: string, deniedChannelId: string) => {
-      const key = `${userId ?? 'anonymous'}:${deniedServerId}`;
+      const key = `${userId ?? 'anonymous'}:${sessionGeneration}:${deniedServerId}`;
       if (activeScope.current !== key) return;
       setDeniedChannels((current) => ({
         ...current,
@@ -78,14 +86,14 @@ export function useServerChannels({
       callbacks.current.onChannelDenied();
       void refreshCurrent.current(true);
     },
-    [userId],
+    [userId, sessionGeneration],
   );
 
   useServerOrderRealtime(serverId, () => orderRefresh.current());
 
   const load = useCallback(
     (selectedServerId: string, signal?: AbortSignal, force = false): Promise<boolean> => {
-      const requestScope = `${userId ?? 'anonymous'}:${selectedServerId}`;
+      const requestScope = `${userId ?? 'anonymous'}:${sessionGeneration}:${selectedServerId}`;
       if (signal?.aborted || activeScope.current !== requestScope) return Promise.resolve(false);
       if (
         !force &&
@@ -113,7 +121,7 @@ export function useServerChannels({
       };
       setIsLoading(snapshotScope.current !== requestScope);
       setIsRefreshing(true);
-      setError(null);
+      if (snapshotScope.current !== requestScope) setError(null);
       const promise = (async () => {
         try {
           const [loadedChannels, loadedCategories] = await Promise.all([
@@ -127,6 +135,7 @@ export function useServerChannels({
           acceptedRevision.current = requestRevision;
           setScope(requestScope);
           setRevision(requestRevision);
+          setError(null);
           setDeniedChannels((previous) => ({ ...previous, [requestScope]: [] }));
           return true;
         } catch (caught) {
@@ -159,7 +168,7 @@ export function useServerChannels({
       listRequest.current = { scope: requestScope, controller, promise };
       return promise;
     },
-    [userId],
+    [userId, sessionGeneration],
   );
   refreshCurrent.current = (force = false) =>
     serverId ? load(serverId, undefined, force) : Promise.resolve(false);

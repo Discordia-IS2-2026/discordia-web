@@ -25,7 +25,7 @@ function renderLanding() {
       <MemoryRouter initialEntries={['/']}>
         <Routes>
           <Route index element={<LandingPage />} />
-          <Route path="app" element={<p>app</p>} />
+          <Route path="messages" element={<p>mensajes directos</p>} />
         </Routes>
       </MemoryRouter>
     </AuthProvider>,
@@ -56,11 +56,11 @@ describe('LandingPage', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(4);
   });
 
-  it('con sesión redirige a la app', () => {
+  it('con sesión redirige a los mensajes directos', () => {
     storeSession(session);
     renderLanding();
 
-    expect(screen.getByText('app')).toBeInTheDocument();
+    expect(screen.getByText('mensajes directos')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Discordia' })).not.toBeInTheDocument();
   });
 });

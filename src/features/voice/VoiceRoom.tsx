@@ -20,6 +20,7 @@ import { Icon } from '../../ui/Icon';
 import { cx } from '../../ui/cx';
 import { DESKTOP_QUERY, useMediaQuery } from '../../ui/useMediaQuery';
 import { RoomParticipantTile, RoomScreenVideo } from './VoiceRoomTile';
+import { VoiceChatPanel } from './VoiceChatPanel';
 import { useFullscreen } from './useFullscreen';
 
 /**
@@ -39,6 +40,12 @@ export function VoiceRoom() {
   const serverName = useServerName(voice.activeChannel?.serverId ?? null);
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const [selectedShare, setSelectedShare] = useState<string | null>(null);
+  // Chat de texto del canal de voz, al costado (solo canales de servidor, no llamadas).
+  const [isChatOpen, setIsChatOpen] = useState(false);
+  const chatChannelId = voice.activeCall ? null : (voice.activeChannel?.id ?? null);
+  useEffect(() => {
+    if (!chatChannelId) setIsChatOpen(false);
+  }, [chatChannelId]);
 
   const visibleShares = voice.screenShares.filter(
     (share) => !voice.closedScreenShares[share.identity],
@@ -60,7 +67,13 @@ export function VoiceRoom() {
   useEffect(() => {
     if (!isRoomOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !document.fullscreenElement) closeRoom();
+      // Un diálogo abierto (p. ej. desde el chat) consume su propio Escape.
+      if (
+        event.key === 'Escape' &&
+        !document.fullscreenElement &&
+        !document.querySelector('dialog[open]')
+      )
+        closeRoom();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -120,6 +133,23 @@ export function VoiceRoom() {
           </div>
           <p className="truncate text-[11px] text-fg-subtle sm:text-xs">{subtitle}</p>
         </div>
+        {chatChannelId && voice.activeChannel?.serverId && (
+          <button
+            aria-label={isChatOpen ? 'Cerrar el chat del canal' : 'Abrir el chat del canal'}
+            aria-pressed={isChatOpen}
+            className={cx(
+              'grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors focus-visible:outline-2 focus-visible:outline-primary-300',
+              isChatOpen
+                ? 'bg-primary-500/20 text-primary-200'
+                : 'bg-white/5 text-fg-muted hover:bg-white/10 hover:text-fg',
+            )}
+            onClick={() => setIsChatOpen((current) => !current)}
+            title="Chat de texto del canal"
+            type="button"
+          >
+            <Icon name="message" />
+          </button>
+        )}
         <button
           aria-label="Cerrar sala de voz"
           className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/5 text-fg-muted transition-colors hover:bg-white/10 hover:text-fg focus-visible:outline-2 focus-visible:outline-primary-300"
@@ -131,102 +161,117 @@ export function VoiceRoom() {
         </button>
       </header>
 
-      {(voice.error || warnings.length > 0) && (
-        <div className="shrink-0 space-y-1 px-3 pt-2 sm:px-5">
-          {voice.error && (
-            <p
-              className="rounded-lg bg-danger-500/10 px-3 py-2 text-xs text-danger-300"
-              role="alert"
-            >
-              {voice.error}
-            </p>
+      <div className="relative flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          {(voice.error || warnings.length > 0) && (
+            <div className="shrink-0 space-y-1 px-3 pt-2 sm:px-5">
+              {voice.error && (
+                <p
+                  className="rounded-lg bg-danger-500/10 px-3 py-2 text-xs text-danger-300"
+                  role="alert"
+                >
+                  {voice.error}
+                </p>
+              )}
+              {warnings.map((warning) => (
+                <p className="text-[11px] text-warning-300" key={warning} role="status">
+                  {warning}
+                </p>
+              ))}
+            </div>
           )}
-          {warnings.map((warning) => (
-            <p className="text-[11px] text-warning-300" key={warning} role="status">
-              {warning}
-            </p>
-          ))}
-        </div>
-      )}
 
-      <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:gap-4 sm:p-4 lg:p-5">
-        {currentShare ? (
-          <ScreenShareLayout
-            liveMuted={voice.liveMuted}
-            onSelect={setSelectedShare}
-            pageSize={isDesktop ? 5 : 3}
-            participants={participants}
-            share={currentShare}
-            speaking={voice.speaking}
-            visibleShares={visibleShares}
-          />
-        ) : (
-          <ParticipantGrid
-            liveMuted={voice.liveMuted}
-            pageSize={isDesktop ? 9 : 4}
-            participants={participants}
-            speaking={voice.speaking}
+          <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:gap-4 sm:p-4 lg:p-5">
+            {currentShare ? (
+              <ScreenShareLayout
+                liveMuted={voice.liveMuted}
+                onSelect={setSelectedShare}
+                pageSize={isDesktop ? 5 : 3}
+                participants={participants}
+                share={currentShare}
+                speaking={voice.speaking}
+                visibleShares={visibleShares}
+              />
+            ) : (
+              <ParticipantGrid
+                liveMuted={voice.liveMuted}
+                pageSize={isDesktop ? 9 : 4}
+                participants={participants}
+                speaking={voice.speaking}
+              />
+            )}
+          </div>
+
+          {!currentShare && hiddenShares.length > 0 && (
+            <div className="flex shrink-0 justify-center pb-1">
+              <button
+                className="flex items-center gap-2 rounded-full border border-white/10 bg-surface-sunken px-3 py-1.5 text-xs font-semibold text-fg-muted transition-colors hover:text-fg"
+                onClick={() => voice.watchScreenShare(hiddenShares[0].identity)}
+                type="button"
+              >
+                <ScreenShareIcon size={14} />
+                Volver a ver la pantalla compartida
+              </button>
+            </div>
+          )}
+
+          <footer className="flex shrink-0 justify-center px-3 pt-2 pb-3 sm:pb-5">
+            <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-surface-sunken/90 p-2 shadow-2xl backdrop-blur-xl">
+              <RoomControl
+                active={voice.isMuted ? 'danger' : undefined}
+                disabled={!connected || !voice.canPublish}
+                label={voice.isMuted ? 'Activar micrófono' : 'Silenciar micrófono'}
+                onClick={() => void voice.toggleMute()}
+                pressed={voice.isMuted}
+              >
+                <MicIcon size={20} slashed={voice.isMuted} />
+              </RoomControl>
+              <RoomControl
+                active={voice.isCameraOn ? 'primary' : undefined}
+                disabled={!connected || !voice.canPublish}
+                label={voice.isCameraOn ? 'Apagar cámara' : 'Encender cámara'}
+                onClick={() => void voice.toggleCamera()}
+                pressed={voice.isCameraOn}
+              >
+                <CameraIcon size={20} slashed={!voice.isCameraOn} />
+              </RoomControl>
+              {voice.canShareScreen && (
+                <RoomControl
+                  active={voice.isSharingScreen ? 'primary' : undefined}
+                  disabled={!connected || !voice.canPublish}
+                  label={
+                    voice.isSharingScreen ? 'Dejar de compartir pantalla' : 'Compartir pantalla'
+                  }
+                  onClick={() => void voice.toggleScreenShare()}
+                  pressed={voice.isSharingScreen}
+                >
+                  <ScreenShareIcon size={20} slashed={voice.isSharingScreen} />
+                </RoomControl>
+              )}
+              <span aria-hidden="true" className="mx-0.5 h-8 w-px bg-white/10" />
+              <button
+                aria-label="Salir del canal de voz"
+                className="flex h-12 items-center gap-2 rounded-xl bg-danger-500 px-3 text-sm font-bold text-white transition-colors hover:bg-danger-400 focus-visible:outline-2 focus-visible:outline-primary-300 sm:px-4"
+                onClick={() => void voice.leave()}
+                title="Salir del canal de voz"
+                type="button"
+              >
+                <HangUpIcon size={20} />
+                <span className="hidden sm:inline">Finalizar</span>
+              </button>
+            </div>
+          </footer>
+        </div>
+        {isChatOpen && chatChannelId && voice.activeChannel.serverId && (
+          <VoiceChatPanel
+            channelId={chatChannelId}
+            channelName={channelName}
+            onClose={() => setIsChatOpen(false)}
+            serverId={voice.activeChannel.serverId}
+            serverName={serverName ?? undefined}
           />
         )}
       </div>
-
-      {!currentShare && hiddenShares.length > 0 && (
-        <div className="flex shrink-0 justify-center pb-1">
-          <button
-            className="flex items-center gap-2 rounded-full border border-white/10 bg-surface-sunken px-3 py-1.5 text-xs font-semibold text-fg-muted transition-colors hover:text-fg"
-            onClick={() => voice.watchScreenShare(hiddenShares[0].identity)}
-            type="button"
-          >
-            <ScreenShareIcon size={14} />
-            Volver a ver la pantalla compartida
-          </button>
-        </div>
-      )}
-
-      <footer className="flex shrink-0 justify-center px-3 pt-2 pb-3 sm:pb-5">
-        <div className="flex items-center gap-2 rounded-2xl border border-white/10 bg-surface-sunken/90 p-2 shadow-2xl backdrop-blur-xl">
-          <RoomControl
-            active={voice.isMuted ? 'danger' : undefined}
-            disabled={!connected}
-            label={voice.isMuted ? 'Activar micrófono' : 'Silenciar micrófono'}
-            onClick={() => void voice.toggleMute()}
-            pressed={voice.isMuted}
-          >
-            <MicIcon size={20} slashed={voice.isMuted} />
-          </RoomControl>
-          <RoomControl
-            active={voice.isCameraOn ? 'primary' : undefined}
-            disabled={!connected}
-            label={voice.isCameraOn ? 'Apagar cámara' : 'Encender cámara'}
-            onClick={() => void voice.toggleCamera()}
-            pressed={voice.isCameraOn}
-          >
-            <CameraIcon size={20} slashed={!voice.isCameraOn} />
-          </RoomControl>
-          {voice.canShareScreen && (
-            <RoomControl
-              active={voice.isSharingScreen ? 'primary' : undefined}
-              disabled={!connected}
-              label={voice.isSharingScreen ? 'Dejar de compartir pantalla' : 'Compartir pantalla'}
-              onClick={() => void voice.toggleScreenShare()}
-              pressed={voice.isSharingScreen}
-            >
-              <ScreenShareIcon size={20} slashed={voice.isSharingScreen} />
-            </RoomControl>
-          )}
-          <span aria-hidden="true" className="mx-0.5 h-8 w-px bg-white/10" />
-          <button
-            aria-label="Salir del canal de voz"
-            className="flex h-12 items-center gap-2 rounded-xl bg-danger-500 px-3 text-sm font-bold text-white transition-colors hover:bg-danger-400 focus-visible:outline-2 focus-visible:outline-primary-300 sm:px-4"
-            onClick={() => void voice.leave()}
-            title="Salir del canal de voz"
-            type="button"
-          >
-            <HangUpIcon size={20} />
-            <span className="hidden sm:inline">Finalizar</span>
-          </button>
-        </div>
-      </footer>
     </section>
   );
 }
@@ -249,7 +294,7 @@ interface ParticipantGridProps {
  * mas que a otros). Si son mas que una pagina, se navega con las flechitas de los costados.
  */
 function ParticipantGrid({ participants, speaking, liveMuted, pageSize }: ParticipantGridProps) {
-  const { locallyMuted, toggleLocalMute } = useVoice();
+  const { locallyMuted, toggleLocalMute, localVolumes, setLocalVolume } = useVoice();
   const paged = usePagedList(participants, pageSize);
   const { ref: areaRef, size } = useMeasuredArea();
 
@@ -293,6 +338,8 @@ function ParticipantGrid({ participants, speaking, liveMuted, pageSize }: Partic
                 speaking={!muted && speaking[participant.identity] === true}
                 locallyMuted={locallyMuted[participant.identity] === true}
                 onToggleLocalMute={() => toggleLocalMute(participant.identity)}
+                volume={localVolumes[participant.identity]}
+                onVolumeChange={(next) => setLocalVolume(participant.identity, next)}
               />
             );
           })}
@@ -456,7 +503,7 @@ function ParticipantRail({
   pageSize,
   height,
 }: ParticipantRailProps) {
-  const { locallyMuted, toggleLocalMute } = useVoice();
+  const { locallyMuted, toggleLocalMute, localVolumes, setLocalVolume } = useVoice();
   const paged = usePagedList(participants, pageSize);
   const { ref: areaRef, size } = useMeasuredArea();
   // El ancho se calcula con la cantidad de tarjetas de la primera pagina: todas las paginas
@@ -494,6 +541,8 @@ function ParticipantRail({
               speaking={!muted && speaking[participant.identity] === true}
               locallyMuted={locallyMuted[participant.identity] === true}
               onToggleLocalMute={() => toggleLocalMute(participant.identity)}
+              volume={localVolumes[participant.identity]}
+              onVolumeChange={(next) => setLocalVolume(participant.identity, next)}
               style={{ width: `${tileWidth}px`, height: `${tileHeight}px`, flex: '0 0 auto' }}
             />
           );

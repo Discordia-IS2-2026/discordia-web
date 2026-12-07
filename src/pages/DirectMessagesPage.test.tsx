@@ -56,6 +56,8 @@ const voiceMock = vi.hoisted(() => ({
     toggleCamera: vi.fn(),
     toggleScreenShare: vi.fn(),
     toggleLocalMute: vi.fn(),
+    localVolumes: {},
+    setLocalVolume: vi.fn(),
     openRoom: vi.fn(),
     dismissError: vi.fn(),
     dismissCallNotice: vi.fn(),
@@ -203,6 +205,7 @@ beforeEach(() => {
       on: vi.fn((name: string, listener: (...args: unknown[]) => void) =>
         handlers.set(name, listener),
       ),
+      off: vi.fn((name: string) => handlers.delete(name)),
       removeAllListeners: vi.fn(() => handlers.clear()),
       io: { opts: { query: {} }, on: vi.fn(), off: vi.fn() },
     };
@@ -387,6 +390,32 @@ describe('first Web version of direct messages', () => {
     );
   });
 
+  it('Videollamada inicia la llamada con la cámara encendida', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Primer mensaje privado');
+    await user.click(await screen.findByRole('button', { name: 'Videollamada' }));
+    expect(voiceMock.value.startCall).toHaveBeenCalledWith(
+      CHAT,
+      expect.objectContaining({ id: B, name: 'Juan' }),
+      { video: true },
+    );
+    expect(toastMock.show).not.toHaveBeenCalled();
+  });
+
+  it('en un chat nuevo Videollamada avisa que hay que escribir primero y no llama', async () => {
+    inbox = [];
+    messages = [];
+    const user = userEvent.setup();
+    open(`/messages/new/${B}`);
+    await enabledComposer();
+    await user.click(screen.getByRole('button', { name: 'Videollamada' }));
+    expect(toastMock.show).toHaveBeenCalledWith('Enviá un mensaje para poder llamar.', {
+      key: 'dm-call',
+    });
+    expect(voiceMock.value.startCall).not.toHaveBeenCalled();
+  });
+
   it('en un chat nuevo (sin conversación) Llamar avisa que hay que escribir primero y no llama', async () => {
     inbox = [];
     messages = [];
@@ -420,17 +449,12 @@ describe('first Web version of direct messages', () => {
     expect(screen.getByRole('button', { name: 'Colgar' })).toBeInTheDocument();
   });
 
-  it('logs out from the same icon button used in servers', async () => {
-    const user = userEvent.setup();
-    vi.mocked(auth.logout).mockClear();
+  it('keeps logout and premium out of the side user panel', async () => {
     open();
     await screen.findByText('Primer mensaje privado');
 
-    const button = screen.getByRole('button', { name: 'Cerrar sesión' });
-    expect(button.querySelector('svg')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: 'Salir' })).toBeNull();
-    await user.click(button);
-    expect(auth.logout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Premium/ })).toBeNull();
   });
 
   it('shows the own-block notice and locks sending until confirmed unblocking', async () => {
@@ -596,6 +620,40 @@ describe('first Web version of direct messages', () => {
       expect(screen.getByTestId('location')).toHaveTextContent(`/messages/${CHAT}`),
     );
     expect(await screen.findByText('Primer mensaje privado')).toBeVisible();
+  });
+  it('separa por día los mensajes de días distintos, como Discord', async () => {
+    messages = [
+      { ...initial },
+      {
+        ...initial,
+        messageId: '581d3c51-bccb-11f1-8de9-0242ac120002',
+        content: 'Mismo día',
+        createdAt: '2026-10-08T16:00:00.000Z',
+      },
+      {
+        ...initial,
+        messageId: '581d3c52-bccb-11f1-8de9-0242ac120002',
+        content: 'Al otro día',
+        createdAt: '2026-10-09T15:00:00.000Z',
+      },
+    ];
+    open();
+    await screen.findByText('Al otro día');
+    const log = screen.getByRole('log');
+    const dividers = within(log).getAllByRole('separator');
+    expect(dividers.map((item) => item.textContent)).toEqual([
+      '8 de octubre de 2026',
+      '9 de octubre de 2026',
+    ]);
+    // El separador va justo antes del primer mensaje del día nuevo.
+    expect(
+      dividers[1]!.compareDocumentPosition(screen.getByText('Al otro día')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      dividers[1]!.compareDocumentPosition(screen.getByText('Mismo día')) &
+        Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
   });
   it('loads older private messages using the returned cursor', async () => {
     historyMore = true;
@@ -765,7 +823,8 @@ describe('first Web version of direct messages', () => {
       release = resolve;
     });
     open();
-    expect(await screen.findByRole('textbox', { name: 'Mensaje para Juan' })).toBeDisabled();
+    // Mientras carga el historial ya se puede escribir (fix/escribir_mientras_carga).
+    expect(await screen.findByRole('textbox', { name: 'Mensaje para Juan' })).toBeEnabled();
     socketEvent('dm.updated', {
       eventId: 'edit-during-load',
       type: 'dm.updated',
@@ -835,7 +894,8 @@ describe('first Web version of direct messages', () => {
     expect(await screen.findByText(/Todavía no tenés conversaciones/)).toHaveTextContent(
       'Mandar MD',
     );
-    expect(screen.getByRole('heading', { name: 'Tus conversaciones privadas' })).toBeVisible();
+    // Sin conversación abierta, en escritorio se ven los Amigos (US Amigos).
+    expect(screen.getByRole('region', { name: 'Amigos' })).toBeVisible();
     expect(screen.queryByRole('link', { name: 'Juan' })).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(requests.some((request) => request.path.endsWith('/members'))).toBe(false);

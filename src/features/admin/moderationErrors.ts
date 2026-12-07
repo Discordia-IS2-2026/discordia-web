@@ -34,6 +34,19 @@ export const unbanErrorMessage = (error: unknown) =>
     403: 'No tenés permiso para desbanear en este servidor.',
   });
 
+export const loadBlockedWordsErrorMessage = (error: unknown) =>
+  moderationMessage(error, 'No se pudieron cargar las palabras prohibidas.', {
+    403: 'No tenés permiso para ver las palabras prohibidas de este servidor.',
+    404: 'El servidor ya no existe.',
+  });
+
+export const saveBlockedWordsErrorMessage = (error: unknown) =>
+  moderationMessage(error, 'No se pudo guardar la lista. Probá de nuevo.', {
+    400: 'Alguna palabra no es válida: tiene que ser una sola palabra de letras o números.',
+    403: 'No tenés permiso para cambiar las palabras prohibidas de este servidor.',
+    404: 'El servidor ya no existe.',
+  });
+
 export const loadBansErrorMessage = (error: unknown) =>
   moderationMessage(error, 'No se pudieron cargar los baneados.');
 

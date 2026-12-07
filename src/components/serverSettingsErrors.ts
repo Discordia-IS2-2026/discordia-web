@@ -14,6 +14,8 @@ export const SERVER_IMAGE_RULE_MESSAGES: Record<ServerImageField, string> = {
 };
 
 export const SERVER_SETTINGS_FORBIDDEN_MESSAGE = 'No tenés permisos para editar este servidor.';
+export const CUSTOM_BANNER_LOCKED_MESSAGE =
+  'El banner personalizado se desbloquea cuando el servidor llega al nivel 2 de boosts (15 boosts).';
 export const SERVER_SETTINGS_RETRY_MESSAGE =
   'No pudimos guardar los cambios. Revisá tu conexión e intentá de nuevo.';
 export const SERVER_SETTINGS_INVALID_MESSAGE =
@@ -75,6 +77,9 @@ export function describeServerSettingsError(
         message: getUserErrorMessage(error, SERVER_SETTINGS_FORBIDDEN_MESSAGE),
         retryable: false,
       };
+    }
+    if (error.status === 403 && error.body?.code === 'CUSTOM_BANNER_LOCKED') {
+      return { message: CUSTOM_BANNER_LOCKED_MESSAGE, retryable: false };
     }
     if (error.status === 403) {
       return { message: SERVER_SETTINGS_FORBIDDEN_MESSAGE, retryable: false };

@@ -246,6 +246,51 @@ describe('panel de administración: reportes', () => {
     expect(services.moderation.state.reports[0].status).toBe('RESOLVED');
   });
 
+  it('muestra los adjuntos de un mensaje reportado aunque no tenga texto', async () => {
+    const services = {
+      moderation: createMockModerationService({
+        reports: [
+          report({
+            targetType: 'MESSAGE',
+            messageId: 'msg-1',
+            channelId: 'general',
+            messageContent: '',
+            messageAttachments: [
+              {
+                url: 'https://media.test/attachment/foto.png',
+                name: 'foto.png',
+                contentType: 'image/png',
+                sizeBytes: 2048,
+              },
+              {
+                url: 'https://media.test/attachment/informe.pdf',
+                name: 'informe.pdf',
+                contentType: 'application/pdf',
+                sizeBytes: 4096,
+              },
+            ],
+          }),
+        ],
+      }),
+    };
+    renderPanel({ services, tab: 'reports' });
+
+    const adjuntos = await screen.findByRole('list', { name: 'Adjuntos' });
+    expect(within(adjuntos).getByRole('img', { name: 'foto.png' })).toBeVisible();
+    expect(within(adjuntos).getByText('informe.pdf')).toBeVisible();
+  });
+
+  it('un reporte viejo de un mensaje sin texto avisa que el adjunto no está', async () => {
+    const services = {
+      moderation: createMockModerationService({
+        reports: [report({ targetType: 'MESSAGE', messageId: 'msg-1', messageContent: '' })],
+      }),
+    };
+    renderPanel({ services, tab: 'reports' });
+
+    expect(await screen.findByText('Mensaje sin texto (adjunto no disponible).')).toBeVisible();
+  });
+
   it('banear y resolver usa el motivo del reporte y hace las dos cosas', async () => {
     const services = {
       moderation: createMockModerationService({ members: [member('luna')], reports: [report()] }),
@@ -322,5 +367,80 @@ describe('panel de administración: actividad', () => {
     expect(screen.queryByRole('tab', { name: 'Actividad' })).not.toBeInTheDocument();
     expect(activity).not.toHaveBeenCalled();
     expect(growth).not.toHaveBeenCalled();
+  });
+});
+
+describe('panel de administración: palabras prohibidas', () => {
+  it('agrega y quita palabras en un borrador y las aplica recién al guardar', async () => {
+    const moderation = createMockModerationService({ blockedWords: ['troll'] });
+    const { user } = renderPanel({ services: { moderation }, tab: 'words' });
+
+    const list = await screen.findByRole('list', { name: 'Palabras prohibidas' });
+    expect(within(list).getByText('troll')).toBeVisible();
+    const save = screen.getByRole('button', { name: 'Guardar cambios' });
+    expect(save).toBeDisabled();
+
+    await user.type(screen.getByLabelText('Palabra a prohibir'), '  Spoiler{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Quitar «troll»' }));
+    expect(within(list).getByText('spoiler')).toBeVisible();
+    expect(within(list).queryByText('troll')).not.toBeInTheDocument();
+    expect(screen.getByText(/Tenés cambios sin guardar/)).toBeVisible();
+    // Hasta confirmar, la lista del servidor no cambia.
+    expect(moderation.state.blockedWords).toEqual(['troll']);
+
+    await user.click(save);
+    await waitFor(() => expect(moderation.state.blockedWords).toEqual(['spoiler']));
+    expect(await screen.findByText(/Lista actualizada/)).toBeVisible();
+    expect(save).toBeDisabled();
+  });
+
+  it('no deja agregar frases ni repetidas y explica por qué', async () => {
+    const moderation = createMockModerationService({ blockedWords: ['camión'] });
+    const { user } = renderPanel({ services: { moderation }, tab: 'words' });
+    const input = await screen.findByLabelText('Palabra a prohibir');
+
+    await user.type(input, 'dos palabras{Enter}');
+    expect(screen.getByText(/una sola palabra, solo con letras/)).toBeVisible();
+    await user.clear(input);
+    await user.type(input, 'CAMION{Enter}');
+    expect(screen.getByText('Esa palabra ya está en la lista.')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+  });
+
+  it('descartar vuelve a la lista guardada', async () => {
+    const moderation = createMockModerationService({ blockedWords: ['troll'] });
+    const { user } = renderPanel({ services: { moderation }, tab: 'words' });
+
+    await user.click(await screen.findByRole('button', { name: 'Quitar «troll»' }));
+    expect(screen.getByText('No hay palabras prohibidas')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Descartar' }));
+    expect(screen.getByText('troll')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled();
+  });
+
+  it('si guardar falla conserva el borrador y muestra el error', async () => {
+    const moderation = createMockModerationService(
+      { blockedWords: [] },
+      { failNext: { updateBlockedWords: new ApiError('forbidden', 403, null) } },
+    );
+    const { user } = renderPanel({ services: { moderation }, tab: 'words' });
+
+    await user.type(await screen.findByLabelText('Palabra a prohibir'), 'troll{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No tenés permiso para cambiar las palabras prohibidas de este servidor.',
+    );
+    expect(screen.getByText('troll')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
+  });
+
+  it('no ofrece la pestaña a quien no modera', async () => {
+    const moderation = createMockModerationService({ blockedWords: ['troll'] });
+    const read = vi.spyOn(moderation, 'getBlockedWords');
+    renderPanel({ services: { moderation }, tab: 'words', canModerate: false, isOwner: false });
+
+    expect(await screen.findByRole('tabpanel', { name: 'General' })).toBeVisible();
+    expect(screen.queryByRole('tab', { name: 'Palabras prohibidas' })).not.toBeInTheDocument();
+    expect(read).not.toHaveBeenCalled();
   });
 });

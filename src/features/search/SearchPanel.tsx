@@ -56,7 +56,7 @@ export function SearchPanel({
     ]),
   ];
   const profiles = useUserProfiles(authorIds);
-  const authorName = (id: string) => profiles[id]?.name ?? `Usuario ${id.slice(0, 8)}`;
+  const authorName = (id: string) => profiles[id]?.name?.trim() || 'Usuario desconocido';
   const channelName = (id: string) =>
     channels.find((channel) => channel.id === id)?.name ?? 'canal';
   const canApply = Boolean(text.trim() || authorId);

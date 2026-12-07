@@ -201,6 +201,83 @@ receive private events nor be allowed to open the conversation.
 `npm test` includes the new UI tests with mocked HTTP responses; `npm run build`
 and `npm run lint` validate the client and shared core.
 
+## Amigos
+
+Solicitudes de amistad, lista de amigos y avisos en vivo (US Amigos). Backend en
+discordia-users (`/users/me/friends*`) y aviso por el socket de notificaciones
+(`friend.updated`).
+
+**Dónde se ve**
+
+- `/friends`, y en escritorio también `/messages` sin conversación abierta (como la home
+  de Discord): `src/features/friends/FriendsPanel.tsx`. Pestañas *En línea*, *Todos*,
+  *Pendientes* (con contador) y *Agregar amigo* (por nombre de usuario exacto, sin
+  distinguir mayúsculas).
+- Acceso *Amigos* en la bandeja de MD (`DMList`) y contador de solicitudes sumado al
+  ícono de MD del rail (`ServerRail`).
+- Botones por usuario (`src/features/friends/FriendActions.tsx`):
+  - en el perfil de un miembro, *Agregar*, *Cancelar*, *Aceptar*, *Rechazar* o
+    *Eliminar amigo* (con confirmación);
+  - en el menú contextual de miembros, los mismos salvo *Eliminar* (necesita confirmar
+    y el menú se cierra);
+  - en el encabezado del MD, un ícono para agregar o aceptar.
+- Aviso "X te envió una solicitud" con botón *Ver*
+  (`src/features/friends/FriendRequestNotices.tsx`).
+
+**Cómo funciona** (en `@discordia/core`, compartido con mobile)
+
+- `FriendsProvider` (`packages/discordia-core/src/friends/FriendsProvider.tsx`) va
+  adentro de `UnreadProvider` en `AppShell`. Carga `GET /users/me/friends` al entrar, en
+  cada reconexión del socket y con cada `friend.updated`. El evento es solo un aviso:
+  la lista siempre sale del GET, porque los eventos pueden llegar fuera de orden.
+- `UnreadProvider` escucha `friend.updated` y lo reparte con
+  `NotificationEventsContext` (`onFriendUpdated`).
+- Las acciones (`sendRequest`, `accept`, `remove`) no son optimistas: el botón queda
+  ocupado (`isBusy`) hasta que users responde, y después se recarga la lista.
+- Los errores se muestran con `friendErrorMessage(error)`, que decide por el `code`
+  estable de la API (`friend_request_blocked`, `already_friends`, ...), nunca por el
+  texto crudo.
+- **Bloquear corta la amistad:** al confirmar un bloqueo, `DirectBlockControl` llama a
+  `DELETE /users/me/friends/{id}`. Users no se entera del bloqueo solo; mientras dure,
+  la API rechaza nuevas solicitudes (403).
+
+Tests: `src/features/friends/friends.test.tsx`,
+`packages/discordia-core/src/friends/FriendsProvider.test.tsx` y el caso de amistad en
+`src/components/DirectBlockControl.test.tsx`.
+
+### Link de invitación
+
+En *Amigos → Agregar amigo*, debajo del formulario por nombre, está **Invitar con
+link** (`src/features/friends/FriendInviteLink.tsx`):
+
+- El link no se crea al abrir la pestaña, sino al apretar *Crear link de invitación*
+  (`friendInvitesApi.mine()`). Mientras siga vigente, users devuelve el mismo.
+- Se muestra `{origen}/friend-invite/{code}` con *Copiar* y *Revocar link*. Revocar
+  invalida el link para todos, pero quienes ya lo aceptaron siguen siendo amigos.
+- Vence a los 7 días y lo puede usar cualquier cantidad de personas.
+
+`/friend-invite/:code` (`src/pages/FriendInvitePage.tsx`, mismo diseño que
+`InvitePage`):
+
+- Muestra quién invita y el botón *Agregar amigo*. Aceptar deja la amistad hecha, sin
+  solicitud, y va a `/friends`.
+- Si es tu propio link o ya son amigos, solo muestra un aviso.
+- Un link vencido o revocado muestra un error sin botón de reintentar.
+
+**Volver al link después del login** (`src/routes/returnAfterLogin.ts`). Antes, el
+login siempre terminaba en `/app` y el link se perdía, igual que las invitaciones a
+servidores:
+
+- `ProtectedRoute` guarda en `sessionStorage` la ruta de una invitación (solo
+  `/invite/*` y `/friend-invite/*`).
+- `AppPage`, adonde llegan todos los caminos de login, la retoma una vez.
+- Por eso funciona con email, 2FA, Google y registro.
+
+Core: `friendInvitesApi`, y `friendInviteUrl` / `friendInviteCodeFrom` para armar el
+link o sacar el código de un link pegado (los usa mobile). Tests:
+`src/features/friends/friendInvites.test.tsx` y
+`packages/discordia-core/src/friends/friendInviteLink.test.ts`.
+
 ## Server order events
 
 Set `VITE_RABBITMQ_WS_URL=ws://localhost:15674/ws` for direct Web STOMP subscriptions.
@@ -211,6 +288,23 @@ RabbitMQ authorizes the exact server and queue through Servers' private callback
 port. The broker sends a copy to each client of that server; other servers do not
 receive it. The client refreshes by REST once the binding is confirmed and on every
 notification or reconnection. List updates do not use periodic polling.
+
+## Bot de música
+
+With the server open, **Invitar bot de música** in the sidebar adds the
+`discordia-music` bot in one step. Web creates a normal invitation with the
+signed-in user (`POST /servers/:serverId/invites`) and then calls
+`POST /music/join` with `{ code }`; the Gateway validates the JWT and forwards it
+to Music, which redeems the invitation with its own bot account. The bot never
+receives the user's credentials, and no new Web environment variable is needed:
+the request goes through `VITE_API_URL`.
+
+The modal handles three outcomes: the bot joined, the bot was already a member,
+or Music could not be reached. In the last case the invitation already exists, so
+the modal shows its code and asks to configure it as `BOT_INVITE_CODE` in
+`discordia-music` and restart the bot. Copying the code uses the clipboard; if it
+is unavailable the code stays selectable for manual copy. Invitation creation
+errors (for example, no permission) keep the modal open with the reason.
 
 ## Messaging
 
@@ -264,3 +358,12 @@ La API real mediante Gateway es el origen predeterminado de Premium. Para levant
 el entorno local, probar checkout/consulta/cancelación y configurar el retorno,
 ver [Premium local](docs/premium-local.md). El mock requiere una opción explícita
 en desarrollo; no sustituye beneficios reales en producción.
+
+## Tienda de puntos
+
+El icono de regalo junto a Premium abre `/points`: saldo, catálogo habilitado de
+Billing, checkout alojado de Mercado Pago e historial paginado. `/points/return`
+verifica la compra con Billing sin confiar en parámetros del navegador.
+Reutiliza el Gateway autenticado y conserva la clave del intento por cuenta ante
+refresh/errores. Configuración sandbox, límites y pruebas manuales:
+[Tienda de puntos](docs/points-store.md). No requiere secretos MP en Web.

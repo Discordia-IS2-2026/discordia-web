@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { formatCustomEmojiToken, parseCustomEmojiToken } from '@discordia/core';
+
 import { EmojiCategoryIcon } from './EmojiCategoryIcon';
 import type { EmojiTabKey } from './EmojiCategoryIcon';
 import { EMOJIS, EMOJI_CATEGORIES } from './emojiData';
@@ -16,6 +18,8 @@ interface EmojiPickerProps {
   onClose: () => void;
   /** Emojis personalizados de los servidores; sin esto no hay pestaña. */
   custom?: CustomEmojiPickerOptions;
+  /** Dentro de otro popup (pestaña del composer): sin borde ni rol de diálogo. */
+  embedded?: boolean;
 }
 
 const MAX_RESULTS = 300;
@@ -47,7 +51,18 @@ const CATEGORY_LABELS: Record<EmojiTabKey, string> = {
  * por categoría y una rejilla con todos los emojis (o los resultados de la
  * búsqueda).
  */
-export function EmojiPicker({ recentEmojis, onSelect, onClose, custom }: EmojiPickerProps) {
+export function EmojiPicker({
+  recentEmojis: allRecent,
+  onSelect,
+  onClose,
+  custom,
+  embedded = false,
+}: EmojiPickerProps) {
+  // Los personalizados no van en "Reciente": están en su pestaña, con su imagen.
+  const recentEmojis = useMemo(
+    () => allRecent.filter((emoji) => !parseCustomEmojiToken(emoji)),
+    [allRecent],
+  );
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState<EmojiTabKey>(
     recentEmojis.length > 0 ? 'recent' : 'smileys',
@@ -113,7 +128,8 @@ export function EmojiPicker({ recentEmojis, onSelect, onClose, custom }: EmojiPi
       custom.onLocked();
       return;
     }
-    onSelect(`:${emoji.name}:`);
+    // Viaja como `<:nombre:id>` (o `<a:...>`): messaging lo valida y lo guarda así.
+    onSelect(formatCustomEmojiToken(emoji));
   };
 
   const visible: EmojiEntry[] = isSearching
@@ -129,15 +145,15 @@ export function EmojiPicker({ recentEmojis, onSelect, onClose, custom }: EmojiPi
 
   return (
     <div
-      aria-label="Selector de emojis"
-      className="emoji-picker"
+      aria-label={embedded ? undefined : 'Selector de emojis'}
+      className={embedded ? 'emoji-picker is-embedded' : 'emoji-picker'}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.stopPropagation();
           onClose();
         }
       }}
-      role="dialog"
+      role={embedded ? undefined : 'dialog'}
     >
       <div className="emoji-picker-search">
         <input
@@ -238,22 +254,14 @@ function CustomEmojiGroups({
                   aria-label={label}
                   className={`emoji-option emoji-custom${locked ? ' is-locked' : ''}`}
                   data-locked={locked || undefined}
+                  aria-disabled={locked}
                   key={emoji.id}
                   onClick={() => onPick(emoji)}
                   role="option"
                   title={label}
                   type="button"
                 >
-                  {emoji.url ? (
-                    <img alt="" className="emoji-custom-image" src={emoji.url} />
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className={emoji.animated ? 'emoji-animated' : undefined}
-                    >
-                      {emoji.preview}
-                    </span>
-                  )}
+                  <img alt="" className="emoji-custom-image" src={emoji.url} />
                   {locked && (
                     <span aria-hidden="true" className="emoji-lock">
                       <Icon name="lock" size={10} />

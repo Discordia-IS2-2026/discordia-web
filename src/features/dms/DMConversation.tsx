@@ -4,25 +4,31 @@ import {
   formatCustomStatus,
   useAuth,
   useDirectConversation,
+  useDirectTyping,
   useUnread,
   useUserPresence,
   useUserProfiles,
 } from '@discordia/core';
-import type { DirectMessagesRealtime } from '@discordia/core';
+import type { AttachmentFile, DirectMessagesRealtime, Gif, Message } from '@discordia/core';
 
 import { DirectBlockActions } from '../../components/DirectBlockControl';
+import { FriendActions } from '../friends/FriendActions';
 import { ACK_DEBOUNCE_MS, useDocumentVisible } from '../../hooks/useDocumentVisible';
 import { useDirectBlock } from '../../hooks/useDirectBlock';
 import { directPeerName } from '../../hooks/useDirectPeers';
 import { useVoice } from '../../voice/useVoice';
+import { PRESENCE_DISPLAY } from '../../presence/presenceDisplay';
 import { useToast } from '../../state/ToastContext';
 import { Avatar } from '../../ui/Avatar';
 import { Button } from '../../ui/Button';
 import { Icon } from '../../ui/Icon';
 import { IconButton } from '../../ui/IconButton';
+import { NotificationBell } from '../layout/AppHeader';
 import { DirectMessageInput } from '../chat/composer/DirectMessageInput';
 import { DMCallPanel } from '../voice/DMCallPanel';
 import { MessageList } from '../chat/MessageList';
+import { PinnedMessagesModal } from '../pins/PinnedMessagesModal';
+import { ForwardMessageModal } from '../forward/ForwardMessageModal';
 
 const NO_CONVERSATION_HINT = 'Enviá un mensaje para poder llamar.';
 
@@ -48,7 +54,9 @@ export function DMConversation({
   const ids = useMemo(() => [recipientId], [recipientId]);
   const profile = useUserProfiles(ids)[recipientId];
   const { presence } = useUserPresence(ids);
-  const online = (presence[recipientId] ?? 'offline') !== 'offline';
+  const presenceStatus = presence[recipientId] ?? 'offline';
+  const online = presenceStatus !== 'offline';
+  const presenceDisplay = PRESENCE_DISPLAY[presenceStatus];
   const name = directPeerName(profile);
   const block = useDirectBlock(recipientId, user?.id);
   const [restoredDraft, setRestoredDraft] = useState<{ content: string } | null>(null);
@@ -66,6 +74,28 @@ export function DMConversation({
     onCreated,
     realtime,
     sendBlocked,
+  );
+  const typing = useDirectTyping(realtime, conversationId);
+  const { resetTyping } = typing;
+  const { send: sendDirect } = conversation;
+  const send = useCallback(
+    (content: string, attachments: AttachmentFile[] = []) => {
+      resetTyping();
+      return sendDirect(content, { attachments });
+    },
+    [resetTyping, sendDirect],
+  );
+  const sendGif = useCallback(
+    (gif: Gif) => {
+      resetTyping();
+      return sendDirect('', { gif });
+    },
+    [resetTyping, sendDirect],
+  );
+  // En un MD solo puede escribir el otro: siempre es `name`.
+  const typingNames = useMemo(
+    () => (typing.typingUserIds.includes(recipientId) ? [name] : []),
+    [typing.typingUserIds, recipientId, name],
   );
   useEffect(() => {
     if (realtime.syncVersion) reloadBlock();
@@ -88,6 +118,19 @@ export function DMConversation({
   }, [conversationId, lastMessageId, isVisible, markDirectRead]);
 
   const sendingUnavailable = block.canSend === false || block.blocked === true;
+  // Fijados (como en Discord): cualquiera de los dos fija y desfija. Fijar deja un
+  // aviso en el chat, así que con un bloqueo no se ofrece; desfijar, sí.
+  const [isPinsOpen, setIsPinsOpen] = useState(false);
+  const [jumpRequest, setJumpRequest] = useState<{ messageId: string; key: number } | null>(null);
+  useEffect(() => setIsPinsOpen(false), [conversationId]);
+  const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
+  useEffect(() => setForwardingMessage(null), [conversationId]);
+  const participantIds = useMemo(
+    () => (user?.id ? [recipientId, user.id] : [recipientId]),
+    [recipientId, user?.id],
+  );
+  const participantProfiles = useUserProfiles(participantIds);
+  const canPin = Boolean(conversationId) && !sendingUnavailable;
   // TODO(estilos): el control de bloqueo todavía usa global.css.
   const blockActions = (
     <DirectBlockActions
@@ -98,7 +141,7 @@ export function DMConversation({
       userName={name}
     />
   );
-  // Llamada de voz privada (1 a 1). La videollamada todavia no existe.
+  // Llamada privada (1 a 1): de voz, o videollamada (la misma llamada con la camara encendida).
   const voice = useVoice();
   // Sin conversación todavía (chat nuevo) no hay llamada "de este chat": undefined === undefined engañaba.
   const inThisCall = Boolean(conversationId && voice.activeCall?.conversationId === conversationId);
@@ -107,26 +150,23 @@ export function DMConversation({
   const noConversation = !conversationId;
   const callDisabled =
     sendingUnavailable || voice.activeCall !== null || voice.status === 'connecting';
-  const startCall = () => {
+  const startCall = (video = false) => {
     if (!conversationId) {
       toast.show(NO_CONVERSATION_HINT, { key: 'dm-call' });
       return;
     }
-    void voice.startCall(conversationId, {
-      id: recipientId,
-      name,
-      avatarUrl: profile?.avatar_url ?? null,
-    });
+    const callPeer = { id: recipientId, name, avatarUrl: profile?.avatar_url ?? null };
+    void (video
+      ? voice.startCall(conversationId, callPeer, { video: true })
+      : voice.startCall(conversationId, callPeer));
   };
-  const notAvailable = (what: string) =>
-    toast.show(`${what} todavía no están disponibles.`, { key: 'dm-call' });
 
   return (
     <section
       aria-label={`Conversación con ${name}`}
       className="flex min-w-0 flex-1 flex-col bg-surface"
     >
-      <header className="flex h-header shrink-0 items-center gap-3 border-b border-white/5 bg-surface-header/95 px-4 backdrop-blur-xl">
+      <header className="z-10 flex h-header shrink-0 items-center gap-3 border-b border-white/5 bg-surface-header/95 px-4 backdrop-blur-xl">
         <IconButton
           className="rotate-90 md:hidden"
           icon="chevron"
@@ -136,7 +176,7 @@ export function DMConversation({
         <Avatar
           id={recipientId}
           name={name}
-          presence={online ? 'online' : 'offline'}
+          presence={presenceDisplay.dot}
           size="sm"
           src={profile?.avatar_url}
         />
@@ -144,10 +184,12 @@ export function DMConversation({
           <h2 className="truncate text-sm font-bold">{name}</h2>
           <span
             className={
-              online ? 'block text-[10px] text-success-400' : 'block text-[10px] text-fg-subtle'
+              presenceStatus === 'online'
+                ? 'block text-[10px] text-success-400'
+                : 'block text-[10px] text-fg-subtle'
             }
           >
-            {online ? 'En línea' : 'Conversación privada'}
+            {online ? presenceDisplay.label : 'Conversación privada'}
           </span>
         </span>
         <IconButton
@@ -156,17 +198,39 @@ export function DMConversation({
           disabled={callDisabled}
           icon="phone"
           label={inThisCall ? 'Llamada en curso' : 'Llamar'}
-          onClick={startCall}
+          onClick={() => startCall()}
           title={noConversation ? NO_CONVERSATION_HINT : undefined}
           variant="soft"
         />
         <IconButton
-          icon="video"
-          label="Videollamada"
-          onClick={() => notAvailable('Las videollamadas')}
+          aria-disabled={noConversation || undefined}
+          className={noConversation ? 'opacity-50' : undefined}
+          disabled={noConversation}
+          icon="pin"
+          label="Mensajes fijados"
+          onClick={() => setIsPinsOpen(true)}
           variant="soft"
         />
+        <IconButton
+          aria-disabled={noConversation || undefined}
+          className={noConversation ? 'opacity-50' : undefined}
+          disabled={callDisabled}
+          icon="video"
+          label="Videollamada"
+          onClick={() => startCall(true)}
+          title={noConversation ? NO_CONVERSATION_HINT : undefined}
+          variant="soft"
+        />
+        {block.canSend && (
+          <FriendActions
+            isBot={profile?.is_bot}
+            userId={recipientId}
+            userName={name}
+            variant="icon"
+          />
+        )}
         {!block.blocked && blockActions}
+        <NotificationBell />
       </header>
 
       <DMCallPanel conversationId={conversationId} />
@@ -194,6 +258,18 @@ export function DMConversation({
         disableRetries={block.canSend !== true || block.busy}
         emptyDescription="Enviá el primer mensaje para comenzar esta conversación privada."
         key={conversationId ?? recipientId}
+        jumpRequest={jumpRequest}
+        onOpenPins={conversationId ? () => setIsPinsOpen(true) : undefined}
+        onTogglePin={
+          canPin
+            ? (message) =>
+                message.pinned
+                  ? conversation.unpin!(message.messageId)
+                  : conversation.pin!(message.messageId)
+            : undefined
+        }
+        pinScope="este chat"
+        onForward={conversationId ? setForwardingMessage : undefined}
         variant="bubble"
         welcome={
           <div className="mb-10">
@@ -215,7 +291,7 @@ export function DMConversation({
 
       {sendingUnavailable && (
         <div
-          className="mx-3 mb-2 grid animate-enter gap-1 rounded-2xl border border-danger-400/20 bg-danger-500/5 p-3 text-sm md:mx-6"
+          className="mx-4 mb-2 grid animate-enter gap-1 rounded-2xl border border-danger-400/20 bg-danger-500/5 p-3 text-sm"
           role="status"
         >
           <strong className="flex items-center gap-2 text-danger-300">
@@ -232,17 +308,44 @@ export function DMConversation({
       )}
 
       <DirectMessageInput
+        // Se puede escribir y enviar mientras cargan el historial y el estado de
+        // bloqueo: el servidor rechaza un MD bloqueado y el texto vuelve al campo.
         disabled={
-          conversation.isLoading ||
           Boolean(conversation.error) ||
-          block.canSend !== true ||
-          block.busy
+          block.canSend === false ||
+          block.blocked === true ||
+          (block.error !== null && block.canSend !== true)
         }
         disabledPlaceholder={sendingUnavailable ? 'No podés enviar mensajes' : undefined}
-        onSend={conversation.send}
+        onSend={send}
+        onSendGif={sendGif}
+        onTyping={typing.notifyTyping}
         recipientName={name}
+        typingNames={typingNames}
         restoredDraft={restoredDraft}
       />
+
+      {forwardingMessage && conversationId && (
+        <ForwardMessageModal
+          message={forwardingMessage}
+          onClose={() => setForwardingMessage(null)}
+          origin={{ kind: 'dm', conversationId }}
+        />
+      )}
+
+      {isPinsOpen && conversation.loadPins && (
+        <PinnedMessagesModal
+          currentUserId={user?.id ?? null}
+          loadPins={conversation.loadPins}
+          onClose={() => setIsPinsOpen(false)}
+          onJump={(messageId) => setJumpRequest({ messageId, key: Date.now() })}
+          onUnpin={conversationId ? conversation.unpin : undefined}
+          pins={conversation.pins ?? null}
+          profiles={participantProfiles}
+          roleNames={{}}
+          scopeLabel="este chat"
+        />
+      )}
     </section>
   );
 }
